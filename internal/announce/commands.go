@@ -39,8 +39,8 @@ var ErrLimit = errors.New("announce: five sent to these people today")
 func checkWhen(at, now time.Time) bool { return !at.Before(now) && !at.After(now.Add(Ahead)) }
 
 // Save is an author writing a new announcement, or with UID changing their
-// own scheduled one (P16: Version). SendAt is when it goes: now, or up to a
-// year ahead. Its right and, for one going now, R61's limit are checked
+// own scheduled one (P16: Version). SendAt is when it goes, up to a year
+// ahead; zero is now. Its right and, for one going now, R61's limit are checked
 // before any list is built; the send checks both again.
 type Save struct {
 	UID      string
@@ -61,6 +61,9 @@ func (c *Save) Action() string {
 
 func (c *Save) Apply(tx *write.Tx) error {
 	p := tx.Actor.Person
+	if c.SendAt.IsZero() {
+		c.SendAt = tx.Now
+	}
 	if p == nil || !ValidText(c.Subject, c.Body) || !checkWhen(c.SendAt, tx.Now) {
 		return write.ErrNotAllowed
 	}

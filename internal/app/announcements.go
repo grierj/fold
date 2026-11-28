@@ -348,10 +348,8 @@ func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
 	}
 	now := a.clock.Now()
 	loc := churchZone(c.pageFacts)
-	var at time.Time
+	var at time.Time // zero sends it now
 	switch action {
-	case "send":
-		at = now
 	case "schedule":
 		at = sendAt(d, loc, now, errs)
 	}
