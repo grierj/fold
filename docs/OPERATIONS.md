@@ -10,6 +10,21 @@ know, without telling the person, even after Postmark reports the message as del
 someone with such an address never gets a sign-in link, ask them to try a personal address, or
 ask their organization's IT to allow mail from your church's sending domain.
 
+## The church's mailing address and where replies go
+
+An administrator sets both under Admin, Settings. The mailing address goes at the foot of every
+email a person can turn off (group updates, event updates, messages from leaders, admin
+notices), as the law in many places asks of such mail; until it is set, that mail goes out
+without it and the settings page says so. "Where replies go" is the address replies to
+announcements reach, such as the church office; left empty, replies go nowhere. Each is one line.
+
+Every email a person can turn off carries a link that turns off just that kind, and the
+one-click unsubscribe headers (RFC 8058). Whether an inbox shows its own Unsubscribe button
+is the inbox's choice; Gmail and Outlook look for those headers on mail sent over https from
+a domain that signs it. Turning a
+kind back on needs signing in, on the Email settings page. Sign-in links, account email and
+news that changes whether someone should show up are always sent.
+
 ## Backups
 
 A backup is taken every night at 3 am, church time, and the newest 14 are kept in the app's
@@ -45,10 +60,14 @@ The restore:
 3. replaces the database in one step;
 4. signs everyone out and stops every emailed link and every calendar feed, so nothing from
    the backup's day comes back to life. Members who subscribed to their calendar on a phone
-   turn the feed on again from their profile and add the new link;
+   turn the feed on again from their profile and add the new link. The unsubscribe links in
+   email already sent keep working, since each can only turn email off;
 5. writes "restored from the backup of *date*" in the audit log.
 
-Anything changed since the backup was taken is gone.
+Anything changed since the backup was taken is gone. That includes email choices: email
+choices made since this backup are lost; people may need to turn them off again. Nothing
+keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
+when it finishes. If you know who turned email off in that time, let them know.
 
 If the site will not start, stop it and restore without it:
 

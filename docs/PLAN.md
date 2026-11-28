@@ -17,7 +17,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 0 | Foundation and install | Done (v0.2.0). The timed install by a person waits for an installer who is not Grier |
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
-| 3 | Announcements, reminders, email choices | Planned below (R54 to R64); milestone 1 next |
+| 3 | Announcements, reminders, email choices | Planned below (R54 to R64). Milestone 1 in review |
 | 4 | First-church readiness. **Pilot goes live.** | Not started |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
@@ -324,9 +324,9 @@ mail, and admins see both on the person.
 
    | Switch | Notice kinds |
    |---|---|
-   | Always sent (R59, R62) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; taken off a date or an event's list |
+   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list |
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
-   | Group updates | your group approved, not approved or deleted; added to a group; made a leader; invited to a group |
+   | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting |
 
    An always-sent email over the 5-a-day cap is skipped and stays in the bell (R64); optional
@@ -447,12 +447,12 @@ An estimate to test the ceilings, not a schema.
 | 0 | people, sessions, links, settings, audit log, jobs | 6 |
 | 1 | groups, memberships, approvals, notices | 10 |
 | 2 | events, event hosts, dates, answers | 14 |
-| 3 | messages, recipients, email choices, stopped addresses | 18 |
-| 4 | attendance, audit requests | 20 |
-| 5 | households, guardians | 22 |
-| 6 | rooms, bookings | 24 |
+| 3 | messages, recipients, email choices, unsubscribe links, stopped addresses | 19 |
+| 4 | attendance, audit requests | 21 |
+| 5 | households, guardians | 23 |
+| 6 | rooms, bookings | 25 |
 
-- **Tables:** 24 of 35 (R13). Room for push, SMS or sign-up sheets when a church asks.
+- **Tables:** 25 of 35 (R13). Room for push, SMS or sign-up sheets when a church asks.
 - **Routes:** a form is usually two routes (show it, post it). A rough count by slice comes to
   about 100 to 110 by slice 6, against 200 (R13).
 - **Lines and test time:** measured after slice 2, below.

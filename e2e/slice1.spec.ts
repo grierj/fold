@@ -126,7 +126,7 @@ test("account requests and notices, through the gates", async ({ page, browser }
   // Nia opens her emailed invitation in her own browser, says she is an
   // adult and accepts (R32).
   await page.goto("/dev/outbox");
-  const niaText = await page.locator("li", { hasText: "To nia@example.org" }).first().locator("[data-outbox-text]").innerText();
+  const niaText = await page.locator("li", { hasText: "To nia@example.org" }).filter({ hasText: "/invite/" }).first().locator("[data-outbox-text]").innerText();
   const niaLink = niaText.match(/http:\/\/[^\s]+\/invite\/[A-Za-z0-9_-]{43}/)![0];
   const nia = await (await browser.newContext()).newPage();
   await watchCSP(nia);

@@ -149,9 +149,16 @@ func restore(args []string) error {
 	} else if err != nil {
 		return err
 	}
-	b, _ := json.Marshal(m.Checkpoint)
-	fmt.Printf("Restored backup %s. Everyone was signed out and every emailed link stopped working. Audit checkpoint of the backup: %s\n", m.Name, b)
+	fmt.Print(restoredMessage(m))
 	return nil
+}
+
+// restoredMessage is what a restore says it did, and what it lost (R65).
+func restoredMessage(m backup.Meta) string {
+	b, _ := json.Marshal(m.Checkpoint)
+	return fmt.Sprintf("Restored backup %s. Everyone was signed out and every emailed link stopped working, but the unsubscribe links in email already sent, which can only turn email off.\n"+
+		"Email choices made since this backup are lost; people may need to turn them off again.\n"+
+		"Audit checkpoint of the backup: %s\n", m.Name, b)
 }
 
 // verify checks the chain of the live database, read-only.

@@ -1,0 +1,18 @@
+{{define "title"}}Email settings{{end}}
+{{define "content"}}<div class="page-form">
+  <h1 class="text-2xl font-bold sm:text-3xl">Email settings</h1>
+  <p class="mt-2 text-text-muted">Choose which emails you get. Each switch saves when you change it. Turning one off stops only the email; you'll still see everything here on the site.</p>
+  <div class="mt-6">{{template "choices" .}}</div>
+  <section class="section mt-10" aria-labelledby="always-h">
+    <h2 id="always-h" class="text-xl font-bold">Always sent</h2>
+    <p class="mt-2 text-text-muted">Sign-in links and other account email, and news that changes whether you should show up: a seat opening up for you, a date you're going to cancelled or moved, and being taken off a list.</p>
+  </section>
+</div>{{end}}
+{{define "choices"}}<form id="choices" class="form-stack" method="post" action="/email" hx-post="/email" hx-target="this" hx-swap="outerHTML">
+  {{template "csrf" .}}
+  {{if .Data.AllOff}}<p>All optional email is off, so these are off too. Each comes back as you left it when you turn it on again.</p>{{end}}
+  <ul class="space-y-5">{{range .Data.Switches}}<li>{{template "chip" .Chip}}<p class="mt-1 text-sm text-text-muted">{{.Hint}}</p></li>{{end}}</ul>
+  <div>{{template "chip" .Data.All}}</div>
+  {{template "status" .Data.Status}}
+  {{with .Data.Error}}<p class="field-error" role="alert"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
+</form>{{end}}

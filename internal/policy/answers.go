@@ -78,8 +78,8 @@ var answerMoves = map[AnswerMove]struct{ from, to []string }{
 // comes back: Going, Maybe and waiting. Can't go has nothing to lose.
 var SignedUp = []string{AnswerGoing, AnswerMaybe, AnswerWaiting}
 
-// Urgent: until email choices exist, a date going away is emailed only to
-// people who said Going or Maybe to it (R36). The bell tells everyone.
+// Urgent: a date going away is always emailed to people who said Going or
+// Maybe to it (R59); to someone waiting on it, under event updates.
 func Urgent(answer string) bool { return answer == AnswerGoing || answer == AnswerMaybe }
 
 // Cutoff is how close to its start a date stops moving people up (Fold's

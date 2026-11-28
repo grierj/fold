@@ -1,0 +1,16 @@
+{{define "title"}}{{if .Data.Done}}You're unsubscribed{{else if .Data.Works}}Turn off {{.Data.Name}}{{else}}This link no longer works{{end}}{{end}}
+{{define "content"}}<div class="page-form">
+{{if .Data.Done}}
+  <h1 class="text-2xl font-bold sm:text-3xl">You're unsubscribed</h1>
+  <p class="mt-2">You won't get that kind of email from {{.Church}} any more. Everything else you get stays as it was.</p>
+  <p class="mt-2 text-text-muted">To turn it back on, or choose other kinds, sign in and open your email settings.</p>
+  <div class="mt-6">{{template "linkbutton" (linkbutton "secondary" "Email settings" "/email")}}</div>
+{{else if .Data.Works}}
+  <h1 class="text-2xl font-bold sm:text-3xl">Turn off {{.Data.Name}}?</h1>
+  <p class="mt-2">You'll stop getting {{.Data.Name}} from {{.Church}} by email. Everything else you get stays as it is.</p>
+  <form class="mt-6" method="post" action="{{.Data.Action}}">{{template "button" (wide (button "primary" (print "Turn off " .Data.Name)))}}</form>
+  <p class="mt-3 text-sm text-text-muted">To turn it back on later, sign in and open your email settings.</p>
+{{else}}
+  {{template "empty" (emptypage "link-expired.svg" "This link no longer works" "To choose which emails you get, sign in and open your email settings." (linkbutton "primary" "Email settings" "/email"))}}
+{{end}}
+</div>{{end}}

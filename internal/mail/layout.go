@@ -24,6 +24,19 @@ type Email struct {
 	Button  *Button
 	After   []string // quieter paragraphs below it
 	Footer  string
+	ReplyTo string
+	// Optional is set on optional email only: it adds the foot that says
+	// why it came and how to stop it, and the unsubscribe headers.
+	Optional *Optional
+}
+
+// Optional is the foot of an optional email (DEC-114, DEC-116).
+type Optional struct {
+	Why         string // "You're getting this because group updates are on in your email settings."
+	Off         string // the unsubscribe link's words: "Turn off group updates"
+	Unsubscribe string // the link that turns this kind off
+	Settings    string // the email settings page
+	Address     string // the church's mailing address, or ""
 }
 
 type Button struct {
@@ -45,6 +58,12 @@ func (e Email) Render() (text, html string, err error) {
 		t.WriteString(p + "\n\n")
 	}
 	t.WriteString("--\n" + e.Footer + "\n")
+	if o := e.Optional; o != nil {
+		t.WriteString(o.Why + "\n" + o.Off + ": " + o.Unsubscribe + "\nEmail settings: " + o.Settings + "\n")
+		if o.Address != "" {
+			t.WriteString(o.Address + "\n")
+		}
+	}
 	var h bytes.Buffer
 	if err := layout.Execute(&h, e); err != nil {
 		return "", "", err
@@ -58,5 +77,9 @@ func (e Email) Message(to string) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	return Message{To: to, Subject: e.Subject, Text: text, HTML: html, FromName: e.Church}, nil
+	m := Message{To: to, Subject: e.Subject, Text: text, HTML: html, FromName: e.Church, ReplyTo: e.ReplyTo}
+	if e.Optional != nil {
+		m.Unsubscribe = e.Optional.Unsubscribe
+	}
+	return m, nil
 }

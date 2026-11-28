@@ -13,7 +13,7 @@ function setupCode(): string {
 
 async function latestLink(page: Page, to: string): Promise<string> {
   await page.goto("/dev/outbox");
-  const item = page.locator("li", { hasText: `To ${to}` }).first();
+  const item = page.locator("li", { hasText: `To ${to}` }).filter({ hasText: "/l/" }).first();
   const text = await item.locator("[data-outbox-text]").innerText();
   const m = text.match(/http:\/\/[^\s]+\/l\/[A-Za-z0-9_-]{43}/);
   expect(m, "a link in the newest email").not.toBeNull();

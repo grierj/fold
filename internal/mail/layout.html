@@ -18,7 +18,10 @@
 </td></tr>
 </table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
-<tr><td style="padding:16px 24px;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#57534e;">{{.Footer}}</td></tr>
+<tr><td style="padding:16px 24px;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:20px;color:#57534e;">{{.Footer}}
+{{with .Optional}}<p style="margin:8px 0 0 0;">{{.Why}}</p>
+<p style="margin:8px 0 0 0;"><a href="{{.Unsubscribe}}" style="color:#57534e;">{{.Off}}</a> · <a href="{{.Settings}}" style="color:#57534e;">Email settings</a></p>
+{{with .Address}}<p style="margin:8px 0 0 0;">{{.}}</p>{{end}}{{end}}</td></tr>
 </table>
 </td></tr>
 </table>

@@ -11,9 +11,11 @@ import (
 // reserved so mail to it reaches no one.
 
 const (
-	church     = "Grace Community Church"
-	churchZone = "America/Chicago"
-	adminEmail = "alex.admin@example.org"
+	church        = "Grace Community Church"
+	churchZone    = "America/Chicago"
+	adminEmail    = "alex.admin@example.org"
+	churchAddress = "1200 Elm Street, Springfield, IL 62701"
+	churchReplyTo = "office@example.org"
 
 	secondAdmin    = "Ruth Okafor"
 	demoLeader     = "Marcus Bell"

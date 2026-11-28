@@ -12,7 +12,8 @@ import (
 // CSRF tokens are signed and stateless, so a stranger's visit writes nothing
 // to the database. Signed out, the token is a MAC of a random cookie value.
 // Signed in, it is a MAC of the session token's hash, so it is bound to the
-// session and changes at every sign-in. Every POST must carry it.
+// session and changes at every sign-in. Every POST must carry it but the
+// inbox's one-click unsubscribe, which its link proves (App.guard).
 
 const csrfField = "csrf"
 

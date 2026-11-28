@@ -4,7 +4,7 @@ import { expect, type Page } from "@playwright/test";
 
 export async function latestLink(page: Page, to: string): Promise<string> {
   await page.goto("/dev/outbox");
-  const text = await page.locator("li", { hasText: `To ${to}` }).first().locator("[data-outbox-text]").innerText();
+  const text = await page.locator("li", { hasText: `To ${to}` }).filter({ hasText: "/l/" }).first().locator("[data-outbox-text]").innerText();
   return text.match(/http:\/\/[^\s]+\/l\/[A-Za-z0-9_-]{43}/)![0];
 }
 

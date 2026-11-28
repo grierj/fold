@@ -63,9 +63,11 @@ type Choice struct {
 	Error                 string
 }
 
+// Chip is a toggle. One that saves in place by htmx needs an ID, so focus
+// comes back to it after the swap.
 type Chip struct {
-	Label, Name, Value, Type string
-	Pressed, Disabled        bool
+	ID, Label, Name, Value, Type string
+	Pressed, Disabled            bool
 }
 
 type Segment struct {

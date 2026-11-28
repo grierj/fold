@@ -47,6 +47,11 @@
     {{else}}<form method="post" action="/profile/feed/new">{{template "hidden" (hidden "csrf" .Replace.CSRF)}}{{template "button" (button "primary" "Turn on the calendar feed")}}</form>{{end}}
     </div>
   </section>{{end}}
+  <section class="section mt-10" aria-labelledby="mail-h">
+    <h2 id="mail-h" class="text-xl font-bold">Email you get</h2>
+    <p class="mt-2 text-text-muted">Choose which kinds of email you get, such as group updates and messages from leaders.</p>
+    <div class="mt-4">{{template "linkbutton" (linkbutton "secondary" "Email settings" "/email")}}</div>
+  </section>
   <section class="section mt-10 flex flex-wrap items-center gap-3" aria-label="More">
     {{if .Viewer.IsAdmin}}{{template "linkbutton" (linkbutton "secondary" "Admin" "/admin/requests")}}{{template "linkbutton" (linkbutton "ghost" "Components" "/admin/gallery")}}{{end}}
     <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>

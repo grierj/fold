@@ -161,8 +161,7 @@ func (c *RemoveAnswer) Apply(tx *write.Tx) error {
 		tx.Subject(e.UID)
 	}
 	var personID int64
-	var guest bool
-	if err := tx.QueryRow(`SELECT id, name, status = 'guest' FROM people WHERE uid = ?`, c.PersonUID).Scan(&personID, &c.Name, &guest); err != nil {
+	if err := tx.QueryRow(`SELECT id, name FROM people WHERE uid = ?`, c.PersonUID).Scan(&personID, &c.Name); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrUnchanged
 		}
@@ -185,6 +184,6 @@ func (c *RemoveAnswer) Apply(tx *write.Tx) error {
 	if c.DateUID == "" {
 		kind = notices.AnswerRemovedAll
 	}
-	// R44: told plainly, at the bell, with no reason; a guest by email too (R47).
-	return notices.Add(tx, notices.New{PersonID: personID, Kind: kind, ActorID: tx.Actor.Person.ID, EventID: e.ID, DateID: first, Guest: guest})
+	// R44: told plainly, with no reason, and always by email too (R62).
+	return notices.Add(tx, notices.New{PersonID: personID, Kind: kind, ActorID: tx.Actor.Person.ID, EventID: e.ID, DateID: first})
 }

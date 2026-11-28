@@ -34,6 +34,10 @@ type Message struct {
 	Text     string
 	HTML     string
 	FromName string // display name; the address never changes
+	ReplyTo  string // the church's "where replies go" (DEC-130), or ""
+	// Unsubscribe is an optional email's one-click link (RFC 8058), sent as
+	// List-Unsubscribe with List-Unsubscribe-Post; "" for required mail.
+	Unsubscribe string
 }
 
 // Sender sends one message and returns the provider's id for it.
@@ -85,7 +89,40 @@ func check(m Message) error {
 	if utf8.RuneCountInString(m.FromName) > 200 {
 		return refused{errors.New("mail: the sender name is too long")}
 	}
+	if m.ReplyTo != "" && !ValidAddress(m.ReplyTo) {
+		return refused{errors.New("mail: the reply-to must be one plain address")}
+	}
+	if m.Unsubscribe != "" && !headerURL(m.Unsubscribe) {
+		return refused{errors.New("mail: the unsubscribe link is not a plain web address")}
+	}
 	return nil
+}
+
+// headerURL: an http or https address of printable ASCII with nothing that
+// could end the header's angle brackets or the header itself.
+func headerURL(s string) bool {
+	if len(s) > 1000 || !(strings.HasPrefix(s, "https://") || strings.HasPrefix(s, "http://")) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c <= ' ' || c >= 0x7f || c == '<' || c == '>' || c == '"' {
+			return false
+		}
+	}
+	return true
+}
+
+// extraHeaders are Reply-To and the unsubscribe pair, for a message that
+// has them, already checked.
+func extraHeaders(m Message) [][2]string {
+	var h [][2]string
+	if m.ReplyTo != "" {
+		h = append(h, [2]string{"Reply-To", m.ReplyTo})
+	}
+	if m.Unsubscribe != "" {
+		h = append(h, [2]string{"List-Unsubscribe", "<" + m.Unsubscribe + ">"}, [2]string{"List-Unsubscribe-Post", "List-Unsubscribe=One-Click"})
+	}
+	return h
 }
 
 // oneLine strips line breaks from text bound for a header, so a name or a
@@ -201,9 +238,13 @@ func (s *SMTP) Send(ctx context.Context, m Message) (string, error) {
 		w.Close()
 		return "", err
 	}
-	subject := mime.QEncoding.Encode("utf-8", oneLine(m.Subject))
-	if _, err := fmt.Fprintf(w, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: %s\r\nMIME-Version: 1.0\r\n%s\r\n%s\r\n",
-		fromHeader(s.From, m.FromName), m.To, subject, time.Now().Format(time.RFC1123Z), msgID, contentType, body); err != nil {
+	var head strings.Builder
+	fmt.Fprintf(&head, "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: %s\r\n",
+		fromHeader(s.From, m.FromName), m.To, mime.QEncoding.Encode("utf-8", oneLine(m.Subject)), time.Now().Format(time.RFC1123Z), msgID)
+	for _, h := range extraHeaders(m) {
+		head.WriteString(h[0] + ": " + h[1] + "\r\n")
+	}
+	if _, err := fmt.Fprintf(w, "%sMIME-Version: 1.0\r\n%s\r\n%s\r\n", head.String(), contentType, body); err != nil {
 		w.Close()
 		return "", fmt.Errorf("mail: write: %w", err)
 	}

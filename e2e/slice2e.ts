@@ -13,7 +13,7 @@ function day(weekday: number): string {
 
 async function mailTo(page: Page, to: string, pattern: RegExp): Promise<string> {
   await page.goto("/dev/outbox");
-  const text = await page.locator("li", { hasText: `To ${to}` }).first().locator("[data-outbox-text]").innerText();
+  const text = await page.locator("li", { hasText: `To ${to}` }).filter({ hasText: pattern }).first().locator("[data-outbox-text]").innerText();
   return text.match(pattern)![0];
 }
 

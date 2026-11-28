@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -21,6 +22,7 @@ import (
 // Mailer sends the account emails. The words are written here, when the job
 // runs, from the job's kind and ids.
 type Mailer struct {
+	Exec    *write.Executor // only to forget the link of an optional email not sent
 	Reader  *db.Reader
 	Keys    *keys.Keys
 	SiteURL string
@@ -37,6 +39,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobAccountExists, m.toPerson(existsEmail))
 	r.Handle(JobRequestReceived, m.toPerson(receivedEmail))
 	r.Handle(notices.JobMail, m.SendNotice)
+	r.Handle(notices.JobOptionalMail, m.SendNotice)
 	r.Handle(JobGuestConfirm, m.SendGuestConfirm)
 	r.Handle(JobGuestGoing, m.SendGuestGoing)
 }
@@ -227,32 +230,58 @@ func (m *Mailer) toPerson(f func(church, site string) mail.Email) write.Handler 
 
 // SendNotice emails a notice to its person, worded when sent and through
 // the same visibility rules as the bell. A notice that no longer reads (its
-// subject declined, say) sends nothing.
+// subject declined, say) sends nothing, nor does an optional one whose
+// switch its person turned off since it was queued. An optional email that
+// is not sent, or is refused for good, takes its unsubscribe link with it.
 func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
+	optional := j.Kind == notices.JobOptionalMail
+	if optional && j.Secret == nil {
+		return write.Permanent(errors.New("the unsubscribe link's token is gone"))
+	}
 	var n notices.Notice
 	var to string
+	var sw policy.Switch
 	var s settings.Settings
 	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
 		var err error
 		if n, to, err = notices.ForMail(ctx, q, j.Ref, m.Clock.Now()); err != nil {
 			return err
 		}
+		if optional {
+			var on bool
+			if sw, on, err = notices.OptionalFor(ctx, q, string(j.Secret)); err != nil || !on {
+				return cmp.Or(err, notices.ErrGone)
+			}
+		}
 		s, err = settings.Load(ctx, q)
 		return err
 	})
 	if errors.Is(err, notices.ErrGone) {
+		if optional {
+			return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: string(j.Secret)})
+		}
 		return nil
 	}
 	if err != nil {
 		return err
 	}
 	church := s[settings.ChurchName]
-	button := &mail.Button{Label: "Open " + church, URL: m.SiteURL + n.Href}
-	if j.Secret != nil {
-		button = &mail.Button{Label: "See your answer", URL: m.SiteURL + "/g/" + string(j.Secret)}
+	e := mail.Email{Church: church, Subject: n.Subject + " at " + church, Footer: footer(church), Before: []string{n.Text},
+		Button: &mail.Button{Label: "Open " + church, URL: m.SiteURL + n.Href}}
+	switch {
+	case optional:
+		name := policy.SwitchName[sw]
+		e.Optional = &mail.Optional{Why: "You're getting this because " + name + " are on in your email settings.",
+			Off: "Turn off " + name, Unsubscribe: m.SiteURL + "/u/" + string(j.Secret), Settings: m.SiteURL + "/email",
+			Address: s[settings.MailingAddress]}
+	case j.Secret != nil:
+		e.Button = &mail.Button{Label: "See your answer", URL: m.SiteURL + "/g/" + string(j.Secret)}
 	}
-	return m.send(ctx, s, to, mail.Email{Church: church, Subject: n.Subject + " at " + church, Footer: footer(church),
-		Before: []string{n.Text}, Button: button})
+	err = m.send(ctx, s, to, e)
+	if optional && write.IsPermanent(err) {
+		err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: string(j.Secret)}))
+	}
+	return err
 }
 
 func linkEmail(purpose, church, url string) mail.Email {

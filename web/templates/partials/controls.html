@@ -81,7 +81,7 @@
 </div>{{end}}
 
 {{/* chip: a toggle shown as a pill. */}}
-{{define "chip"}}<button class="chip" type="{{or .Type "button"}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}</button>{{end}}
+{{define "chip"}}<button class="chip" type="{{or .Type "button"}}"{{with .ID}} id="{{.}}"{{end}} aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}</button>{{end}}
 
 {{/* segment: a joined set of choices; the chosen one is pressed. */}}
 {{define "segment"}}<div class="segment-bar" role="group" aria-label="{{.Label}}">
