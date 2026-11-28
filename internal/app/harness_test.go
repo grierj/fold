@@ -34,7 +34,12 @@ type site struct {
 
 func newSite(t *testing.T) *site {
 	t.Helper()
-	env := testenv.New(t)
+	return newSiteOn(t, testenv.New(t))
+}
+
+// newSiteOn is newSite over env, whose log a test may have replaced.
+func newSiteOn(t *testing.T, env *testenv.Env) *site {
+	t.Helper()
 	outbox := &mail.Outbox{}
 	queue := accounts.NewQueue(env.Exec, env.Log)
 	srv := httptest.NewUnstartedServer(nil)

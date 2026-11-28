@@ -73,6 +73,8 @@ type limits struct {
 	manage        *ratelimit.Limiter // manage-link cancels from one client
 	feedToken     *ratelimit.Limiter // reads of one calendar feed link
 	feedClient    *ratelimit.Limiter // calendar feed reads from one client, a church's wifi included
+	unsubClient   *ratelimit.Limiter // unsubscribe opens or one-clicks from one client, a mail provider included
+	unsubToken    *ratelimit.Limiter // uses of one unsubscribe link
 }
 
 type Deps struct {
@@ -114,6 +116,8 @@ func New(cfg Config, d Deps) (*App, error) {
 			manage:        ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
 			feedToken:     ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
 			feedClient:    ratelimit.New(c, ratelimit.Rule{N: 1200, Per: time.Hour}),
+			unsubClient:   ratelimit.New(c, ratelimit.Rule{N: 300, Per: time.Hour}),
+			unsubToken:    ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
 		}}
 	return a, nil
 }
@@ -134,7 +138,8 @@ func (a *App) Handler() http.Handler {
 }
 
 // guard runs before every route: pages are never cached, and every POST must
-// come from this site and carry the CSRF token.
+// come from this site and carry the CSRF token, but the inbox's one-click
+// unsubscribe, which comes from the mail provider and is proved by its link.
 func (a *App) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isStatic(r) {
@@ -153,6 +158,9 @@ func (a *App) guard(next http.Handler) http.Handler {
 				a.renew(w, r)
 			}
 		case http.MethodPost:
+			if isOneClick(r) {
+				break
+			}
 			if !a.sameOrigin(r) || !a.checkCSRF(r) {
 				a.staleForm(w, r)
 				return

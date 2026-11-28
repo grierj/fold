@@ -92,3 +92,87 @@ func TestOutboxFail(t *testing.T) {
 		t.Fatal("Fail ignored")
 	}
 }
+
+// RFC 8058 and DEC-130: optional mail carries both unsubscribe headers, and
+// Reply-To when the church set one; required mail carries none of them.
+// Each is checked before it can become a header.
+func TestOptionalMailHeaders(t *testing.T) {
+	srv := fakeSMTP(t, false)
+	local := &SMTP{Host: "127.0.0.1", Port: srv.port, From: "office@example.org"}
+	optional := Message{To: "pat@example.org", Subject: "s", Text: "x", ReplyTo: "office@example.org", Unsubscribe: "https://church.example/u/abc"}
+	if _, err := local.Send(context.Background(), optional); err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(<-srv.msgs, "\r\n\r\n")
+	for _, want := range []string{"\r\nReply-To: office@example.org\r\n", "\r\nList-Unsubscribe: <https://church.example/u/abc>\r\n", "\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("no %q in\n%s", want, head)
+		}
+	}
+	if _, err := local.Send(context.Background(), Message{To: "pat@example.org", Subject: "s", Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if head, _, _ := strings.Cut(<-srv.msgs, "\r\n\r\n"); strings.Contains(head, "Unsubscribe") || strings.Contains(head, "Reply-To") {
+		t.Errorf("required mail has optional headers:\n%s", head)
+	}
+
+	var got postmarkEmail
+	pm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = postmarkEmail{}
+		json.NewDecoder(r.Body).Decode(&got)
+		w.Write([]byte(`{"ErrorCode":0,"MessageID":"pm-1"}`))
+	}))
+	defer pm.Close()
+	p := NewPostmark("tok", "office@example.org")
+	p.api = pm.URL
+	if _, err := p.Send(context.Background(), optional); err != nil {
+		t.Fatal(err)
+	}
+	if got.ReplyTo != "office@example.org" || len(got.Headers) != 2 || got.Headers[0] != (postmarkHeader{"List-Unsubscribe", "<https://church.example/u/abc>"}) ||
+		got.Headers[1] != (postmarkHeader{"List-Unsubscribe-Post", "List-Unsubscribe=One-Click"}) {
+		t.Fatalf("Postmark got %+v", got)
+	}
+	p.Send(context.Background(), Message{To: "pat@example.org", Subject: "s", Text: "x"})
+	if got.ReplyTo != "" || got.Headers != nil {
+		t.Fatalf("required mail to Postmark: %+v", got)
+	}
+
+	o := &Outbox{}
+	for _, bad := range []Message{
+		{To: "pat@example.org", ReplyTo: "office@example.org\r\nBcc: x@evil.test"},
+		{To: "pat@example.org", ReplyTo: "Office <office@example.org>"},
+		{To: "pat@example.org", Unsubscribe: "https://church.example/u/abc\r\nBcc: x@evil.test"},
+		{To: "pat@example.org", Unsubscribe: "https://church.example/u/a>b"},
+		{To: "pat@example.org", Unsubscribe: "javascript:alert(1)"},
+		{To: "pat@example.org", Unsubscribe: "https://church.example/u/ abc"},
+	} {
+		if _, err := o.Send(context.Background(), bad); !IsPermanent(err) {
+			t.Errorf("sent %+v: %v", bad, err)
+		}
+	}
+}
+
+// DEC-114, DEC-116: the foot of optional email says why it came, links to
+// turn that kind off and to the settings, and gives the church's address,
+// escaped; the message carries the link for its headers.
+func TestOptionalFooter(t *testing.T) {
+	e := Email{Church: "Grace", Subject: "s", Before: []string{"Hi"}, Footer: "Sent by Grace.",
+		Optional: &Optional{Why: "You're getting this because group updates are on in your email settings.", Off: "Turn off group updates",
+			Unsubscribe: "https://church.example/u/abc", Settings: "https://church.example/email", Address: "1 Main St <b>"}}
+	m, err := e.Message("pat@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"group updates are on", "Turn off group updates: https://church.example/u/abc", "Email settings: https://church.example/email", "1 Main St <b>"} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("the text lacks %q", want)
+		}
+	}
+	if !strings.Contains(m.HTML, `href="https://church.example/u/abc"`) || !strings.Contains(m.HTML, "1 Main St &lt;b&gt;") || m.Unsubscribe != "https://church.example/u/abc" {
+		t.Fatalf("the HTML or headers: %q %q", m.HTML, m.Unsubscribe)
+	}
+	e.Optional = nil
+	if m, _ := e.Message("pat@example.org"); m.Unsubscribe != "" || strings.Contains(m.Text, "Email settings") {
+		t.Fatal("required mail has the optional foot")
+	}
+}

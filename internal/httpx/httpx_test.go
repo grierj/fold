@@ -54,6 +54,9 @@ func TestRedactPath(t *testing.T) {
 	if got := RedactPath("/feed/abcdefsecret/calendar.ics"); got != "/feed/REDACTED" {
 		t.Errorf("a feed path: %q", got)
 	}
+	if got := RedactPath("/u/abcdefsecret"); got != "/u/REDACTED" {
+		t.Errorf("an unsubscribe path: %q", got)
+	}
 	if got := RedactPath("/signin"); got != "/signin" {
 		t.Fatal(got)
 	}
@@ -68,7 +71,8 @@ func TestAccessLogKeepsSecretsOut(t *testing.T) {
 	for _, p := range []string{"/feed/feedsecret123/calendar.ics", "/l/linksecret123", "/g/managesecret123", "/calendar?q=querysecret123"} {
 		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", p, nil))
 	}
-	if strings.Contains(buf.String(), "secret123") || !strings.Contains(buf.String(), "/feed/REDACTED") {
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/u/unsubsecret123", strings.NewReader("List-Unsubscribe=One-Click")))
+	if strings.Contains(buf.String(), "secret123") || !strings.Contains(buf.String(), "/feed/REDACTED") || !strings.Contains(buf.String(), "/u/REDACTED") {
 		t.Fatalf("the access log:\n%s", buf.String())
 	}
 }

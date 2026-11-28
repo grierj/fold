@@ -1,11 +1,16 @@
 package app
 
-import "net/http"
+import (
+	"net/http"
+
+	"fold/internal/httpx"
+)
 
 // routes registers every route, here and nowhere else, so the budget count
 // in AGENTS.md is one grep. A route that writes is a POST, except GET
-// /l/{token} in the browser that asked for the link (R26). /l/, /invite/
-// /g/ and /feed/ carry secrets, which the access log never writes.
+// /l/{token} in the browser that asked for the link (R26). /l/, /invite/,
+// /g/, /feed/ and /u/ carry secrets, which the access log never writes.
+// POST /u/{token} alone carries no CSRF token (App.guard).
 func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /{$}", http.HandlerFunc(a.home))
 	mux.Handle("GET /static/", a.static())
@@ -94,6 +99,10 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /profile/feed/new", http.HandlerFunc(a.postNewFeed))
 	mux.Handle("POST /profile/feed/off", http.HandlerFunc(a.postEndFeed))
 	mux.Handle("GET /feed/{token}/calendar.ics", http.HandlerFunc(a.getFeed))
+	mux.Handle("GET /email", http.HandlerFunc(a.getEmail))
+	mux.Handle("POST /email", http.HandlerFunc(a.postEmail))
+	mux.Handle("GET /u/{token}", http.HandlerFunc(a.getUnsubscribe))
+	mux.Handle("POST /u/{token}", httpx.LimitBody(unsubscribeBody, http.HandlerFunc(a.postUnsubscribe)))
 
 	mux.Handle("GET /admin/groups", http.HandlerFunc(a.getAdminGroups))
 	mux.Handle("POST /admin/groups/{uid}/approve", a.postDecideGroup(true))
@@ -101,6 +110,9 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /admin/requests", http.HandlerFunc(a.getAdminRequests))
 	mux.Handle("POST /admin/requests/{uid}/approve", a.postDecideRequest(true))
 	mux.Handle("POST /admin/requests/{uid}/decline", a.postDecideRequest(false))
+
+	mux.Handle("GET /admin/settings", http.HandlerFunc(a.getAdminSettings))
+	mux.Handle("POST /admin/settings", http.HandlerFunc(a.postAdminSettings))
 
 	mux.Handle("GET /admin/gallery", http.HandlerFunc(a.gallery))
 	mux.Handle("POST /admin/gallery/toggle", http.HandlerFunc(a.galleryToggle))

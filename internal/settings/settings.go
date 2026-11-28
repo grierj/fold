@@ -149,7 +149,7 @@ func (c SaveEmail) Apply(tx *write.Tx) error {
 	if len(changed) == 0 {
 		return write.ErrNothing
 	}
-	tx.Detail("changed", strings.Join(changed, " "))
+	tx.Detail("changed", strings.Join(changed, "+"))
 	return nil
 }
 
