@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"fold/internal/accounts"
@@ -153,7 +154,7 @@ type stopView struct {
 func (a *App) stopViews(r *http.Request, f pageFacts, uid string, s notices.Stops) []stopView {
 	day := func(t time.Time) string { return t.In(viewerZone(f)).Format("Mon, Jan 2, 2006") }
 	clear := func(kind, title, text string) Dialog {
-		return Dialog{ID: "clear-" + kind, OpenLabel: "Clear", OpenKind: "secondary", OpenName: "Clear: " + title, Title: title, Text: text,
+		return Dialog{ID: "clear-" + kind, OpenLabel: "Clear", OpenKind: "secondary", OpenName: strings.TrimSuffix(title, "?"), Title: title, Text: text,
 			CancelLabel: "Keep it", ConfirmLabel: "Clear", ConfirmKind: "primary", Action: "/admin/people/" + uid + "/email/clear?kind=" + kind, CSRF: a.csrfToken(r)}
 	}
 	var out []stopView

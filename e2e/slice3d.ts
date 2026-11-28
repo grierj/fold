@@ -1,0 +1,42 @@
+import { expect, type Page } from "@playwright/test";
+import { gate } from "./gates";
+
+// Slice 3, milestone 4: bounces and spam complaints, through the gates.
+// Runs in slice 2's session after milestone 3, as Pat, an admin. The
+// development outbox stands in for Postmark, so the webhook section shows,
+// and the test posts the bounce Postmark would.
+
+export async function slice3m4(page: Page) {
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("heading", { name: "Bounces and spam complaints" })).toBeVisible();
+  await gate(page, "admin settings webhook");
+  await page.getByRole("button", { name: "Make a webhook secret" }).click();
+  await expect(page.getByText("This is the only time these are shown")).toBeVisible();
+  expect(await page.getByLabel("Webhook URL").inputValue()).toMatch(/^http:\/\/[^/]+\/hooks\/postmark$/);
+  const user = await page.getByLabel("Username").inputValue();
+  const password = await page.getByLabel("Password").inputValue();
+  await gate(page, "admin settings webhook secret");
+
+  // Postmark reports that Sam's address hard bounced.
+  const bounce = { RecordType: "Bounce", ID: 1, Type: "HardBounce", MessageID: "e2e-1", Email: "sam@example.org", BouncedAt: new Date().toISOString() };
+  expect((await page.request.post("/hooks/postmark", { data: bounce })).status()).toBe(401);
+  const auth = "Basic " + Buffer.from(`${user}:${password}`).toString("base64");
+  expect((await page.request.post("/hooks/postmark", { data: bounce, headers: { Authorization: auth } })).status()).toBe(200);
+
+  await page.goto("/admin/settings");
+  await expect(page.getByRole("button", { name: "Make a new secret" })).toBeVisible();
+  await expect(page.getByLabel("Password")).toHaveCount(0);
+  await gate(page, "admin settings webhook set");
+
+  await page.goto("/admin/people?q=sam%40example.org");
+  await page.getByRole("link", { name: "Sam Member" }).click();
+  await expect(page.getByText(/^Email bouncing since /)).toBeVisible();
+  await gate(page, "admin person bouncing");
+  await page.getByRole("button", { name: "Clear the bounce" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await gate(page, "admin person clear bounce");
+  await page.getByRole("dialog").getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(page.getByText("Cleared. The site emails them again.")).toBeVisible();
+  await expect(page.getByText(/^Email bouncing since /)).toHaveCount(0);
+  await gate(page, "admin person cleared");
+}
