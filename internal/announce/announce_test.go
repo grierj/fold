@@ -2,8 +2,10 @@ package announce
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"fold/internal/policy"
 	"fold/internal/testenv"
@@ -86,5 +88,19 @@ func TestValidText(t *testing.T) {
 	}
 	if ValidText("Hi", string(long)) {
 		t.Error("a body too long for the audit row in bytes")
+	}
+}
+
+// A time to send at that passed before the save is its own refusal, so the
+// form can say so.
+func TestATimeThatPassedIsRefused(t *testing.T) {
+	env := testenv.New(t)
+	if _, err := env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES (1, 'admin', 'Pat', 'pat@example.org', 'active', 1, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	env.Writer.Exec(`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at) VALUES (x'01', 1, 0, 0, ?)`, env.Clock.Now().Add(time.Hour).Unix())
+	c := &Save{Audience: Audience{Kind: policy.AudienceChurch}, Subject: "Hi", Body: "Hello", SendAt: env.Clock.Now().Add(-time.Minute)}
+	if err := env.Exec.Run(context.Background(), write.Session([]byte{1}), c); !errors.Is(err, ErrPast) {
+		t.Fatalf("got %v", err)
 	}
 }

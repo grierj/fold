@@ -33,10 +33,14 @@ const (
 	BatchSize = 50
 )
 
-// ErrLimit is a leader or host past R61's daily limit for these people.
-var ErrLimit = errors.New("announce: five sent to these people today")
-
-func checkWhen(at, now time.Time) bool { return !at.Before(now) && !at.After(now.Add(Ahead)) }
+var (
+	// ErrLimit is a leader or host past R61's daily limit for these people.
+	ErrLimit = errors.New("announce: five sent to these people today")
+	// ErrPast is a time to send at that passed before it was saved.
+	ErrPast = errors.New("announce: that time has passed")
+	// ErrDateOver is a date's announcement set to go once the date is over.
+	ErrDateOver = errors.New("announce: the date is over by then")
+)
 
 // Save is an author writing a new announcement, or with UID changing their
 // own scheduled one (P16: Version). SendAt is when it goes, up to a year
@@ -64,8 +68,11 @@ func (c *Save) Apply(tx *write.Tx) error {
 	if c.SendAt.IsZero() {
 		c.SendAt = tx.Now
 	}
-	if p == nil || !ValidText(c.Subject, c.Body) || !checkWhen(c.SendAt, tx.Now) {
+	if p == nil || !ValidText(c.Subject, c.Body) || c.SendAt.After(tx.Now.Add(Ahead)) {
 		return write.ErrNotAllowed
+	}
+	if c.SendAt.Before(tx.Now) {
+		return ErrPast
 	}
 	a := c.Audience
 	var m Message
@@ -84,12 +91,15 @@ func (c *Save) Apply(tx *write.Tx) error {
 	if !a.ValidAnswers() {
 		return write.ErrNotAllowed
 	}
-	f, err := Facts(tx.Context(), tx, a, p.ID)
+	f, err := Facts(tx.Context(), tx, a, p.ID, c.SendAt)
 	if errors.Is(err, ErrNotFound) {
 		return write.ErrNotAllowed
 	}
 	if err != nil {
 		return err
+	}
+	if f.DateEnded && c.SendAt.After(tx.Now) {
+		return ErrDateOver
 	}
 	if !policy.CanAnnounce(p.Policy(), f) {
 		return write.ErrNotAllowed
@@ -160,7 +170,8 @@ func (c Cancel) Apply(tx *write.Tx) error {
 }
 
 // send sends one announcement at its time. It asks again whether its author
-// may write to those people and is within R61's limit, counted and spent
+// may write to those people (a date's must be on and not over) and is
+// within R61's limit, counted and spent
 // here, in this write; then it takes the list as it stands, keeps it in
 // recipients, and starts the batches. The audit row keeps the words, the
 // author and everyone it went to (R30).
@@ -183,7 +194,7 @@ func (c send) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(m.UID)
 	tx.Detail("author", author.UID)
-	f, err := Facts(ctx, tx, m.Audience, author.ID)
+	f, err := Facts(ctx, tx, m.Audience, author.ID, tx.Now)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
 	}
@@ -333,7 +344,7 @@ func (c *Retry) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	f, err := Facts(ctx, tx, m.Audience, p.ID)
+	f, err := Facts(ctx, tx, m.Audience, p.ID, tx.Now)
 	if err != nil || !policy.CanAnnounce(p.Policy(), f) {
 		if err == nil || errors.Is(err, ErrNotFound) {
 			err = write.ErrNotAllowed
@@ -404,7 +415,7 @@ func (c Test) Apply(tx *write.Tx) error {
 	if p == nil || !ValidText(c.Subject, c.Body) {
 		return write.ErrNotAllowed
 	}
-	f, err := Facts(tx.Context(), tx, c.Audience, p.ID)
+	f, err := Facts(tx.Context(), tx, c.Audience, p.ID, tx.Now)
 	if errors.Is(err, ErrNotFound) {
 		return write.ErrNotAllowed
 	}

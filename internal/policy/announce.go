@@ -13,18 +13,20 @@ const (
 // Announce is what deciding about an audience needs: the group (an event's
 // group, or the zero group for a church-wide event), the author's relation
 // to it, and for an event or date audience the event and whether the date
-// is cancelled.
+// is cancelled or over by the time the announcement would go.
 type Announce struct {
 	Kind          string
 	Group         Group
 	Rel           Rel
 	Event         Event
 	DateCancelled bool
+	DateEnded     bool
 }
 
 // CanAnnounce: a group's leaders and admins write to its members while it is
 // active; those running an event (its group's leaders, its hosts, admins)
-// write to its sign-ups, or to one date's while that date is on; only admins
+// write to its sign-ups, or to one date's while that date is on and not
+// over; only admins
 // write to the whole church. Nobody whose account is not active writes. It
 // is asked when an announcement is saved and again when it is sent.
 func CanAnnounce(p *Person, a Announce) bool {
@@ -37,7 +39,7 @@ func CanAnnounce(p *Person, a Announce) bool {
 	case AudienceGroup:
 		return CanScheduleEvent(p, a.Group, a.Rel)
 	case AudienceDate:
-		return !a.DateCancelled && CanManageEvent(p, a.Event, a.Group, a.Rel)
+		return !a.DateCancelled && !a.DateEnded && CanManageEvent(p, a.Event, a.Group, a.Rel)
 	case AudienceEvent:
 		return CanManageEvent(p, a.Event, a.Group, a.Rel)
 	}

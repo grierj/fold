@@ -43,7 +43,7 @@ func (a *App) newsFor(ctx context.Context, q db.Querier, f pageFacts, aud announ
 	if b.Items, err = a.news(ctx, q, f, aud.GroupID, aud.EventID, aud.DateID); err != nil {
 		return b, err
 	}
-	ok, err := mayWrite(ctx, q, f, aud)
+	ok, err := a.mayWrite(ctx, q, f, aud)
 	if ok {
 		b.Write, b.WriteLabel = writeHref(aud.Kind, uid), label
 	}
@@ -80,11 +80,11 @@ func (a *App) news(ctx context.Context, q db.Querier, f pageFacts, groupID, even
 }
 
 // mayWrite asks whether the signed-in person may write to an audience.
-func mayWrite(ctx context.Context, q db.Querier, f pageFacts, a announce.Audience) (bool, error) {
+func (a *App) mayWrite(ctx context.Context, q db.Querier, f pageFacts, aud announce.Audience) (bool, error) {
 	if f.session == nil {
 		return false, nil
 	}
-	facts, err := announce.Facts(ctx, q, a, f.session.Person.ID)
+	facts, err := announce.Facts(ctx, q, aud, f.session.Person.ID, a.clock.Now())
 	if err != nil {
 		return false, err
 	}
@@ -146,7 +146,7 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 		if err != nil {
 			return err
 		}
-		if allowed, err = mayWrite(ctx, q, c.pageFacts, c.audience); err != nil || !allowed {
+		if allowed, err = a.mayWrite(ctx, q, c.pageFacts, c.audience); err != nil || !allowed {
 			return err
 		}
 		if c.name, err = announce.Name(ctx, q, c.audience, c.Church); err != nil {
@@ -414,6 +414,10 @@ func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
 		v.Problem = limited
 		show(http.StatusUnprocessableEntity, v)
 		return
+	case errors.Is(err, announce.ErrPast), errors.Is(err, announce.ErrDateOver):
+		problem := map[bool]string{true: "Choose a time that's still to come.", false: "The date is over by then. Choose a time before it ends."}[errors.Is(err, announce.ErrPast)]
+		show(http.StatusUnprocessableEntity, a.composerView(r, c, d, map[string]string{"day": problem}))
+		return
 	case errors.Is(err, write.ErrConflict):
 		v.Problem = "This announcement changed in another window while you were editing, so your change could not be saved. Open it again to see it as it is now."
 		show(http.StatusConflict, v)
@@ -472,7 +476,7 @@ func (a *App) previewOf(c composeFacts, d draft) *preview {
 type announcementPage struct {
 	Subject, From, To, When string
 	Body                    []mail.Paragraph
-	Status                  string
+	Status, Problem         string
 	Manage                  bool
 	State, Outcome          string
 	CanEdit, CanCancel      bool
@@ -535,6 +539,7 @@ func (a *App) getAnnouncement(w http.ResponseWriter, r *http.Request) {
 	v := announcementPage{Subject: m.Subject, From: author, To: to, Body: mail.Paragraphs(m.Body), Manage: manage, State: m.State, UID: m.UID,
 		Outcome:   outcome(m.State, counts, true),
 		Status:    announceStatuses[r.URL.Query().Get("done")],
+		Problem:   map[bool]string{true: tooMany}[r.URL.Query().Get("done") == "many" && manage],
 		CanEdit:   mine && m.State == "scheduled",
 		CanCancel: manage && m.State == "scheduled",
 		CanRetry:  manage && m.State == "sent" && counts.Failed > 0,
@@ -649,7 +654,7 @@ func (a *App) postRetryAnnouncement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.limits.announce.Allow(f.session.Person.UID) {
-		http.Redirect(w, r, "/announcements/"+uid, http.StatusSeeOther)
+		http.Redirect(w, r, "/announcements/"+uid+"?done=many", http.StatusSeeOther)
 		return
 	}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), &announce.Retry{UID: uid})

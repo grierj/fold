@@ -33,7 +33,7 @@ const (
 // Answers an event or date audience may reach, and the ones it starts with.
 var (
 	Answers        = []string{policy.AnswerGoing, policy.AnswerMaybe, policy.AnswerWaiting}
-	DefaultAnswers = []string{policy.AnswerGoing, policy.AnswerWaiting}
+	DefaultAnswers = Answers // everyone signed up, as reminders reach (R58)
 )
 
 // Audience is who an announcement is for.
@@ -122,8 +122,9 @@ func byID(ctx context.Context, q db.Querier, id int64) (Message, error) {
 	return scanMessage(q.QueryRowContext(ctx, `SELECT `+messageColumns+` FROM messages WHERE id = ?`, id))
 }
 
-// Facts loads what policy needs to decide about an audience for one person.
-func Facts(ctx context.Context, q db.Querier, a Audience, personID int64) (policy.Announce, error) {
+// Facts loads what policy needs to decide about an audience for one person,
+// for an announcement going at at.
+func Facts(ctx context.Context, q db.Querier, a Audience, personID int64, at time.Time) (policy.Announce, error) {
 	f := policy.Announce{Kind: a.Kind}
 	var g groups.Group
 	var err error
@@ -147,7 +148,7 @@ func Facts(ctx context.Context, q db.Querier, a Audience, personID int64) (polic
 			if d, err = events.DateByID(ctx, q, a.DateID); err == nil && d.EventID != e.ID {
 				err = ErrNotFound
 			}
-			f.DateCancelled = d.Cancelled
+			f.DateCancelled, f.DateEnded = d.Cancelled, !d.EndsAt.After(at)
 		}
 	}
 	if err != nil || g.ID == 0 {
@@ -307,7 +308,7 @@ func Readable(ctx context.Context, q db.Querier, m Message, p *people.Person, no
 		}
 		r.Member, r.Sees = rel.Member, policy.CanSeeGroup(who, g.Policy(), rel)
 	case policy.AudienceEvent, policy.AudienceDate:
-		f, err := Facts(ctx, q, m.Audience, p.ID)
+		f, err := Facts(ctx, q, m.Audience, p.ID, now)
 		if err != nil {
 			return false, err
 		}

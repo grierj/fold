@@ -374,7 +374,9 @@ mail, and admins see both on the person.
    replaceable; the request body is size-limited and the secret compared in constant time. A hard bounce stops all
    mail to that address until an admin clears it; a spam complaint stops optional mail only
    (DEC-112, DEC-113). Admins see "Email bouncing" or "Marked our email as spam" on the person,
-   with Clear (audited). `docs/OPERATIONS.md` says what an SMTP church sees instead.
+   with Clear (audited). `docs/OPERATIONS.md` says what an SMTP church sees instead. A stopped
+   address also counts in the composer's "won't get this email" and is left out by the send and
+   by Try again, as a switch turned off is (milestone 2's `announce.Reach`).
 
 **Checks.**
 
@@ -388,8 +390,8 @@ mail, and admins see both on the person.
   a leader who lost the role before a scheduled send sends nothing; a sixth send to one audience
   in a day is refused before any list is built.
 - A: someone who left, was removed, was disabled or can no longer see the event between
-  scheduling and sending is not sent to; the page history shows each announcement only to the
-  people it was for.
+  scheduling and sending is not sent to; the page history shows each announcement only to current
+  members or sign-ups and those running it (R63).
 - A: an announcement's text is escaped everywhere, its links are only http and https, and no
   header can be injected through its subject, the author's or church's name, or the reply-to
   setting; From and Reply-To never carry a person's own address.

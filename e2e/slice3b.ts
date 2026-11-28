@@ -62,6 +62,7 @@ export async function slice3m2(page: Page) {
   await page.locator("main ul a").first().click();
   await page.getByRole("link", { name: "Write to the people signed up" }).click();
   await expect(page.getByLabel("Going")).toBeChecked();
+  await expect(page.getByLabel("Maybe")).toBeChecked();
   await expect(page.getByLabel("On the waitlist")).toBeChecked();
   await gate(page, "composer event");
 

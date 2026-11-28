@@ -440,3 +440,101 @@ func TestAScheduledSendSurvivesARestore(t *testing.T) {
 		t.Fatal("a scheduled announcement didn't go after a restore")
 	}
 }
+
+// A scheduled announcement whose people are gone by its time is refused
+// and its author told at the bell: its date cancelled or over, its event
+// deleted, its group deleted or archived. A date's announcement can't be
+// set to go after the date is over.
+func TestAScheduledSendIsRefusedWhenItsPeopleAreGone(t *testing.T) {
+	for _, c := range []struct{ name, to, change string }{
+		{"a date cancelled", "date", `UPDATE dates SET status = 'cancelled', cancelled_by = 'person'`},
+		{"a date over", "date", `UPDATE dates SET starts_at = 1795593600, ends_at = 1795597200`},
+		{"its event deleted", "event", `UPDATE events SET status = 'deleted'`},
+		{"its group deleted", "group", `UPDATE groups SET status = 'deleted'`},
+		{"its group archived", "group", `UPDATE groups SET status = 'archived'`},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, admin, event, date := publicDate(t, "")
+			mia := s.member("Mia Member", "mia@example.org")
+			answer(mia, date, "going", "date")
+			to := map[string]string{"date": "date=" + date, "event": "event=" + event, "group": "group=" + s.groupOf(event)}[c.to]
+			f := announceForm("schedule", "Supper news", "Hello")
+			if c.to != "group" {
+				f["answer"] = []string{"going"}
+			}
+			f.Set("day", "2026-11-27")
+			f.Set("time", "09:00")
+			uid := sentUID(t, admin.write(to, f))
+			s.Writer.Exec(c.change)
+			s.Clock.Advance(3 * 24 * time.Hour)
+			s.work()
+			if s.Count(t, `SELECT count(*) FROM messages WHERE uid = ? AND state = 'refused'`, uid) != 1 || s.Count(t, `SELECT count(*) FROM recipients`) != 0 {
+				t.Fatal("it went")
+			}
+			if r := admin.get("/notices"); !strings.Contains(r.body, "Supper news") {
+				t.Fatal("the author wasn't told")
+			}
+		})
+	}
+	s, admin, _, date := publicDate(t, "")
+	f := announceForm("schedule", "Too late", "Hello")
+	f["answer"] = []string{"going"}
+	f.Set("day", "2026-12-02")
+	f.Set("time", "09:00")
+	if r := admin.write("date="+date, f); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "The date is over by then") {
+		t.Fatalf("scheduled after the date: %d", r.status)
+	}
+	if s.Count(t, `SELECT count(*) FROM messages`) != 0 {
+		t.Fatal("it was saved")
+	}
+}
+
+// Someone signed up to two dates of an event is one of its people, and is
+// emailed once.
+func TestTwoDatesOneEmail(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Supper Club", "public")
+	event := s.schedule(admin, group, eventForm("Supper", "2026-12-01", "18:00", "weekly"))
+	mia := s.member("Mia Member", "mia@example.org")
+	rows, _ := s.Writer.Query(`SELECT uid FROM dates ORDER BY starts_at LIMIT 2`)
+	var dates []string
+	for rows.Next() {
+		var uid string
+		rows.Scan(&uid)
+		dates = append(dates, uid)
+	}
+	rows.Close()
+	for _, d := range dates {
+		answer(mia, d, "going", "date")
+	}
+	sent := len(s.outbox.All())
+	f := announceForm("send", "All of December", "Hello")
+	f["answer"] = []string{"going"}
+	sentUID(t, admin.write("event="+event, f))
+	s.work()
+	n := 0
+	for _, m := range s.outbox.All()[:len(s.outbox.All())-sent] {
+		if m.To == "mia@example.org" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("mailed %d times", n)
+	}
+}
+
+// Past the composer's limit, Try again says so on the page it returns to.
+func TestTryAgainPastTheLimitSaysSo(t *testing.T) {
+	s := newSite(t)
+	_, mel, _, group := studyGroup(t, s)
+	uid := sentUID(t, mel.write("group="+group, announceForm("send", "Hi", "Hello")))
+	s.work()
+	var r resp
+	for range 61 {
+		r = mel.post("/announcements/"+uid, "/announcements/"+uid+"/retry", nil)
+	}
+	if r.header.Get("Location") != "/announcements/"+uid+"?done=many" || !strings.Contains(mel.get(r.header.Get("Location")).body, "That&#39;s a lot of changes in a short time") {
+		t.Fatalf("past the limit: %s", r.header.Get("Location"))
+	}
+}

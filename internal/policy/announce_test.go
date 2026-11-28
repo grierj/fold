@@ -28,6 +28,8 @@ func TestCanAnnounce(t *testing.T) {
 		{"a leader to their event's sign-ups", leader, Announce{Kind: AudienceEvent, Group: act, Rel: lead, Event: ev}, true},
 		{"a leader to one date's", leader, Announce{Kind: AudienceDate, Group: act, Rel: lead, Event: ev}, true},
 		{"a leader to a cancelled date", leader, Announce{Kind: AudienceDate, Group: act, Rel: lead, Event: ev, DateCancelled: true}, false},
+		{"a leader to a date over by then", leader, Announce{Kind: AudienceDate, Group: act, Rel: lead, Event: ev, DateEnded: true}, false},
+		{"an admin to a date over by then", admin, Announce{Kind: AudienceDate, Event: ev, DateEnded: true}, false},
 		{"a leader to a deleted event", leader, Announce{Kind: AudienceEvent, Group: act, Rel: lead, Event: gone}, false},
 		{"a member to an event", member, Announce{Kind: AudienceEvent, Group: act, Rel: mem, Event: ev}, false},
 		{"a leader to an archived group's event", leader, Announce{Kind: AudienceEvent, Group: archived, Rel: lead, Event: ev}, false},
