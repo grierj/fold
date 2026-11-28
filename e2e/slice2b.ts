@@ -110,7 +110,7 @@ export async function milestone1b(page: Page, browser: Browser): Promise<{ zed: 
   await page.getByLabel("They are 18 or older").check();
   await page.getByRole("button", { name: "Send the invitation" }).click();
   await page.goto("/dev/outbox");
-  const zedText = await page.locator("li", { hasText: "To zed@example.org" }).first().locator("[data-outbox-text]").innerText();
+  const zedText = await page.locator("li", { hasText: "To zed@example.org" }).filter({ hasText: "/invite/" }).first().locator("[data-outbox-text]").innerText();
   const zedLink = zedText.match(/http:\/\/[^\s]+\/invite\/[A-Za-z0-9_-]{43}/)![0];
   const zed = await (await browser.newContext({ timezoneId: "America/Chicago" })).newPage();
   await watchCSP(zed);

@@ -7,6 +7,7 @@ import { milestone2b } from "./slice2d";
 import { milestone3a } from "./slice2e";
 import { milestone4a } from "./slice2f";
 import { milestone4b } from "./slice2g";
+import { slice3m1 } from "./slice3a";
 
 // Slice 2, milestone 1a: events and dates through the gates. Runs after
 // slice1.spec.ts on the same site: Pat, an admin, co-leads Sam's
@@ -125,4 +126,5 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await milestone3a(page, browser);
   await milestone4a(page, browser);
   await milestone4b(page);
+  await slice3m1(page, browser);
 });
