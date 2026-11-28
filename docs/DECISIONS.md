@@ -88,6 +88,7 @@ the code or the pull request.
 | R65 | **A restore loses email choices made since that backup**, and says so: the restore command and the restore guide warn that people may need to turn them off again. Nothing keeps them outside the backup. | 2026-11-28. Chose "Accept it, warn on restore" over keeping unsubscribes beside the database. |
 | R66 | **"Your group was deleted" is always emailed to members who had an upcoming Going or Maybe** on one of its dates, like a cancelled date (R59). Other members follow their group updates switch. | 2026-11-28. Chose "Yes, always for them" over always for every member and over following the switch. |
 | R67 | **Announcements and reminders go on Postmark's broadcast stream**; everything else stays transactional. Setup and the admin email settings ask for the broadcast stream's name (Postmark's default is "broadcast"). | 2026-11-28. Chose "Broadcast stream, one setup step" over sending everything as transactional. |
+| R68 | **A date is reminded once**: the people signed up when its reminder time comes get it; someone who answers after that gets no reminder of their own. | 2026-11-28. Chose "No, once per date" over reminding later sign-ups at the next sweep. |
 
 Standing yardsticks, in Grier's words from the Fold work. They apply to every design choice.
 
