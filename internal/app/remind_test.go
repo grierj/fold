@@ -233,6 +233,39 @@ func TestGoneDatesSendNothing(t *testing.T) {
 	}
 }
 
+// HAZARDS 2, DEC-28: a date of an invite-only group's event opened to
+// everyone reminds the outsider going to it as its page shows it: the
+// event's title and place, the video link for Going, and the date's page,
+// never the group, its leaders or the event's description.
+func TestAnOpenedDateRemindsWithoutTheGroup(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	mel := s.member("Mel Leader", "mel@example.org")
+	group := s.start(mel, "Elders Prayer", "invite_only")
+	admin.post("/admin/groups", "/admin/groups/"+group+"/approve", nil)
+	f := eventForm("Prayer night", "2026-12-01", "18:00", "once")
+	f.Set("visibility", "invite_only")
+	f.Set("video", "https://meet.example.org/prayer")
+	event := s.schedule(mel, group, f)
+	date := firstDate(mel.get("/events/" + event).body)
+	open := "/dates/" + date + "/open"
+	mel.post(open, open, url.Values{"visibility": {"public"}, "reason": {"Our open night."}})
+	mia := s.member("Mia Outsider", "mia@example.org")
+	answer(mia, date, "going", "date")
+	sent := len(s.outbox.All())
+	s.remindAt("2026-11-30T18:00")
+	m := s.reminders(sent)["mia@example.org"]
+	if !strings.Contains(m.Text, "You're going to “Prayer night”") || !strings.Contains(m.Text, "Where: Room 4 & the hall") ||
+		!strings.Contains(m.Text, "meet.example.org/prayer") || !strings.Contains(m.Text, "/dates/"+date) {
+		t.Fatalf("the opened date's reminder: %s", m.Text)
+	}
+	for _, leak := range []string{"Elders Prayer", group, event, "Mel Leader", "Bring a Bible", "Our open night"} {
+		if strings.Contains(m.Subject+m.Text+m.HTML, leak) {
+			t.Errorf("the reminder shows %q", leak)
+		}
+	}
+}
+
 // A date made, or brought back, after its reminder time but before it
 // begins is reminded at the next sweep.
 func TestALateDateIsRemindedAtTheNextSweep(t *testing.T) {

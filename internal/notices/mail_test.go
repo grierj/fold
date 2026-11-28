@@ -237,6 +237,32 @@ func TestDailyCaps(t *testing.T) {
 	}
 }
 
+// Reminders count toward OptionalPerDay with the notices: past it, an
+// optional notice queues no email, and the bell still has it.
+func TestRemindersCountTowardTheOptionalCap(t *testing.T) {
+	env := testenv.New(t)
+	person(t, env, 1, "active", false)
+	for _, q := range []string{
+		`INSERT INTO events (id, uid, title, visibility, zone, starts_local, minutes, repeat, created_at, updated_at) VALUES (1, 'e1', 'Supper', 'church', 'America/Boise', '2026-12-01T18:00', 60, 'weekly', 0, 0)`,
+		`INSERT INTO dates (id, uid, event_id, day, starts_at, ends_at, starts_local) VALUES (1, 'd1', 1, '2026-12-01', 0, 0, '2026-12-01T18:00')`,
+	} {
+		if _, err := env.Writer.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range OptionalPerDay {
+		env.Writer.Exec(`INSERT INTO dates (id, uid, event_id, day, starts_at, ends_at, starts_local) VALUES (?, ?, 1, ?, 0, 0, '')`, i+2, "d"+strconv.Itoa(i+2), strconv.Itoa(i))
+		env.Writer.Exec(`INSERT INTO reminders (id, date_id, person_id, state) VALUES (?, ?, 1, 'queued')`, i+1, i+2)
+		env.Writer.Exec(`INSERT INTO jobs (kind, ref, run_at, created_at) VALUES (?, ?, 0, ?)`, JobReminder, i+1, env.Clock.Now().Unix())
+	}
+	if err := env.Exec.Run(context.Background(), write.System(), add{{PersonID: 1, Kind: HostNamed}}); err != nil {
+		t.Fatal(err)
+	}
+	if env.Count(t, `SELECT count(*) FROM jobs WHERE kind = ?`, JobOptionalMail) != 0 || env.Count(t, `SELECT count(*) FROM notices`) != 1 {
+		t.Fatal("an optional notice past the day's reminders emailed")
+	}
+}
+
 // An unsubscribe link lasts UnsubscribeLife; the nightly cleanup deletes
 // older ones, and a younger one stays.
 func TestOldUnsubscribeLinksAreCleanedUp(t *testing.T) {
