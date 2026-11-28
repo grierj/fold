@@ -111,7 +111,7 @@ type composeFacts struct {
 // (or the church), or from the announcement being edited, and asks policy;
 // anyone who may not write to it gets the not-found page. With preview set
 // it counts R61's limit and, within it, builds the list.
-func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, preview bool) (composeFacts, bool) {
+func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, preview bool, answers []string) (composeFacts, bool) {
 	var c composeFacts
 	allowed := false
 	vals := r.URL.Query()
@@ -145,10 +145,13 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 		if c.back == "" {
 			c.back = "/announcements/" + c.message.UID
 		}
-		if !preview {
+		if c.audience.Kind == policy.AudienceEvent || c.audience.Kind == policy.AudienceDate {
+			c.audience.Answers = answers
+		}
+		if !preview || !c.audience.ValidAnswers() {
 			return nil
 		}
-		if c.sentDay, err = announce.SentToday(ctx, q, c.session.Person.ID, c.audience, a.clock.Now()); err != nil || !policy.WithinAnnounceLimit(c.session.Person.Policy(), c.sentDay) {
+		if c.sentDay, err = announce.SentToday(ctx, q, c.session.Person.ID, c.audience, true, a.clock.Now()); err != nil || !policy.WithinAnnounceLimit(c.session.Person.Policy(), c.sentDay) {
 			return err
 		}
 		c.reach, err = announce.Reach(ctx, q, c.audience, a.clock.Now())
@@ -306,7 +309,7 @@ func sendAt(d draft, loc *time.Location, now time.Time, errs map[string]string) 
 }
 
 func (a *App) getCompose(w http.ResponseWriter, r *http.Request) {
-	c, ok := a.loadCompose(w, r, false, false)
+	c, ok := a.loadCompose(w, r, false, false, nil)
 	if !ok {
 		return
 	}
@@ -315,7 +318,7 @@ func (a *App) getCompose(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) getEditCompose(w http.ResponseWriter, r *http.Request) {
-	c, ok := a.loadCompose(w, r, true, false)
+	c, ok := a.loadCompose(w, r, true, false, nil)
 	if !ok {
 		return
 	}
@@ -335,7 +338,7 @@ func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
 	r.ParseForm()
 	action := r.PostFormValue("action")
 	d, errs := readDraft(r)
-	c, ok := a.loadCompose(w, r, editing, action == "preview" && len(errs) == 0)
+	c, ok := a.loadCompose(w, r, editing, action == "preview" && len(errs) == 0, d.answers)
 	if !ok {
 		return
 	}

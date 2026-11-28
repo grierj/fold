@@ -159,15 +159,18 @@ func Facts(ctx context.Context, q db.Querier, a Audience, personID int64) (polic
 }
 
 // SentToday counts the announcements an author sent in the last day to the
-// people of an audience's group or event, for R61's limit.
-func SentToday(ctx context.Context, q db.Querier, authorID int64, a Audience, now time.Time) (int, error) {
+// people of an audience's group or event, for R61's limit. With due it
+// also counts those of theirs due to go now but not sent yet, as a new
+// one to go now must.
+func SentToday(ctx context.Context, q db.Querier, authorID int64, a Audience, due bool, now time.Time) (int, error) {
 	key, id := "event_id", a.EventID
 	if a.Kind == policy.AudienceGroup {
 		key, id = "group_id", a.GroupID
 	}
 	var n int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM messages WHERE author_id = ? AND state = 'sent' AND sent_at > ? AND `+key+` = ?`,
-		authorID, now.Add(-24*time.Hour).Unix(), id).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM messages WHERE author_id = ? AND `+key+` = ?
+		AND ((state = 'sent' AND sent_at > ?) OR (? AND state = 'scheduled' AND send_at <= ?))`,
+		authorID, id, now.Add(-24*time.Hour).Unix(), due, now.Unix()).Scan(&n)
 	return n, err
 }
 

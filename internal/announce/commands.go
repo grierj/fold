@@ -92,7 +92,7 @@ func (c *Save) Apply(tx *write.Tx) error {
 		return write.ErrNotAllowed
 	}
 	if !c.SendAt.After(tx.Now) {
-		n, err := SentToday(tx.Context(), tx, p.ID, a, tx.Now)
+		n, err := SentToday(tx.Context(), tx, p.ID, a, true, tx.Now)
 		if err != nil {
 			return err
 		}
@@ -187,7 +187,7 @@ func (c send) Apply(tx *write.Tx) error {
 	if err != nil || !policy.CanAnnounce(author.Policy(), f) {
 		return refuse(tx, m, "right")
 	}
-	n, err := SentToday(ctx, tx, author.ID, m.Audience, tx.Now)
+	n, err := SentToday(ctx, tx, author.ID, m.Audience, false, tx.Now)
 	if err != nil {
 		return err
 	}
