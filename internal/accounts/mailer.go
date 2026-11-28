@@ -379,6 +379,7 @@ func (m *Mailer) SendAnnouncementTest(ctx context.Context, j write.Job) error {
 		return err
 	}
 	e := announcement(s, name, "Test: "+w.Subject, w.Body)
+	e.Broadcast = false // a test to its author alone, without the foot only real recipients get
 	e.After = []string{"This is a test, sent only to you. The people it goes to also get a line saying why they got it, and a link to turn these emails off."}
 	return m.send(ctx, s, to, e)
 }

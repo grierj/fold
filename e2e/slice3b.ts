@@ -35,6 +35,10 @@ export async function slice3m2(page: Page) {
   await page.getByRole("button", { name: "Schedule it" }).click();
   await expect(page.getByText("Your announcement is scheduled.")).toBeVisible();
   await gate(page, "announcement scheduled");
+  await page.getByRole("button", { name: "Cancel it" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await gate(page, "announcement cancel dialog");
+  await page.getByRole("dialog").getByRole("button", { name: "Keep it" }).click();
   await page.getByRole("link", { name: "Change it" }).click();
   await expect(page.getByRole("heading", { name: "Change your announcement" })).toBeVisible();
   await gate(page, "composer edit");
@@ -52,6 +56,14 @@ export async function slice3m2(page: Page) {
   await page.getByRole("link", { name: "Tuesday Bible Study" }).first().click();
   await expect(page.getByRole("link", { name: "Room change tonight" })).toBeVisible();
   await gate(page, "group announcements");
+
+  // An event's people: who answered what.
+  await page.goto("/admin/events");
+  await page.locator("main ul a").first().click();
+  await page.getByRole("link", { name: "Write to the people signed up" }).click();
+  await expect(page.getByLabel("Going")).toBeChecked();
+  await expect(page.getByLabel("On the waitlist")).toBeChecked();
+  await gate(page, "composer event");
 
   await page.goto("/admin/requests");
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Announcements" }).click();

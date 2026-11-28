@@ -57,12 +57,17 @@ func (a *App) news(ctx context.Context, q db.Querier, f pageFacts, groupID, even
 	if who == nil {
 		return nil, nil
 	}
-	list, err := announce.Sent(ctx, q, groupID, eventID, dateID, 10)
+	// Filtered before limiting (docs/HAZARDS.md section 2): another date's
+	// announcements must not crowd out this viewer's.
+	list, err := announce.Sent(ctx, q, groupID, eventID, dateID, 200)
 	if err != nil {
 		return nil, err
 	}
 	var out []newsItem
 	for _, m := range list {
+		if len(out) == 10 {
+			break
+		}
 		ok, err := announce.Readable(ctx, q, m.Message, &who.Person, a.clock.Now())
 		if err != nil {
 			return nil, err
@@ -105,15 +110,17 @@ type composeFacts struct {
 	message  announce.Message
 	sentDay  int // announcements the author sent these people in the last day
 	reach    []announce.Reached
+	tooMany  bool // the composer's own limit, spent before the list is built
 }
 
 // loadCompose reads the composer's audience from a group, event or date uid
 // (or the church), or from the announcement being edited, and asks policy;
-// anyone who may not write to it gets the not-found page. With preview set
-// it counts R61's limit and, within it, builds the list.
+// anyone who may not write to it gets the not-found page, and an author
+// editing one that has gone goes to its page. With preview set it spends
+// the composer's limit and counts R61's, and within both builds the list.
 func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, preview bool, answers []string) (composeFacts, bool) {
 	var c composeFacts
-	allowed := false
+	allowed, gone := false, false
 	vals := r.URL.Query()
 	if r.Method == http.MethodPost {
 		vals = r.PostForm
@@ -126,7 +133,10 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 		}
 		if editing {
 			c.message, err = announce.ByUID(ctx, q, r.PathValue("uid"))
-			if errors.Is(err, announce.ErrNotFound) || (err == nil && (c.message.AuthorID != c.session.Person.ID || c.message.State != "scheduled")) {
+			if errors.Is(err, announce.ErrNotFound) || (err == nil && c.message.AuthorID != c.session.Person.ID) {
+				return nil
+			}
+			if gone = err == nil && c.message.State != "scheduled"; gone {
 				return nil
 			}
 			c.audience = c.message.Audience
@@ -151,6 +161,9 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 		if !preview || !c.audience.ValidAnswers() {
 			return nil
 		}
+		if c.tooMany = !a.limits.announce.Allow(c.session.Person.UID); c.tooMany {
+			return nil
+		}
 		if c.sentDay, err = announce.SentToday(ctx, q, c.session.Person.ID, c.audience, true, a.clock.Now()); err != nil || !policy.WithinAnnounceLimit(c.session.Person.Policy(), c.sentDay) {
 			return err
 		}
@@ -161,15 +174,17 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 		a.serverError(w, r, err)
 		return c, false
 	}
-	if c.session == nil {
+	switch {
+	case c.session == nil:
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
-		return c, false
-	}
-	if !allowed {
+	case gone:
+		http.Redirect(w, r, "/announcements/"+c.message.UID, http.StatusSeeOther)
+	case !allowed:
 		a.notFound(w, r)
-		return c, false
+	default:
+		return c, true
 	}
-	return c, true
+	return c, false
 }
 
 // audienceOf is the audience a composer's address names, where it came
@@ -362,7 +377,7 @@ func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
 		return
 	}
 	v := a.composerView(r, c, d, nil)
-	if !a.limits.announce.Allow(c.session.Person.UID) {
+	if c.tooMany || (action != "preview" && !a.limits.announce.Allow(c.session.Person.UID)) {
 		v.Problem = tooMany
 		show(http.StatusUnprocessableEntity, v)
 		return

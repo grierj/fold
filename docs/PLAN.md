@@ -409,7 +409,9 @@ mail, and admins see both on the person.
   unsubscribe button turns off just that kind.
 - P: a bounce from a made-up address on the real Postmark account shows on the person.
 
-**Size.** About 4,000 lines, leaving room under the 35,000 ceiling (R53) for slice 4.
+**Size.** About 4,000 lines, leaving room under the 35,000 ceiling (R53) for slice 4. Measured
+2026-11-28: milestone 1 took about 900 and milestone 2 about 2,100, so 23,100 of 35,000 are used
+with milestones 3 and 4 still to come.
 
 **Rests on.** R30, R36 (amended by R56), R44 (amended by R62), R54 to R64, P13, and the rest of "Notices,
 announcements and email" in the decisions.

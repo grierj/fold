@@ -66,19 +66,29 @@ func TestALeaderWritesToTheGroup(t *testing.T) {
 	if r := mel.get("/groups/" + group); !strings.Contains(r.body, `href="/announcements/new?group=`+group+`"`) {
 		t.Fatal("no way to write from the group page")
 	}
+	bo := s.member("Bo Leaver", "bo@example.org")
+	bo.post("/groups/"+group, "/groups/"+group+"/join", nil)
+	rob := s.member("Rob Removed", "rob@example.org")
+	rob.post("/groups/"+group, "/groups/"+group+"/join", nil)
 	body := "Hi all,\nbring a friend.\n\nDetails: https://example.org/study?week=2 <b>bold</b> javascript:alert(1)"
+	before := len(s.outbox.All())
 	r := mel.write("group="+group, announceForm("preview", "This week", body))
-	if !strings.Contains(r.body, "Who it will reach") || !strings.Contains(r.body, "Ann Member") || !strings.Contains(r.body, "2 people.") {
+	if !strings.Contains(r.body, "Who it will reach") || !strings.Contains(r.body, "Bo Leaver") || !strings.Contains(r.body, "4 people.") {
 		t.Fatalf("preview: %s", between(r.body, "<main", "</main>"))
 	}
 	if !strings.Contains(r.body, `<a href="https://example.org/study?week=2" rel="noopener noreferrer">`) || strings.Contains(r.body, "<b>bold") || strings.Contains(r.body, `href="javascript`) {
 		t.Fatalf("the preview's text: %s", between(r.body, "Preview", "Who it will reach"))
 	}
-	if len(s.outbox.All()) != 0 && s.Count(t, `SELECT count(*) FROM messages`) != 0 {
+	s.work()
+	if len(s.outbox.All()) != before || s.Count(t, `SELECT count(*) FROM messages`) != 0 {
 		t.Fatal("a preview saved or sent something")
 	}
+	// Between the preview and the send one joins, one leaves, and one is
+	// removed: the send takes the list as it stands then.
 	joe := s.member("Joe Joiner", "joe@example.org")
 	joe.post("/groups/"+group, "/groups/"+group+"/join", nil)
+	bo.post("/groups/"+group, "/groups/"+group+"/leave", nil)
+	mel.post("/groups/"+group+"/members", "/groups/"+group+"/members/"+personUID(s, "rob@example.org")+"/remove", nil)
 	sent := len(s.outbox.All())
 	uid := sentUID(t, mel.write("group="+group, announceForm("send", "This week", body)))
 	s.work()
@@ -87,7 +97,7 @@ func TestALeaderWritesToTheGroup(t *testing.T) {
 	for _, m := range got {
 		to[m.To] = m
 	}
-	if len(to) != 3 || to["joe@example.org"].Subject == "" || to["ann@example.org"].Subject != "This week" {
+	if len(to) != 3 || to["joe@example.org"].Subject == "" || to["ann@example.org"].Subject != "This week" || to["bo@example.org"].Subject != "" || to["rob@example.org"].Subject != "" {
 		t.Fatalf("sent to %v", keys(to))
 	}
 	m := to["ann@example.org"]
@@ -153,13 +163,16 @@ func TestGroupAnnouncementsShowToCurrentMembers(t *testing.T) {
 // goes.
 func TestAScheduledSendChecksAgain(t *testing.T) {
 	s := newSite(t)
-	admin, mel, _, group := studyGroup(t, s)
+	admin, mel, ann, group := studyGroup(t, s)
 	f := announceForm("schedule", "Tomorrow", "See you")
 	f.Set("day", "2026-11-26")
 	f.Set("time", "09:00")
 	uid := sentUID(t, mel.write("group="+group, f))
 	if r := mel.get("/announcements/" + uid); !strings.Contains(r.body, "Scheduled for") || !strings.Contains(r.body, "Change it") {
 		t.Fatalf("the scheduled page: %s", between(r.body, "<main", "</main>"))
+	}
+	if r := ann.get("/announcements/" + uid); r.status != http.StatusNotFound || strings.Contains(ann.get("/groups/"+group).body, "Tomorrow") {
+		t.Fatal("a member reads one not sent yet")
 	}
 	edit := "/announcements/" + uid + "/edit"
 	f.Set("subject", "Tomorrow, changed")
@@ -197,6 +210,9 @@ func TestAScheduledSendChecksAgain(t *testing.T) {
 	s.work()
 	if n := s.Count(t, `SELECT count(*) FROM messages WHERE uid = ? AND state = 'cancelled'`, c); n != 1 || s.Count(t, `SELECT count(*) FROM recipients`) != 0 {
 		t.Fatal("a cancelled announcement went")
+	}
+	if r := admin2.get("/announcements/" + c + "/edit"); r.header.Get("Location") != "/announcements/"+c {
+		t.Fatalf("editing a cancelled one: %d %s", r.status, r.header.Get("Location"))
 	}
 }
 
@@ -289,6 +305,21 @@ func TestEventAudiencesAndGuests(t *testing.T) {
 	}
 	if r := s.member("Pia Passer", "pia@example.org").get("/dates/" + date); strings.Contains(r.body, "Parking") {
 		t.Fatal("someone not signed up reads it")
+	}
+}
+
+// HAZARDS 2: someone signed up who can no longer see the date, here a
+// public event made invite-only, is not reached, guest or member.
+func TestAnEventMadePrivateReachesOnlyThoseWhoSeeIt(t *testing.T) {
+	s, admin, _, date := publicDate(t, "")
+	s.guestGoing(date, "Gina Guest", "gina@example.org")
+	mia := s.member("Mia Member", "mia@example.org")
+	answer(mia, date, "going", "date")
+	s.Writer.Exec(`UPDATE events SET visibility = 'invite_only'`)
+	f := announceForm("preview", "Parking", "Park at the back.")
+	f["answer"] = []string{"going"}
+	if r := admin.write("date="+date, f); strings.Contains(r.body, "Gina Guest") || strings.Contains(r.body, "Mia Member") || !strings.Contains(r.body, "Nobody, right now.") {
+		t.Fatalf("reached people who can't see it: %s", between(r.body, "Who it will reach", "</section>"))
 	}
 }
 
