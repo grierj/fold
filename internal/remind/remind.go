@@ -8,7 +8,10 @@ package remind
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
+	"math"
 	"strings"
 	"time"
 
@@ -35,8 +38,12 @@ const (
 	JobMail = notices.JobReminder
 
 	Every = 5 * time.Minute
-	// SweepDates is how many dates one sweep's write takes.
+	// One sweep's write reads at most SweepChunk dates and takes at most
+	// SweepDates of them. A window holding more queues the next write from
+	// where it stopped, so a date late in a long window is still reached by
+	// the same sweep, a chunk per write.
 	SweepDates = 20
+	SweepChunk = 200
 	// BatchSize is how many email jobs one write makes, as for an
 	// announcement.
 	BatchSize = announce.BatchSize
@@ -52,28 +59,45 @@ type Secret struct {
 	Manage      string `json:"m,omitempty"`
 }
 
-// dueQuery is the dates that may be due: only those not yet taken that
-// begin within the longest reminder's lead, which dates_to_remind holds by
-// their start.
+// dueQuery reads the dates that may be due, a chunk at a time in the order
+// of their start: only those not yet taken that begin within the longest
+// reminder's lead, after the cursor (a start and a date id), which
+// dates_to_remind holds by their start.
 const dueQuery = `SELECT d.id, d.event_id, d.starts_at, d.starts_local, e.remind, e.zone, e.status = 'active', coalesce(g.status, 'active') = 'active'
 	FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id
-	WHERE d.reminded_at IS NULL AND d.status = 'scheduled' AND d.starts_at > ? AND d.starts_at <= ?
-	ORDER BY d.starts_at, d.id`
+	WHERE d.reminded_at IS NULL AND d.status = 'scheduled' AND (d.starts_at, d.id) > (?, ?) AND d.starts_at <= ?
+	ORDER BY d.starts_at, d.id LIMIT ?`
 
-// sweep takes the reminders of the dates that are due. It is upkeep (R19):
+// sweep takes the reminders of the dates that are due, from the start of
+// the window or, continuing one, after the date After. It is upkeep (R19):
 // nobody acted.
-type sweep struct{}
+type sweep struct{ After int64 }
 
 func (sweep) Action() string { return "reminder.sweep" }
 func (sweep) Upkeep()        {}
 
-func (sweep) Apply(tx *write.Tx) error {
-	rows, err := tx.Query(dueQuery, tx.Now.Unix(), tx.Now.Add(events.RemindLead).Unix())
+func (c sweep) Apply(tx *write.Tx) error {
+	from, fromID := tx.Now.Unix(), int64(math.MaxInt64)
+	if c.After != 0 {
+		var starts int64
+		err := tx.QueryRow(`SELECT starts_at FROM dates WHERE id = ?`, c.After).Scan(&starts)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if starts > from {
+			from, fromID = starts, c.After
+		}
+	}
+	type date struct {
+		id, event int64
+		starts    time.Time
+		due       bool
+	}
+	rows, err := tx.Query(dueQuery, from, fromID, tx.Now.Add(events.RemindLead).Unix(), SweepChunk)
 	if err != nil {
 		return err
 	}
-	type date struct{ id, event int64 }
-	var due []date
+	var chunk []date
 	for rows.Next() {
 		var d date
 		var starts int64
@@ -83,34 +107,56 @@ func (sweep) Apply(tx *write.Tx) error {
 			rows.Close()
 			return err
 		}
-		loc, err := events.LoadZone(zone)
-		if err != nil {
-			continue // a zone this build no longer knows: its dates are left alone
+		d.starts = time.Unix(starts, 0)
+		// A zone this build no longer knows leaves its dates alone.
+		if loc, err := events.LoadZone(zone); err == nil {
+			at, on := events.RemindAt(choice, d.starts, local, loc)
+			rd.Off = !on
+			d.due = policy.ReminderDue(rd, at, tx.Now)
 		}
-		at, on := events.RemindAt(choice, time.Unix(starts, 0), local, loc)
-		if policy.ReminderDue(rd, on, at, tx.Now) {
-			due = append(due, d)
-		}
+		chunk = append(chunk, d)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	if len(due) == 0 {
+	var next int64 // the date the next write continues after, or none
+	if len(chunk) == SweepChunk {
+		next = chunk[len(chunk)-1].id
+	}
+	taken := 0
+	for _, d := range chunk {
+		if !d.due {
+			continue
+		}
+		var err error
+		if policy.ReminderTooLate(d.starts, tx.Now) {
+			err = mark(tx, d.id)
+		} else {
+			err = take(tx, d.event, d.id)
+		}
+		if err != nil {
+			return err
+		}
+		if taken++; taken == SweepDates {
+			next = d.id
+			break
+		}
+	}
+	if next != 0 {
+		if err := tx.Enqueue(write.NewJob{Kind: JobSweep, Ref: next}); err != nil {
+			return err
+		}
+	} else if taken == 0 {
 		return write.ErrNothing
 	}
-	if len(due) > SweepDates {
-		due = due[:SweepDates]
-		if err := tx.Enqueue(write.NewJob{Kind: JobSweep}); err != nil {
-			return err
-		}
-	}
-	for _, d := range due {
-		if err := take(tx, d.event, d.id); err != nil {
-			return err
-		}
-	}
 	return nil
+}
+
+// mark records a date's reminders as taken.
+func mark(tx *write.Tx, dateID int64) error {
+	_, err := tx.Exec(`UPDATE dates SET reminded_at = ? WHERE id = ?`, tx.Now.Unix(), dateID)
+	return err
 }
 
 // take keeps a date's list as it stands: those Going, Maybe or waiting who
@@ -131,7 +177,7 @@ func take(tx *write.Tx, eventID, dateID int64) error {
 			return err
 		}
 	}
-	if _, err := tx.Exec(`UPDATE dates SET reminded_at = ? WHERE id = ?`, tx.Now.Unix(), dateID); err != nil {
+	if err := mark(tx, dateID); err != nil {
 		return err
 	}
 	if len(list) == 0 {
@@ -231,12 +277,14 @@ func (c Delivered) Apply(tx *write.Tx) error {
 	return err
 }
 
-// Sweep runs the sweep now, as its job does.
+// Sweep runs the sweep now from the start of the window, as its recurring
+// job does; the writes it queues read the rest.
 func Sweep(ctx context.Context, e *write.Executor) error { return e.Run(ctx, write.System(), sweep{}) }
 
-// Handlers are the sweep's and the batches' jobs.
+// Handlers are the sweep's and the batches' jobs. A sweep's ref is the date
+// it continues after, or 0 for the start.
 func Handlers(e *write.Executor, r *write.Runner) {
-	r.Handle(JobSweep, func(ctx context.Context, _ write.Job) error { return Sweep(ctx, e) })
+	r.Handle(JobSweep, func(ctx context.Context, j write.Job) error { return e.Run(ctx, write.System(), sweep{j.Ref}) })
 	r.Handle(JobBatch, func(ctx context.Context, j write.Job) error { return e.Run(ctx, write.System(), batch{j.Ref}) })
 }
 
@@ -288,7 +336,7 @@ func ForMail(ctx context.Context, q db.Querier, id int64, now time.Time) (Mail, 
 		return m, false, err
 	}
 	sees := policy.CanSeeDate(p.Policy(), m.Event.Policy(host), m.Date.Visibility, g.Policy(), rel)
-	m.Kind = policy.ReminderFor(m.Answer, sees, policy.RemindDate{Cancelled: m.Date.Cancelled, Started: !m.Date.StartsAt.After(now),
+	m.Kind = policy.ReminderFor(m.Answer, sees, policy.RemindDate{Off: m.Event.Remind == events.RemindOff, Cancelled: m.Date.Cancelled, Started: !m.Date.StartsAt.After(now),
 		EventActive: m.Event.Status == policy.EventActive, GroupActive: m.Event.ChurchWide() || g.Status == policy.GroupActive})
 	if m.Kind == policy.ReminderWaiting {
 		m.Place, err = answers.Place(ctx, q, dateID, p.ID)

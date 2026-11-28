@@ -11,21 +11,28 @@ func TestReminderDue(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		d    RemindDate
-		on   bool
 		due  time.Time
 		want bool
 	}{
-		{"at its time", on, true, now, true},
-		{"after its time, before the date", on, true, now.Add(-30 * time.Hour), true},
-		{"before its time", on, true, now.Add(time.Minute), false},
-		{"its choice off", on, false, now, false},
-		{"cancelled", RemindDate{Cancelled: true, EventActive: true, GroupActive: true}, true, now, false},
-		{"begun", RemindDate{Started: true, EventActive: true, GroupActive: true}, true, now, false},
-		{"its event deleted", RemindDate{GroupActive: true}, true, now, false},
-		{"its group archived or deleted", RemindDate{EventActive: true}, true, now, false},
+		{"at its time", on, now, true},
+		{"after its time, before the date", on, now.Add(-30 * time.Hour), true},
+		{"before its time", on, now.Add(time.Minute), false},
+		{"its choice off", RemindDate{Off: true, EventActive: true, GroupActive: true}, now, false},
+		{"cancelled", RemindDate{Cancelled: true, EventActive: true, GroupActive: true}, now, false},
+		{"begun", RemindDate{Started: true, EventActive: true, GroupActive: true}, now, false},
+		{"its event deleted", RemindDate{GroupActive: true}, now, false},
+		{"its group archived or deleted", RemindDate{EventActive: true}, now, false},
 	} {
-		if got := ReminderDue(c.d, c.on, c.due, now); got != c.want {
+		if got := ReminderDue(c.d, c.due, now); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+	for _, c := range []struct {
+		before time.Duration
+		want   bool
+	}{{2 * time.Hour, false}, {RemindLatest, false}, {RemindLatest - time.Minute, true}, {time.Minute, true}} {
+		if got := ReminderTooLate(now.Add(c.before), now); got != c.want {
+			t.Errorf("%v before its start: too late %v", c.before, got)
 		}
 	}
 }
@@ -52,6 +59,8 @@ func TestReminderFor(t *testing.T) {
 		{AnswerGoing, true, RemindDate{Started: true, EventActive: true, GroupActive: true}, ReminderNone},
 		{AnswerGoing, true, RemindDate{Cancelled: true, EventActive: true, GroupActive: true}, ReminderNone},
 		{AnswerGoing, true, RemindDate{EventActive: true}, ReminderNone},
+		{AnswerGoing, true, RemindDate{Off: true, EventActive: true, GroupActive: true}, ReminderNone},
+		{AnswerWaiting, true, RemindDate{Off: true, EventActive: true, GroupActive: true}, ReminderNone},
 	} {
 		if got := ReminderFor(c.answer, c.sees, c.d); got != c.want {
 			t.Errorf("%q sees=%v %+v: %q, want %q", c.answer, c.sees, c.d, got, c.want)

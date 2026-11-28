@@ -8,26 +8,36 @@ import "time"
 
 // RemindDate is a date as its reminder sees it.
 type RemindDate struct {
+	Off         bool // the event's reminder choice is off
 	Cancelled   bool
 	Started     bool
 	EventActive bool // the event is not deleted
 	GroupActive bool // its group is active; true for a church-wide event
 }
 
-// DateReminds: a date reminds while it is on and has not begun, in an event
-// not deleted, whose group is active. An archived or deleted group's dates
-// send nothing, though its leaders still see them.
+// DateReminds: a date reminds while its event's choice is on, and it is on
+// and has not begun, in an event not deleted, whose group is active. An
+// archived or deleted group's dates send nothing, though its leaders still
+// see them; nor does a date whose reminders were turned off after its list
+// was taken.
 func DateReminds(d RemindDate) bool {
-	return !d.Cancelled && !d.Started && d.EventActive && d.GroupActive
+	return !d.Off && !d.Cancelled && !d.Started && d.EventActive && d.GroupActive
 }
 
 // ReminderDue: a date not yet reminded has its reminders taken by the first
-// sweep at or after their time, so a date made, brought back or turned on
-// after that time but before it begins is reminded at the next sweep. on is
-// false when the event's choice is off.
-func ReminderDue(d RemindDate, on bool, due, now time.Time) bool {
-	return on && !now.Before(due) && DateReminds(d)
+// sweep at or after their time (R68), so a date made, brought back or turned
+// on after that time but before it begins is taken at the next sweep.
+func ReminderDue(d RemindDate, due, now time.Time) bool {
+	return !now.Before(due) && DateReminds(d)
 }
+
+// RemindLatest is how close to its start a reminder may still go. A date
+// taken later than that, made or turned on too late, sends none and counts
+// as reminded.
+const RemindLatest = 30 * time.Minute
+
+// ReminderTooLate: the date begins less than RemindLatest from now.
+func ReminderTooLate(starts, now time.Time) bool { return starts.Sub(now) < RemindLatest }
 
 // What one person's reminder is.
 const (

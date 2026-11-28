@@ -293,6 +293,57 @@ func TestALateDateIsRemindedAtTheNextSweep(t *testing.T) {
 	}
 }
 
+// A date made, or its reminders turned on, under half an hour before it
+// begins gets no reminder, and is never looked at again.
+func TestATooLateReminderIsNotSent(t *testing.T) {
+	s := newSite(t)
+	s.Clock.Set(time.Date(2026, 12, 2, 0, 40, 0, 0, time.UTC)) // Tue, Dec 1, 5:40 pm in Boise
+	admin := s.finishSetup()
+	group := s.start(admin, "Supper Club", "public")
+	event := s.schedule(admin, group, eventForm("Supper", "2026-12-01", "18:00", "once"))
+	date := firstDate(admin.get("/events/" + event).body)
+	answer(s.member("Mia Going", "mia@example.org"), date, "going", "date")
+	sent := len(s.outbox.All())
+	s.remindAt("2026-12-01T17:45")
+	s.remindAt("2026-12-01T17:50")
+	if got := s.reminders(sent); len(got) != 0 || s.Count(t, `SELECT count(*) FROM dates WHERE uid = ? AND reminded_at IS NOT NULL`, date) != 1 ||
+		s.Count(t, `SELECT count(*) FROM reminders`) != 0 {
+		t.Fatal("a reminder went under half an hour before the date, or the date wasn't marked")
+	}
+
+	s, _, _, date = reminderEvent(t, "")
+	answer(s.member("Mia Going", "mia@example.org"), date, "going", "date")
+	s.Writer.Exec(`UPDATE events SET remind = 'off'`)
+	sent = len(s.outbox.All())
+	s.remindAt("2026-11-30T18:00")
+	s.Writer.Exec(`UPDATE events SET remind = '1d'`)
+	s.remindAt("2026-12-01T17:40")
+	if got := s.reminders(sent); len(got) != 0 || s.Count(t, `SELECT count(*) FROM dates WHERE reminded_at IS NOT NULL`) != 1 {
+		t.Fatal("reminders turned on too late went")
+	}
+}
+
+// Turning an event's reminders off stops the ones already taken that have
+// not gone yet, here waiting for a retry.
+func TestTurningRemindersOffStopsTheirMail(t *testing.T) {
+	s, admin, event, date := reminderEvent(t, "")
+	answer(s.member("Mia Going", "mia@example.org"), date, "going", "date")
+	sent := len(s.outbox.All())
+	s.outbox.Fail = errors.New("the mail service is busy")
+	s.remindAt("2026-11-30T18:00")
+	s.outbox.Fail = nil
+	edit := "/events/" + event + "/edit"
+	off := editForm(eventForm("Supper", "2026-12-01", "18:00", "once"), "1")
+	off.Set("remind", "off")
+	if r := admin.post(edit, edit, off); r.status != http.StatusSeeOther {
+		t.Fatalf("turning them off: %d", r.status)
+	}
+	s.remindAt("2026-11-30T19:00")
+	if got := s.reminders(sent); len(got) != 0 || s.Count(t, `SELECT count(*) FROM reminders WHERE state = 'off'`) != 1 {
+		t.Fatal("a reminder went after they were turned off")
+	}
+}
+
 // R57, DEC-55: a guest is reminded with a fresh manage link to cancel in one
 // step; past the day's manage links, the email links to the date's page.
 func TestGuestsAreRemindedWithAManageLink(t *testing.T) {

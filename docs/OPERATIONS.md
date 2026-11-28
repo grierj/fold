@@ -52,8 +52,10 @@ Each event has a reminder email, chosen in its form under More options: off, 2 h
 (the default), 2 days or 1 week before each date. The site checks every 5 minutes. When a
 date's time comes, the people going or maybe get a reminder and anyone on the waitlist a note
 with their place, unless they turned event updates off. They go on the broadcast stream, like
-announcements, with replies going to "Where replies go". Each date is reminded once: changing
-its time afterwards sends the usual "time changed" email instead.
+announcements, with replies going to "Where replies go". Each date is reminded once, to the
+people signed up when its time comes (R68): changing its time afterwards sends the usual "time
+changed" email instead. A date made, or its reminders turned on, less than half an hour before
+it starts gets none, and turning reminders off stops any not yet sent.
 
 After an upgrade that brings reminders, the first check reminds every date already inside its
 reminder time, all at once. A restore from a backup taken before a date was reminded reminds it

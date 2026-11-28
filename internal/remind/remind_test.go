@@ -149,11 +149,47 @@ func TestASweepTakesAFewDatesAtATime(t *testing.T) {
 	}
 }
 
-// The sweep reads only the dates still to remind, through their index.
+// A window holding many more dates than a chunk, none of them due, with a
+// due date at its end: each write reads one chunk and queues the next, and
+// the same sweep reaches the due date.
+func TestALongWindowIsReadAChunkAtATime(t *testing.T) {
+	env := testenv.New(t)
+	now := env.Clock.Now()
+	church(t, env, now.Add(20*time.Hour), 1)
+	env.Writer.Exec(`INSERT INTO events (id, uid, group_id, title, visibility, zone, starts_local, minutes, repeat, remind, created_at, updated_at)
+		VALUES (2, 'e2', 1, 'Prayer', 'public', 'America/Boise', '2026-11-25T11:00', 30, 'weekly', '2h', 0, 0)`)
+	const many = 2*SweepChunk + 50
+	for i := range many {
+		starts := now.Add(3*time.Hour + time.Duration(i)*time.Minute) // a 2-hour reminder not yet due
+		env.Writer.Exec(`INSERT INTO dates (id, uid, event_id, day, starts_at, ends_at, starts_local) VALUES (?, ?, 2, ?, ?, ?, '2026-11-25T13:00')`,
+			100+i, fmt.Sprintf("n%d", i), fmt.Sprintf("x%d", i), starts.Unix(), starts.Add(30*time.Minute).Unix())
+	}
+	r := write.NewRunner(env.Exec, env.Log)
+	Handlers(env.Exec, r)
+	sweepNow(t, env)
+	if env.Count(t, `SELECT count(*) FROM dates WHERE reminded_at IS NOT NULL`) != 0 || env.Count(t, `SELECT count(*) FROM jobs WHERE kind = ? AND state = 'pending'`, JobSweep) != 1 {
+		t.Fatal("the first write read past its chunk, or queued no next one")
+	}
+	if _, err := r.RunDue(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if env.Count(t, `SELECT count(*) FROM dates WHERE id = 1 AND reminded_at IS NOT NULL`) != 1 || env.Count(t, `SELECT count(*) FROM reminders WHERE date_id = 1`) != 1 {
+		t.Fatal("the due date at the window's end wasn't reached")
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = ?`, JobSweep); n != many/SweepChunk {
+		t.Fatalf("%d continuing writes for %d dates", n, many)
+	}
+	if env.Count(t, `SELECT count(*) FROM dates WHERE reminded_at IS NOT NULL`) != 1 {
+		t.Fatal("a date not yet due was taken")
+	}
+}
+
+// The sweep reads only the dates still to remind, a chunk at a time,
+// through their index.
 func TestTheSweepIsIndexed(t *testing.T) {
 	env := testenv.New(t)
 	now := env.Clock.Now()
-	rows, err := env.Writer.Query(`EXPLAIN QUERY PLAN `+dueQuery, now.Unix(), now.Add(events.RemindLead).Unix())
+	rows, err := env.Writer.Query(`EXPLAIN QUERY PLAN `+dueQuery, now.Unix(), 7, now.Add(events.RemindLead).Unix(), SweepChunk)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +201,9 @@ func TestTheSweepIsIndexed(t *testing.T) {
 		rows.Scan(&id, &parent, &unused, &detail)
 		plan = append(plan, detail)
 	}
-	if !strings.Contains(strings.Join(plan, "\n"), "USING INDEX dates_to_remind (starts_at>? AND starts_at<?)") {
+	// In the index's order, so the limit bounds what is read: no sort of
+	// the whole window first.
+	if p := strings.Join(plan, "\n"); !strings.Contains(p, "USING INDEX dates_to_remind (starts_at>? AND starts_at<?)") || strings.Contains(p, "TEMP B-TREE") {
 		t.Fatalf("the sweep's plan:\n%s", strings.Join(plan, "\n"))
 	}
 }
