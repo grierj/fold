@@ -110,6 +110,12 @@ func TestSeed(t *testing.T) {
 		if n := count(q, `SELECT count(*) FROM dates d JOIN events e ON e.id = d.event_id WHERE e.repeat = 'monthly' AND d.status = 'scheduled'`); n < 30 {
 			t.Errorf("%d monthly dates, want 18 months of two monthly events", n)
 		}
+		if n := count(q, `SELECT count(*) FROM settings WHERE key IN ('church.address', 'mail.reply_to') AND value <> ''`); n != 2 {
+			t.Errorf("%d of the church's email settings", n)
+		}
+		if n := count(q, `SELECT count(*) FROM mail_off m JOIN people p ON p.id = m.person_id WHERE p.email = ? AND m.kind = 'event'`, email(demoMember)); n != 1 {
+			t.Error("the demo member's event updates are on")
+		}
 		if n := count(q, `SELECT count(*) FROM jobs WHERE state IN ('pending', 'failed') AND kind LIKE 'mail.%'`); n != 1 {
 			t.Errorf("%d emails unsent, want only the emailed invitation", n)
 		}

@@ -10,6 +10,19 @@ know, without telling the person, even after Postmark reports the message as del
 someone with such an address never gets a sign-in link, ask them to try a personal address, or
 ask their organization's IT to allow mail from your church's sending domain.
 
+## The church's mailing address and where replies go
+
+An administrator sets both under Admin, Settings. The mailing address goes at the foot of every
+email a person can turn off (group updates, event updates, messages from leaders, admin
+notices), as the law in many places asks of such mail; until it is set, that mail goes out
+without it and the settings page says so. "Where replies go" is the address replies to
+announcements reach, such as the church office; left empty, replies go nowhere. Each is one line.
+
+Every email a person can turn off carries a link that turns off just that kind, and the
+headers that let Gmail, Outlook and Apple Mail show their own Unsubscribe button. Turning a
+kind back on needs signing in, on the Email settings page. Sign-in links, account email and
+news that changes whether someone should show up are always sent.
+
 ## Backups
 
 A backup is taken every night at 3 am, church time, and the newest 14 are kept in the app's
@@ -45,7 +58,9 @@ The restore:
 3. replaces the database in one step;
 4. signs everyone out and stops every emailed link and every calendar feed, so nothing from
    the backup's day comes back to life. Members who subscribed to their calendar on a phone
-   turn the feed on again from their profile and add the new link;
+   turn the feed on again from their profile and add the new link. The unsubscribe links in
+   email already sent keep working, since each can only turn email off. Anyone who turned
+   a kind of email off after the backup was taken gets it again until they turn it off again;
 5. writes "restored from the backup of *date*" in the audit log.
 
 Anything changed since the backup was taken is gone.

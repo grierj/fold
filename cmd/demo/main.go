@@ -24,9 +24,11 @@ import (
 	"fold/internal/events"
 	"fold/internal/groups"
 	"fold/internal/mail"
+	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/server"
+	"fold/internal/settings"
 	"fold/internal/write"
 )
 
@@ -98,7 +100,7 @@ func seed(ctx context.Context, dir string, out io.Writer) (err error) {
 Sign in with one of these addresses. The sign-in link appears at %s/dev/outbox.
   An admin:                  %s
   A leader:                  %s (leads %s)
-  A member:                  %s
+  A member:                  %s (event updates turned off)
   Has an invitation waiting: %s
   Invited by email:          %s (no account yet; the invitation is in the outbox and works for 24 hours)
 `, church, site, site, adminEmail, email(demoLeader), groupList[0].name, email(demoMember), email(demoInvitee), email(emailInvitee))
@@ -225,6 +227,10 @@ func (s *seeder) build() {
 		s.run(adminEmail, events.AddHost{EventUID: wide.UID, PersonUID: s.person(email(h)).UID})
 	}
 
+	// The church's foot for optional email, and one member who turned
+	// event updates off (DEC-115, DEC-116).
+	s.run(adminEmail, settings.SaveEmail{Address: churchAddress, ReplyTo: churchReplyTo})
+	s.run(email(demoMember), notices.SetMail{Switch: policy.EventUpdates, Off: true})
 	s.run(adminEmail, accounts.Disable{PersonUID: s.person(email(disabledPerson)).UID})
 	for _, name := range waitingPeople {
 		s.run("", accounts.RequestAccount{Name: name, Email: email(name)})
