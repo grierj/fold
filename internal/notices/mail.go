@@ -17,48 +17,49 @@ import (
 // Every notice also emails (R56), under its kind's switch, and each person
 // chooses which kinds of optional email they get (DEC-115).
 
-// dateGone is a date going away: always emailed to someone who said Going
-// or Maybe to it (R59), and under event updates to someone waiting on it.
-const dateGone policy.Switch = "date-gone"
+// mailRule is the switch a kind's email follows: going to someone with a
+// Going or Maybe still to come on what it is about (New.Answer), which
+// makes losing it always sent (R59, R66), and other to anyone else.
+type mailRule struct{ going, other policy.Switch }
+
+func both(s policy.Switch) mailRule { return mailRule{s, s} }
 
 // mailing is every notice kind and the switch its email follows
 // (docs/PLAN.md, slice 3). Add refuses a kind that is not here, so no kind
 // can be added without one.
-var mailing = map[string]policy.Switch{
-	AccountRequested: policy.AdminNotices,
-	GroupRequested:   policy.AdminNotices,
-	GroupApproved:    policy.GroupUpdates,
-	GroupRejected:    policy.GroupUpdates,
-	GroupDeleted:     policy.GroupUpdates,
-	MemberAdded:      policy.GroupUpdates,
-	MadeLeader:       policy.GroupUpdates,
-	Invited:          policy.GroupUpdates,
-	EventOpened:      policy.EventUpdates,
-	HostNamed:        policy.EventUpdates,
-	NoRoom:           policy.EventUpdates,
-	DatesRestored:    policy.EventUpdates,
-	DatesRetimed:     policy.EventUpdates,
-	Promoted:         policy.Always,
-	AnswerRemoved:    policy.Always, // R62
-	AnswerRemovedAll: policy.Always,
-	DateCancelled:    dateGone,
-	EventDeleted:     dateGone,
-	DatesDropped:     dateGone,
-	DatesMoved:       dateGone,
+var mailing = map[string]mailRule{
+	AccountRequested: both(policy.AdminNotices),
+	GroupRequested:   both(policy.AdminNotices),
+	GroupApproved:    both(policy.GroupUpdates),
+	GroupRejected:    both(policy.GroupUpdates),
+	GroupDeleted:     {policy.Always, policy.GroupUpdates},
+	MemberAdded:      both(policy.GroupUpdates),
+	MadeLeader:       both(policy.GroupUpdates),
+	Invited:          both(policy.GroupUpdates),
+	EventOpened:      both(policy.EventUpdates),
+	HostNamed:        both(policy.EventUpdates),
+	NoRoom:           both(policy.EventUpdates),
+	DatesRestored:    both(policy.EventUpdates),
+	DatesRetimed:     both(policy.EventUpdates),
+	Promoted:         both(policy.Always),
+	AnswerRemoved:    both(policy.Always), // R62
+	AnswerRemovedAll: both(policy.Always),
+	DateCancelled:    {policy.Always, policy.EventUpdates},
+	EventDeleted:     {policy.Always, policy.EventUpdates},
+	DatesDropped:     {policy.Always, policy.EventUpdates},
+	DatesMoved:       {policy.Always, policy.EventUpdates},
 }
 
 // MailSwitch is the switch a notice's email follows.
 func MailSwitch(n New) (policy.Switch, error) {
-	s, ok := mailing[n.Kind]
+	r, ok := mailing[n.Kind]
 	switch {
 	case !ok:
 		return "", fmt.Errorf("notices: %q has no email switch", n.Kind)
-	case s != dateGone:
-		return s, nil
 	case policy.Urgent(n.Answer):
-		return policy.Always, nil
+		return r.going, nil
 	}
-	return policy.EventUpdates, nil
+	return r.other, nil
 }
 
 const (
@@ -145,6 +146,10 @@ func MaileeOf(ctx context.Context, q db.Querier, personID int64) (policy.Mailee,
 	return m, nil
 }
 
+// UnsubscribeLife is how long an unsubscribe link works; the nightly
+// cleanup deletes older ones.
+const UnsubscribeLife = 365 * 24 * time.Hour
+
 // UnsubscribeLink makes the link an optional email under s carries to its
 // person, and returns its token for the job that sends it (DEC-114): one
 // per email, random, and stored only as its hash.
@@ -200,6 +205,24 @@ func OptionalFor(ctx context.Context, q db.Querier, token string) (policy.Switch
 	}
 	m, err := MaileeOf(ctx, q, person)
 	return s, err == nil && policy.MailOn(s, m), err
+}
+
+// ForgetUnsubscribe deletes the link of an optional email that will not
+// be sent, so no link outlives an email nobody got. It is upkeep (R19).
+type ForgetUnsubscribe struct{ Token string }
+
+func (ForgetUnsubscribe) Action() string { return "unsubscribe.forget" }
+func (ForgetUnsubscribe) Upkeep()        {}
+
+func (c ForgetUnsubscribe) Apply(tx *write.Tx) error {
+	res, err := tx.Exec(`DELETE FROM unsubscribes WHERE token_hash = ?`, keys.TokenHash(c.Token))
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return write.ErrNothing
+	}
+	return nil
 }
 
 func setOff(tx *write.Tx, personID int64, s policy.Switch, off bool) (bool, error) {

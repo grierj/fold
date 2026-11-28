@@ -32,7 +32,7 @@ var planned = map[string][2]policy.Switch{
 	HostNamed:        {policy.EventUpdates, policy.EventUpdates},
 	GroupApproved:    {policy.GroupUpdates, policy.GroupUpdates},
 	GroupRejected:    {policy.GroupUpdates, policy.GroupUpdates},
-	GroupDeleted:     {policy.GroupUpdates, policy.GroupUpdates},
+	GroupDeleted:     {policy.Always, policy.GroupUpdates}, // R66
 	MemberAdded:      {policy.GroupUpdates, policy.GroupUpdates},
 	MadeLeader:       {policy.GroupUpdates, policy.GroupUpdates},
 	Invited:          {policy.GroupUpdates, policy.GroupUpdates},
@@ -233,5 +233,25 @@ func TestDailyCaps(t *testing.T) {
 	}
 	if env.Count(t, `SELECT count(*) FROM jobs`) != UrgentPerDay+OptionalPerDay+2 {
 		t.Fatal("the next day's email didn't go")
+	}
+}
+
+// An unsubscribe link lasts UnsubscribeLife; the nightly cleanup deletes
+// older ones, and a younger one stays.
+func TestOldUnsubscribeLinksAreCleanedUp(t *testing.T) {
+	env := testenv.New(t)
+	person(t, env, 1, "active", false)
+	now := env.Clock.Now()
+	for i, age := range []time.Duration{UnsubscribeLife + time.Hour, UnsubscribeLife - 24*time.Hour} {
+		if _, err := env.Writer.Exec(`INSERT INTO unsubscribes (person_id, kind, token_hash, created_at) VALUES (1, 'group', ?, ?)`,
+			[]byte{byte(i)}, now.Add(-age).Unix()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := env.Exec.Run(context.Background(), write.System(), cleanup{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM unsubscribes WHERE token_hash = x'01'`); n != 1 || env.Count(t, `SELECT count(*) FROM unsubscribes`) != 1 {
+		t.Fatal("the cleanup took the wrong links")
 	}
 }

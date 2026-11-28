@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"fold/internal/backup"
+	"fold/internal/mail"
 	"fold/internal/testenv"
 )
 
@@ -77,8 +78,8 @@ func TestEmailSettingsSaveWhenChanged(t *testing.T) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
-	if strings.Contains(r.body, "Admin notices") || !strings.Contains(admin.get("/email").body, "Admin notices") {
-		t.Error("admin notices are for admins")
+	if strings.Contains(r.body, "Admin notices") || !strings.Contains(admin.get("/email").body, "If you turn this off, they still wait in your notices") {
+		t.Error("admin notices, and what turning them off means, are for admins")
 	}
 	if !strings.Contains(mia.get("/profile").body, `href="/email"`) || !strings.Contains(mia.get("/notices").body, `href="/email"`) {
 		t.Error("the profile or the notices don't lead to the settings")
@@ -161,14 +162,29 @@ func TestOptionalEmailFootAndSwitches(t *testing.T) {
 	if len(s.outbox.All()) != sent || !strings.Contains(mia.get("/notices").body, "added you to “Choir”") {
 		t.Fatal("group updates off still emailed, or the bell didn't tell")
 	}
-	// A kind turned off after its email was queued is not sent.
+	// A kind turned off after its email was queued is not sent, and its
+	// link goes with it; so does the link of one the provider refuses.
+	links := func() int {
+		return s.Count(t, `SELECT count(*) FROM unsubscribes WHERE person_id = (SELECT id FROM people WHERE email = 'mia@example.org')`)
+	}
+	before := links()
 	mia.post("/email", "/email", url.Values{"set": {"group.on"}})
 	band := s.start(admin, "Band", "church")
 	admin.post("/groups/"+band+"/members", "/groups/"+band+"/members/add", url.Values{"person": {personUID(s, "mia@example.org")}})
+	if links() != before+1 {
+		t.Fatal("no link was made with the email")
+	}
 	mia.post("/email", "/email", url.Values{"set": {"all.off"}})
 	s.work()
-	if len(s.outbox.All()) != sent {
-		t.Fatal("an email went after its kind was turned off")
+	if len(s.outbox.All()) != sent || links() != before {
+		t.Fatalf("an email went after its kind was turned off, or its link stayed: %d links", links())
+	}
+	mia.post("/email", "/email", url.Values{"set": {"all.on"}})
+	s.outbox.Fail = &mail.SendError{Provider: "test", Message: "inactive recipient", Permanent: true}
+	s.addTo(admin, s.start(admin, "Choir", "church"), "mia@example.org")
+	s.outbox.Fail = nil
+	if links() != before || s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.notice_optional' AND state = 'failed'`) != 1 {
+		t.Fatalf("a refused email's link stayed: %d links", links())
 	}
 }
 
@@ -404,7 +420,8 @@ func TestAdminEmailSettings(t *testing.T) {
 
 // A restore stops every emailed link but the unsubscribe links already in
 // inboxes: each can only turn mail off, and an inbox's button that answered
-// "unsubscribed" while changing nothing would mislead.
+// "unsubscribed" while changing nothing would mislead. Choices made since
+// the backup are lost, and the restore says so (R65).
 func TestRestoreKeepsUnsubscribeLinks(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

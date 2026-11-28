@@ -55,8 +55,9 @@ type New struct {
 	GroupID   int64 // 0 if none
 	EventID   int64 // 0 if none
 	DateID    int64 // 0 if none
-	// Answer is the person's answer to the date, for R59's mail rule. It
-	// is not stored.
+	// Answer is the person's answer to the date, or for a group's deletion
+	// their Going or Maybe on any of its dates still to come, for the mail
+	// rules of R59 and R66. It is not stored.
 	Answer string
 }
 
@@ -460,7 +461,8 @@ func (ReadAll) Apply(tx *write.Tx) error {
 }
 
 // JobCleanup deletes old notices daily: read ones after 90 days, unread ones
-// after 180 (DEC-45).
+// after 180 (DEC-45). It also deletes unsubscribe links older than
+// UnsubscribeLife, which then answer as any dead link.
 const JobCleanup = "notices.cleanup"
 
 type cleanup struct{}
@@ -470,12 +472,23 @@ func (cleanup) Upkeep()        {}
 
 func (cleanup) Apply(tx *write.Tx) error {
 	now := tx.Now
-	res, err := tx.Exec(`DELETE FROM notices WHERE (read_at IS NOT NULL AND read_at < ?) OR (read_at IS NULL AND created_at < ?)`,
-		now.Add(-90*24*time.Hour).Unix(), now.Add(-180*24*time.Hour).Unix())
-	if err != nil {
-		return err
+	var gone int64
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`DELETE FROM notices WHERE (read_at IS NOT NULL AND read_at < ?) OR (read_at IS NULL AND created_at < ?)`,
+			[]any{now.Add(-90 * 24 * time.Hour).Unix(), now.Add(-180 * 24 * time.Hour).Unix()}},
+		{`DELETE FROM unsubscribes WHERE created_at < ?`, []any{now.Add(-UnsubscribeLife).Unix()}},
+	} {
+		res, err := tx.Exec(q.sql, q.args...)
+		if err != nil {
+			return err
+		}
+		n, _ := res.RowsAffected()
+		gone += n
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if gone == 0 {
 		return write.ErrNothing
 	}
 	return nil

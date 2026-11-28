@@ -264,7 +264,7 @@ type JobDeps struct {
 // RegisterJobs adds every job handler and schedule to the runner. Tests call
 // it too, so they run the same jobs as the server.
 func RegisterJobs(r *write.Runner, d JobDeps) {
-	(&accounts.Mailer{Reader: d.Reader, Keys: d.Keys, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Clock: d.Clock}).Register(r)
+	(&accounts.Mailer{Exec: d.Exec, Reader: d.Reader, Keys: d.Keys, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Clock: d.Clock}).Register(r)
 	(&backup.Jobs{Exec: d.Exec, Reader: d.Reader, DataDir: d.DataDir, Outbox: d.Outbox, Dev: d.Dev, Log: d.Log}).Register(r)
 	r.Handle(notices.JobCleanup, notices.Cleanup(d.Exec))
 	r.Handle(accounts.JobInvitationCleanup, accounts.CleanupInvitations(d.Exec))

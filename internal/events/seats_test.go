@@ -693,6 +693,38 @@ func TestDeletingAGroupTellsThePeopleSignedUp(t *testing.T) {
 	}
 }
 
+// R66: a group's deletion is always emailed to a member with a Going or
+// Maybe still to come on one of its dates, like a cancelled date; any other
+// member follows their group updates switch.
+func TestAGroupsDeletionIsAlwaysEmailedToThoseGoing(t *testing.T) {
+	for _, off := range []bool{false, true} {
+		env := setup(t)
+		addGroup(t, env, 1, policy.GroupActive, policy.Public)
+		exec(t, env, `INSERT INTO memberships (group_id, person_id, role, state, created_at, updated_at) VALUES (1, 4, 'member', 'active', 0, 0)`)
+		c := &events.Create{GroupUID: "g1", Input: weekly("2026-12-01T19:00")}
+		run(t, env, 2, c)
+		run(t, env, 3, &events.Answer{DateUID: dateUID(t, env, c.UID, "2026-12-08"), Status: "maybe", Scope: "date"})
+		run(t, env, 4, &events.Answer{DateUID: dateUID(t, env, c.UID, "2026-12-08"), Status: "cant", Scope: "date"})
+		if off {
+			exec(t, env, `INSERT INTO mail_off (person_id, kind) VALUES (2, 'group'), (3, 'group'), (4, 'group')`)
+		}
+		if err := run(t, env, 1, groups.Delete{UID: "g1"}); err != nil {
+			t.Fatal(err)
+		}
+		always, all := mailJobs(t, env, notices.GroupDeleted, true), mailJobs(t, env, notices.GroupDeleted)
+		if len(always) != 1 || always[3] != 1 {
+			t.Errorf("group updates off %v: always emailed %v, want only the Maybe", off, always)
+		}
+		want := map[int64]int{2: 1, 3: 1, 4: 1}
+		if off {
+			want = map[int64]int{3: 1}
+		}
+		if len(all) != len(want) || all[2] != want[2] || all[3] != 1 || all[4] != want[4] {
+			t.Errorf("group updates off %v: emailed %v, want %v", off, all, want)
+		}
+	}
+}
+
 // A same-day time change tells the people signed up to the dates it moves,
 // at the bell and under event updates (R56); their answers stay.
 func TestANewTimeIsTold(t *testing.T) {

@@ -12,8 +12,10 @@ CREATE TABLE mail_off (
 -- One row per optional email sent: its unsubscribe link (DEC-114). Only the
 -- token's hash is kept; the token waits sealed in the job that emails it. A
 -- link turns its own kind off, and nothing else, while its person is active,
--- or is a guest with a date still to come. Turning the account off deletes
--- its links. A restore keeps them: one can only turn mail off.
+-- or is a guest with a date still to come, for a year. An email not sent,
+-- or turning the account off, deletes them. A restore keeps them, since one
+-- can only turn mail off, though choices made since the backup are lost
+-- (R65).
 CREATE TABLE unsubscribes (
   id         INTEGER PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id),

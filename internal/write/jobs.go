@@ -87,6 +87,9 @@ func (p permanent) Unwrap() error { return p.error }
 // Permanent marks an error that retrying cannot fix.
 func Permanent(err error) error { return permanent{err} }
 
+// IsPermanent reports whether err was marked Permanent.
+func IsPermanent(err error) bool { return errors.As(err, new(permanent)) }
+
 // Recurring is a job that schedules its next run when it ends.
 type Recurring struct {
 	Kind string

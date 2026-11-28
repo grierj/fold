@@ -150,24 +150,30 @@ func toLeaders(tx *write.Tx, groupID int64, n notices.New) error {
 	return toMembers(tx, groupID, n, true)
 }
 
+// toMembers tells a group's active members, or its leaders. Each notice
+// carries the member's Going or Maybe on any of the group's dates still to
+// come, which makes the group's deletion always emailed to them (R66).
 func toMembers(tx *write.Tx, groupID int64, n notices.New, leadersOnly bool) error {
-	q := `SELECT m.person_id, p.uid FROM memberships m JOIN people p ON p.id = m.person_id
+	q := `SELECT m.person_id, p.uid, coalesce((SELECT a.status FROM answers a JOIN dates d ON d.id = a.date_id JOIN events e ON e.id = d.event_id
+			WHERE a.person_id = m.person_id AND e.group_id = m.group_id AND e.status = 'active' AND d.status = 'scheduled'
+			AND d.starts_at > ? AND a.status IN ('going', 'maybe') LIMIT 1), '')
+		FROM memberships m JOIN people p ON p.id = m.person_id
 		WHERE m.group_id = ? AND m.state = 'active' AND p.status = 'active'`
 	if leadersOnly {
 		q += ` AND m.role = 'leader'`
 	}
-	rows, err := tx.Query(q, groupID)
+	rows, err := tx.Query(q, tx.Now.Unix(), groupID)
 	if err != nil {
 		return err
 	}
 	type recipient struct {
-		id  int64
-		uid string
+		id          int64
+		uid, answer string
 	}
 	var to []recipient
 	for rows.Next() {
 		var r recipient
-		rows.Scan(&r.id, &r.uid)
+		rows.Scan(&r.id, &r.uid, &r.answer)
 		to = append(to, r)
 	}
 	rows.Close()
@@ -178,7 +184,7 @@ func toMembers(tx *write.Tx, groupID int64, n notices.New, leadersOnly bool) err
 		// The audit row names everyone told, so it shows who received any
 		// words it keeps (R30).
 		tx.Subject(r.uid)
-		n.PersonID = r.id
+		n.PersonID, n.Answer = r.id, r.answer
 		if err := notices.Add(tx, n); err != nil {
 			return err
 		}

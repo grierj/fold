@@ -22,6 +22,7 @@ import (
 // Mailer sends the account emails. The words are written here, when the job
 // runs, from the job's kind and ids.
 type Mailer struct {
+	Exec    *write.Executor // only to forget the link of an optional email not sent
 	Reader  *db.Reader
 	Keys    *keys.Keys
 	SiteURL string
@@ -230,7 +231,8 @@ func (m *Mailer) toPerson(f func(church, site string) mail.Email) write.Handler 
 // SendNotice emails a notice to its person, worded when sent and through
 // the same visibility rules as the bell. A notice that no longer reads (its
 // subject declined, say) sends nothing, nor does an optional one whose
-// switch its person turned off since it was queued.
+// switch its person turned off since it was queued. An optional email that
+// is not sent, or is refused for good, takes its unsubscribe link with it.
 func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 	optional := j.Kind == notices.JobOptionalMail
 	if optional && j.Secret == nil {
@@ -255,6 +257,9 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 		return err
 	})
 	if errors.Is(err, notices.ErrGone) {
+		if optional {
+			return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: string(j.Secret)})
+		}
 		return nil
 	}
 	if err != nil {
@@ -272,7 +277,11 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 	case j.Secret != nil:
 		e.Button = &mail.Button{Label: "See your answer", URL: m.SiteURL + "/g/" + string(j.Secret)}
 	}
-	return m.send(ctx, s, to, e)
+	err = m.send(ctx, s, to, e)
+	if optional && write.IsPermanent(err) {
+		err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: string(j.Secret)}))
+	}
+	return err
 }
 
 func linkEmail(purpose, church, url string) mail.Email {
