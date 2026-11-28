@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -142,15 +143,6 @@ func dateItems(list []events.Listed, loc *time.Location, now time.Time, titled b
 	return out
 }
 
-// mapsLink is a plain search link built from the place's text. The server
-// fetches nothing (R37).
-func mapsLink(place string) string {
-	if place == "" {
-		return ""
-	}
-	return "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(place)
-}
-
 // groupLink is the group's name and link when the viewer may see the group;
 // an event can be more open than its group is now (DEC-48), and then the
 // group stays hidden (docs/HAZARDS.md section 2).
@@ -236,6 +228,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		CanManage, Frozen    bool
 		CanHosts             bool
 		Video                string
+		Reminder             string // for those running it
 		Status               string
 		Delete               Dialog
 		News                 newsBlock
@@ -245,8 +238,9 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		Event: f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
 		Visibility: visibilityLabels[f.event.Visibility], GroupName: groupName, GroupHref: groupHref,
 		ChurchWide: f.event.ChurchWide(), Hosts: hostNames,
-		Maps: mapsLink(f.event.Place), Dates: dateItems(list, loc, now, false), More: more, All: all,
+		Maps: events.MapsLink(f.event.Place), Dates: dateItems(list, loc, now, false), More: more, All: all,
 		CanManage: f.canManage(),
+		Reminder:  map[bool]string{true: reminderLine(f.event.Remind)}[f.canManage()],
 		Frozen:    !f.event.ChurchWide() && f.group.Status != policy.GroupActive,
 		CanHosts:  policy.CanFindHosts(f.viewer(), f.ev()),
 		Status:    eventStatuses[r.URL.Query().Get("done")],
@@ -279,6 +273,7 @@ type eventForm struct {
 	Reason                                 string // why it opens wider than its group
 	Video                                  string
 	Seats                                  string // "" is no limit
+	Remind                                 string // "" keeps the event's own
 }
 
 func readEventForm(r *http.Request) eventForm {
@@ -286,7 +281,7 @@ func readEventForm(r *http.Request) eventForm {
 	return eventForm{Title: r.PostFormValue("title"), About: r.PostFormValue("about"), Place: r.PostFormValue("place"),
 		Day: get("date"), Time: get("time"), Hours: get("hours"), Minutes: get("minutes"), Repeat: get("repeat"),
 		MonthWeek: get("month_week"), Until: get("until"), Visibility: get("visibility"), Reason: r.PostFormValue("reason"), Video: get("video"),
-		Seats: get("seats")}
+		Seats: get("seats"), Remind: get("remind")}
 }
 
 func formOf(e events.Event) eventForm {
@@ -301,7 +296,7 @@ func formOf(e events.Event) eventForm {
 	}
 	return eventForm{Title: e.Title, About: e.About, Place: e.Place, Day: e.StartsLocal[:10], Time: e.StartsLocal[11:],
 		Hours: strconv.Itoa(hours), Minutes: strconv.Itoa(mins), Repeat: e.Repeat, MonthWeek: week, Until: e.Until, Visibility: e.Visibility, Video: e.VideoURL,
-		Seats: seats}
+		Seats: seats, Remind: e.Remind}
 }
 
 // check validates the form. It returns the input to save and an error per
@@ -383,6 +378,9 @@ func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) 
 		}
 		seats = n
 	}
+	if v.Remind != "" && !events.ValidRemind(v.Remind) {
+		errs["remind"] = "Choose when the reminder goes."
+	}
 	if !multiline(v.Reason, events.MaxReason) {
 		errs["reason"] = "Keep it under 500 characters."
 	}
@@ -400,7 +398,7 @@ func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) 
 		}
 	}
 	return events.Input{Title: v.Title, About: v.About, Place: v.Place, Visibility: v.Visibility, Pattern: p, Reason: v.Reason, VideoURL: v.Video,
-		Seats: seats}, errs
+		Seats: seats, Remind: v.Remind}, errs
 }
 
 // MaxVideo caps a video link's length.
@@ -478,6 +476,8 @@ func (v eventForm) timing() string {
 type eventFormData struct {
 	Title, About, Place, Day, Time, Hours, Minutes, Until Field
 	Reason, Video, Seats                                  Field
+	Remind                                                Select
+	MoreOpen                                              bool   // a choice under More options is not the default
 	GroupVisibility                                       string // "" for a church-wide event
 	ShowReason                                            bool
 	Repeat, MonthWeek, Visibility                         []Choice
@@ -493,6 +493,29 @@ type eventFormData struct {
 
 var repeatLabels = []struct{ value, label string }{
 	{events.Once, "Just once"}, {events.Weekly, "Every week"}, {events.Biweekly, "Every other week"}, {events.Monthly, "Every month"},
+}
+
+// remindLabels are the reminder choices (DEC-133), in events.Reminds' order.
+var remindLabels = map[string]string{events.RemindOff: "No reminder", events.Remind2h: "2 hours before", events.Remind1d: "1 day before",
+	events.Remind2d: "2 days before", events.Remind1w: "1 week before"}
+
+// remindSelect is the reminder choice; "" shows the default.
+func remindSelect(v, err string) Select {
+	s := Select{ID: "remind", Name: "remind", Label: "Reminder email", Error: err,
+		Hint: "Before each date, people going or maybe get a reminder, and anyone on the waitlist a note that they're still waiting."}
+	for _, c := range events.Reminds {
+		s.Options = append(s.Options, Option{Value: c, Label: remindLabels[c], Selected: c == cmp.Or(v, events.Remind1d)})
+	}
+	return s
+}
+
+// reminderLine is what the event page tells those running it about its
+// reminders.
+func reminderLine(choice string) string {
+	if choice == events.RemindOff {
+		return "No reminder emails go out before its dates."
+	}
+	return "People coming get a reminder email " + remindLabels[choice] + " each date."
 }
 
 // eventFormView builds the form. allowed is the visibilities it may offer;
@@ -518,8 +541,10 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 		Seats: Field{ID: "seats", Name: "seats", Label: "Seats (optional)", Type: "number", Inputmode: "numeric",
 			Hint:  "The most who can say Going to each date. When it's full, people can join a waitlist and move up when a seat opens. Leave it empty for no limit.",
 			Value: v.Seats, MaxLength: 5, Error: errs["seats"]},
+		Remind:          remindSelect(v.Remind, errs["remind"]),
 		ZoneHint:        "Times are in " + events.ZoneCity(zone) + " time (" + zone + ").",
 		GroupVisibility: groupVis,
+		MoreOpen:        v.Seats != "" || cmp.Or(v.Remind, events.Remind1d) != events.Remind1d || errs["seats"] != "" || errs["remind"] != "" || errs["reason"] != "",
 	}
 	for _, o := range repeatLabels {
 		d.Repeat = append(d.Repeat, Choice{ID: "repeat-" + o.value, Name: "repeat", Type: "radio", Value: o.value, Label: o.label, Checked: v.Repeat == o.value})
@@ -552,6 +577,9 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 		}
 	}
 	d.Errors = append(d.Errors, errorSummary(d.Until, d.Place, d.Video, d.Seats, d.Reason)...)
+	if e := errs["remind"]; e != "" {
+		d.Errors = append(d.Errors, FieldError{ID: d.Remind.ID, Message: e})
+	}
 	if e := errs["visibility"]; e != "" && len(d.Visibility) > 0 {
 		d.Visibility[0].Error = e
 		d.Errors = append(d.Errors, FieldError{ID: d.Visibility[0].ID, Message: e})
@@ -853,7 +881,7 @@ func (v eventForm) hidden(version int64, confirmed string) []Hidden {
 	return []Hidden{{"version", strconv.FormatInt(version, 10)}, {"timing", v.timing()}, {"title", v.Title}, {"about", v.About},
 		{"place", v.Place}, {"date", v.Day}, {"time", v.Time}, {"hours", v.Hours}, {"minutes", v.Minutes}, {"repeat", v.Repeat},
 		{"month_week", v.MonthWeek}, {"until", v.Until}, {"visibility", v.Visibility}, {"reason", v.Reason}, {"video", v.Video},
-		{"seats", v.Seats}, {"confirmed", confirmed}}
+		{"seats", v.Seats}, {"remind", v.Remind}, {"confirmed", confirmed}}
 }
 
 func (a *App) postDeleteEvent(w http.ResponseWriter, r *http.Request) {

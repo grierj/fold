@@ -12,6 +12,7 @@
     <h2 id="when" class="text-lg font-bold">When</h2>
     <p class="mt-1">{{.Data.Pattern}}</p>
     {{with .Data.ZoneLine}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
+    {{with .Data.Reminder}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
   </section>
   {{template "place" (dict "Place" .Data.Event.Place "Maps" .Data.Maps)}}
   {{with .Data.Video}}<section class="section mt-6" aria-labelledby="video-h"><h2 id="video-h" class="text-lg font-bold">Online</h2>
