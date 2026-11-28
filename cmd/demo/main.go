@@ -102,9 +102,10 @@ Sign in with one of these addresses. The sign-in link appears at %s/dev/outbox.
   An admin:                  %s
   A leader:                  %s (leads %s)
   A member:                  %s (event updates turned off)
+  Email bouncing:            %s (see Admin, People)
   Has an invitation waiting: %s
   Invited by email:          %s (no account yet; the invitation is in the outbox and works for 24 hours)
-`, church, site, site, adminEmail, email(demoLeader), groupList[0].name, email(demoMember), email(demoInvitee), email(emailInvitee))
+`, church, site, site, adminEmail, email(demoLeader), groupList[0].name, email(demoMember), email(bouncingPerson), email(demoInvitee), email(emailInvitee))
 	return nil
 }
 
@@ -244,6 +245,13 @@ func (s *seeder) build() {
 		s.run("", accounts.RequestAccount{Name: name, Email: email(name)})
 	}
 	s.drain()
+	// One member's address bounced, as Postmark's webhook would say, after
+	// the announcements reached her (DEC-112).
+	bounce, _ := mail.ParsePostmark(fmt.Appendf(nil, `{"RecordType":"Bounce","ID":1,"Type":"HardBounce","MessageID":"demo","Email":%q,"BouncedAt":%q}`,
+		email(bouncingPerson), time.Now().UTC().Format(time.RFC3339)))
+	if s.err == nil {
+		s.err = s.o.Exec.Run(s.ctx, write.System(), notices.Report{Report: bounce})
+	}
 	var unfinished int
 	s.read(func(q *sql.Tx) error {
 		return q.QueryRowContext(s.ctx, `SELECT count(*) FROM jobs WHERE state IN ('pending', 'failed') AND kind LIKE 'mail.%'`).Scan(&unfinished)

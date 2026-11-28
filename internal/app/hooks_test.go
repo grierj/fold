@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"fold/internal/testenv"
 )
@@ -363,6 +365,26 @@ func TestStopsOnAnEvent(t *testing.T) {
 	}
 }
 
+// The monthly audit checkpoint, mailed straight to every admin, skips one
+// whose address bounces.
+func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, hardBounce(1, "pat@cloverdale.example"))
+	s.runner.Schedule(context.Background())
+	s.Clock.Advance(40 * 24 * time.Hour)
+	s.work()
+	for _, m := range s.outbox.All() {
+		if m.Subject == "This month's audit checkpoint" {
+			t.Fatal("the checkpoint went to a bounced address")
+		}
+	}
+	if n := s.Count(t, `SELECT count(*) FROM jobs WHERE state = 'failed'`); n != 0 {
+		t.Fatalf("%d jobs failed", n)
+	}
+}
+
 // A SubscriptionChange from Postmark's own unsubscribe link turns off the
 // kind its email carried as a tag, or else messages from leaders; one
 // that follows Postmark's own hard bounce is a bounce; sending again
@@ -514,7 +536,7 @@ func TestComposerCountsStoppedAddresses(t *testing.T) {
 	uid := sentUID(t, mel.write("group="+group, announceForm("send", "Rain plan", "Indoors")))
 	for range 8 {
 		s.work()
-		s.Clock.Advance(3600e9)
+		s.Clock.Advance(time.Hour)
 	}
 	s.outbox.Fail = nil
 	s.hook(user, password, hardBounce(2, "ann@example.org"))

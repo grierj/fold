@@ -126,6 +126,9 @@ func TestSeed(t *testing.T) {
 		if n := count(q, `SELECT count(*) FROM mail_off m JOIN people p ON p.id = m.person_id WHERE p.email = ? AND m.kind = 'event'`, email(demoMember)); n != 1 {
 			t.Error("the demo member's event updates are on")
 		}
+		if n := count(q, `SELECT count(*) FROM live_mail_stops s JOIN people p ON p.id = s.person_id WHERE p.email = ? AND s.kind = 'bounce'`, email(bouncingPerson)); n != 1 {
+			t.Error("the bouncing member isn't bouncing")
+		}
 		if n := count(q, `SELECT count(*) FROM messages WHERE state = 'sent'`); n != 3 || count(q, `SELECT count(*) FROM messages WHERE state = 'scheduled'`) != 1 {
 			t.Errorf("%d announcements sent", n)
 		}
