@@ -17,7 +17,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 0 | Foundation and install | Done (v0.2.0). The timed install by a person waits for an installer who is not Grier |
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
-| 3 | Announcements, reminders, email choices | Planned below (R54 to R60); milestone 1 next |
+| 3 | Announcements, reminders, email choices | Planned below (R54 to R64); milestone 1 next |
 | 4 | First-church readiness. **Pilot goes live.** | Not started |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
@@ -316,17 +316,33 @@ mail, and admins see both on the person.
 
 **Milestones**, one pull request each, in this order:
 
-1. **Email choices and unsubscribe.** Four kinds that can be turned off (DEC-115): group updates,
-   event updates, messages from leaders, admin notices, plus "turn off all optional email"; no row
-   means on. Account mail, safety mail and R59's always-sent event mail are never optional. Every
-   bell notice also emails under its kind's switch (R56), through the existing per-person caps.
-   A settings page for signed-in people, and a standing unsubscribe link per person (random,
-   stored hashed, revocable, one narrow purpose) that opens the settings without signing in.
-   Every optional email carries `List-Unsubscribe` and one-click `List-Unsubscribe-Post`
-   (RFC 8058), whose POST is one of the two that carry no CSRF token and is proved by its own
-   secret (DEC-114). The church's mailing address in the footer of optional email (DEC-116) and
-   "where replies go" (DEC-130) become admin settings. Guests get the same link for the kinds
-   R57 allows them.
+1. **Email choices and unsubscribe.** Four kinds that can be turned off (DEC-97, DEC-115,
+   DEC-119): group updates, event updates, messages from leaders, admin notices, plus "turn off all
+   optional email"; no row means on. Account mail, safety mail and the always-sent event mail are
+   never optional. Every bell notice also emails (R56), each kind mapped in one table that a test
+   holds complete, so a new notice kind cannot be added without a switch:
+
+   | Switch | Notice kinds |
+   |---|---|
+   | Always sent (R59, R62) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; taken off a date or an event's list |
+   | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
+   | Group updates | your group approved, not approved or deleted; added to a group; made a leader; invited to a group |
+   | Admin notices | an account request waiting; a group request waiting |
+
+   An always-sent email over the 5-a-day cap is skipped and stays in the bell (R64); optional
+   notice email has its own per-person daily cap. A settings page for signed-in people, where
+   each switch saves when changed and says "Saved" (DEC-98). Every optional email carries an
+   unsubscribe link for its own kind: random, stored hashed, never logged, ending when the person
+   is disabled or erased (or, for a guest, when they have no upcoming date). Opening it shows a
+   button that turns off that one kind, and the inbox's one-click `List-Unsubscribe-Post`
+   (RFC 8058) does the same; it can never turn mail back on or change anything else, and an
+   unknown or revoked link answers like one never issued. That POST is one of the two without a
+   CSRF token: its body and rate are limited, its secret is compared in constant time, and a bad
+   one changes nothing and gets the usual answer (DEC-114). Turning mail back on needs signing in.
+   The church's mailing address in the footer of optional email (DEC-116) and "where replies go"
+   (DEC-130) become admin settings, with line breaks refused so neither can add a header. Guests
+   get the same links for the two kinds R57 lets them have: event updates (reminders) and
+   messages from leaders.
 2. **Announcements.** A composer for leaders (their active group's members, or one date's or a
    whole event's sign-ups), hosts (their church-wide event's sign-ups) and admins (also anyone in
    the church). Plain text with links (R54), a subject, preview, and "Send a test to me". Before
@@ -339,15 +355,23 @@ mail, and admins see both on the person.
    of jobs after commit (`docs/HAZARDS.md` section 7). The text, the sender and the recipients go
    in the audit row (R30). Past announcements show on the group's or event's page to the people
    they were for and those running it (R55). A send that failed for some people can be tried
-   again for just them (DEC-131). A leader or host may send at most 5 a day to one group's or one
-   event's people; admins have no limit and are audited.
+   again for just them, checking each person again (DEC-131). A leader or host may send at most 5
+   a day to one group's or one event's people, counted and spent in the same write as the send;
+   admins have no limit and are audited (R61). Past announcements show to current members or
+   sign-ups and those running it (R63). The subject and text are length-limited before any list
+   is built; links open with `rel="noopener noreferrer"` and the plain-text part shows the raw
+   address; the server never fetches them. From and Reply-To are the church's addresses only; the
+   author's own address appears nowhere.
 3. **Reminders.** A per-event choice: off, 2 hours, 1 day (the default), 2 days or 1 week before
    (DEC-133). At that time, the people Going and Maybe get a reminder (R58) and the waitlist a
    "still waiting" note, guests included (R57), under the event updates switch. Each recipient's
-   visibility is checked when it is sent; a date cancelled, moved or hidden since sends nothing.
+   visibility is checked when it is sent; a date cancelled or hidden since sends nothing, and a
+   date whose time moved sends at the new time, not the old one. The video link goes only to Going
+   and Maybe (R41, R49), never in the waitlist note.
    Reminders never go to the bell (DEC-44). Safe to run twice: one reminder per person per date.
-4. **Bounces and complaints.** A Postmark webhook, proved by its own secret (R60), set up from an
-   admin settings page that shows the address to paste into Postmark. A hard bounce stops all
+4. **Bounces and complaints.** A Postmark webhook, proved by its own secret (R60): an HTTP basic
+   credential Postmark sends, made on an admin settings page, shown once, stored encrypted, and
+   replaceable; the request body is size-limited and the secret compared in constant time. A hard bounce stops all
    mail to that address until an admin clears it; a spam complaint stops optional mail only
    (DEC-112, DEC-113). Admins see "Email bouncing" or "Marked our email as spam" on the person,
    with Clear (audited). `docs/OPERATIONS.md` says what an SMTP church sees instead.
@@ -360,17 +384,26 @@ mail, and admins see both on the person.
 - A: every optional email has the footer, the mailing address when set, and both
   `List-Unsubscribe` headers; required mail has neither.
 - A: a leader can reach only their own active group and its events' sign-ups, a host only their
-  event's, and the composer's list equals who is sent to at that moment; a leader who lost the
-  role before a scheduled send sends nothing.
+  event's; after a preview, a member joining or leaving before the send changes who it goes to;
+  a leader who lost the role before a scheduled send sends nothing; a sixth send to one audience
+  in a day is refused before any list is built.
 - A: someone who left, was removed, was disabled or can no longer see the event between
   scheduling and sending is not sent to; the page history shows each announcement only to the
   people it was for.
 - A: an announcement's text is escaped everywhere, its links are only http and https, and no
-  header can be injected through its subject or the author's name.
-- A: a reminder goes once per person per date, at the chosen time in the event's zone, and never
-  for a cancelled or hidden date; changing the reminder setting or the date's time moves it.
+  header can be injected through its subject, the author's or church's name, or the reply-to
+  setting; From and Reply-To never carry a person's own address.
+- A: no email, notice or reminder names an event, place, group or video link to someone who
+  cannot see it at send time; a retry rechecks each person.
+- A: a send to 300 people is many small jobs, never one write over all of them.
+- A: every notice kind is in the switch table; an emailed notice carries no email address or
+  phone number.
+- A: a reminder goes once per person per date, at the chosen time in the event's zone (including
+  across a daylight-saving change, R34), and never for a cancelled or hidden date; changing the
+  reminder setting or the date's time moves it.
 - A: a hard bounce stops all mail to that address and a complaint only optional mail; the webhook
-  refuses a request without its secret and changes nothing.
+  refuses a request without its secret and changes nothing; a bounced address still gets the
+  sign-in form's usual single answer.
 - A: the accessibility, layout and contrast gates pass on every new page at 390 and 1280 px.
 - P: an announcement and a reminder arrive in a Gmail and an Outlook inbox, and the inbox's own
   unsubscribe button turns off just that kind.
@@ -378,7 +411,7 @@ mail, and admins see both on the person.
 
 **Size.** About 4,000 lines, leaving room under the 35,000 ceiling (R53) for slice 4.
 
-**Rests on.** R30, R36 (amended by R56), R54 to R60, P13, and the rest of "Notices,
+**Rests on.** R30, R36 (amended by R56), R44 (amended by R62), R54 to R64, P13, and the rest of "Notices,
 announcements and email" in the decisions.
 
 **Not in this slice.** Pictures, formatting and merge fields in announcements (deferred,
