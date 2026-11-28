@@ -87,8 +87,8 @@ func signed(ctx context.Context, q db.Querier, e Event, states []string, where, 
 
 // Audience is who a change to dates tells: everyone in list who may see
 // their date with the event at eventVis, but the person making the change.
-// Each person is told once, about their first date, and by email when any
-// of theirs was Going or Maybe (R36). Every confirmation that says how many
+// Each person is told once, about their first date, and always by email
+// when any of theirs was Going or Maybe (R59). Every confirmation that says how many
 // people will be told counts with this.
 func Audience(list []Signed, e Event, eventVis string, except int64, kind string) []notices.New {
 	at := map[int64]int{}
@@ -122,7 +122,7 @@ func eventOf(ctx context.Context, q db.Querier, eventID int64) (Event, error) {
 // GroupAudience is who deleting a group tells besides its members: everyone
 // else signed up to a date still to come of its events, who may see it
 // (DEC-177). Each is told once, about their first date, as the event going
-// away (R36). It is read before the group is marked deleted, and is what
+// away (R59). It is read before the group is marked deleted, and is what
 // the delete confirmation counts.
 func GroupAudience(ctx context.Context, q db.Querier, groupID int64, now time.Time, except int64) ([]notices.New, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id FROM events WHERE group_id = ? AND status = 'active' ORDER BY id`, groupID)

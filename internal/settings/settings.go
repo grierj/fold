@@ -9,10 +9,13 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"fold/internal/db"
 	"fold/internal/keys"
 	"fold/internal/mail"
+	"fold/internal/policy"
 	"fold/internal/write"
 )
 
@@ -20,6 +23,11 @@ const (
 	ChurchName = "church.name"
 	ChurchZone = "church.zone"
 	SetupDone  = "setup.done"
+	// MailingAddress is the church's postal address, at the foot of
+	// optional email (DEC-116); ReplyTo is where replies to announcements
+	// go (DEC-130). Each is one line, or "".
+	MailingAddress = "church.address"
+	ReplyTo        = "mail.reply_to"
 
 	MailProvider  = "mail.provider" // postmark, smtp, or outbox (development only)
 	MailFrom      = "mail.from"     // the church's address, not a person's (R23)
@@ -89,6 +97,60 @@ func (s Settings) Open(k *keys.Keys, key string) (string, error) {
 	}
 	plain, _, err := k.Open(keys.Settings, raw)
 	return string(plain), err
+}
+
+// MaxMailingAddress is the longest mailing address, in characters.
+const MaxMailingAddress = 200
+
+// ValidMailingAddress: one short line of text, so it can only ever be a
+// line at the foot of an email.
+func ValidMailingAddress(s string) bool {
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxMailingAddress {
+		return false
+	}
+	for _, c := range s {
+		if unicode.IsControl(c) || c == '\u2028' || c == '\u2029' {
+			return false
+		}
+	}
+	return true
+}
+
+// SaveEmail is an admin saving the church's mailing address and where
+// replies go. An empty value clears it. Neither value goes in the audit
+// row, only which changed.
+type SaveEmail struct {
+	Address, ReplyTo string
+}
+
+func (SaveEmail) Action() string { return "settings.email" }
+
+func (c SaveEmail) Apply(tx *write.Tx) error {
+	if !policy.IsAdmin(tx.Actor.Person.Policy()) {
+		return write.ErrNotAllowed
+	}
+	if !ValidMailingAddress(c.Address) || (c.ReplyTo != "" && !mail.ValidAddress(c.ReplyTo)) {
+		return write.ErrNotAllowed
+	}
+	s, err := Load(tx.Context(), tx)
+	if err != nil {
+		return err
+	}
+	var changed []string
+	for _, kv := range [][2]string{{MailingAddress, c.Address}, {ReplyTo, c.ReplyTo}} {
+		if s[kv[0]] == kv[1] {
+			continue
+		}
+		if err := Save(tx, kv[0], kv[1]); err != nil {
+			return err
+		}
+		changed = append(changed, kv[0])
+	}
+	if len(changed) == 0 {
+		return write.ErrNothing
+	}
+	tx.Detail("changed", strings.Join(changed, " "))
+	return nil
 }
 
 // ErrNoMail is a site with no mail settings saved.

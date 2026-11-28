@@ -29,12 +29,19 @@ func NewPostmark(token, from string) *Postmark {
 }
 
 type postmarkEmail struct {
-	From          string `json:"From"`
-	To            string `json:"To"`
-	Subject       string `json:"Subject"`
-	TextBody      string `json:"TextBody"`
-	HtmlBody      string `json:"HtmlBody,omitempty"`
-	MessageStream string `json:"MessageStream"`
+	From          string           `json:"From"`
+	To            string           `json:"To"`
+	ReplyTo       string           `json:"ReplyTo,omitempty"`
+	Subject       string           `json:"Subject"`
+	TextBody      string           `json:"TextBody"`
+	HtmlBody      string           `json:"HtmlBody,omitempty"`
+	Headers       []postmarkHeader `json:"Headers,omitempty"`
+	MessageStream string           `json:"MessageStream"`
+}
+
+type postmarkHeader struct {
+	Name  string `json:"Name"`
+	Value string `json:"Value"`
 }
 
 type postmarkResult struct {
@@ -53,8 +60,14 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 	if !ValidAddress(p.From) {
 		return "", refused{errors.New("mail: the From address is not one plain address")}
 	}
-	body, err := json.Marshal(postmarkEmail{From: fromHeader(p.From, m.FromName), To: m.To, Subject: oneLine(m.Subject),
-		TextBody: m.Text, HtmlBody: m.HTML, MessageStream: "outbound"})
+	e := postmarkEmail{From: fromHeader(p.From, m.FromName), To: m.To, ReplyTo: m.ReplyTo, Subject: oneLine(m.Subject),
+		TextBody: m.Text, HtmlBody: m.HTML, MessageStream: "outbound"}
+	for _, h := range extraHeaders(m) {
+		if h[0] != "Reply-To" {
+			e.Headers = append(e.Headers, postmarkHeader{h[0], h[1]})
+		}
+	}
+	body, err := json.Marshal(e)
 	if err != nil {
 		return "", err
 	}

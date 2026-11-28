@@ -639,9 +639,9 @@ func TestGuestsAreMarked(t *testing.T) {
 	}
 }
 
-// R47: a guest taken off a date is told by email too, pointing at the
-// date; a member is told at the bell only (R44).
-func TestAGuestTakenOffIsEmailed(t *testing.T) {
+// R47 and R62: anyone taken off a date is told by email too, guest or
+// member, pointing at the date, with no way to unsubscribe from it.
+func TestTakenOffIsEmailed(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
 	mia := s.member("Mia Member", "mia@example.org")
@@ -651,12 +651,14 @@ func TestAGuestTakenOffIsEmailed(t *testing.T) {
 		admin.post("/dates/"+date, "/dates/"+date+"/people/"+s.uidOf(who)+"/remove", nil)
 	}
 	s.work()
-	if len(s.outbox.All()) != sent+1 {
-		t.Fatalf("%d emails for two removals, want one, the guest's", len(s.outbox.All())-sent)
+	if len(s.outbox.All()) != sent+2 {
+		t.Fatalf("%d emails for two removals, want two", len(s.outbox.All())-sent)
 	}
-	m, _ := s.outbox.LatestTo("gina@example.org")
-	if !strings.Contains(m.Text, "took you off the list") || !strings.Contains(m.Text, "/dates/"+date) {
-		t.Fatalf("the guest's email: %q", m.Text)
+	for _, who := range []string{"gina@example.org", "mia@example.org"} {
+		m, _ := s.outbox.LatestTo(who)
+		if !strings.Contains(m.Text, "took you off the list") || !strings.Contains(m.Text, "/dates/"+date) || m.Unsubscribe != "" || strings.Contains(m.Text, "/u/") {
+			t.Fatalf("the email to %s: %q", who, m.Text)
+		}
 	}
 }
 

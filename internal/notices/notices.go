@@ -8,7 +8,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -47,38 +46,6 @@ const (
 	AnswerRemovedAll = "answer.removed_all" // off every date still to come; date: the first
 )
 
-// JobMail emails one notice to its person, for the kinds that are required
-// mail (Mails). Its ref is the notice id.
-const JobMail = "mail.notice"
-
-// MailsPerDay is how many emails of one kind a person gets in a day.
-const MailsPerDay = 10
-
-// UrgentPerDay is how many urgent event emails, of every kind together, a
-// person gets in a day, so nobody running an event can fill an inbox by
-// cancelling and restoring. Past it the bell still tells them.
-const UrgentPerDay = 5
-
-// urgent are the event kinds that are emailed (R36).
-var urgent = []string{Promoted, DateCancelled, EventDeleted, DatesDropped, DatesMoved, AnswerRemoved, AnswerRemovedAll}
-
-// Mails reports whether a notice is also emailed. Until email choices
-// arrive in slice 3 only required mail goes out: account requests, and of
-// event notices only the urgent ones (R36): moving up off a waitlist, a
-// date the person said Going or Maybe to going away, and a guest taken off
-// a date, who rarely sees the bell (R47).
-func Mails(n New) bool {
-	switch n.Kind {
-	case AccountRequested, Promoted:
-		return true
-	case DateCancelled, EventDeleted, DatesDropped, DatesMoved:
-		return policy.Urgent(n.Answer)
-	case AnswerRemoved, AnswerRemovedAll:
-		return n.Guest
-	}
-	return false
-}
-
 // New is one notice to add inside a command.
 type New struct {
 	PersonID  int64 // who it is for
@@ -88,10 +55,9 @@ type New struct {
 	GroupID   int64 // 0 if none
 	EventID   int64 // 0 if none
 	DateID    int64 // 0 if none
-	// Answer is the person's answer to the date, for R36's mail rule, and
-	// Guest whether they are a guest, for R47's. Neither is stored.
+	// Answer is the person's answer to the date, for R59's mail rule. It
+	// is not stored.
 	Answer string
-	Guest  bool
 }
 
 func nullID(id int64) any {
@@ -101,7 +67,7 @@ func nullID(id int64) any {
 	return id
 }
 
-// Add writes a notice, and queues its email when it is mailed.
+// Add writes a notice and queues its email.
 func Add(tx *write.Tx, n New) error { return AddMany(tx, []New{n}) }
 
 // batch is how many notices one INSERT writes.
@@ -109,77 +75,50 @@ const batch = 200
 
 // AddMany writes notices in a few statements, however many people a change
 // tells (docs/HAZARDS.md section 7), and queues one email job for each that
-// is mailed. Each job sends one email after the commit.
+// its person gets (queueMail). Each job sends one email after the commit.
 func AddMany(tx *write.Tx, ns []New) error {
 	for len(ns) > 0 {
 		chunk := ns[:min(batch, len(ns))]
 		ns = ns[len(chunk):]
 		args := make([]any, 0, len(chunk)*8)
-		mail := map[[2]any]bool{}
+		// RETURNING gives no order, so each row finds its switch by person
+		// and kind; told twice, the always-sent one wins.
+		switches := map[[2]any]policy.Switch{}
 		for _, n := range chunk {
-			args = append(args, n.PersonID, n.Kind, nullID(n.ActorID), nullID(n.SubjectID), nullID(n.GroupID), nullID(n.EventID), nullID(n.DateID), tx.Now.Unix())
-			if Mails(n) {
-				mail[[2]any{n.PersonID, n.Kind}] = true
+			s, err := MailSwitch(n)
+			if err != nil {
+				return err
 			}
+			key := [2]any{n.PersonID, n.Kind}
+			if switches[key] != policy.Always {
+				switches[key] = s
+			}
+			args = append(args, n.PersonID, n.Kind, nullID(n.ActorID), nullID(n.SubjectID), nullID(n.GroupID), nullID(n.EventID), nullID(n.DateID), tx.Now.Unix())
 		}
 		rows, err := tx.Query(`INSERT INTO notices (person_id, kind, actor_id, subject_id, group_id, event_id, date_id, created_at) VALUES `+
 			strings.TrimSuffix(strings.Repeat("(?, ?, ?, ?, ?, ?, ?, ?), ", len(chunk)), ", ")+` RETURNING id, person_id, kind`, args...)
 		if err != nil {
 			return err
 		}
-		type sent struct {
+		type added struct {
 			id, person int64
 			kind       string
 		}
-		var queue []sent
+		var queue []added
 		for rows.Next() {
-			var x sent
+			var x added
 			if err := rows.Scan(&x.id, &x.person, &x.kind); err != nil {
 				rows.Close()
 				return err
 			}
-			if mail[[2]any{x.person, x.kind}] {
-				queue = append(queue, x)
-			}
+			queue = append(queue, x)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return err
 		}
 		for _, x := range queue {
-			// Each person gets at most a few emails of one kind a day; past
-			// that the bell still counts them. A flood of requests cannot
-			// flood an inbox.
-			var today int
-			if err := tx.QueryRow(`SELECT count(*) FROM notices WHERE person_id = ? AND kind = ? AND created_at > ? AND id <= ?`,
-				x.person, x.kind, tx.Now.Add(-24*time.Hour).Unix(), x.id).Scan(&today); err != nil {
-				return err
-			}
-			if today > MailsPerDay {
-				continue
-			}
-			if slices.Contains(urgent, x.kind) {
-				// Counted from the jobs already queued, inside the one write,
-				// so the cap is spent as each email is queued.
-				var sent int
-				if err := tx.QueryRow(`SELECT count(*) FROM jobs j JOIN notices n ON n.id = j.ref
-					WHERE j.kind = ? AND j.created_at > ? AND n.person_id = ? AND n.kind IN (`+strings.TrimSuffix(strings.Repeat("?, ", len(urgent)), ", ")+`)`,
-					append([]any{JobMail, tx.Now.Add(-24 * time.Hour).Unix(), x.person}, kinds(urgent)...)...).Scan(&sent); err != nil {
-					return err
-				}
-				if sent >= UrgentPerDay {
-					continue
-				}
-			}
-			job := write.NewJob{Kind: JobMail, Ref: x.id}
-			if x.kind == Promoted {
-				// A guest has no pages to sign in to: their mail carries a
-				// new manage link to the date they moved up on (DEC-55).
-				if job.Secret, err = guestManageLink(tx, x.id); err != nil {
-					return err
-				}
-			}
-			if err := tx.Enqueue(job); err != nil {
+			if err := queueMail(tx, x.id, x.person, x.kind, switches[[2]any{x.person, x.kind}]); err != nil {
 				return err
 			}
 		}
@@ -601,14 +540,6 @@ func wordMember(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 		n.Text, n.Subject = who+" made you a leader of "+quoted+".", "You're a group leader"
 	}
 	return n, true, nil
-}
-
-func kinds(list []string) []any {
-	out := make([]any, len(list))
-	for i, k := range list {
-		out[i] = k
-	}
-	return out
 }
 
 // guestManageLink makes a manage link for a notice's date when its person

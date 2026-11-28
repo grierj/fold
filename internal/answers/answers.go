@@ -138,7 +138,7 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 // moves nobody. Nobody moves up on a date that is cancelled or in a deleted
 // event, or within policy.Cutoff of its start (R45), and nobody who can no
 // longer see the date moves up. Each person moved up is told
-// once, by bell and email (R36), naming their first date; the command's
+// once, by bell and email (R59), naming their first date; the command's
 // audit row names them and counts the answers moved.
 func Settle(tx *write.Tx, dateIDs []int64) error {
 	type first struct {

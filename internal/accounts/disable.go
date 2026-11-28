@@ -14,8 +14,8 @@ import (
 
 // Disable turns an account off. Its memberships and answers stay, hidden
 // and not counted, until it is turned on again (DEC-38); each seat it held
-// moves the waitlist up. Every session ends and
-// every link stops working, so nothing of it comes back on re-enabling.
+// moves the waitlist up. Every session ends and every link stops working,
+// unsubscribe links too, so nothing of it comes back on re-enabling.
 // A group the person alone leads needs a successor first (DEC-36), named in
 // Successors by group uid.
 type Disable struct {
@@ -86,6 +86,7 @@ func (c Disable) Apply(tx *write.Tx) error {
 		`UPDATE people SET status = 'disabled', disabled_from = status, requested_at = NULL, feed_hash = NULL, updated_at = ?1, version = version + 1 WHERE id = ?2`,
 		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
 		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND used_at IS NULL AND cancelled_at IS NULL`,
+		`DELETE FROM unsubscribes WHERE person_id = ?2`,
 	} {
 		if _, err := tx.Exec(q, now, target.ID); err != nil {
 			return err
