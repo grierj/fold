@@ -235,7 +235,7 @@ func (a *App) composerView(r *http.Request, c composeFacts, d draft, errs map[st
 	loc := churchZone(c.pageFacts)
 	v := composer{Title: "Write to " + c.name, To: c.name, Action: "/announcements/new", Back: c.back, Editing: c.message.UID != "",
 		ZoneLine: "Times are in " + events.ZoneCity(loc.String()) + " time.",
-		Subject: Field{ID: "subject", Name: "subject", Label: "Subject", Value: d.subject, MaxLength: announce.MaxSubject, Required: true, Error: errs["subject"]},
+		Subject:  Field{ID: "subject", Name: "subject", Label: "Subject", Value: d.subject, MaxLength: announce.MaxSubject, Required: true, Error: errs["subject"]},
 		Body: Field{ID: "body", Name: "body", Label: "Message", Value: d.body, MaxLength: announce.MaxBody, Required: true, Error: errs["body"],
 			Hint: "Plain text. Blank lines start new paragraphs, and web addresses become links."},
 		Day:  Field{ID: "day", Name: "day", Label: "Date", Type: "date", Value: d.day, Error: errs["day"]},

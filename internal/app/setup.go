@@ -210,7 +210,7 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 			Type: "email", Value: in.Mail.From, MaxLength: maxEmail, Required: true, Autocomplete: "off"},
 		PostmarkToken: Field{ID: "postmark_token", Name: "postmark_token", Label: "Postmark server token", Type: "password", Autocomplete: "off", MaxLength: maxToken,
 			Hint: keep(hasToken, "In Postmark, open your server, then API Tokens.")},
-		Broadcast: broadcastField(in.Mail.Broadcast, ""),
+		Broadcast:    broadcastField(in.Mail.Broadcast, ""),
 		SMTPHost:     Field{ID: "smtp_host", Name: "smtp_host", Label: "Mail server", Hint: "For example smtp.example.org.", Value: in.Mail.SMTPHost, MaxLength: maxHost, Autocomplete: "off"},
 		SMTPPort:     Field{ID: "smtp_port", Name: "smtp_port", Label: "Port", Hint: "587 or 465. The server must offer encryption.", Type: "text", Inputmode: "numeric", Value: port, MaxLength: 5, Autocomplete: "off"},
 		SMTPUsername: Field{ID: "smtp_username", Name: "smtp_username", Label: "Username", Value: in.Mail.SMTPUsername, MaxLength: maxEmail, Autocomplete: "off"},
