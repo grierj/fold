@@ -189,7 +189,11 @@ func (s *seeder) build() {
 	made := map[string]string{} // event uids by title
 	pattern := func(e demoEvent) events.Pattern {
 		day := firstDay(today, e)
-		p := events.Pattern{Start: day.Format(events.DayLayout) + "T" + e.at, Minutes: e.minutes, Repeat: e.repeat, MonthWeek: e.monthWeek}
+		start := day.Format(events.DayLayout) + "T" + e.at
+		if e.soon {
+			start = today.Add(25 * time.Hour).Truncate(30 * time.Minute).Add(30 * time.Minute).Format(events.WallLayout)
+		}
+		p := events.Pattern{Start: start, Minutes: e.minutes, Repeat: e.repeat, MonthWeek: e.monthWeek}
 		if e.untilWeeks > 0 {
 			p.Until = day.AddDate(0, 0, 7*e.untilWeeks).Format(events.DayLayout)
 		}
@@ -197,7 +201,7 @@ func (s *seeder) build() {
 	}
 	for _, e := range eventList {
 		g := groupNamed(e.group)
-		c := &events.Create{GroupUID: uids[g.name], Input: events.Input{Title: e.title, Place: e.place, Visibility: g.vis, Pattern: pattern(e), VideoURL: e.video, Seats: e.seats}}
+		c := &events.Create{GroupUID: uids[g.name], Input: events.Input{Title: e.title, Place: e.place, Visibility: g.vis, Pattern: pattern(e), VideoURL: e.video, Seats: e.seats, Remind: e.remind}}
 		s.run(email(g.leader), c)
 		made[e.title] = c.UID
 		// Members answer the first date: mostly going, some maybe, some
