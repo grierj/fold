@@ -123,3 +123,15 @@ var (
 	churchEvent = demoEvent{title: "Wednesday family supper", place: "Fellowship hall", at: "17:30", weekday: time.Wednesday, repeat: events.Weekly, minutes: 90}
 	churchHosts = []string{"Walter Brooks", "Joyce Palmer"}
 )
+
+// announcements are what the first group's leader writes (R54): two to the
+// group, one to the people signed up for its study, and one for next week.
+var announcements = []struct {
+	subject, body string
+	event, later  bool
+}{
+	{subject: "Welcome to the fall study", body: "Hi all,\nWe're starting Romans this fall. Bring a Bible and a friend.\n\nThe reading plan is at https://example.org/romans-plan."},
+	{subject: "Coffee is on us this week", body: "The church is buying breakfast on Tuesday. Come hungry!"},
+	{subject: "Parking for Tuesday", event: true, body: "The north lot is being repaved. Please park on Elm Street and come in by the side door."},
+	{subject: "No study over Thanksgiving week", later: true, body: "We'll take a week off and pick up again the Tuesday after.\nEnjoy your families."},
+}

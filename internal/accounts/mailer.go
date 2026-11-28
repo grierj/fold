@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
 
+	"fold/internal/announce"
 	"fold/internal/brand"
 	"fold/internal/db"
 	"fold/internal/events"
@@ -42,6 +44,8 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(notices.JobOptionalMail, m.SendNotice)
 	r.Handle(JobGuestConfirm, m.SendGuestConfirm)
 	r.Handle(JobGuestGoing, m.SendGuestGoing)
+	r.Handle(announce.JobMail, m.SendAnnouncement)
+	r.Handle(announce.JobTest, m.SendAnnouncementTest)
 }
 
 // guestWhen words a date for a guest's email in the event's own zone:
@@ -282,6 +286,102 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 		err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: string(j.Secret)}))
 	}
 	return err
+}
+
+// announcement is an announcement's email (R54, DEC-130): From "author via
+// church" on the church's address, Reply-To where the church's replies go
+// or else its own address, on the broadcast stream (R67). The author's own
+// address is never in it.
+func announcement(s settings.Settings, author, subject, body string) mail.Email {
+	church := s[settings.ChurchName]
+	from := []rune(author + " via " + church)
+	return mail.Email{Church: church, From: string(from[:min(len(from), 200)]), Subject: subject, Body: mail.Paragraphs(body), Plain: body,
+		Footer: footer(church), ReplyTo: cmp.Or(s[settings.ReplyTo], s[settings.MailFrom]), Broadcast: true}
+}
+
+// SendAnnouncement emails one recipient (announce.JobMail), reading again
+// whether their switch is on and they may still read it. One not sent,
+// or refused for good, takes its unsubscribe link with it; one whose job
+// gives up counts as failed, for Try again (DEC-131).
+func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
+	if j.Secret == nil {
+		return write.Permanent(errors.New("the unsubscribe link's token is gone"))
+	}
+	token := string(j.Secret)
+	var a announce.Mail
+	var sw policy.Switch
+	var on bool
+	var s settings.Settings
+	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
+		var err error
+		if a, err = announce.ForMail(ctx, q, j.Ref); err != nil {
+			return err
+		}
+		if sw, on, err = notices.OptionalFor(ctx, q, token); err != nil || !on {
+			return err
+		}
+		// Still one of its people, who may read it now (docs/HAZARDS.md
+		// section 2, #350).
+		if on, err = announce.ReadableBy(ctx, q, a.UID, a.PersonID, m.Clock.Now()); err != nil {
+			return err
+		}
+		s, err = settings.Load(ctx, q)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil // recorded already: a second run of this job
+	}
+	if err != nil {
+		return err
+	}
+	if !on {
+		if err := m.Exec.Run(ctx, write.System(), announce.Delivered{ID: j.Ref, State: "off"}); err != nil {
+			return err
+		}
+		return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token})
+	}
+	e := announcement(s, a.Author, a.Subject, a.Body)
+	name := policy.SwitchName[sw]
+	e.Optional = &mail.Optional{Why: "You're getting this because " + name + " are on in your email settings.",
+		Off: "Turn off " + name, Unsubscribe: m.SiteURL + "/u/" + token, Settings: m.SiteURL + "/email", Address: s[settings.MailingAddress]}
+	if err := m.send(ctx, s, a.To, e); err != nil {
+		if write.IsPermanent(err) {
+			err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token}))
+		}
+		return err
+	}
+	// It went: a failed record here must not send it twice; the job being
+	// done counts it as sent.
+	_ = m.Exec.Run(ctx, write.System(), announce.Delivered{ID: j.Ref, State: "sent"})
+	return nil
+}
+
+// SendAnnouncementTest emails an author the test of their announcement.
+func (m *Mailer) SendAnnouncementTest(ctx context.Context, j write.Job) error {
+	var w announce.TestWords
+	if err := json.Unmarshal(j.Secret, &w); err != nil {
+		return write.Permanent(errors.New("the test's words are gone"))
+	}
+	var to, name string
+	var s settings.Settings
+	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
+		if err := q.QueryRowContext(ctx, `SELECT email, name FROM people WHERE id = ? AND status = 'active'`, j.Ref).Scan(&to, &name); err != nil {
+			return err
+		}
+		var err error
+		s, err = settings.Load(ctx, q)
+		return err
+	})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	e := announcement(s, name, "Test: "+w.Subject, w.Body)
+	e.Broadcast = false // a test to its author alone, without the foot only real recipients get
+	e.After = []string{"This is a test, sent only to you. The people it goes to also get a line saying why they got it, and a link to turn these emails off."}
+	return m.send(ctx, s, to, e)
 }
 
 func linkEmail(purpose, church, url string) mail.Email {

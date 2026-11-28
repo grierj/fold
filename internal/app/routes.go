@@ -111,6 +111,14 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /admin/requests/{uid}/approve", a.postDecideRequest(true))
 	mux.Handle("POST /admin/requests/{uid}/decline", a.postDecideRequest(false))
 
+	mux.Handle("GET /announcements", http.HandlerFunc(a.getAnnouncements))
+	mux.Handle("GET /announcements/new", http.HandlerFunc(a.getCompose))
+	mux.Handle("POST /announcements/new", http.HandlerFunc(a.postCompose))
+	mux.Handle("GET /announcements/{uid}", http.HandlerFunc(a.getAnnouncement))
+	mux.Handle("GET /announcements/{uid}/edit", http.HandlerFunc(a.getEditCompose))
+	mux.Handle("POST /announcements/{uid}/edit", http.HandlerFunc(a.postEditCompose))
+	mux.Handle("POST /announcements/{uid}/cancel", http.HandlerFunc(a.postCancelAnnouncement))
+	mux.Handle("POST /announcements/{uid}/retry", http.HandlerFunc(a.postRetryAnnouncement))
 	mux.Handle("GET /admin/settings", http.HandlerFunc(a.getAdminSettings))
 	mux.Handle("POST /admin/settings", http.HandlerFunc(a.postAdminSettings))
 

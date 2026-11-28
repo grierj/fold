@@ -19,6 +19,7 @@ import (
 	"fold/internal/keys"
 	"fold/internal/mail"
 	"fold/internal/people"
+	"fold/internal/settings"
 	"fold/internal/write"
 )
 
@@ -171,7 +172,8 @@ func (a *App) postSetupCode(w http.ResponseWriter, r *http.Request) {
 // setupFormData is the setup form's fields.
 type setupFormData struct {
 	ChurchName, Zone, Name, Email, From Field
-	PostmarkToken, SMTPHost, SMTPPort   Field
+	PostmarkToken, Broadcast            Field
+	SMTPHost, SMTPPort                  Field
 	SMTPUsername, SMTPPassword          Field
 	Adult                               Choice
 	Providers                           []Choice
@@ -208,6 +210,7 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 			Type: "email", Value: in.Mail.From, MaxLength: maxEmail, Required: true, Autocomplete: "off"},
 		PostmarkToken: Field{ID: "postmark_token", Name: "postmark_token", Label: "Postmark server token", Type: "password", Autocomplete: "off", MaxLength: maxToken,
 			Hint: keep(hasToken, "In Postmark, open your server, then API Tokens.")},
+		Broadcast:    broadcastField(in.Mail.Broadcast, ""),
 		SMTPHost:     Field{ID: "smtp_host", Name: "smtp_host", Label: "Mail server", Hint: "For example smtp.example.org.", Value: in.Mail.SMTPHost, MaxLength: maxHost, Autocomplete: "off"},
 		SMTPPort:     Field{ID: "smtp_port", Name: "smtp_port", Label: "Port", Hint: "587 or 465. The server must offer encryption.", Type: "text", Inputmode: "numeric", Value: port, MaxLength: 5, Autocomplete: "off"},
 		SMTPUsername: Field{ID: "smtp_username", Name: "smtp_username", Label: "Username", Value: in.Mail.SMTPUsername, MaxLength: maxEmail, Autocomplete: "off"},
@@ -227,7 +230,7 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 			Label: "Development outbox", Hint: "Keeps mail on this computer at /dev/outbox.", Checked: provider == "outbox"})
 	}
 	set := func(f *Field) { f.Error = errs[f.Name] }
-	for _, f := range []*Field{&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword} {
+	for _, f := range []*Field{&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword} {
 		set(f)
 	}
 	d.Adult.Error = errs["adult"]
@@ -238,11 +241,11 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 	if d.Adult.Error != "" {
 		d.Errors = append(d.Errors, FieldError{ID: d.Adult.ID, Message: d.Adult.Error})
 	}
-	d.Errors = append(d.Errors, errorSummary(d.From, d.PostmarkToken, d.SMTPHost, d.SMTPPort, d.SMTPUsername, d.SMTPPassword)...)
+	d.Errors = append(d.Errors, errorSummary(d.From, d.PostmarkToken, d.Broadcast, d.SMTPHost, d.SMTPPort, d.SMTPUsername, d.SMTPPassword)...)
 	if errs == nil {
 		d.ChurchName.Autofocus = true
 	} else {
-		focusFirstError(&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword)
+		focusFirstError(&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword)
 	}
 	return d
 }
@@ -250,6 +253,15 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 func (a *App) renderSetupForm(w http.ResponseWriter, r *http.Request, status int, d setupFormData) {
 	a.render(w, r, status, "setup", "", page{Data: d})
 }
+
+// broadcastField is Postmark's broadcast stream (R67), in setup and in the
+// admin's email settings.
+func broadcastField(value, problem string) Field {
+	return Field{ID: "broadcast", Name: "broadcast", Label: "Postmark broadcast stream", Value: value, MaxLength: 64, Autocomplete: "off", Error: problem,
+		Hint: "Announcements and reminders go on it. Leave it empty for Postmark's own, broadcast; in Postmark it is under Message Streams."}
+}
+
+const broadcastProblem = "Enter the stream's id as Postmark shows it: lower case letters, numbers and dashes."
 
 // text reads a form value, trimmed, and says whether it is acceptable text:
 // valid UTF-8, no control characters, at most max characters. A value that
@@ -352,6 +364,10 @@ func (a *App) postSetup(w http.ResponseWriter, r *http.Request) {
 		m.PostmarkToken = field("postmark_token", maxToken, "")
 		if m.PostmarkToken == "" && !hasToken && errs["postmark_token"] == "" {
 			errs["postmark_token"] = "Enter your Postmark server token."
+		}
+		m.Broadcast = strings.ToLower(field("broadcast", 64, ""))
+		if !settings.ValidStream(m.Broadcast) {
+			errs["broadcast"] = broadcastProblem
 		}
 	case "smtp":
 		m.SMTPHost = strings.ToLower(field("smtp_host", maxHost, "Enter your mail server's name."))

@@ -77,6 +77,11 @@ func ByUID(ctx context.Context, q db.Querier, uid string) (Event, error) {
 	return scanEvent(q.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.uid = ?`, uid))
 }
 
+// ByID loads an event by its row id.
+func ByID(ctx context.Context, q db.Querier, id int64) (Event, error) {
+	return scanEvent(q.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.id = ?`, id))
+}
+
 // Row is one stored date.
 type Row struct {
 	ID          int64
@@ -124,6 +129,15 @@ func DateByUID(ctx context.Context, q db.Querier, uid string) (Row, Event, error
 	}
 	e, err := scanEvent(q.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.id = ?`, d.EventID))
 	return d, e, err
+}
+
+// DateByID loads one date by its row id.
+func DateByID(ctx context.Context, q db.Querier, id int64) (Row, error) {
+	d, err := scanDate(q.QueryRowContext(ctx, `SELECT `+dateColumns+` FROM dates d WHERE d.id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Row{}, ErrNotFound
+	}
+	return d, err
 }
 
 // stored lists every date of an event, for the series edit.

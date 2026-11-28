@@ -17,7 +17,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 0 | Foundation and install | Done (v0.2.0). The timed install by a person waits for an installer who is not Grier |
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
-| 3 | Announcements, reminders, email choices | Planned below (R54 to R64). Milestone 1 in review |
+| 3 | Announcements, reminders, email choices | Planned below (R54 to R67). Milestone 1 done; milestone 2 in review |
 | 4 | First-church readiness. **Pilot goes live.** | Not started |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
@@ -324,7 +324,7 @@ mail, and admins see both on the person.
 
    | Switch | Notice kinds |
    |---|---|
-   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list |
+   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list; your own announcement not sent (milestone 2) |
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting |
@@ -374,7 +374,9 @@ mail, and admins see both on the person.
    replaceable; the request body is size-limited and the secret compared in constant time. A hard bounce stops all
    mail to that address until an admin clears it; a spam complaint stops optional mail only
    (DEC-112, DEC-113). Admins see "Email bouncing" or "Marked our email as spam" on the person,
-   with Clear (audited). `docs/OPERATIONS.md` says what an SMTP church sees instead.
+   with Clear (audited). `docs/OPERATIONS.md` says what an SMTP church sees instead. A stopped
+   address also counts in the composer's "won't get this email" and is left out by the send and
+   by Try again, as a switch turned off is (milestone 2's `announce.Reach`).
 
 **Checks.**
 
@@ -388,8 +390,8 @@ mail, and admins see both on the person.
   a leader who lost the role before a scheduled send sends nothing; a sixth send to one audience
   in a day is refused before any list is built.
 - A: someone who left, was removed, was disabled or can no longer see the event between
-  scheduling and sending is not sent to; the page history shows each announcement only to the
-  people it was for.
+  scheduling and sending is not sent to; the page history shows each announcement only to current
+  members or sign-ups and those running it (R63).
 - A: an announcement's text is escaped everywhere, its links are only http and https, and no
   header can be injected through its subject, the author's or church's name, or the reply-to
   setting; From and Reply-To never carry a person's own address.
@@ -409,7 +411,9 @@ mail, and admins see both on the person.
   unsubscribe button turns off just that kind.
 - P: a bounce from a made-up address on the real Postmark account shows on the person.
 
-**Size.** About 4,000 lines, leaving room under the 35,000 ceiling (R53) for slice 4.
+**Size.** About 4,000 lines, leaving room under the 35,000 ceiling (R53) for slice 4. Measured
+2026-11-28: milestone 1 took about 900 and milestone 2 about 2,100, so 23,100 of 35,000 are used
+with milestones 3 and 4 still to come.
 
 **Rests on.** R30, R36 (amended by R56), R44 (amended by R62), R54 to R64, P13, and the rest of "Notices,
 announcements and email" in the decisions.

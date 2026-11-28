@@ -21,7 +21,7 @@
       <p class="field-hint">The service that sends your site's email. Postmark is the one we suggest; any mail server that offers encryption works too.</p>
       {{range .Data.Providers}}{{template "choice" .}}{{end}}
       {{template "field" .Data.From}}
-      <div class="form-stack mail-postmark">{{template "field" .Data.PostmarkToken}}</div>
+      <div class="form-stack mail-postmark">{{template "field" .Data.PostmarkToken}}{{template "field" .Data.Broadcast}}</div>
       <div class="form-stack mail-smtp">
         {{template "field" .Data.SMTPHost}}
         {{template "field" .Data.SMTPPort}}

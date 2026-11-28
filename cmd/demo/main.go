@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"fold/internal/accounts"
+	"fold/internal/announce"
 	"fold/internal/clock"
 	"fold/internal/events"
 	"fold/internal/groups"
@@ -227,6 +228,9 @@ func (s *seeder) build() {
 		s.run(adminEmail, events.AddHost{EventUID: wide.UID, PersonUID: s.person(email(h)).UID})
 	}
 
+	// The leader of the first group writes to it twice and to the people
+	// signed up for its study, and schedules one for next week (R55).
+	s.announce(groupList[0].leader, uids[groupList[0].name], made[eventList[0].title], today)
 	// The church's foot for optional email, and one member who turned
 	// event updates off (DEC-115, DEC-116).
 	s.run(adminEmail, settings.SaveEmail{Address: churchAddress, ReplyTo: churchReplyTo})
@@ -245,6 +249,33 @@ func (s *seeder) build() {
 	}
 	// Left queued on purpose: fold serve sends it to /dev/outbox when it starts.
 	s.run(email(groupList[1].leader), accounts.InviteByEmail{GroupUID: uids[groupList[1].name], Name: emailInvitee, Email: email(emailInvitee)})
+}
+
+// announce has a leader send two announcements to their group and one to
+// their event's sign-ups, and schedule one for a week on.
+func (s *seeder) announce(leader, groupUID, eventUID string, today time.Time) {
+	var g groups.Group
+	var e events.Event
+	s.read(func(q *sql.Tx) (err error) {
+		if g, err = groups.ByUID(s.ctx, q, groupUID); err == nil {
+			e, err = events.ByUID(s.ctx, q, eventUID)
+		}
+		return err
+	})
+	group := announce.Audience{Kind: policy.AudienceGroup, GroupID: g.ID}
+	signedUp := announce.Audience{Kind: policy.AudienceEvent, EventID: e.ID, Answers: announce.DefaultAnswers}
+	for _, a := range announcements {
+		var at time.Time
+		to := group
+		if a.event {
+			to = signedUp
+		}
+		if a.later {
+			at = time.Date(today.Year(), today.Month(), today.Day()+7, 9, 0, 0, 0, today.Location())
+		}
+		s.run(email(leader), &announce.Save{Audience: to, Subject: a.subject, Body: a.body, SendAt: at})
+	}
+	s.drain()
 }
 
 func (s *seeder) run(by string, c write.Command) {

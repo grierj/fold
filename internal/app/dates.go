@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fold/internal/accounts"
+	"fold/internal/announce"
 	"fold/internal/answers"
 	"fold/internal/events"
 	"fold/internal/policy"
@@ -56,6 +57,7 @@ type answerFacts struct {
 	going, maybe, cant, waiting []answers.Named
 	telling                     int  // for those running it: whom cancelling tells
 	open                        bool // who's coming stays open, after a removal
+	news                        newsBlock
 }
 
 // loadDate loads a date page's facts and its answers.
@@ -64,6 +66,10 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
 		ctx, p, ev, g := r.Context(), f.viewer(), f.ev(), f.group.Policy()
 		var err error
+		aud := announce.Audience{Kind: policy.AudienceDate, EventID: f.event.ID, DateID: f.date.ID}
+		if af.news, err = a.newsFor(ctx, q, f.pageFacts, aud, f.date.UID, "Write to the people signed up"); err != nil {
+			return err
+		}
 		if who := f.someone(); who != nil {
 			if af.mine, err = answers.Mine(ctx, q, f.date.ID, who.Person.ID); err != nil {
 				return err
@@ -349,7 +355,9 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Cancel, Restore      Dialog
 		Answer               answerBlock
 		Share                Field
+		News                 newsBlock
 	}{
+		News:  af.news,
 		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
 		Cancelled:  f.date.Cancelled, BySeries: f.date.BySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),

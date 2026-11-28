@@ -20,6 +20,7 @@ type MailInput struct {
 	Provider      string // postmark, smtp, outbox
 	From          string
 	PostmarkToken string
+	Broadcast     string // Postmark's broadcast stream (R67); "" is its default
 	SMTPHost      string
 	SMTPPort      int
 	SMTPUsername  string
@@ -67,7 +68,7 @@ func (c StartSetup) Apply(tx *write.Tx) error {
 		settings.ChurchName: in.ChurchName, settings.ChurchZone: in.Zone,
 		settings.MailProvider: in.Mail.Provider, settings.MailFrom: in.Mail.From,
 		settings.SMTPHost: in.Mail.SMTPHost, settings.SMTPUsername: in.Mail.SMTPUsername,
-		settings.SMTPPort: strconv.Itoa(in.Mail.SMTPPort),
+		settings.SMTPPort: strconv.Itoa(in.Mail.SMTPPort), settings.PostmarkBroadcast: in.Mail.Broadcast,
 	} {
 		if err := settings.Save(tx, k, v); err != nil {
 			return err
@@ -188,7 +189,7 @@ func SetupAnswers(ctx context.Context, q db.Querier) (SetupInput, bool, bool, er
 	}
 	in := SetupInput{ChurchName: s[settings.ChurchName], Zone: s[settings.ChurchZone], Mail: MailInput{
 		Provider: s[settings.MailProvider], From: s[settings.MailFrom], SMTPHost: s[settings.SMTPHost],
-		SMTPUsername: s[settings.SMTPUsername],
+		SMTPUsername: s[settings.SMTPUsername], Broadcast: s[settings.PostmarkBroadcast],
 	}}
 	in.Mail.SMTPPort, _ = strconv.Atoi(s[settings.SMTPPort])
 	err = q.QueryRowContext(ctx, `SELECT name, email FROM people WHERE status = 'setup'`).Scan(&in.Name, &in.Email)

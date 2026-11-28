@@ -1,0 +1,17 @@
+{{define "title"}}{{.Data.Subject}}{{end}}
+{{define "content"}}<div class="page-narrow">
+  <h1 class="text-2xl font-bold wrap-anywhere sm:text-3xl">{{.Data.Subject}}</h1>
+  <p class="mt-1 text-sm text-text-muted wrap-anywhere">From {{.Data.From}} to {{.Data.To}} · {{.Data.When}}</p>
+  {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
+  {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be done" .)}}</div>{{end}}
+  <div class="mt-4">{{template "plaintext" .Data.Body}}</div>
+  {{if .Data.Manage}}<section class="section mt-8" aria-labelledby="emails-h">
+    <h2 id="emails-h" class="text-xl font-bold">Its emails</h2>
+    <p class="mt-2">{{.Data.Outcome}}</p>
+    {{if or .Data.CanRetry .Data.CanEdit .Data.CanCancel}}<div class="mt-4 flex flex-wrap items-center gap-3">
+      {{if .Data.CanRetry}}<form method="post" action="/announcements/{{.Data.UID}}/retry">{{template "csrf" .}}{{template "button" (button "primary" "Try again for the ones that failed")}}</form>{{end}}
+      {{if .Data.CanEdit}}{{template "linkbutton" (linkbutton "secondary" "Change it" (print "/announcements/" .Data.UID "/edit"))}}{{end}}
+      {{if .Data.CanCancel}}{{template "dialog" .Data.Cancel}}{{end}}
+    </div>{{end}}
+  </section>{{end}}
+</div>{{end}}

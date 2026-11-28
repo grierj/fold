@@ -25,6 +25,7 @@
     {{if not .Data.Cancelled}}<p class="mt-3">{{template "linkbutton" (linkbutton "secondary" "Add to calendar" (print "/dates/" .Data.UID "/calendar.ics"))}}</p>{{end}}
     <div class="mt-4">{{template "share" .Data.Share}}</div>
   </section>
+  {{template "news" .Data.News}}
   {{if .Data.SeesEvent}}<p class="section mt-6">{{template "linkbutton" (linkbutton "secondary" "About this event and its other dates" (print "/events/" .Data.Event.UID))}}</p>{{end}}
   {{if or .Data.CanCancel .Data.CanRestore .Data.CanOpen}}
   <details class="section mt-10">

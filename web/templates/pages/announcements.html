@@ -1,0 +1,15 @@
+{{define "title"}}Announcements{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header">
+    <h1 class="text-2xl font-bold sm:text-3xl">Announcements</h1>
+    {{if .Data.Admin}}{{template "linkbutton" (linkbutton "primary" "Write to everyone" "/announcements/new?to=church")}}{{end}}
+  </div>
+  {{if .Data.Admin}}{{template "adminnav" "announcements"}}{{end}}
+  {{if .Data.Rows}}<ul class="divide-y divide-border border-y border-border">
+    {{range .Data.Rows}}<li class="py-3">
+      <a class="text-link wrap-anywhere" href="/announcements/{{.UID}}">{{.Subject}}</a>
+      <p class="text-sm text-text-muted wrap-anywhere">To {{.To}} · {{.When}}{{with .Outcome}} · {{.}}{{end}}</p>
+    </li>{{end}}
+  </ul>
+  {{else}}{{template "empty" (empty "all-caught-up.svg" "No announcements yet" "What you write to a group, or to the people signed up for an event, shows here." nil)}}{{end}}
+</div>{{end}}

@@ -55,7 +55,7 @@ func TestPostmark(t *testing.T) {
 		w.Write([]byte(`{"ErrorCode":0,"MessageID":"pm-1"}`))
 	}))
 	defer srv.Close()
-	p := NewPostmark("tok", "office@example.org")
+	p := NewPostmark("tok", "office@example.org", "")
 	p.api = srv.URL
 	id, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "Hi\nthere", Text: "x", FromName: "Cloverdale"})
 	if err != nil || id != "pm-1" || token != "tok" || got.Subject != "Hi there" || got.From != `"Cloverdale" <office@example.org>` {
@@ -123,7 +123,7 @@ func TestOptionalMailHeaders(t *testing.T) {
 		w.Write([]byte(`{"ErrorCode":0,"MessageID":"pm-1"}`))
 	}))
 	defer pm.Close()
-	p := NewPostmark("tok", "office@example.org")
+	p := NewPostmark("tok", "office@example.org", "")
 	p.api = pm.URL
 	if _, err := p.Send(context.Background(), optional); err != nil {
 		t.Fatal(err)
@@ -174,5 +174,48 @@ func TestOptionalFooter(t *testing.T) {
 	e.Optional = nil
 	if m, _ := e.Message("pat@example.org"); m.Unsubscribe != "" || strings.Contains(m.Text, "Email settings") {
 		t.Fatal("required mail has the optional foot")
+	}
+}
+
+// R67: announcements and reminders go on Postmark's broadcast stream, by
+// the name the church set or Postmark's default; everything else on the
+// transactional stream.
+func TestPostmarkStreams(t *testing.T) {
+	var got postmarkEmail
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewDecoder(r.Body).Decode(&got)
+		w.Write([]byte(`{"ErrorCode":0,"MessageID":"pm-1"}`))
+	}))
+	defer srv.Close()
+	for _, c := range []struct {
+		name      string
+		broadcast bool
+		want      string
+	}{{"", false, "outbound"}, {"", true, "broadcast"}, {"church-news", true, "church-news"}, {"church-news", false, "outbound"}} {
+		p := NewPostmark("tok", "office@example.org", c.name)
+		p.api = srv.URL
+		if _, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "s", Text: "x", Broadcast: c.broadcast}); err != nil || got.MessageStream != c.want {
+			t.Errorf("%+v: stream %q, %v", c, got.MessageStream, err)
+		}
+	}
+}
+
+// An announcement's From name is "author via church", both names people
+// typed: a line break in either, or in the subject, adds no header.
+func TestAnnouncementHeadersCannotBeInjected(t *testing.T) {
+	srv := fakeSMTP(t, false)
+	local := &SMTP{Host: "127.0.0.1", Port: srv.port, From: "office@example.org"}
+	m := Message{To: "pat@example.org", Subject: "Hi\r\nBcc: a@evil.test", Text: "x", FromName: "Mel\r\nBcc: b@evil.test via Grace\nX-Evil: 1"}
+	if _, err := local.Send(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(<-srv.msgs, "\r\n\r\n")
+	if strings.Contains(head, "\r\nBcc:") || strings.Contains(head, "\r\nX-Evil:") || strings.Contains(head, "evil.test") && !strings.Contains(head, "From: ") {
+		t.Fatalf("headers:\n%s", head)
+	}
+	for _, line := range strings.Split(head, "\r\n") {
+		if strings.HasPrefix(line, "Bcc") || strings.HasPrefix(line, "X-Evil") {
+			t.Fatalf("an injected header: %q", line)
+		}
 	}
 }

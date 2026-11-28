@@ -1,0 +1,16 @@
+{{/* plaintext: a person's own words (R54), as segments built in Go
+     (mail.Paragraphs); links open with noopener, nothing is marked safe. */}}
+{{define "plaintext"}}<div class="plain-text">{{range .}}<p>{{range .}}{{if .Break}}<br>{{end}}{{if .URL}}<a href="{{.URL}}" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}</div>{{end}}
+
+{{/* news: a page's announcements (R55, R63), and the way to write one. */}}
+{{define "news"}}{{if or .Items .Write}}<section class="section mt-8" aria-labelledby="news-h">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h2 id="news-h" class="text-xl font-bold">Announcements</h2>
+    {{with .Write}}{{template "linkbutton" (linkbutton "secondary" $.WriteLabel .)}}{{end}}
+  </div>
+  {{if .Items}}<ul class="mt-2 divide-y divide-border border-y border-border">{{range .Items}}<li class="py-3">
+    <a class="text-link wrap-anywhere" href="/announcements/{{.UID}}">{{.Subject}}</a>
+    <p class="text-sm text-text-muted">{{.When}}</p>
+  </li>{{end}}</ul>
+  {{else}}<p class="mt-2 text-text-muted">None yet. What you send shows here to the people it's for.</p>{{end}}
+</section>{{end}}{{end}}

@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"fold/internal/accounts"
+	"fold/internal/announce"
 	"fold/internal/app"
 	"fold/internal/backup"
 	"fold/internal/clock"
@@ -267,6 +268,7 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	(&accounts.Mailer{Exec: d.Exec, Reader: d.Reader, Keys: d.Keys, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Clock: d.Clock}).Register(r)
 	(&backup.Jobs{Exec: d.Exec, Reader: d.Reader, DataDir: d.DataDir, Outbox: d.Outbox, Dev: d.Dev, Log: d.Log}).Register(r)
 	r.Handle(notices.JobCleanup, notices.Cleanup(d.Exec))
+	announce.Handlers(d.Exec, r)
 	r.Handle(accounts.JobInvitationCleanup, accounts.CleanupInvitations(d.Exec))
 	r.Handle(accounts.JobGuestCleanup, accounts.CleanupGuests(d.Exec))
 	r.Every(write.Recurring{Kind: accounts.JobGuestCleanup, Next: func(now time.Time) time.Time {

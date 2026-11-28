@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"fold/internal/accounts"
+	"fold/internal/announce"
 	"fold/internal/answers"
 	"fold/internal/events"
 	"fold/internal/groups"
@@ -183,9 +184,13 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	var hosts []events.Person
 	var coming bool
 	var telling int
+	var news newsBlock
 	now := a.clock.Now()
 	f, ok := a.loadEvent(w, r, false, func(q *sql.Tx, f *eventFacts) error {
 		var err error
+		if news, err = a.newsFor(r.Context(), q, f.pageFacts, announce.Audience{Kind: policy.AudienceEvent, EventID: f.event.ID}, f.event.UID, "Write to the people signed up"); err != nil {
+			return err
+		}
 		if f.canManage() {
 			if telling, err = events.Telling(r.Context(), q, f.event, f.group, 0, now, f.session.Person.ID); err != nil {
 				return err
@@ -233,7 +238,9 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		Video                string
 		Status               string
 		Delete               Dialog
+		News                 newsBlock
 	}{
+		News:  news,
 		Video: map[bool]string{true: f.event.VideoURL}[f.event.VideoURL != "" && policy.CanSeeVideo(f.canManage(), map[bool]string{true: policy.AnswerGoing}[coming])],
 		Event: f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
 		Visibility: visibilityLabels[f.event.Visibility], GroupName: groupName, GroupHref: groupHref,

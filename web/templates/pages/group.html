@@ -28,6 +28,8 @@
     {{else}}<p class="mt-2 text-text-muted">Nothing is scheduled yet. Dates show here when the group's leaders add them.</p>{{end}}
   </section>
 
+  {{template "news" .Data.News}}
+
   {{if or .Data.CanLeave .Data.LastLeader .Data.CanArchive .Data.CanUnarchive .Data.CanDelete}}
   <details class="section mt-10">
     <summary class="text-link">More</summary>
