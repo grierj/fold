@@ -110,8 +110,8 @@ func Audience(list []Signed, e Event, eventVis string, except int64, kind string
 	return out
 }
 
-// eventOf loads what Audience and Settle need about a date's event.
-func eventOf(ctx context.Context, q db.Querier, eventID int64) (Event, error) {
+// EventOf loads what Audience and Settle need about a date's event.
+func EventOf(ctx context.Context, q db.Querier, eventID int64) (Event, error) {
 	var e Event
 	err := q.QueryRowContext(ctx, `SELECT e.id, coalesce(e.group_id, 0), e.visibility, e.group_id IS NULL, coalesce(g.status, ''), coalesce(g.visibility, '')
 		FROM events e LEFT JOIN groups g ON g.id = e.group_id WHERE e.id = ?`, eventID).
@@ -143,7 +143,7 @@ func GroupAudience(ctx context.Context, q db.Querier, groupID int64, now time.Ti
 	seen := map[int64]first{}
 	var out []notices.New
 	for _, id := range ids {
-		e, err := eventOf(ctx, q, id)
+		e, err := EventOf(ctx, q, id)
 		if err != nil {
 			return nil, err
 		}

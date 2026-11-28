@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"html/template"
 	"strings"
@@ -19,12 +20,19 @@ var layout = template.Must(template.New("email").Parse(layoutHTML))
 // Email is one message's words, written when it is sent.
 type Email struct {
 	Church  string
+	From    string // the sender's display name, when it is not the church's
 	Subject string
+	// Body is a person's own words (R54), drawn first: Paragraphs of Plain,
+	// which the text part keeps as typed.
+	Body    []Paragraph
+	Plain   string
 	Before  []string // paragraphs above the button
 	Button  *Button
 	After   []string // quieter paragraphs below it
 	Footer  string
 	ReplyTo string
+	// Broadcast sends it on the mail service's broadcast stream (R67).
+	Broadcast bool
 	// Optional is set on optional email only: it adds the foot that says
 	// why it came and how to stop it, and the unsubscribe headers.
 	Optional *Optional
@@ -48,6 +56,9 @@ type Button struct {
 func (e Email) Render() (text, html string, err error) {
 	var t strings.Builder
 	t.WriteString(e.Church + "\n\n")
+	if e.Plain != "" {
+		t.WriteString(e.Plain + "\n\n")
+	}
 	for _, p := range e.Before {
 		t.WriteString(p + "\n\n")
 	}
@@ -77,7 +88,7 @@ func (e Email) Message(to string) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	m := Message{To: to, Subject: e.Subject, Text: text, HTML: html, FromName: e.Church, ReplyTo: e.ReplyTo}
+	m := Message{To: to, Subject: e.Subject, Text: text, HTML: html, FromName: cmp.Or(e.From, e.Church), ReplyTo: e.ReplyTo, Broadcast: e.Broadcast}
 	if e.Optional != nil {
 		m.Unsubscribe = e.Optional.Unsubscribe
 	}

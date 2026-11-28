@@ -24,6 +24,7 @@
     {{if .Data.More}}<p class="mt-4">{{template "linkbutton" (linkbutton "secondary" "See all dates" (print "/events/" .Data.Event.UID "?all=1"))}}</p>{{end}}
     {{else}}<p class="mt-1 text-text-muted">No dates coming up.{{if .Data.CanManage}} Edit the event to give it new ones.{{end}}</p>{{end}}
   </section>
+  {{template "news" .Data.News}}
   {{if .Data.CanManage}}
   <details class="section mt-10">
     <summary class="text-link">More</summary>

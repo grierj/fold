@@ -2,6 +2,7 @@ package mail
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,13 +17,19 @@ import (
 type Postmark struct {
 	Token string
 	From  string
+	// Broadcast is the stream a Broadcast message goes on (R67); others go
+	// on the transactional stream, "outbound".
+	Broadcast string
 	// api is Postmark's root; tests point it at a fake.
 	api    string
 	client *http.Client
 }
 
-func NewPostmark(token, from string) *Postmark {
-	return &Postmark{Token: strings.TrimSpace(token), From: from, api: "https://api.postmarkapp.com",
+// DefaultBroadcast is the name Postmark gives a server's broadcast stream.
+const DefaultBroadcast = "broadcast"
+
+func NewPostmark(token, from, broadcast string) *Postmark {
+	return &Postmark{Token: strings.TrimSpace(token), From: from, Broadcast: cmp.Or(broadcast, DefaultBroadcast), api: "https://api.postmarkapp.com",
 		client: &http.Client{Timeout: 15 * time.Second,
 			// Never follow a redirect: it would send the token elsewhere.
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
@@ -62,6 +69,9 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 	}
 	e := postmarkEmail{From: fromHeader(p.From, m.FromName), To: m.To, ReplyTo: m.ReplyTo, Subject: oneLine(m.Subject),
 		TextBody: m.Text, HtmlBody: m.HTML, MessageStream: "outbound"}
+	if m.Broadcast {
+		e.MessageStream = p.Broadcast
+	}
 	for _, h := range extraHeaders(m) {
 		if h[0] != "Reply-To" {
 			e.Headers = append(e.Headers, postmarkHeader{h[0], h[1]})

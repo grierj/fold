@@ -36,6 +36,9 @@ const (
 	SMTPUsername  = "mail.smtp.username"
 	SMTPPassword  = "mail.smtp.password.sealed"
 	PostmarkToken = "mail.postmark.token.sealed"
+	// PostmarkBroadcast names the Postmark stream announcements and
+	// reminders go on (R67); "" is Postmark's own default.
+	PostmarkBroadcast = "mail.postmark.broadcast"
 )
 
 // Settings is every stored value, sealed ones still sealed.
@@ -116,11 +119,25 @@ func ValidMailingAddress(s string) bool {
 	return true
 }
 
-// SaveEmail is an admin saving the church's mailing address and where
-// replies go. An empty value clears it. Neither value goes in the audit
-// row, only which changed.
+// ValidStream: a Postmark stream's id, lower case letters, digits, dashes
+// and underscores; or "" for Postmark's default.
+func ValidStream(s string) bool {
+	if len(s) > 64 {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// SaveEmail is an admin saving the church's mailing address, where replies
+// go, and Postmark's broadcast stream. An empty value clears it. No value
+// goes in the audit row, only which changed.
 type SaveEmail struct {
-	Address, ReplyTo string
+	Address, ReplyTo, Broadcast string
 }
 
 func (SaveEmail) Action() string { return "settings.email" }
@@ -129,7 +146,7 @@ func (c SaveEmail) Apply(tx *write.Tx) error {
 	if !policy.IsAdmin(tx.Actor.Person.Policy()) {
 		return write.ErrNotAllowed
 	}
-	if !ValidMailingAddress(c.Address) || (c.ReplyTo != "" && !mail.ValidAddress(c.ReplyTo)) {
+	if !ValidMailingAddress(c.Address) || (c.ReplyTo != "" && !mail.ValidAddress(c.ReplyTo)) || !ValidStream(c.Broadcast) {
 		return write.ErrNotAllowed
 	}
 	s, err := Load(tx.Context(), tx)
@@ -137,7 +154,7 @@ func (c SaveEmail) Apply(tx *write.Tx) error {
 		return err
 	}
 	var changed []string
-	for _, kv := range [][2]string{{MailingAddress, c.Address}, {ReplyTo, c.ReplyTo}} {
+	for _, kv := range [][2]string{{MailingAddress, c.Address}, {ReplyTo, c.ReplyTo}, {PostmarkBroadcast, c.Broadcast}} {
 		if s[kv[0]] == kv[1] {
 			continue
 		}
@@ -166,7 +183,7 @@ func (s Settings) Sender(k *keys.Keys, outbox *mail.Outbox, dev bool) (mail.Send
 		if err != nil {
 			return nil, write.Permanent(fmt.Errorf("the saved Postmark token could not be read with this server's secret key: %w", err))
 		}
-		return mail.NewPostmark(token, from), nil
+		return mail.NewPostmark(token, from, s[PostmarkBroadcast]), nil
 	case "smtp":
 		pass, err := s.Open(k, SMTPPassword)
 		if err != nil {

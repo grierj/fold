@@ -11,6 +11,7 @@
       {{template "errorsummary" .Data.Errors}}
       {{template "field" .Data.Address}}
       {{template "field" .Data.ReplyTo}}
+      {{if .Data.Postmark}}{{template "field" .Data.Broadcast}}{{else}}{{template "hidden" (hidden "broadcast" .Data.Broadcast.Value)}}{{end}}
       {{template "button" (button "primary" "Save")}}
     </form>
   </section>

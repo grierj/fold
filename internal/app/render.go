@@ -51,6 +51,7 @@ func loadTemplates() (*templates, error) {
 		},
 		"button": func(kind, label string) Button { return Button{Kind: kind, Label: label} },
 		"wide":   func(b Button) Button { b.Wide = true; return b },
+		"named":  func(b Button, name, value string) Button { b.Name, b.Value = name, value; return b },
 		"linkbutton": func(kind, label, href string) *LinkButton {
 			return &LinkButton{Kind: kind, Label: label, Href: href}
 		},

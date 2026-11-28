@@ -48,6 +48,8 @@ var mailing = map[string]mailRule{
 	EventDeleted:     {policy.Always, policy.EventUpdates},
 	DatesDropped:     {policy.Always, policy.EventUpdates},
 	DatesMoved:       {policy.Always, policy.EventUpdates},
+	// The author's own announcement not going is news only they can act on.
+	AnnouncementRefused: both(policy.Always),
 }
 
 // MailSwitch is the switch a notice's email follows.

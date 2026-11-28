@@ -205,21 +205,22 @@ func isOneClick(r *http.Request) bool {
 // emailSettings is the admin's form for the church's mailing address and
 // where replies go.
 type emailSettings struct {
-	Address, ReplyTo Field
-	Errors           []FieldError
-	Status           string
+	Address, ReplyTo, Broadcast Field
+	Postmark                    bool
+	Errors                      []FieldError
+	Status                      string
 }
 
-func emailSettingsForm(address, replyTo string, errs map[string]string, status string) emailSettings {
-	v := emailSettings{Status: status,
+func emailSettingsForm(address, replyTo, broadcast string, postmark bool, errs map[string]string, status string) emailSettings {
+	v := emailSettings{Status: status, Postmark: postmark, Broadcast: broadcastField(broadcast, errs["broadcast"]),
 		Address: Field{ID: "address", Name: "address", Label: "Church mailing address",
 			Hint:  "One line, such as 1234 W Main St, Boise, ID 83702. It goes at the foot of email people can turn off, as the law in many places asks.",
 			Value: address, MaxLength: settings.MaxMailingAddress, Autocomplete: "street-address", Error: errs["address"]},
 		ReplyTo: Field{ID: "reply_to", Name: "reply_to", Label: "Where replies go", Type: "email",
 			Hint:  "Replies to announcements go here, such as the church office. Leave it empty and replies go nowhere.",
 			Value: replyTo, MaxLength: maxEmail, Autocomplete: "email", Error: errs["reply_to"]}}
-	focusFirstError(&v.Address, &v.ReplyTo)
-	v.Errors = errorSummary(v.Address, v.ReplyTo)
+	focusFirstError(&v.Address, &v.ReplyTo, &v.Broadcast)
+	v.Errors = errorSummary(v.Address, v.ReplyTo, v.Broadcast)
 	return v
 }
 
@@ -228,7 +229,9 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f.Data = emailSettingsForm(f.setup[settings.MailingAddress], f.setup[settings.ReplyTo], nil, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")])
+	s := f.setup
+	f.Data = emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark",
+		nil, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")])
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }
 
@@ -242,7 +245,12 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 	address := strings.TrimSpace(r.PostFormValue("address"))
 	rawReply := strings.TrimSpace(r.PostFormValue("reply_to"))
 	replyTo := strings.ToLower(rawReply)
+	rawStream := strings.TrimSpace(r.PostFormValue("broadcast"))
+	stream := strings.ToLower(rawStream)
 	errs := map[string]string{}
+	if !settings.ValidStream(stream) {
+		errs["broadcast"] = broadcastProblem
+	}
 	if !settings.ValidMailingAddress(address) {
 		errs["address"] = "Write the address on one line, in 200 characters or fewer."
 	}
@@ -253,7 +261,7 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 		errs["address"] = tooMany
 	}
 	if len(errs) == 0 {
-		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), settings.SaveEmail{Address: address, ReplyTo: replyTo})
+		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), settings.SaveEmail{Address: address, ReplyTo: replyTo, Broadcast: stream})
 		switch {
 		case errors.Is(err, write.ErrSignedOut):
 			http.Redirect(w, r, "/signin", http.StatusSeeOther)
@@ -268,6 +276,6 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/settings?done=saved", http.StatusSeeOther)
 		return
 	}
-	f.Data = emailSettingsForm(address, rawReply, errs, "")
+	f.Data = emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
 	a.render(w, r, http.StatusUnprocessableEntity, "admin_settings", "", f.page)
 }

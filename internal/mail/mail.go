@@ -38,6 +38,9 @@ type Message struct {
 	// Unsubscribe is an optional email's one-click link (RFC 8058), sent as
 	// List-Unsubscribe with List-Unsubscribe-Post; "" for required mail.
 	Unsubscribe string
+	// Broadcast is mail to many people at once, an announcement or a
+	// reminder, which Postmark sends on its broadcast stream (R67).
+	Broadcast bool
 }
 
 // Sender sends one message and returns the provider's id for it.

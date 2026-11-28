@@ -75,6 +75,7 @@ type limits struct {
 	feedClient    *ratelimit.Limiter // calendar feed reads from one client, a church's wifi included
 	unsubClient   *ratelimit.Limiter // unsubscribe opens or one-clicks from one client, a mail provider included
 	unsubToken    *ratelimit.Limiter // uses of one unsubscribe link
+	announce      *ratelimit.Limiter // previews, tests and sends one person makes in the composer
 }
 
 type Deps struct {
@@ -118,6 +119,7 @@ func New(cfg Config, d Deps) (*App, error) {
 			feedClient:    ratelimit.New(c, ratelimit.Rule{N: 1200, Per: time.Hour}),
 			unsubClient:   ratelimit.New(c, ratelimit.Rule{N: 300, Per: time.Hour}),
 			unsubToken:    ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
+			announce:      ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
 		}}
 	return a, nil
 }

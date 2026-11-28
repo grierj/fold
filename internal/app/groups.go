@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"fold/internal/accounts"
+	"fold/internal/announce"
 	"fold/internal/answers"
 	"fold/internal/events"
 	"fold/internal/groups"
@@ -371,9 +372,13 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 	var leaderCount, members int
 	var coming []events.Listed
 	var standing, signed int
+	var news newsBlock
 	now := a.clock.Now()
 	f, ok := a.loadGroup(w, r, func(q *sql.Tx, f *groupFacts) error {
 		var err error
+		if news, err = a.newsFor(r.Context(), q, f.pageFacts, announce.Audience{Kind: policy.AudienceGroup, GroupID: f.group.ID}, f.group.UID, "Write to the group"); err != nil {
+			return err
+		}
 		if policy.CanDeleteGroup(f.viewer(), f.group.Policy()) {
 			list, err := answers.GroupAudience(r.Context(), q, f.group.ID, now, f.session.Person.ID)
 			if err != nil {
@@ -425,7 +430,9 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		Reason                       string
 		Coming                       []dateItem
 		CanSchedule                  bool
+		News                         newsBlock
 	}{
+		News:        news,
 		Coming:      dateItems(coming, viewerZone(f.pageFacts), now, true),
 		CanSchedule: policy.CanScheduleEvent(p, g, f.rel),
 		Group:       f.group, Visibility: visibilityLabels[f.group.Visibility], Leaders: leaders,

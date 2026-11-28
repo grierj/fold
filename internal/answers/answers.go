@@ -160,7 +160,7 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 		if !policy.CanPromote(active, cancelled, time.Unix(starts, 0), tx.Now) {
 			continue
 		}
-		e, err := eventOf(tx.Context(), tx, eventID)
+		e, err := EventOf(tx.Context(), tx, eventID)
 		if err != nil {
 			return err
 		}

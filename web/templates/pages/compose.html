@@ -1,0 +1,45 @@
+{{define "title"}}{{.Data.Title}}{{end}}
+{{define "content"}}<div class="page-form">
+  <h1 class="text-2xl font-bold wrap-anywhere sm:text-3xl">{{.Data.Title}}</h1>
+  <p class="mt-2 text-text-muted">It goes by email, from you through {{.Church}}, and shows on the page to the people it's for. Replies go to the church's address, never yours.</p>
+  {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
+  {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be sent" .)}}</div>{{end}}
+  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" novalidate>
+    {{template "csrf" .}}
+    {{range .Data.Hidden}}{{template "hidden" (hidden .Name .Value)}}{{end}}
+    {{template "errorsummary" .Data.Errors}}
+    {{with .Data.Answers}}<fieldset><legend class="label">Who it's for</legend><p class="field-hint">The people signed up who answered:</p>{{range .}}{{template "choice" .}}{{end}}</fieldset>{{end}}
+    {{template "field" .Data.Subject}}
+    {{template "textarea" .Data.Body}}
+    <div class="flex flex-wrap gap-3">
+      {{template "button" (named (button "secondary" "Preview") "action" "preview")}}
+      {{template "button" (named (button "secondary" "Send a test to me") "action" "test")}}
+    </div>
+    {{with .Data.Preview}}<section class="section" aria-labelledby="preview-h">
+      <h2 id="preview-h" class="text-xl font-bold">Preview</h2>
+      <div class="panel mt-3">
+        <p class="text-sm text-text-muted wrap-anywhere">From {{.From}}</p>
+        <p class="mt-1 font-bold wrap-anywhere">{{.Subject}}</p>
+        <div class="mt-3">{{template "plaintext" .Body}}</div>
+      </div>
+      <h2 class="mt-6 text-xl font-bold">Who it will reach</h2>
+      <p class="mt-1">{{.Count}}{{with .OffLine}} {{.}}{{end}}</p>
+      {{with .Reach}}<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1">{{range .}}<li>{{.Name}}{{if .Guest}} <span class="tag">Guest</span>{{end}}</li>{{end}}</ul>{{end}}
+      {{with .More}}<p class="mt-2 text-text-muted">and {{.}} more.</p>{{end}}
+      <p class="mt-2 text-sm text-text-muted">The list is taken again when it's sent, so anyone who joins or leaves before then is counted then.</p>
+    </section>{{end}}
+    <div class="section">
+      {{template "button" (named (button "primary" "Send now") "action" "send")}}
+      <details class="mt-4"{{if or .Data.Editing .Data.Day.Error .Data.Time.Error}} open{{end}}>
+        <summary class="text-link">Send later</summary>
+        <div class="form-stack mt-3">
+          {{template "field" .Data.Day}}
+          {{template "field" .Data.Time}}
+          <p class="field-hint">{{.Data.ZoneLine}} You can change it or cancel it until it goes.</p>
+          <div>{{template "button" (named (button "secondary" "Schedule it") "action" "schedule")}}</div>
+        </div>
+      </details>
+    </div>
+  </form>
+  <p class="mt-8">{{template "linkbutton" (linkbutton "ghost" "Back" .Data.Back)}}</p>
+</div>{{end}}
