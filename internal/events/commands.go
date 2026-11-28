@@ -30,6 +30,17 @@ type Input struct {
 	// Seats is the most who may say Going to each date, or 0 for no limit
 	// (DEC-95). Past it, Going waits.
 	Seats int
+	// Remind is the reminder choice (DEC-133): one of Reminds, or "" to
+	// keep an event's own, or for a new one the default.
+	Remind string
+}
+
+// remind is the choice an input saves over an event's current one.
+func (in Input) remind(current string) (string, bool) {
+	if in.Remind == "" {
+		return current, true
+	}
+	return in.Remind, ValidRemind(in.Remind)
 }
 
 func actor(tx *write.Tx) *policy.Person {
@@ -150,7 +161,8 @@ func (c *Create) Apply(tx *write.Tx) error {
 			return write.ErrNotAllowed
 		}
 	}
-	if !policy.CanSetEventVisibility(c.Visibility, churchWide) || !policy.ValidSeats(c.Seats) {
+	remind, ok := c.remind(Remind1d)
+	if !policy.CanSetEventVisibility(c.Visibility, churchWide) || !policy.ValidSeats(c.Seats) || !ok {
 		return write.ErrNotAllowed
 	}
 	s, err := settings.Load(tx.Context(), tx)
@@ -177,9 +189,9 @@ func (c *Create) Apply(tx *write.Tx) error {
 	}
 	c.UID = people.NewUID()
 	res, err := tx.Exec(`INSERT INTO events (uid, group_id, title, about, place, visibility, zone, starts_local, minutes, repeat, month_week, until,
-		open_reason, video_url, seats, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		open_reason, video_url, seats, remind, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.UID, nullable(g.ID), c.Title, c.About, c.Place, c.Visibility, zone, p.Start, p.Minutes, p.Repeat, nullable(p.MonthWeek), nullable(p.Until),
-		reason, c.VideoURL, nullable(c.Seats), tx.Actor.Person.ID, tx.Now.Unix(), tx.Now.Unix())
+		reason, c.VideoURL, nullable(c.Seats), remind, tx.Actor.Person.ID, tx.Now.Unix(), tx.Now.Unix())
 	if err != nil {
 		return err
 	}
@@ -195,6 +207,9 @@ func (c *Create) Apply(tx *write.Tx) error {
 	tx.Detail("visibility", c.Visibility)
 	if c.Seats > 0 {
 		tx.Detail("seats", strconv.Itoa(c.Seats))
+	}
+	if remind != Remind1d {
+		tx.Detail("remind", remind)
 	}
 	if opened {
 		return tellOpened(tx, g.ID, id, 0, reason)
@@ -302,7 +317,8 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !policy.ValidSeats(c.Seats) {
+	remind, ok := c.remind(e.Remind)
+	if !policy.ValidSeats(c.Seats) || !ok {
 		return write.ErrNotAllowed
 	}
 	plan := PlanSeries(have, next, tx.Now)
@@ -341,9 +357,9 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		reason = ""
 	}
 	if _, err := tx.Exec(`UPDATE events SET title = ?, about = ?, place = ?, visibility = ?, starts_local = ?, minutes = ?, repeat = ?,
-		month_week = ?, until = ?, open_reason = ?, video_url = ?, seats = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
+		month_week = ?, until = ?, open_reason = ?, video_url = ?, seats = ?, remind = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
 		c.Title, c.About, c.Place, c.Visibility, p.Start, p.Minutes, p.Repeat, nullable(p.MonthWeek), nullable(p.Until), reason, c.VideoURL,
-		nullable(c.Seats), tx.Now.Unix(), e.ID); err != nil {
+		nullable(c.Seats), remind, tx.Now.Unix(), e.ID); err != nil {
 		return err
 	}
 	if c.Title != e.Title || c.About != e.About || c.Place != e.Place || c.VideoURL != e.VideoURL || c.Visibility != e.Visibility {
@@ -376,6 +392,9 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	}
 	if c.Seats != e.Seats {
 		tx.Detail("seats", strconv.Itoa(c.Seats))
+	}
+	if remind != e.Remind {
+		tx.Detail("remind", remind)
 	}
 	ns := told
 	if len(plan.Move) > 0 {

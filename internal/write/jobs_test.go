@@ -104,3 +104,26 @@ func TestRecurringSchedulesItsNextRun(t *testing.T) {
 		t.Fatalf("%d pending after runs", n)
 	}
 }
+
+// A recurring job's finished runs are pruned after a week, and only that
+// kind's: other jobs' rows stay, since announcements read them.
+func TestRecurringPrunesItsOldRuns(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	r.Handle("often", func(context.Context, write.Job) error { return nil })
+	r.Handle("once", func(context.Context, write.Job) error { return nil })
+	r.Every(write.Recurring{Kind: "often", Next: func(now time.Time) time.Time { return now.Truncate(time.Hour).Add(time.Hour) }})
+	ctx := context.Background()
+	queue(t, env, write.NewJob{Kind: "once"})
+	r.Schedule(ctx)
+	for range 10 * 24 {
+		env.Clock.Advance(time.Hour)
+		r.RunDue(ctx)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'often' AND state = 'done'`); n < 7*24-1 || n > 7*24+1 {
+		t.Fatalf("%d finished runs kept", n)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'once' AND state = 'done'`); n != 1 {
+		t.Fatalf("another kind's row was pruned: %d", n)
+	}
+}

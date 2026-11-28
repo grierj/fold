@@ -239,8 +239,17 @@ func (r *Runner) scheduleNext(ctx context.Context, kind string) {
 		if err := enqueue(ctx, r.e.w, r.e.keys, now, NewJob{Kind: kind, RunAt: at, UniqueKey: key}); err != nil {
 			r.log.Error("jobs: schedule next", "kind", kind, "err", err)
 		}
+		// Nothing reads a recurring job's finished runs, and one may run
+		// every few minutes; a week of them is kept to look into.
+		if _, err := r.e.w.ExecContext(ctx, `DELETE FROM jobs WHERE kind = ? AND state <> 'pending' AND finished_at < ?`,
+			kind, now.Add(-RecurringKept).Unix()); err != nil {
+			r.log.Error("jobs: prune", "kind", kind, "err", err)
+		}
 	}
 }
+
+// RecurringKept is how long a recurring job's finished runs are kept.
+const RecurringKept = 7 * 24 * time.Hour
 
 var addressPattern = regexp.MustCompile(`[^\s<>"'@]+@[^\s<>"']+`)
 

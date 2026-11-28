@@ -361,7 +361,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
 		Cancelled:  f.date.Cancelled, BySeries: f.date.BySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),
-		GroupName: groupName, GroupHref: groupHref, Maps: mapsLink(f.event.Place),
+		GroupName: groupName, GroupHref: groupHref, Maps: events.MapsLink(f.event.Place),
 		Status:     pageStatus,
 		CanCancel:  policy.CanCancelDate(manages, state),
 		CanOpen:    policy.CanOpenDate(manages, state),

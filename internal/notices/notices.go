@@ -623,6 +623,20 @@ func SendManage(tx *write.Tx, personID, dateID int64) error {
 	return tx.Enqueue(write.NewJob{Kind: JobManageMail, Ref: id, Secret: []byte(token)})
 }
 
+// CappedManageLink is ManageLink for an email that can do without it,
+// within ManageMailsPerDay manage links made for the person in a day,
+// however they were made; past it, "" and the email links to the date's
+// page instead.
+func CappedManageLink(tx *write.Tx, personID, dateID int64) (string, error) {
+	var today int
+	if err := tx.QueryRow(`SELECT count(*) FROM links WHERE purpose = 'manage' AND person_id = ? AND created_at > ?`,
+		personID, tx.Now.Add(-24*time.Hour).Unix()).Scan(&today); err != nil || today >= ManageMailsPerDay {
+		return "", err
+	}
+	_, token, err := ManageLink(tx, personID, dateID)
+	return token, err
+}
+
 // ManageLink makes a standing link to one date for the person who answered
 // it (DEC-55): random, stored hashed, never logged, and working until they
 // cancel or the date ends (policy.ManageLinkWorks). It lives here because a

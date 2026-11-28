@@ -93,7 +93,8 @@ var groupList = []group{
 
 // demoEvent is one event its group's leader schedules, starting on the first
 // day after today that is weekday (and, for a monthly one, that week of its
-// month); untilWeeks ends it that many weeks on.
+// month); untilWeeks ends it that many weeks on. A soon one starts about a
+// day from now instead, so its 1-day reminder goes within the hour or so.
 type demoEvent struct {
 	group, title, place, at string
 	weekday                 time.Weekday
@@ -102,6 +103,8 @@ type demoEvent struct {
 	untilWeeks              int
 	video                   string
 	seats                   int
+	remind                  string // "" is the default
+	soon                    bool
 }
 
 var eventList = []demoEvent{
@@ -110,7 +113,8 @@ var eventList = []demoEvent{
 	{group: "Food Pantry Team", title: "Pantry distribution", place: "Church parking lot, north entrance", at: "09:00", weekday: time.Saturday, repeat: events.Monthly, monthWeek: 2, minutes: 180},
 	{group: "Young Adults", title: "Game night and chili supper", place: "Youth room", at: "18:30", weekday: time.Friday, repeat: events.Once, minutes: 150, seats: 3},
 	{group: "Choir", title: "Christmas cantata rehearsal", place: "Choir room", at: "19:00", weekday: time.Wednesday, repeat: events.Weekly, minutes: 90, untilWeeks: 6},
-	{group: "Senior Saints Lunch", title: "Senior Saints lunch", place: "Fellowship hall", at: "12:00", weekday: time.Wednesday, repeat: events.Monthly, monthWeek: 1, minutes: 90},
+	{group: "Senior Saints Lunch", title: "Senior Saints lunch", place: "Fellowship hall", at: "12:00", weekday: time.Wednesday, repeat: events.Monthly, monthWeek: 1, minutes: 90, remind: events.RemindOff},
+	{group: "Moms of Littles", title: "Playdate at the park", place: "Riverside Park pavilion", repeat: events.Once, minutes: 90, soon: true},
 	{group: "Grief Share", title: "Grief Share evening", place: "Church library", at: "19:00", weekday: time.Monday, repeat: events.Weekly, minutes: 90},
 }
 

@@ -101,6 +101,16 @@ func TestSeed(t *testing.T) {
 		if n := count(q, `SELECT count(*) FROM events WHERE video_url <> ''`); n != 1 {
 			t.Errorf("%d events with a video link", n)
 		}
+		if n := count(q, `SELECT count(*) FROM events WHERE remind = 'off'`); n != 1 {
+			t.Errorf("%d events with reminders off, want 1", n)
+		}
+		// One date's 1-day reminder is due within the next day, to people
+		// who answered it; the sweep never ran while seeding.
+		if n := count(q, `SELECT count(*) FROM dates d JOIN events e ON e.id = d.event_id WHERE e.remind = '1d' AND d.starts_at BETWEEN ? AND ?
+			AND EXISTS (SELECT 1 FROM answers a WHERE a.date_id = d.id AND a.status IN ('going', 'maybe'))`,
+			time.Now().Add(24*time.Hour).Unix(), time.Now().Add(48*time.Hour).Unix()); n == 0 || count(q, `SELECT count(*) FROM reminders`) != 0 {
+			t.Error("no date whose reminder is due within the day, or one reminded while seeding")
+		}
 		if n := count(q, `SELECT count(*) FROM dates WHERE cancelled_by = 'person'`); n != 1 {
 			t.Errorf("%d dates cancelled by hand", n)
 		}
