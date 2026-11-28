@@ -199,3 +199,23 @@ func TestPostmarkStreams(t *testing.T) {
 		}
 	}
 }
+
+// An announcement's From name is "author via church", both names people
+// typed: a line break in either, or in the subject, adds no header.
+func TestAnnouncementHeadersCannotBeInjected(t *testing.T) {
+	srv := fakeSMTP(t, false)
+	local := &SMTP{Host: "127.0.0.1", Port: srv.port, From: "office@example.org"}
+	m := Message{To: "pat@example.org", Subject: "Hi\r\nBcc: a@evil.test", Text: "x", FromName: "Mel\r\nBcc: b@evil.test via Grace\nX-Evil: 1"}
+	if _, err := local.Send(context.Background(), m); err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(<-srv.msgs, "\r\n\r\n")
+	if strings.Contains(head, "\r\nBcc:") || strings.Contains(head, "\r\nX-Evil:") || strings.Contains(head, "evil.test") && !strings.Contains(head, "From: ") {
+		t.Fatalf("headers:\n%s", head)
+	}
+	for _, line := range strings.Split(head, "\r\n") {
+		if strings.HasPrefix(line, "Bcc") || strings.HasPrefix(line, "X-Evil") {
+			t.Fatalf("an injected header: %q", line)
+		}
+	}
+}
