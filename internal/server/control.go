@@ -64,7 +64,7 @@ func (c *control) serve(ln net.Listener) {
 	mux.HandleFunc("POST /restore", func(w http.ResponseWriter, r *http.Request) {
 		m, err := backup.Restore(r.Context(), c.exec, c.env.DataDir, r.URL.Query().Get("name"))
 		if err == nil {
-			c.log.Warn("restored from a backup; every session ended and every link expired", "backup", m.Name)
+			c.log.Warn("restored from a backup; every session ended and every link expired but unsubscribe links; email choices made since the backup are lost", "backup", m.Name)
 			err = c.announceSetup(r.Context())
 		}
 		reply(w, m, err)

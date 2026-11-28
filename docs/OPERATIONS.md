@@ -61,11 +61,13 @@ The restore:
 4. signs everyone out and stops every emailed link and every calendar feed, so nothing from
    the backup's day comes back to life. Members who subscribed to their calendar on a phone
    turn the feed on again from their profile and add the new link. The unsubscribe links in
-   email already sent keep working, since each can only turn email off. Anyone who turned
-   a kind of email off after the backup was taken gets it again until they turn it off again;
+   email already sent keep working, since each can only turn email off;
 5. writes "restored from the backup of *date*" in the audit log.
 
-Anything changed since the backup was taken is gone.
+Anything changed since the backup was taken is gone. That includes email choices: email
+choices made since this backup are lost; people may need to turn them off again. Nothing
+keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
+when it finishes. If you know who turned email off in that time, let them know.
 
 If the site will not start, stop it and restore without it:
 
