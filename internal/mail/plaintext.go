@@ -46,12 +46,14 @@ func Paragraphs(text string) []Paragraph {
 }
 
 // linked splits one line at its web addresses. Trailing punctuation stays
-// text, so "see https://example.org." links without the full stop.
+// text, so "see https://example.org." links without the full stop, and a
+// closing bracket stays only while the address opened one:
+// "(https://example.org/Test_(film))." links the film.
 func linked(line string) []Segment {
 	var out []Segment
 	at := 0
 	for _, m := range webAddress.FindAllStringIndex(line, -1) {
-		addr := strings.TrimRight(line[m[0]:m[1]], ".,;:!?)]}'")
+		addr := trimEnd(line[m[0]:m[1]])
 		end := m[0] + len(addr)
 		u, err := url.Parse(addr)
 		if err != nil || u.Host == "" {
@@ -67,4 +69,21 @@ func linked(line string) []Segment {
 		out = append(out, Segment{Text: line[at:]})
 	}
 	return out
+}
+
+// trimEnd drops trailing punctuation from an address, and a trailing
+// closer that has no opener in it.
+func trimEnd(addr string) string {
+	for addr != "" {
+		last := addr[len(addr)-1]
+		open := map[byte]string{')': "(", ']': "[", '}': "{"}[last]
+		switch {
+		case strings.IndexByte(".,;:!?'", last) >= 0:
+		case open != "" && strings.Count(addr, open) < strings.Count(addr, string(last)):
+		default:
+			return addr
+		}
+		addr = addr[:len(addr)-1]
+	}
+	return addr
 }
