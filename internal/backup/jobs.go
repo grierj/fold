@@ -206,6 +206,8 @@ func (j *Jobs) tellAdmins(ctx context.Context, subject string, paras []string) e
 		return err
 	}
 	if len(admins) == 0 {
+		// Every admin's address bounces: the log is the one place left to say so.
+		j.Log.Error("an email to the administrators went to nobody: every administrator's address is marked as bouncing", "subject", subject)
 		return nil
 	}
 	sender, err := s.Sender(j.Exec.Keys(), j.Outbox, j.Dev)

@@ -120,8 +120,10 @@ func (c DecideAccount) Apply(tx *write.Tx) error {
 		return err
 	}
 	// A waiting person cannot sign in, so has no session or link; the deletes
-	// say so rather than assume it. Their notices go with them (CASCADE).
-	for _, q := range []string{`DELETE FROM sessions WHERE person_id = ?`, `DELETE FROM links WHERE person_id = ?`, `DELETE FROM people WHERE id = ?`} {
+	// say so rather than assume it. Their notices go with them (CASCADE). A
+	// bounce on their request's email goes too, with its address (R27).
+	for _, q := range []string{`DELETE FROM sessions WHERE person_id = ?`, `DELETE FROM links WHERE person_id = ?`,
+		`DELETE FROM mail_stops WHERE person_id = ?`, `DELETE FROM people WHERE id = ?`} {
 		if _, err := tx.Exec(q, id); err != nil {
 			return err
 		}

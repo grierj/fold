@@ -365,10 +365,34 @@ func TestStopsOnAnEvent(t *testing.T) {
 	}
 }
 
-// The monthly audit checkpoint, mailed straight to every admin, skips one
-// whose address bounces.
-func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
+// R27: a request whose address bounced, from the "we got your request"
+// email, is declined like any other, and nothing about it is kept.
+func TestDecliningABouncedRequest(t *testing.T) {
 	s := newSite(t)
+	admin := s.finishSetup()
+	user, password, _ := s.hookSecret(admin, "")
+	s.browser().post("/request", "/request", requestForm("Sam Typo", "sam@exmaple.org"))
+	s.work()
+	s.hook(user, password, hardBounce(1, "sam@exmaple.org"))
+	if s.Count(t, `SELECT count(*) FROM mail_stops`) != 1 {
+		t.Fatal("the bounce wasn't recorded on the waiting request")
+	}
+	uid := between(admin.get("/admin/requests").body, `/admin/requests/`, `/approve`)
+	if r := admin.post("/admin/requests", "/admin/requests/"+uid+"/decline", nil); r.header.Get("Location") != "/admin/requests?done=declined" {
+		t.Fatalf("decline: %d %s", r.status, r.header.Get("Location"))
+	}
+	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'sam@exmaple.org'`)+s.Count(t, `SELECT count(*) FROM mail_stops`) != 0 {
+		t.Fatal("something about a declined person was kept")
+	}
+}
+
+// The monthly audit checkpoint, mailed straight to every admin, skips one
+// whose address bounces; with nobody left, the log says so.
+func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
+	var buf bytes.Buffer
+	env := testenv.New(t)
+	env.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	s := newSiteOn(t, env)
 	admin := s.finishSetup()
 	user, password, _ := s.hookSecret(admin, "")
 	s.hook(user, password, hardBounce(1, "pat@cloverdale.example"))
@@ -382,6 +406,9 @@ func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
 	}
 	if n := s.Count(t, `SELECT count(*) FROM jobs WHERE state = 'failed'`); n != 0 {
 		t.Fatalf("%d jobs failed", n)
+	}
+	if !strings.Contains(buf.String(), "went to nobody") {
+		t.Fatal("nothing in the log about an email that reached no administrator")
 	}
 }
 
