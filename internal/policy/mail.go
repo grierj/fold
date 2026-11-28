@@ -26,6 +26,9 @@ var SwitchName = map[Switch]string{
 type Mailee struct {
 	Guest, Admin bool
 	Off          map[Switch]bool // the switches they turned off; none means all on
+	// Bouncing and Complained are a hard bounce and a spam complaint about
+	// the address they have now (DEC-112, DEC-113), until an admin clears it.
+	Bouncing, Complained bool
 }
 
 // Switches are the kinds a person can turn off, in the settings page's
@@ -41,10 +44,48 @@ func (m Mailee) Switches() []Switch {
 	return []Switch{GroupUpdates, EventUpdates, LeaderMessages}
 }
 
-// MailOn: an email under s goes to m when it is always sent, or when s is
-// one of their switches and neither it nor all optional email is off.
-func MailOn(s Switch, m Mailee) bool {
-	return s == Always || (slices.Contains(m.Switches(), s) && !m.Off[s] && !m.Off[AllOptional])
+// NoMail is why an email does not go to someone; "" is that it goes.
+type NoMail string
+
+const (
+	Sends       NoMail = ""
+	SwitchedOff NoMail = "off" // their switch, or all optional email, is off; or s is not theirs
+	Bouncing    NoMail = "bouncing"
+	Complained  NoMail = "complained"
+)
+
+// WhyNoMail decides whether Fold may email m under s now, and says why
+// not: nothing goes to an address that hard bounced, not even a sign-in
+// link (DEC-112); only always-sent email goes to one that marked our email
+// as spam (DEC-113); and optional email goes only under a switch of theirs
+// that is on. Every sender asks it, through MailOn, when the email goes.
+func WhyNoMail(s Switch, m Mailee) NoMail {
+	switch {
+	case m.Bouncing:
+		return Bouncing
+	case s == Always:
+		return Sends
+	case m.Complained:
+		return Complained
+	case !slices.Contains(m.Switches(), s) || m.Off[s] || m.Off[AllOptional]:
+		return SwitchedOff
+	}
+	return Sends
+}
+
+// MailOn: an email under s goes to m now (WhyNoMail).
+func MailOn(s Switch, m Mailee) bool { return WhyNoMail(s, m) == Sends }
+
+// ProviderUnsubscribe is the switch turned off when someone unsubscribes
+// through the mail service's own link: the kind of the email they used it
+// on, when that email carried its kind and it is one of theirs, and
+// otherwise messages from leaders, the kind on the stream where the
+// service offers such a link (R67).
+func ProviderUnsubscribe(m Mailee, kind Switch) Switch {
+	if kind != AllOptional && slices.Contains(m.Switches(), kind) {
+		return kind
+	}
+	return LeaderMessages
 }
 
 // MayChoose: a person sets one of their own switches, or all optional
