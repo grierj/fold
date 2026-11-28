@@ -32,9 +32,11 @@ export async function slice3m1(page: Page, browser: Browser) {
   await gate(page, "email settings");
   const group = page.getByRole("button", { name: "Group updates" });
   await expect(group).toHaveAttribute("aria-pressed", "true");
-  await group.click();
+  await group.focus();
+  await page.keyboard.press("Enter");
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(group).toHaveAttribute("aria-pressed", "false");
+  await expect(group).toBeFocused();
   await gate(page, "email settings saved");
   await page.getByRole("button", { name: "Turn off all optional email" }).click();
   await expect(page.getByText("All optional email is off")).toBeVisible();

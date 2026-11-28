@@ -19,7 +19,9 @@ without it and the settings page says so. "Where replies go" is the address repl
 announcements reach, such as the church office; left empty, replies go nowhere. Each is one line.
 
 Every email a person can turn off carries a link that turns off just that kind, and the
-headers that let Gmail, Outlook and Apple Mail show their own Unsubscribe button. Turning a
+one-click unsubscribe headers (RFC 8058). Whether an inbox shows its own Unsubscribe button
+is the inbox's choice; Gmail and Outlook look for those headers on mail sent over https from
+a domain that signs it. Turning a
 kind back on needs signing in, on the Email settings page. Sign-in links, account email and
 news that changes whether someone should show up are always sent.
 

@@ -447,12 +447,12 @@ An estimate to test the ceilings, not a schema.
 | 0 | people, sessions, links, settings, audit log, jobs | 6 |
 | 1 | groups, memberships, approvals, notices | 10 |
 | 2 | events, event hosts, dates, answers | 14 |
-| 3 | messages, recipients, email choices, stopped addresses | 18 |
-| 4 | attendance, audit requests | 20 |
-| 5 | households, guardians | 22 |
-| 6 | rooms, bookings | 24 |
+| 3 | messages, recipients, email choices, unsubscribe links, stopped addresses | 19 |
+| 4 | attendance, audit requests | 21 |
+| 5 | households, guardians | 23 |
+| 6 | rooms, bookings | 25 |
 
-- **Tables:** 24 of 35 (R13). Room for push, SMS or sign-up sheets when a church asks.
+- **Tables:** 25 of 35 (R13). Room for push, SMS or sign-up sheets when a church asks.
 - **Routes:** a form is usually two routes (show it, post it). A rough count by slice comes to
   about 100 to 110 by slice 6, against 200 (R13).
 - **Lines and test time:** measured after slice 2, below.

@@ -49,10 +49,10 @@ func choicesOf(m policy.Mailee, status, problem string) choicesView {
 	for _, s := range m.Switches() {
 		on := !m.Off[s]
 		name := policy.SwitchName[s]
-		v.Switches = append(v.Switches, switchItem{Hint: switchHints[s], Chip: Chip{Label: strings.ToUpper(name[:1]) + name[1:],
+		v.Switches = append(v.Switches, switchItem{Hint: switchHints[s], Chip: Chip{ID: "switch-" + string(s), Label: strings.ToUpper(name[:1]) + name[1:],
 			Name: "set", Value: string(s) + map[bool]string{true: ".off", false: ".on"}[on], Type: "submit", Pressed: on, Disabled: v.AllOff}})
 	}
-	v.All = Chip{Label: "Turn off all optional email", Name: "set", Value: "all" + map[bool]string{true: ".on", false: ".off"}[v.AllOff], Type: "submit", Pressed: v.AllOff}
+	v.All = Chip{ID: "switch-all", Label: "Turn off all optional email", Name: "set", Value: "all" + map[bool]string{true: ".on", false: ".off"}[v.AllOff], Type: "submit", Pressed: v.AllOff}
 	return v
 }
 
