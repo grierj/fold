@@ -61,6 +61,56 @@ After an upgrade that brings reminders, the first check reminds every date alrea
 reminder time, all at once. A restore from a backup taken before a date was reminded reminds it
 again.
 
+## Bounces and spam complaints
+
+With Postmark, the site hears about bounces and spam complaints from Postmark's webhook
+(`docs/DECISIONS.md` R60). Set it up once:
+
+1. Under Admin, Settings, "Bounces and spam complaints", choose Make a webhook secret. The page
+   shows the webhook URL (`https://your-site/hooks/postmark`), a username and a password. It
+   shows them this once; the site keeps only a fingerprint to check them against.
+2. In Postmark, open the server, then the transactional stream, then Webhooks, and choose Add
+   webhook. Paste the webhook URL, add basic auth with the username and password, and tick
+   Bounce, Spam Complaint and Subscription Change. Postmark also takes the two inside the
+   address, as `https://username:password@your-site/hooks/postmark`, if its form has no boxes
+   for them.
+3. Add the same webhook to the broadcast stream, which announcements and reminders go on.
+4. Use Postmark's Send test on each. It should succeed; its address is nobody's, so nothing
+   changes.
+
+Then:
+
+- **A hard bounce** (the address does not exist, or its server refuses it for good) stops all
+  email to that address, sign-in links included, until an administrator clears it. The person's
+  page under Admin, People says "Email bouncing since" and the day. A soft bounce, such as a full
+  mailbox, changes nothing. The sign-in form still answers as it does for every address; the
+  link just isn't sent.
+- **A spam complaint** stops the email a person can turn off: notices under a switch,
+  announcements and reminders. Sign-in links, account email and news that changes whether
+  someone should show up still go. The person's page says "Marked our email as spam on" and the
+  day.
+- **An unsubscribe through Postmark's own link**, if Postmark adds one on the broadcast stream,
+  turns off the kind of email it was on, as the site's own unsubscribe link would; when Postmark
+  does not say which, it turns off messages from leaders.
+- In the announcement composer, a person whose email bounces or who marked it as spam counts
+  among those who "won't get this email", and the send and Try again leave them out. Leaders
+  see only the count; administrators also see why.
+
+**Clearing.** Clear is on the person's page, beside each one, and asks first. Postmark keeps its
+own list of addresses it will not send to (under each stream, Suppressions), and an address
+that bounced or complained is on it too. When you clear one on the site, reactivate the address
+in Postmark as well, or Postmark goes on refusing it.
+
+**A new secret.** If the secret was lost, or seen by someone it should not have been, choose
+Make a new secret and paste it into both of Postmark's webhooks. The old one stops working at
+once. A restore brings back the secret the backup had; if you made a new one since, make
+another and paste it into Postmark again.
+
+**On SMTP**, nothing reports bounces to the site. A bounce comes back as an email to the
+address the site sends from (the "Send email from" address at setup), and spam complaints are
+not reported at all. The site keeps emailing such an address. Whoever reads that mailbox can
+let the person know, or ask them for an address that works.
+
 ## Backups
 
 A backup is taken every night at 3 am, church time, and the newest 14 are kept in the app's
@@ -143,7 +193,8 @@ Do this if `.env` may have been seen by someone it should not have been.
 1. Put the current value of `SECRET_KEY` in `SECRET_KEY_PREVIOUS`.
 2. Set `SECRET_KEY` to a new `openssl rand -hex 32`.
 3. Run `docker compose up -d`. On start the site re-encrypts the saved mail settings with
-   the new key and says so in its log.
+   the new key and says so in its log. Postmark's webhook secret is kept as a hash, not
+   encrypted, so it keeps working.
 4. Remove `SECRET_KEY_PREVIOUS` and run `docker compose up -d` again.
 
 Keep the old key with the church's records for as long as you keep backups taken before

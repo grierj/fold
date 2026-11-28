@@ -17,7 +17,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 0 | Foundation and install | Done (v0.2.0). The timed install by a person waits for an installer who is not Grier |
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
-| 3 | Announcements, reminders, email choices | Planned below (R54 to R67). Milestones 1 and 2 done; milestone 3 in review |
+| 3 | Announcements, reminders, email choices | Planned below (R54 to R68). Milestones 1 to 3 done; milestone 4 in review |
 | 4 | First-church readiness. **Pilot goes live.** | Not started |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
@@ -370,8 +370,8 @@ mail, and admins see both on the person.
    and Maybe (R41, R49), never in the waitlist note.
    Reminders never go to the bell (DEC-44). Safe to run twice: one reminder per person per date.
 4. **Bounces and complaints.** A Postmark webhook, proved by its own secret (R60): an HTTP basic
-   credential Postmark sends, made on an admin settings page, shown once, stored encrypted, and
-   replaceable; the request body is size-limited and the secret compared in constant time. A hard bounce stops all
+   credential Postmark sends, made on an admin settings page, shown once, kept only as a hash,
+   and replaceable; the request body is size-limited and the secret compared in constant time. A hard bounce stops all
    mail to that address until an admin clears it; a spam complaint stops optional mail only
    (DEC-112, DEC-113). Admins see "Email bouncing" or "Marked our email as spam" on the person,
    with Clear (audited). `docs/OPERATIONS.md` says what an SMTP church sees instead. A stopped
