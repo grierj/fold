@@ -242,14 +242,14 @@ func Handlers(e *write.Executor, r *write.Runner) {
 
 // Mail is what one reminder's email needs, read when it is sent.
 type Mail struct {
-	To    string
-	Zone  string // the person's own, or "" for none (a guest has none)
+	To     string
+	Zone   string // the person's own, or "" for none (a guest has none)
 	Guest  bool
 	Kind   string // policy.ReminderComing or ReminderWaiting
 	Answer string // theirs now
 	Place  int    // on the waitlist, from 1
-	Date  events.Row
-	Event events.Event
+	Date   events.Row
+	Event  events.Event
 }
 
 // ForMail reads one queued reminder for its email and asks policy again

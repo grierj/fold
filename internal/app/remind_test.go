@@ -233,6 +233,33 @@ func TestGoneDatesSendNothing(t *testing.T) {
 	}
 }
 
+// A date made, or brought back, after its reminder time but before it
+// begins is reminded at the next sweep.
+func TestALateDateIsRemindedAtTheNextSweep(t *testing.T) {
+	s, _, _, date := reminderEvent(t, "")
+	answer(s.member("Mia Going", "mia@example.org"), date, "going", "date")
+	s.Writer.Exec(`UPDATE dates SET status = 'cancelled', cancelled_by = 'person'`)
+	sent := len(s.outbox.All())
+	s.remindAt("2026-11-30T18:00")
+	s.Writer.Exec(`UPDATE dates SET status = 'scheduled', cancelled_by = NULL`)
+	s.remindAt("2026-12-01T09:00")
+	if got := s.reminders(sent); got["mia@example.org"].To == "" {
+		t.Fatal("a date brought back after its time wasn't reminded")
+	}
+
+	s = newSite(t)
+	s.Clock.Set(time.Date(2026, 12, 1, 3, 0, 0, 0, time.UTC)) // Mon, Nov 30, 8:00 pm in Boise
+	admin := s.finishSetup()
+	group := s.start(admin, "Supper Club", "public")
+	event := s.schedule(admin, group, eventForm("Supper", "2026-12-01", "18:00", "once"))
+	answer(s.member("Mia Going", "mia@example.org"), firstDate(admin.get("/events/"+event).body), "going", "date")
+	sent = len(s.outbox.All())
+	s.remindAt("2026-11-30T20:05")
+	if got := s.reminders(sent); got["mia@example.org"].To == "" {
+		t.Fatal("a date made after its time wasn't reminded")
+	}
+}
+
 // R57, DEC-55: a guest is reminded with a fresh manage link to cancel in one
 // step; past the day's manage links, the email links to the date's page.
 func TestGuestsAreRemindedWithAManageLink(t *testing.T) {

@@ -495,7 +495,7 @@ var repeatLabels = []struct{ value, label string }{
 	{events.Once, "Just once"}, {events.Weekly, "Every week"}, {events.Biweekly, "Every other week"}, {events.Monthly, "Every month"},
 }
 
-// remindLabels are the reminder choices (DEC-133), in events.Reminds' order.
+// remindLabels name the reminder choices (DEC-133).
 var remindLabels = map[string]string{events.RemindOff: "No reminder", events.Remind2h: "2 hours before", events.Remind1d: "1 day before",
 	events.Remind2d: "2 days before", events.Remind1w: "1 week before"}
 

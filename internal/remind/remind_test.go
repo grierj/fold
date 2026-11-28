@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"fold/internal/events"
+	"fold/internal/notices"
 	"fold/internal/policy"
 	"fold/internal/testenv"
 	"fold/internal/write"
@@ -98,6 +99,24 @@ func TestADateIsRemindedOnce(t *testing.T) {
 	}
 	if n := env.Count(t, `SELECT count(*) FROM reminders`); n != 3 {
 		t.Fatalf("%d reminders after taking the list again", n)
+	}
+}
+
+// A reminder is optional email: past the day's OptionalPerDay, notices
+// and reminders together, it is not sent.
+func TestAReminderIsUnderTheOptionalCap(t *testing.T) {
+	env := testenv.New(t)
+	church(t, env, env.Clock.Now().Add(20*time.Hour), 2)
+	for i := range notices.OptionalPerDay {
+		env.Writer.Exec(`INSERT INTO notices (id, person_id, kind, created_at) VALUES (?, 1, 'dates.retimed', ?)`, i+1, env.Clock.Now().Unix())
+		env.Writer.Exec(`INSERT INTO jobs (kind, ref, run_at, created_at) VALUES (?, ?, 0, ?)`, notices.JobOptionalMail, i+1, env.Clock.Now().Unix())
+	}
+	sweepNow(t, env)
+	if err := env.Exec.Run(context.Background(), write.System(), batch{1}); err != nil {
+		t.Fatal(err)
+	}
+	if env.Count(t, `SELECT count(*) FROM reminders WHERE person_id = 1 AND state = 'off'`) != 1 || env.Count(t, `SELECT count(*) FROM reminders WHERE person_id = 2 AND state = 'queued'`) != 1 {
+		t.Fatal("the cap on optional email")
 	}
 }
 
