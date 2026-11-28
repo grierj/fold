@@ -85,6 +85,9 @@ the code or the pull request.
 | R62 | **"You were taken off the list" is always emailed**, like being moved off the waitlist (R59), because it changes whether you should show up; it still counts toward the 5-a-day urgent cap. Amends R44, under which members heard at the bell only. | 2026-11-28. Chose "Always email it" over following the event updates switch. |
 | R63 | **Past announcements show to a group's current members and leaders, or an event's current sign-ups and those running it**, so a new member can catch up; someone who left or was removed loses them. | 2026-11-28. Chose "Current members / sign-ups" over only the people each was sent to. |
 | R64 | **An urgent email over the 5-a-day cap is skipped and the notice stays in the bell**, as today. | 2026-11-28. Chose "Bell only" over holding it until the next day. |
+| R65 | **A restore loses email choices made since that backup**, and says so: the restore command and the restore guide warn that people may need to turn them off again. Nothing keeps them outside the backup. | 2026-11-28. Chose "Accept it, warn on restore" over keeping unsubscribes beside the database. |
+| R66 | **"Your group was deleted" is always emailed to members who had an upcoming Going or Maybe** on one of its dates, like a cancelled date (R59). Other members follow their group updates switch. | 2026-11-28. Chose "Yes, always for them" over always for every member and over following the switch. |
+| R67 | **Announcements and reminders go on Postmark's broadcast stream**; everything else stays transactional. Setup and the admin email settings ask for the broadcast stream's name (Postmark's default is "broadcast"). | 2026-11-28. Chose "Broadcast stream, one setup step" over sending everything as transactional. |
 
 Standing yardsticks, in Grier's words from the Fold work. They apply to every design choice.
 
