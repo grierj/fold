@@ -17,6 +17,7 @@ import (
 	"fold/internal/mail"
 	"fold/internal/notices"
 	"fold/internal/policy"
+	"fold/internal/remind"
 	"fold/internal/settings"
 	"fold/internal/write"
 )
@@ -46,6 +47,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobGuestGoing, m.SendGuestGoing)
 	r.Handle(announce.JobMail, m.SendAnnouncement)
 	r.Handle(announce.JobTest, m.SendAnnouncementTest)
+	r.Handle(remind.JobMail, m.SendReminder)
 }
 
 // guestWhen words a date for a guest's email in the event's own zone:
@@ -274,10 +276,7 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 		Button: &mail.Button{Label: "Open " + church, URL: m.SiteURL + n.Href}}
 	switch {
 	case optional:
-		name := policy.SwitchName[sw]
-		e.Optional = &mail.Optional{Why: "You're getting this because " + name + " are on in your email settings.",
-			Off: "Turn off " + name, Unsubscribe: m.SiteURL + "/u/" + string(j.Secret), Settings: m.SiteURL + "/email",
-			Address: s[settings.MailingAddress]}
+		e.Optional = m.optionalFoot(s, sw, string(j.Secret))
 	case j.Secret != nil:
 		e.Button = &mail.Button{Label: "See your answer", URL: m.SiteURL + "/g/" + string(j.Secret)}
 	}
@@ -341,9 +340,7 @@ func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
 		return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token})
 	}
 	e := announcement(s, a.Author, a.Subject, a.Body)
-	name := policy.SwitchName[sw]
-	e.Optional = &mail.Optional{Why: "You're getting this because " + name + " are on in your email settings.",
-		Off: "Turn off " + name, Unsubscribe: m.SiteURL + "/u/" + token, Settings: m.SiteURL + "/email", Address: s[settings.MailingAddress]}
+	e.Optional = m.optionalFoot(s, sw, token)
 	if err := m.send(ctx, s, a.To, e); err != nil {
 		if write.IsPermanent(err) {
 			err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token}))

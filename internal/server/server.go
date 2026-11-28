@@ -31,6 +31,7 @@ import (
 	"fold/internal/keys"
 	"fold/internal/mail"
 	"fold/internal/notices"
+	"fold/internal/remind"
 	"fold/internal/write"
 )
 
@@ -280,6 +281,8 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	r.Every(write.Recurring{Kind: notices.JobCleanup, Next: func(now time.Time) time.Time {
 		return now.UTC().Truncate(24 * time.Hour).Add(29 * time.Hour) // 05:00 UTC tomorrow
 	}})
+	remind.Handlers(d.Exec, r)
+	r.Every(write.Recurring{Kind: remind.JobSweep, Next: remind.Next})
 	r.Handle(events.JobExtend, events.Extend(d.Exec))
 	r.Every(write.Recurring{Kind: events.JobExtend, Next: func(now time.Time) time.Time {
 		return now.UTC().Truncate(24 * time.Hour).Add(28*time.Hour + 30*time.Minute)

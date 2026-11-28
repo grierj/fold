@@ -100,18 +100,16 @@ func queueMail(tx *write.Tx, id, person int64, kind string, s policy.Switch) err
 		return err
 	}
 	job, limit := write.NewJob{Kind: JobOptionalMail, Ref: id}, OptionalPerDay
+	var sent int
 	if s == policy.Always {
 		job.Kind, limit = JobMail, UrgentPerDay
+		err = tx.QueryRow(`SELECT count(*) FROM jobs j JOIN notices n ON n.id = j.ref WHERE j.kind = ? AND j.created_at > ? AND n.person_id = ?`,
+			job.Kind, day, person).Scan(&sent)
+	} else {
+		sent, err = OptionalToday(tx, person)
 	}
-	// Counted from the jobs already queued, inside the one write, so the cap
-	// is spent as each email is queued.
-	var sent int
-	if err := tx.QueryRow(`SELECT count(*) FROM jobs j JOIN notices n ON n.id = j.ref WHERE j.kind = ? AND j.created_at > ? AND n.person_id = ?`,
-		job.Kind, day, person).Scan(&sent); err != nil {
+	if err != nil || sent >= limit {
 		return err
-	}
-	if sent >= limit {
-		return nil
 	}
 	switch {
 	case s != policy.Always:
@@ -128,6 +126,22 @@ func queueMail(tx *write.Tx, id, person int64, kind string, s policy.Switch) err
 		}
 	}
 	return tx.Enqueue(job)
+}
+
+// JobReminder emails one person a date's reminder (package remind); its
+// ref is the reminders row. It is optional email, under event updates.
+const JobReminder = "mail.reminder"
+
+// OptionalToday counts the optional emails queued for a person in the last
+// day, notices and reminders together, for OptionalPerDay. It counts the
+// jobs already queued, inside the one write, so the cap is spent as each
+// email is queued.
+func OptionalToday(tx *write.Tx, personID int64) (int, error) {
+	var n int
+	err := tx.QueryRow(`SELECT (SELECT count(*) FROM jobs j JOIN notices n ON n.id = j.ref WHERE j.kind = ?1 AND j.created_at > ?3 AND n.person_id = ?4)
+		+ (SELECT count(*) FROM jobs j JOIN reminders r ON r.id = j.ref WHERE j.kind = ?2 AND j.created_at > ?3 AND r.person_id = ?4)`,
+		JobOptionalMail, JobReminder, tx.Now.Add(-24*time.Hour).Unix(), personID).Scan(&n)
+	return n, err
 }
 
 // MaileeOf is a person as their email choices see them.
