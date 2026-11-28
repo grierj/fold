@@ -300,7 +300,7 @@ func announcement(s settings.Settings, author, subject, body string) mail.Email 
 }
 
 // SendAnnouncement emails one recipient (announce.JobMail), reading again
-// whether their account may get it and their switch is on. One not sent,
+// whether their switch is on and they may still read it. One not sent,
 // or refused for good, takes its unsubscribe link with it; one whose job
 // gives up counts as failed, for Try again (DEC-131).
 func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
@@ -317,10 +317,14 @@ func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
 		if a, err = announce.ForMail(ctx, q, j.Ref); err != nil {
 			return err
 		}
-		if sw, on, err = notices.OptionalFor(ctx, q, token); err != nil {
+		if sw, on, err = notices.OptionalFor(ctx, q, token); err != nil || !on {
 			return err
 		}
-		on = on && (a.Status == "active" || a.Status == "guest")
+		// Still one of its people, who may read it now (docs/HAZARDS.md
+		// section 2, #350).
+		if on, err = announce.ReadableBy(ctx, q, a.UID, a.PersonID, m.Clock.Now()); err != nil {
+			return err
+		}
 		s, err = settings.Load(ctx, q)
 		return err
 	})

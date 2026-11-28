@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"fold/internal/backup"
 	"fold/internal/mail"
 )
 
@@ -338,7 +339,8 @@ func TestTryAgainReachesOnlyThoseItFailedFor(t *testing.T) {
 // alone, and keeps no announcement.
 func TestComposerChecksAndTests(t *testing.T) {
 	s := newSite(t)
-	_, mel, _, group := studyGroup(t, s)
+	admin, mel, _, group := studyGroup(t, s)
+	admin.post("/admin/settings", "/admin/settings", url.Values{"address": {""}, "reply_to": {"replies@cloverdale.example"}})
 	for name, f := range map[string]url.Values{
 		"a line break in the subject": announceForm("send", "Hi\r\nBcc: x@evil.test", "Hello"),
 		"no subject":                  announceForm("send", "", "Hello"),
@@ -357,7 +359,53 @@ func TestComposerChecksAndTests(t *testing.T) {
 	}
 	s.work()
 	got := s.outbox.All()[:len(s.outbox.All())-sent]
-	if len(got) != 1 || got[0].To != "mel@example.org" || got[0].Subject != "Test: Trial" || got[0].Unsubscribe != "" || s.Count(t, `SELECT count(*) FROM messages`) != 0 {
+	if len(got) != 1 || got[0].To != "mel@example.org" || got[0].Subject != "Test: Trial" || got[0].Unsubscribe != "" || s.Count(t, `SELECT count(*) FROM messages`) != 0 ||
+		got[0].ReplyTo != "replies@cloverdale.example" || got[0].FromName != "Mel Leader via Cloverdale Church of God" {
 		t.Fatalf("the test: %+v", got)
+	}
+}
+
+// HAZARDS 2 (#350): an email that waits, here for a retry, asks again at
+// delivery whether its person may still read it: someone who left in
+// between gets nothing.
+func TestDeliveryChecksTheReaderAgain(t *testing.T) {
+	s := newSite(t)
+	_, mel, ann, group := studyGroup(t, s)
+	s.outbox.Fail = errors.New("the mail service is busy")
+	uid := sentUID(t, mel.write("group="+group, announceForm("send", "Rain plan", "Indoors")))
+	s.work()
+	s.outbox.Fail = nil
+	ann.post("/groups/"+group, "/groups/"+group+"/leave", nil)
+	s.Clock.Advance(time.Hour)
+	s.work()
+	if m, _ := s.outbox.LatestTo("ann@example.org"); m.Subject == "Rain plan" {
+		t.Fatal("someone who left was sent it")
+	}
+	if r := mel.get("/announcements/" + uid); !strings.Contains(r.body, "1 sent, 1 didn&#39;t get it by email.") {
+		t.Fatalf("after delivery: %s", between(r.body, "Its emails", "</section>"))
+	}
+}
+
+// A scheduled announcement's send job outlives a restore, which cancels
+// other waiting jobs, so it still goes.
+func TestAScheduledSendSurvivesARestore(t *testing.T) {
+	s := newSite(t)
+	_, mel, _, group := studyGroup(t, s)
+	f := announceForm("schedule", "Next week", "Hello")
+	f.Set("day", "2026-11-27")
+	f.Set("time", "09:00")
+	sentUID(t, mel.write("group="+group, f))
+	m, err := backup.Take(t.Context(), s.Exec, s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Clock.Advance(time.Minute)
+	if _, err := backup.Restore(t.Context(), s.Exec, s.Dir, m.Name); err != nil {
+		t.Fatal(err)
+	}
+	s.Clock.Advance(48 * time.Hour)
+	s.work()
+	if m, ok := s.outbox.LatestTo("ann@example.org"); !ok || m.Subject != "Next week" {
+		t.Fatal("a scheduled announcement didn't go after a restore")
 	}
 }

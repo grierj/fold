@@ -343,6 +343,20 @@ func Readable(ctx context.Context, q db.Querier, m Message, p *people.Person, no
 	return policy.CanReadAnnouncement(who, r), nil
 }
 
+// ReadableBy is Readable for one person by id, as an email job asks it: a
+// person turned off reads nothing.
+func ReadableBy(ctx context.Context, q db.Querier, uid string, personID int64, now time.Time) (bool, error) {
+	m, err := ByUID(ctx, q, uid)
+	if err != nil {
+		return false, err
+	}
+	p, err := people.ByID(ctx, q, personID)
+	if err != nil || !p.SignsIn() {
+		return false, err
+	}
+	return Readable(ctx, q, m, &p, now)
+}
+
 // Listed is one announcement in a list.
 type Listed struct {
 	Message
