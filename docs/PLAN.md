@@ -4,7 +4,7 @@ What to build, in what order, and how to tell a slice is done. This page adds no
 is in `docs/DECISIONS.md` (cited here as R, P or a Fold DEC number). If this page and a decision
 disagree, the decision wins and this page is fixed.
 
-Slices 0 to 2 are written in detail. Each later slice gets its detail in a pull request to
+Slices 0 to 3 are written in detail. Each later slice gets its detail in a pull request to
 this page when the slice before it is merged, so the plan is written with what was just learned
 and never runs far ahead of the code.
 
@@ -17,7 +17,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 0 | Foundation and install | Done (v0.2.0). The timed install by a person waits for an installer who is not Grier |
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
-| 3 | Announcements, reminders, email choices | Not started |
+| 3 | Announcements, reminders, email choices | Planned below (R54 to R60); milestone 1 next |
 | 4 | First-church readiness. **Pilot goes live.** | Not started |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
@@ -303,13 +303,91 @@ people signed up. Then the measuring gate.
 
 ---
 
-## Slices 3 to 4, in outline
+## Slice 3: announcements, reminders, email choices
 
-**Slice 3: announcements, reminders, email choices.** A leader writes to their group or to an
-event's sign-ups, sees who it will reach before sending, and can schedule it. Reminders go out
-before each date. Every optional email can be turned off by kind, from the inbox's own unsubscribe
-button or a settings page. Bounces and spam complaints stop mail as the decisions say, and admins
-see them. *Rests on:* P13, and the rest of "Notices, announcements and email".
+**End state.** A leader writes to their group, or to the people signed up for a date or a whole
+event, sees who it will reach before sending, and sends it now or at a time they choose. It
+arrives From "*leader* via *church*", replies go to the address the church set, and it stays on
+the group's or event's page for the people it was for. Before each date, the people Going and
+Maybe get a reminder, and the waitlist gets a "still waiting" note. Every bell notice also emails,
+and every optional email can be turned off by its kind, from a settings page or the inbox's own
+unsubscribe button. A hard bounce stops mail to that address and a spam complaint stops optional
+mail, and admins see both on the person.
+
+**Milestones**, one pull request each, in this order:
+
+1. **Email choices and unsubscribe.** Four kinds that can be turned off (DEC-115): group updates,
+   event updates, messages from leaders, admin notices, plus "turn off all optional email"; no row
+   means on. Account mail, safety mail and R59's always-sent event mail are never optional. Every
+   bell notice also emails under its kind's switch (R56), through the existing per-person caps.
+   A settings page for signed-in people, and a standing unsubscribe link per person (random,
+   stored hashed, revocable, one narrow purpose) that opens the settings without signing in.
+   Every optional email carries `List-Unsubscribe` and one-click `List-Unsubscribe-Post`
+   (RFC 8058), whose POST is one of the two that carry no CSRF token and is proved by its own
+   secret (DEC-114). The church's mailing address in the footer of optional email (DEC-116) and
+   "where replies go" (DEC-130) become admin settings. Guests get the same link for the kinds
+   R57 allows them.
+2. **Announcements.** A composer for leaders (their active group's members, or one date's or a
+   whole event's sign-ups), hosts (their church-wide event's sign-ups) and admins (also anyone in
+   the church). Plain text with links (R54), a subject, preview, and "Send a test to me". Before
+   sending it shows who it will reach, with names to the author and a count of who won't get it
+   (email off, bouncing) without saying why; event audiences choose Going, Maybe and the waitlist.
+   Send now or at a time up to a year ahead, in the church's zone; a scheduled one can be edited
+   or cancelled until it goes. At send time the author's right is checked again and the list is
+   taken as it stands then (Grier, 2026-11-24). From "*author* via *church*", Reply-To the
+   church's address, a footer with the kind and the unsubscribe link. Mail goes in small batches
+   of jobs after commit (`docs/HAZARDS.md` section 7). The text, the sender and the recipients go
+   in the audit row (R30). Past announcements show on the group's or event's page to the people
+   they were for and those running it (R55). A send that failed for some people can be tried
+   again for just them (DEC-131). A leader or host may send at most 5 a day to one group's or one
+   event's people; admins have no limit and are audited.
+3. **Reminders.** A per-event choice: off, 2 hours, 1 day (the default), 2 days or 1 week before
+   (DEC-133). At that time, the people Going and Maybe get a reminder (R58) and the waitlist a
+   "still waiting" note, guests included (R57), under the event updates switch. Each recipient's
+   visibility is checked when it is sent; a date cancelled, moved or hidden since sends nothing.
+   Reminders never go to the bell (DEC-44). Safe to run twice: one reminder per person per date.
+4. **Bounces and complaints.** A Postmark webhook, proved by its own secret (R60), set up from an
+   admin settings page that shows the address to paste into Postmark. A hard bounce stops all
+   mail to that address until an admin clears it; a spam complaint stops optional mail only
+   (DEC-112, DEC-113). Admins see "Email bouncing" or "Marked our email as spam" on the person,
+   with Clear (audited). `docs/OPERATIONS.md` says what an SMTP church sees instead.
+
+**Checks.**
+
+- A: turning off a kind stops exactly that kind, from the settings page and from the one-click
+  POST; required and R59 mail still go; the unsubscribe link does nothing on GET but open the
+  page, works without signing in, and an unknown or revoked link answers like one never issued.
+- A: every optional email has the footer, the mailing address when set, and both
+  `List-Unsubscribe` headers; required mail has neither.
+- A: a leader can reach only their own active group and its events' sign-ups, a host only their
+  event's, and the composer's list equals who is sent to at that moment; a leader who lost the
+  role before a scheduled send sends nothing.
+- A: someone who left, was removed, was disabled or can no longer see the event between
+  scheduling and sending is not sent to; the page history shows each announcement only to the
+  people it was for.
+- A: an announcement's text is escaped everywhere, its links are only http and https, and no
+  header can be injected through its subject or the author's name.
+- A: a reminder goes once per person per date, at the chosen time in the event's zone, and never
+  for a cancelled or hidden date; changing the reminder setting or the date's time moves it.
+- A: a hard bounce stops all mail to that address and a complaint only optional mail; the webhook
+  refuses a request without its secret and changes nothing.
+- A: the accessibility, layout and contrast gates pass on every new page at 390 and 1280 px.
+- P: an announcement and a reminder arrive in a Gmail and an Outlook inbox, and the inbox's own
+  unsubscribe button turns off just that kind.
+- P: a bounce from a made-up address on the real Postmark account shows on the person.
+
+**Size.** About 4,000 lines, leaving room under the 35,000 ceiling (R53) for slice 4.
+
+**Rests on.** R30, R36 (amended by R56), R54 to R60, P13, and the rest of "Notices,
+announcements and email" in the decisions.
+
+**Not in this slice.** Pictures, formatting and merge fields in announcements (deferred,
+`docs/DECISIONS.md` section 4). Guardian copies (slice 5). Push and SMS (R2). Replies relayed
+through Fold (deferred).
+
+---
+
+## Slices 4 to 6, in outline
 
 **Slice 4: first-church readiness.** An admin imports the church's people from a spreadsheet, with
 a preview before anything is created. A leader takes attendance for a date on their phone in under
