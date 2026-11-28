@@ -453,22 +453,48 @@ func (a *App) previewOf(c composeFacts, d draft) *preview {
 	if len(c.reach) > 0 {
 		p.Count = plural(len(c.reach), "person.", "people.")
 	}
+	why := map[policy.NoMail]int{}
 	off := 0
 	for _, x := range c.reach {
 		if !x.Gets {
+			why[x.Why]++
 			off++
 		}
 	}
 	if off > 0 {
 		p.OffLine = plural(off, "of them won't get this email.", "of them won't get this email.")
 		if policy.IsAdmin(c.session.Person.Policy()) {
-			p.OffLine += " They turned off messages from leaders."
+			p.OffLine = offReasons(off, why)
 		}
 	}
 	if len(p.Reach) > 100 {
 		p.More, p.Reach = len(p.Reach)-100, p.Reach[:100]
 	}
 	return p
+}
+
+// offReasons says to an admin why people won't get an announcement: one
+// reason for them all, or each with its count.
+func offReasons(off int, why map[policy.NoMail]int) string {
+	line := plural(off, "of them won't get this email", "of them won't get this email")
+	var parts []string
+	for _, r := range []struct {
+		why            policy.NoMail
+		all, one, many string
+	}{
+		{policy.SwitchedOff, "They turned off messages from leaders.", "turned off messages from leaders", "turned off messages from leaders"},
+		{policy.Bouncing, "Their email bounces.", "has an address that bounces", "have addresses that bounce"},
+		{policy.Complained, "They marked our email as spam.", "marked our email as spam", "marked our email as spam"},
+	} {
+		switch n := why[r.why]; {
+		case n == off:
+			return line + ". " + r.all
+		case n > 0:
+			parts = append(parts, plural(n, r.one, r.many))
+		}
+	}
+	last := len(parts) - 1
+	return line + ": " + strings.Join(parts[:last], ", ") + " and " + parts[last] + "."
 }
 
 // announcementPage is one announcement: its words to anyone who may read

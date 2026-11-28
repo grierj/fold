@@ -12,8 +12,8 @@ import (
 // CSRF tokens are signed and stateless, so a stranger's visit writes nothing
 // to the database. Signed out, the token is a MAC of a random cookie value.
 // Signed in, it is a MAC of the session token's hash, so it is bound to the
-// session and changes at every sign-in. Every POST must carry it but the
-// inbox's one-click unsubscribe, which its link proves (App.guard).
+// session and changes at every sign-in. Every POST must carry it but two
+// (csrfExempt).
 
 const csrfField = "csrf"
 
@@ -43,6 +43,12 @@ func (a *App) csrfToken(r *http.Request) string {
 	}
 	return base64.RawURLEncoding.EncodeToString(a.keys.MAC(keys.CSRF, msg))
 }
+
+// csrfExempt is the only two POSTs without a CSRF token, each from the
+// mail provider and proved by its own secret: the inbox's one-click
+// unsubscribe, by its link (DEC-114), and Postmark's webhook, by its basic
+// credential (R60). Each matches its one route exactly.
+func csrfExempt(r *http.Request) bool { return isOneClick(r) || isHook(r) }
 
 func (a *App) checkCSRF(r *http.Request) bool {
 	want := a.csrfToken(r)

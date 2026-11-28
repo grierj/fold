@@ -209,6 +209,7 @@ type emailSettings struct {
 	Postmark                    bool
 	Errors                      []FieldError
 	Status                      string
+	Hook                        hookView
 }
 
 func emailSettingsForm(address, replyTo, broadcast string, postmark bool, errs map[string]string, status string) emailSettings {
@@ -230,8 +231,10 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := f.setup
-	f.Data = emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark",
+	v := emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark",
 		nil, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")])
+	v.Hook = a.hookSection(r, s)
+	f.Data = v
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }
 
@@ -276,6 +279,8 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/settings?done=saved", http.StatusSeeOther)
 		return
 	}
-	f.Data = emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
+	v := emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
+	v.Hook = a.hookSection(r, f.setup)
+	f.Data = v
 	a.render(w, r, http.StatusUnprocessableEntity, "admin_settings", "", f.page)
 }

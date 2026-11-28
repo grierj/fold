@@ -10,6 +10,7 @@ import (
 	"fold/internal/accounts"
 	"fold/internal/db"
 	"fold/internal/groups"
+	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/write"
 )
@@ -84,6 +85,7 @@ func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int
 	var p people.Person
 	var mine []groups.Listed
 	var succession []successorChoice
+	var stops notices.Stops
 	found, guest := false, false
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var id int64
@@ -100,6 +102,9 @@ func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int
 			return err
 		}
 		if mine, err = groups.Mine(r.Context(), q, groups.Viewer{ID: p.ID, Admin: p.IsAdmin}, a.clock.Now()); err != nil {
+			return err
+		}
+		if stops, err = notices.StopsOf(r.Context(), q, p.ID); err != nil {
 			return err
 		}
 		sole, err := accounts.SoleLed(r.Context(), q, p.ID)
@@ -145,13 +150,16 @@ func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int
 		Person     people.Person
 		Groups     []groupItem
 		Succession []successorChoice
+		Stops      []stopView // a bounce or a spam complaint (DEC-112, DEC-113)
 		Self       bool
 		Guest      bool // a guest, or one turned off (R48)
 		Message    string
 		Status     string
-	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, self, guest, msg, map[string]string{
-		"disabled": "Disabled. They've been signed out and can't sign in until you turn their account on again. Any seats they held went to the next people waiting.",
-		"enabled":  "Turned on again. Their groups are back as they were, and their answers too where there's room. If a date they said Going to is full now, they've been told to ask a leader.",
+	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), self, guest, msg, map[string]string{
+		"disabled":                         "Disabled. They've been signed out and can't sign in until you turn their account on again. Any seats they held went to the next people waiting.",
+		"enabled":                          "Turned on again. Their groups are back as they were, and their answers too where there's room. If a date they said Going to is full now, they've been told to ask a leader.",
+		"cleared-" + notices.StopBounce:    "Cleared. The site emails them again.",
+		"cleared-" + notices.StopComplaint: "Cleared. They get the email their settings allow again.",
 	}[r.URL.Query().Get("done")]}
 	a.render(w, r, status, "admin_person", "", f.page)
 }

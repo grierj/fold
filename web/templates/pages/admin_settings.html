@@ -15,4 +15,30 @@
       {{template "button" (button "primary" "Save")}}
     </form>
   </section>
+  <section class="section mt-10" aria-labelledby="hook-h">
+    <h2 id="hook-h" class="text-xl font-bold">Bounces and spam complaints</h2>
+    {{with .Data.Hook}}
+    {{if not .Webhook}}
+      <p class="mt-2 text-text-muted">Your site sends email through your own mail server, so when an email bounces, the bounce comes back to the mailbox it was sent from{{with .From}}, {{.}}{{end}}. The site keeps emailing that address; let the person know, or ask them for one that works. Spam complaints aren't reported to the site.</p>
+    {{else}}
+      {{with .Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
+      {{with .Error}}<div class="mt-4">{{template "notice" (notice "danger" "That could not be done yet" .)}}</div>{{end}}
+      {{if .Shown}}
+        <div class="mt-4">{{template "notice" (notice "warning" "This is the only time these are shown" "The site keeps only a fingerprint to check them against. If you lose them, make a new secret.")}}</div>
+        <div class="form-stack mt-4">
+          {{template "field" .URL}}
+          {{template "field" .User}}
+          {{template "field" .Password}}
+        </div>
+        <p class="mt-4">In Postmark, open your server, then Webhooks, and choose Add webhook. Paste the webhook URL, add basic auth with this username and password, and tick Bounce, Spam Complaint and Subscription Change. Then use Postmark's Send test: your site answers it.</p>
+      {{else if .Set}}
+        <p class="mt-2 text-text-muted">Postmark tells your site when an email bounces or someone marks it as spam, using the secret you made. The site stops emailing that address and shows it on the person's page. If the secret was lost, or seen by someone it shouldn't have been, make a new one and paste it into Postmark.</p>
+        <div class="mt-4">{{template "dialog" .Replace}}</div>
+      {{else}}
+        <p class="mt-2 text-text-muted">Postmark can tell your site when an email bounces or someone marks it as spam, so the site stops emailing that address and shows it on the person's page. Make a secret, then add it to a webhook in Postmark.</p>
+        <form class="mt-4" method="post" action="/admin/settings/webhook">{{template "csrf" $}}{{template "button" (button "secondary" "Make a webhook secret")}}</form>
+      {{end}}
+    {{end}}
+    {{end}}
+  </section>
 </div>{{end}}
