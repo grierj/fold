@@ -1,0 +1,60 @@
+import { expect, type Page } from "@playwright/test";
+import { gate } from "./gates";
+
+// Slice 3, milestone 2: announcements, through the gates. Runs in slice 2's
+// session after milestone 1, as Pat, who co-leads Tuesday Bible Study.
+
+function weekAhead(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + 7);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export async function slice3m2(page: Page) {
+  await page.goto("/groups");
+  await page.getByRole("link", { name: "Tuesday Bible Study" }).first().click();
+  await page.getByRole("link", { name: "Write to the group" }).click();
+  await expect(page.getByRole("heading", { name: "Write to Tuesday Bible Study" })).toBeVisible();
+  await gate(page, "composer");
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByText("Check these, then try again")).toBeVisible();
+  await gate(page, "composer errors");
+
+  await page.getByLabel("Subject").fill("Snacks this week");
+  await page.getByLabel("Message").fill("Hi everyone,\nbring a snack to share.\n\nThe sign-up sheet is at https://example.org/snacks.");
+  await page.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("heading", { name: "Who it will reach" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "https://example.org/snacks" })).toHaveAttribute("rel", "noopener noreferrer");
+  await gate(page, "composer preview");
+  await page.getByRole("button", { name: "Send a test to me" }).click();
+  await expect(page.getByText("A test is on its way")).toBeVisible();
+
+  await page.locator("summary", { hasText: "Send later" }).click();
+  await page.getByLabel("Date", { exact: true }).fill(weekAhead());
+  await page.getByLabel("Time", { exact: true }).fill("09:00");
+  await page.getByRole("button", { name: "Schedule it" }).click();
+  await expect(page.getByText("Your announcement is scheduled.")).toBeVisible();
+  await gate(page, "announcement scheduled");
+  await page.getByRole("link", { name: "Change it" }).click();
+  await expect(page.getByRole("heading", { name: "Change your announcement" })).toBeVisible();
+  await gate(page, "composer edit");
+
+  await page.goto("/groups");
+  await page.getByRole("link", { name: "Tuesday Bible Study" }).first().click();
+  await page.getByRole("link", { name: "Write to the group" }).click();
+  await page.getByLabel("Subject").fill("Room change tonight");
+  await page.getByLabel("Message").fill("We're in Room 6 tonight, by the kitchen.");
+  await page.getByRole("button", { name: "Send now" }).click();
+  await expect(page.getByRole("heading", { name: "Room change tonight" })).toBeVisible();
+  await gate(page, "announcement page");
+
+  await page.goto("/groups");
+  await page.getByRole("link", { name: "Tuesday Bible Study" }).first().click();
+  await expect(page.getByRole("link", { name: "Room change tonight" })).toBeVisible();
+  await gate(page, "group announcements");
+
+  await page.goto("/admin/requests");
+  await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Announcements" }).click();
+  await expect(page.getByRole("link", { name: "Snacks this week" })).toBeVisible();
+  await gate(page, "announcements list");
+}

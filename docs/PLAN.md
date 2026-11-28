@@ -17,7 +17,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 0 | Foundation and install | Done (v0.2.0). The timed install by a person waits for an installer who is not Grier |
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
-| 3 | Announcements, reminders, email choices | Planned below (R54 to R64). Milestone 1 in review |
+| 3 | Announcements, reminders, email choices | Planned below (R54 to R67). Milestone 1 done; milestone 2 in review |
 | 4 | First-church readiness. **Pilot goes live.** | Not started |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
@@ -324,7 +324,7 @@ mail, and admins see both on the person.
 
    | Switch | Notice kinds |
    |---|---|
-   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list |
+   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list; your own announcement not sent (milestone 2) |
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting |

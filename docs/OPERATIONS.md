@@ -25,6 +25,27 @@ a domain that signs it. Turning a
 kind back on needs signing in, on the Email settings page. Sign-in links, account email and
 news that changes whether someone should show up are always sent.
 
+## Announcements
+
+Group leaders, the hosts of church-wide events and admins write announcements from a group's,
+an event's or a date's page; admins can also write to everyone in the church from Admin,
+Announcements. Each goes out from "*the author* via *the church*" on the church's sending
+address, with replies going to "Where replies go" (or the sending address when that is empty).
+A leader or host can send five a day to one group's or one event's people; admins have no
+limit. Admins see every announcement under Admin, Announcements, and can try one again for the
+people it failed for.
+
+With Postmark, announcements go on the server's broadcast stream, which Postmark keeps apart
+from sign-in links so a complaint about one cannot slow the other. In Postmark, open the
+server, choose Message Streams, and create a Broadcasts stream if there is none; its id is
+usually `broadcast`. If you gave it another id, enter it under Admin, Settings, "Postmark
+broadcast stream". Each announcement carries its own unsubscribe link and headers. A church
+on SMTP sends announcements like every other email.
+
+A scheduled announcement still goes after a restore. One that was going out at the moment the
+backup was taken shows as failed for the people it had not reached; its author or an admin can
+try again for them.
+
 ## Backups
 
 A backup is taken every night at 3 am, church time, and the newest 14 are kept in the app's

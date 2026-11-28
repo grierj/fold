@@ -197,7 +197,7 @@
   .notice-warning { @apply border-warning-border bg-warning-subtle text-warning-on-subtle; }
 
   .plain-text    { @apply space-y-3 wrap-anywhere; }
-  .plain-text a  { @apply font-semibold text-primary underline hover:text-primary-hover; }
+  .plain-text a  { @apply py-1 font-semibold text-primary underline hover:text-primary-hover; }
   .status-line   { @apply flex min-h-6 items-center gap-1.5 text-sm font-medium text-success-on-subtle; }
 
   .empty         { @apply flex flex-col items-center gap-3 py-10 text-center; }
