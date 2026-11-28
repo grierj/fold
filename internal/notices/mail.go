@@ -144,12 +144,14 @@ func OptionalToday(tx *write.Tx, personID int64) (int, error) {
 	return n, err
 }
 
-// MaileeOf is a person as their email choices see them.
+// MaileeOf is a person as their email choices and stops see them.
 func MaileeOf(ctx context.Context, q db.Querier, personID int64) (policy.Mailee, error) {
 	var m policy.Mailee
 	var off string
-	err := q.QueryRowContext(ctx, `SELECT p.status = 'guest', p.is_admin, coalesce((SELECT group_concat(kind) FROM mail_off WHERE person_id = p.id), '')
-		FROM people p WHERE p.id = ?`, personID).Scan(&m.Guest, &m.Admin, &off)
+	err := q.QueryRowContext(ctx, `SELECT p.status = 'guest', p.is_admin, coalesce((SELECT group_concat(kind) FROM mail_off WHERE person_id = p.id), ''),
+		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'bounce'),
+		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'complaint')
+		FROM people p WHERE p.id = ?`, personID).Scan(&m.Guest, &m.Admin, &off, &m.Bouncing, &m.Complained)
 	if err != nil {
 		return m, err
 	}

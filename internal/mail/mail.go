@@ -41,6 +41,10 @@ type Message struct {
 	// Broadcast is mail to many people at once, an announcement or a
 	// reminder, which Postmark sends on its broadcast stream (R67).
 	Broadcast bool
+	// Tag names an optional email's kind to the mail service, which hands
+	// it back in its webhook when someone unsubscribes there; "" for
+	// required mail.
+	Tag string
 }
 
 // Sender sends one message and returns the provider's id for it.
@@ -97,6 +101,9 @@ func check(m Message) error {
 	}
 	if m.Unsubscribe != "" && !headerURL(m.Unsubscribe) {
 		return refused{errors.New("mail: the unsubscribe link is not a plain web address")}
+	}
+	if len(m.Tag) > 20 || strings.ContainsFunc(m.Tag, func(c rune) bool { return c < 'a' || c > 'z' }) {
+		return refused{errors.New("mail: the tag is not a kind of email")}
 	}
 	return nil
 }

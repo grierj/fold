@@ -11,6 +11,8 @@ import (
 	"fold/internal/brand"
 	"fold/internal/db"
 	"fold/internal/mail"
+	"fold/internal/notices"
+	"fold/internal/policy"
 	"fold/internal/settings"
 	"fold/internal/write"
 )
@@ -178,13 +180,27 @@ func (j *Jobs) tellAdmins(ctx context.Context, subject string, paras []string) e
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
+		var all []string
 		for rows.Next() {
 			var e string
 			rows.Scan(&e)
-			admins = append(admins, e)
+			all = append(all, e)
 		}
-		return rows.Err()
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		// Not to an address that hard bounced (DEC-112).
+		for _, e := range all {
+			may, err := notices.MayEmail(ctx, q, e, policy.Always)
+			if err != nil {
+				return err
+			}
+			if may {
+				admins = append(admins, e)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return err

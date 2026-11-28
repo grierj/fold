@@ -40,6 +40,7 @@ type Email struct {
 
 // Optional is the foot of an optional email (DEC-114, DEC-116).
 type Optional struct {
+	Kind        string // the switch it comes under, which is also its tag
 	Why         string // "You're getting this because group updates are on in your email settings."
 	Off         string // the unsubscribe link's words: "Turn off group updates"
 	Unsubscribe string // the link that turns this kind off
@@ -90,7 +91,7 @@ func (e Email) Message(to string) (Message, error) {
 	}
 	m := Message{To: to, Subject: e.Subject, Text: text, HTML: html, FromName: cmp.Or(e.From, e.Church), ReplyTo: e.ReplyTo, Broadcast: e.Broadcast}
 	if e.Optional != nil {
-		m.Unsubscribe = e.Optional.Unsubscribe
+		m.Unsubscribe, m.Tag = e.Optional.Unsubscribe, e.Optional.Kind
 	}
 	return m, nil
 }

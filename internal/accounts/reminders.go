@@ -48,19 +48,21 @@ func (m *Mailer) SendReminder(ctx context.Context, j write.Job) error {
 	if err != nil {
 		return err
 	}
+	if goes {
+		e := reminderEmail(m.SiteURL, s, r, sec.Manage, now)
+		e.Optional = m.optionalFoot(s, sw, sec.Unsubscribe)
+		if goes, err = m.send(ctx, s, r.To, e); err != nil {
+			if write.IsPermanent(err) {
+				err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: sec.Unsubscribe}))
+			}
+			return err
+		}
+	}
 	if !goes {
 		if err := m.Exec.Run(ctx, write.System(), remind.Delivered{ID: j.Ref, State: "off"}); err != nil {
 			return err
 		}
 		return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: sec.Unsubscribe})
-	}
-	e := reminderEmail(m.SiteURL, s, r, sec.Manage, now)
-	e.Optional = m.optionalFoot(s, sw, sec.Unsubscribe)
-	if err := m.send(ctx, s, r.To, e); err != nil {
-		if write.IsPermanent(err) {
-			err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: sec.Unsubscribe}))
-		}
-		return err
 	}
 	// It went: a failed record here must not send it twice.
 	_ = m.Exec.Run(ctx, write.System(), remind.Delivered{ID: j.Ref, State: "sent"})
@@ -156,6 +158,6 @@ func zoneOr(name string, or *time.Location) *time.Location {
 // unsubscribe link (DEC-114) and the church's mailing address (DEC-116).
 func (m *Mailer) optionalFoot(s settings.Settings, sw policy.Switch, token string) *mail.Optional {
 	name := policy.SwitchName[sw]
-	return &mail.Optional{Why: "You're getting this because " + name + " are on in your email settings.",
+	return &mail.Optional{Kind: string(sw), Why: "You're getting this because " + name + " are on in your email settings.",
 		Off: "Turn off " + name, Unsubscribe: m.SiteURL + "/u/" + token, Settings: m.SiteURL + "/email", Address: s[settings.MailingAddress]}
 }

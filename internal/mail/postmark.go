@@ -44,6 +44,7 @@ type postmarkEmail struct {
 	HtmlBody      string           `json:"HtmlBody,omitempty"`
 	Headers       []postmarkHeader `json:"Headers,omitempty"`
 	MessageStream string           `json:"MessageStream"`
+	Tag           string           `json:"Tag,omitempty"`
 }
 
 type postmarkHeader struct {
@@ -68,7 +69,7 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 		return "", refused{errors.New("mail: the From address is not one plain address")}
 	}
 	e := postmarkEmail{From: fromHeader(p.From, m.FromName), To: m.To, ReplyTo: m.ReplyTo, Subject: oneLine(m.Subject),
-		TextBody: m.Text, HtmlBody: m.HTML, MessageStream: "outbound"}
+		TextBody: m.Text, HtmlBody: m.HTML, MessageStream: "outbound", Tag: m.Tag}
 	if m.Broadcast {
 		e.MessageStream = p.Broadcast
 	}

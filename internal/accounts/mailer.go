@@ -105,7 +105,7 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		return err
 	}
 	church := s[settings.ChurchName]
-	return m.send(ctx, s, to, mail.Email{Church: church, Subject: "Confirm your RSVP at " + church, Footer: footer(church),
+	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: "Confirm your RSVP at " + church, Footer: footer(church),
 		Before: []string{"Someone, probably you, asked to RSVP to " + what + " at " + church + ".",
 			"Press the button to say you're going. Until you do, nothing is saved."},
 		Button: &mail.Button{Label: "Confirm my RSVP", URL: m.SiteURL + "/l/" + string(j.Secret)},
@@ -146,29 +146,52 @@ func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 	if mg.Answer == policy.AnswerWaiting {
 		line, subject = what+" is full, so you're on the waitlist. If a seat opens, you'll move up and we'll email you.", "You're on the waitlist"
 	}
-	return m.send(ctx, s, to, mail.Email{Church: church, Subject: subject + " at " + church, Footer: footer(church),
+	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: subject + " at " + church, Footer: footer(church),
 		Before: []string{line},
 		Button: &mail.Button{Label: "See or cancel your RSVP", URL: m.SiteURL + "/g/" + string(j.Secret)},
 		After:  []string{"Keep this email: the button works until you cancel or the date is over."}})
 }
 
-// send writes one email through the church's mail settings.
-func (m *Mailer) send(ctx context.Context, s settings.Settings, to string, e mail.Email) error {
+// send writes one email through the church's mail settings, when Fold may
+// email its address now under the email's own kind (notices.MayEmail): a
+// hard bounce stops everything to it and a spam complaint everything
+// optional (DEC-112, DEC-113). Every email goes through here, so none can
+// skip the question. It reports whether the email went.
+func (m *Mailer) send(ctx context.Context, s settings.Settings, to string, e mail.Email) (bool, error) {
+	kind := policy.Always
+	if e.Optional != nil {
+		kind = policy.Switch(e.Optional.Kind)
+	}
+	var may bool
+	if err := m.Reader.Read(ctx, func(q *sql.Tx) error {
+		var err error
+		may, err = notices.MayEmail(ctx, q, to, kind)
+		return err
+	}); err != nil || !may {
+		return false, err
+	}
 	sender, err := s.Sender(m.Keys, m.Outbox, m.Dev)
 	if err != nil {
-		return err
+		return false, err
 	}
 	msg, err := e.Message(to)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if _, err := sender.Send(ctx, msg); err != nil {
 		if mail.IsPermanent(err) {
-			return write.Permanent(err)
+			return false, write.Permanent(err)
 		}
-		return err
+		return false, err
 	}
-	return nil
+	return true, nil
+}
+
+// sendRequired is send for an email with nothing to record when it does
+// not go.
+func (m *Mailer) sendRequired(ctx context.Context, s settings.Settings, to string, e mail.Email) error {
+	_, err := m.send(ctx, s, to, e)
+	return err
 }
 
 func footer(church string) string {
@@ -207,7 +230,7 @@ func (m *Mailer) SendLink(ctx context.Context, j write.Job) error {
 	if j.Kind == JobApprovedMail {
 		e = approvedEmail(church, url, m.SiteURL)
 	}
-	return m.send(ctx, s, to, e)
+	return m.sendRequired(ctx, s, to, e)
 }
 
 // toPerson is a handler for an email to a person, by id, whatever their
@@ -230,7 +253,7 @@ func (m *Mailer) toPerson(f func(church, site string) mail.Email) write.Handler 
 		if err != nil {
 			return err
 		}
-		return m.send(ctx, s, to, f(s[settings.ChurchName], m.SiteURL))
+		return m.sendRequired(ctx, s, to, f(s[settings.ChurchName], m.SiteURL))
 	}
 }
 
@@ -280,8 +303,8 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 	case j.Secret != nil:
 		e.Button = &mail.Button{Label: "See your answer", URL: m.SiteURL + "/g/" + string(j.Secret)}
 	}
-	err = m.send(ctx, s, to, e)
-	if optional && write.IsPermanent(err) {
+	sent, err := m.send(ctx, s, to, e)
+	if optional && ((err == nil && !sent) || write.IsPermanent(err)) {
 		err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: string(j.Secret)}))
 	}
 	return err
@@ -333,19 +356,21 @@ func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
 	if err != nil {
 		return err
 	}
+	if on {
+		e := announcement(s, a.Author, a.Subject, a.Body)
+		e.Optional = m.optionalFoot(s, sw, token)
+		if on, err = m.send(ctx, s, a.To, e); err != nil {
+			if write.IsPermanent(err) {
+				err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token}))
+			}
+			return err
+		}
+	}
 	if !on {
 		if err := m.Exec.Run(ctx, write.System(), announce.Delivered{ID: j.Ref, State: "off"}); err != nil {
 			return err
 		}
 		return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token})
-	}
-	e := announcement(s, a.Author, a.Subject, a.Body)
-	e.Optional = m.optionalFoot(s, sw, token)
-	if err := m.send(ctx, s, a.To, e); err != nil {
-		if write.IsPermanent(err) {
-			err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token}))
-		}
-		return err
 	}
 	// It went: a failed record here must not send it twice; the job being
 	// done counts it as sent.
@@ -378,7 +403,7 @@ func (m *Mailer) SendAnnouncementTest(ctx context.Context, j write.Job) error {
 	e := announcement(s, name, "Test: "+w.Subject, w.Body)
 	e.Broadcast = false // a test to its author alone, without the foot only real recipients get
 	e.After = []string{"This is a test, sent only to you. The people it goes to also get a line saying why they got it, and a link to turn these emails off."}
-	return m.send(ctx, s, to, e)
+	return m.sendRequired(ctx, s, to, e)
 }
 
 func linkEmail(purpose, church, url string) mail.Email {
@@ -460,7 +485,7 @@ func (m *Mailer) SendInvitation(ctx context.Context, j write.Job) error {
 	if v.GroupName != "" {
 		what = "\u201c" + v.GroupName + "\u201d at " + church
 	}
-	return m.send(ctx, s, to, mail.Email{Church: church, Subject: v.Inviter + " invited you to " + what, Footer: footer(church),
+	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: v.Inviter + " invited you to " + what, Footer: footer(church),
 		Before: []string{
 			v.Inviter + " invited you to " + what + ". " + church + " uses this site for its small groups and what's coming up.",
 			"Press the button to accept. You won't need an administrator's approval.",
