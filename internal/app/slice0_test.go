@@ -100,6 +100,22 @@ func TestSecondSetupReplacesFirst(t *testing.T) {
 	}
 }
 
+// "Change the settings" keeps "I am 18 or older" ticked like every other
+// answer, so sending again as it stands is not refused.
+func TestChangeTheSettingsKeepsTheAdultBox(t *testing.T) {
+	s := newSite(t)
+	b := s.browser()
+	b.unlock()
+	ticked := regexp.MustCompile(`id="adult"[^>]* checked`)
+	if r := b.get("/setup"); ticked.MatchString(r.body) {
+		t.Fatal("a fresh form ticks the box")
+	}
+	b.post("/setup", "/setup", setupForm("pat@cloverdale.example"))
+	if r := b.get("/setup?edit=1"); !ticked.MatchString(r.body) {
+		t.Fatal("Change the settings unticks the box")
+	}
+}
+
 // Check 2: setup cannot finish while the test message is undelivered.
 func TestSetupWaitsForTheTestMessage(t *testing.T) {
 	s := newSite(t)

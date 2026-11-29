@@ -107,7 +107,8 @@ func (a *App) getSetup(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/setup/sent", http.StatusSeeOther)
 		return
 	}
-	a.renderSetupForm(w, r, http.StatusOK, a.setupForm(in, nil, hasToken, hasPassword, false))
+	// Saved answers were sent with the box ticked: setup refuses them without.
+	a.renderSetupForm(w, r, http.StatusOK, a.setupForm(in, nil, hasToken, hasPassword, in.Email != ""))
 }
 
 func (a *App) renderSetupCode(w http.ResponseWriter, r *http.Request, status int, problem string) {
