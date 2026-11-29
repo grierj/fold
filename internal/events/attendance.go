@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strconv"
+	"time"
 
 	"fold/internal/db"
 	"fold/internal/groups"
@@ -43,8 +44,7 @@ func attendanceDate(tx *write.Tx, uid string) (Row, error) {
 type MarkPresent struct {
 	DateUID, PersonUID string
 	Present            bool
-	Name               string // their public name, for the page; never audited
-	Guest              bool
+	Who                Attendee // the person as the page shows them; never audited
 }
 
 func (*MarkPresent) Action() string { return "attendance.mark" }
@@ -57,14 +57,14 @@ func (c *MarkPresent) Apply(tx *write.Tx) error {
 	var id int64
 	var status, answer string
 	err = tx.QueryRow(`SELECT p.id, p.name, p.status, coalesce((SELECT a.status FROM counted_answers a WHERE a.date_id = ? AND a.person_id = p.id), '')
-		FROM people p WHERE p.uid = ?`, d.ID, c.PersonUID).Scan(&id, &c.Name, &status, &answer)
+		FROM people p WHERE p.uid = ?`, d.ID, c.PersonUID).Scan(&id, &c.Who.Name, &status, &answer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return write.ErrNotAllowed
 	}
 	if err != nil {
 		return err
 	}
-	c.Guest = status == string(people.StatusGuest)
+	c.Who = Attendee{UID: c.PersonUID, Name: c.Who.Name, Guest: status == string(people.StatusGuest), Waiting: answer == policy.AnswerWaiting, Present: c.Present}
 	markable := policy.CanMarkPresent(status == string(people.StatusActive), answer)
 	query := `DELETE FROM attendance WHERE date_id = ? AND person_id = ?`
 	if c.Present {
@@ -120,16 +120,18 @@ func (c SetVisitors) Apply(tx *write.Tx) error {
 
 // Attendee is one person on a date's attendance list.
 type Attendee struct {
-	UID, Name      string
-	Guest, Present bool
+	UID, Name               string
+	Guest, Waiting, Present bool
 }
 
 // Attendees are a date's attendance list by name: everyone who said Going
-// or Maybe, and everyone marked present. The caller has asked
-// policy.CanTakeAttendance.
+// or Maybe or waits on its list, and everyone marked present. The caller
+// has asked policy.CanTakeAttendance.
 func Attendees(ctx context.Context, q db.Querier, dateID int64) ([]Attendee, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.uid, p.name, p.status = 'guest', EXISTS (SELECT 1 FROM attendance t WHERE t.date_id = ?1 AND t.person_id = p.id)
-		FROM people p WHERE p.id IN (SELECT person_id FROM counted_answers WHERE date_id = ?1 AND status IN ('going', 'maybe')
+	rows, err := q.QueryContext(ctx, `SELECT p.uid, p.name, p.status = 'guest',
+		EXISTS (SELECT 1 FROM counted_answers a WHERE a.date_id = ?1 AND a.person_id = p.id AND a.status = 'waiting'),
+		EXISTS (SELECT 1 FROM attendance t WHERE t.date_id = ?1 AND t.person_id = p.id)
+		FROM people p WHERE p.id IN (SELECT person_id FROM counted_answers WHERE date_id = ?1 AND status IN ('going', 'maybe', 'waiting')
 		UNION SELECT person_id FROM attendance WHERE date_id = ?1) ORDER BY p.name COLLATE NOCASE, p.id`, dateID)
 	if err != nil {
 		return nil, err
@@ -138,7 +140,7 @@ func Attendees(ctx context.Context, q db.Querier, dateID int64) ([]Attendee, err
 	var out []Attendee
 	for rows.Next() {
 		var a Attendee
-		if err := rows.Scan(&a.UID, &a.Name, &a.Guest, &a.Present); err != nil {
+		if err := rows.Scan(&a.UID, &a.Name, &a.Guest, &a.Waiting, &a.Present); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -160,6 +162,28 @@ func Attended(ctx context.Context, q db.Querier, dateID int64) (came, visitors i
 func FindAttendees(ctx context.Context, q db.Querier, dateID int64, name string, limit int) ([]Person, error) {
 	return hostRows(ctx, q, `SELECT p.uid, p.name FROM people p WHERE p.status = 'active' AND p.name LIKE ?1 ESCAPE '\'
 		AND NOT EXISTS (SELECT 1 FROM attendance t WHERE t.date_id = ?2 AND t.person_id = p.id)
-		AND NOT EXISTS (SELECT 1 FROM counted_answers a WHERE a.date_id = ?2 AND a.person_id = p.id AND a.status IN ('going', 'maybe'))
+		AND NOT EXISTS (SELECT 1 FROM counted_answers a WHERE a.date_id = ?2 AND a.person_id = p.id AND a.status IN ('going', 'maybe', 'waiting'))
 		ORDER BY p.name COLLATE NOCASE LIMIT ?3`, "%"+groups.EscapeLike(name)+"%", dateID, limit)
+}
+
+// Recent are an event's dates on that ended after since, latest first: the
+// way back to them for those policy.RunsAttendance allows.
+func Recent(ctx context.Context, q db.Querier, eventID int64, since, now time.Time, limit int) ([]Listed, error) {
+	rows, err := q.QueryContext(ctx, `SELECT uid, starts_at, ends_at, moved FROM dates WHERE event_id = ? AND status = 'scheduled'
+		AND ends_at > ? AND ends_at <= ? ORDER BY starts_at DESC LIMIT ?`, eventID, since.Unix(), now.Unix(), limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Listed
+	for rows.Next() {
+		var l Listed
+		var starts, ends int64
+		if err := rows.Scan(&l.UID, &starts, &ends, &l.Moved); err != nil {
+			return nil, err
+		}
+		l.StartsAt, l.EndsAt = time.Unix(starts, 0).UTC(), time.Unix(ends, 0).UTC()
+		out = append(out, l)
+	}
+	return out, rows.Err()
 }

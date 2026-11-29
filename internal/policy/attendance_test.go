@@ -85,7 +85,7 @@ func TestCanMarkPresent(t *testing.T) {
 		{true, AnswerNone, true},
 		{false, AnswerGoing, true}, // a guest who said Going
 		{false, AnswerMaybe, true},
-		{false, AnswerWaiting, false},
+		{false, AnswerWaiting, true}, // a guest on the waitlist
 		{false, AnswerCant, false},
 		{false, AnswerNone, false}, // turned off, or waiting for approval
 	}

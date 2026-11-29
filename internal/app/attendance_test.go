@@ -42,8 +42,8 @@ func (s *site) present(date string) int {
 
 // R75, DEC-98: the list starts from Going and Maybe, guests marked; each
 // press saves in place and says so; marking twice changes nothing; anyone
-// may be added by name; visitors are a number kept from 0 to 500; and the
-// audit log has ids, never names.
+// may be added by name; visitors are a number from 0 to 500; the date page
+// counts them; and the audit log has ids, never names.
 func TestTakeAttendance(t *testing.T) {
 	s, _, lee, date := attendanceSite(t)
 	page := "/dates/" + date + "/attendance"
@@ -68,6 +68,9 @@ func TestTakeAttendance(t *testing.T) {
 		!strings.Contains(h.body, `value="0"`) || !strings.Contains(h.body, "Mia Member") {
 		t.Fatalf("a press: %d %s", h.status, h.body)
 	}
+	if r := lee.get("/dates/" + date); !strings.Contains(r.body, ">1 came</p>") {
+		t.Fatalf("one came: %s", between(r.body, `id="attended-h"`, "</section>"))
+	}
 	mark("mia@example.org", "1", true)
 	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'attendance.mark'`); n != 1 || s.present(date) != 1 {
 		t.Fatalf("marking twice: %d audit rows, %d present", n, s.present(date))
@@ -82,6 +85,12 @@ func TestTakeAttendance(t *testing.T) {
 	if r := mark("cal@example.org", "0", false); !strings.HasSuffix(r.header.Get("Location"), "done=saved") {
 		t.Fatal("unmarking someone not marked")
 	}
+	if mark("cal@example.org", "1", false); s.present(date) != 2 {
+		t.Fatal("someone who said Can't go but came isn't marked")
+	}
+	if r := mark("max@example.org", "yes", true); !strings.HasSuffix(r.header.Get("HX-Redirect"), "done=refused") || s.present(date) != 2 {
+		t.Fatalf("present=yes: %v", r.header)
+	}
 
 	// Someone waiting for an account is neither marked nor named.
 	s.Writer.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES ('paula', 'Paula Pending', 'paula@example.org', 'pending', 0, 0)`)
@@ -90,21 +99,28 @@ func TestTakeAttendance(t *testing.T) {
 			t.Fatalf("someone pending, %s: %s %v", present, h.body, h.header)
 		}
 	}
+	paula := url.Values{"person": {"paula"}, "present": {"1"}, "find": {"me"}}
+	if r := lee.post(page+"?find=me", page, paula); !strings.HasSuffix(r.header.Get("Location"), page+"?done=refused&find=me") {
+		t.Fatalf("a refused add loses the search: %s", r.header.Get("Location"))
+	}
 
 	// Someone who didn't answer is found by name and added.
 	found := lee.get(page + "?find=me")
 	if !strings.Contains(found.body, "Nell Newcomer") || strings.Contains(between(found.body, `id="add-h"`, "</section>"), "Mia Member") {
 		t.Fatalf("the search: %s", between(found.body, `id="add-h"`, "</section>"))
 	}
-	lee.post(page+"?find=me", page, url.Values{"person": {s.uidOf("nell@example.org")}, "present": {"1"}})
-	if r := lee.get(page); !strings.Contains(between(r.body, "<ul", "</ul>"), "Nell Newcomer") || s.present(date) != 2 {
+	if r := lee.get(page + "?find=" + url.QueryEscape(strings.Repeat("é", 101))); !strings.Contains(r.body, `value="`+strings.Repeat("é", 100)+`"`) {
+		t.Fatal("a long search isn't cut at 100 characters")
+	}
+	lee.post(page+"?find=me", page, url.Values{"person": {s.uidOf("nell@example.org")}, "present": {"1"}, "find": {"me"}})
+	if r := lee.get(page); !strings.Contains(between(r.body, "<ul", "</ul>"), "Nell Newcomer") || s.present(date) != 3 {
 		t.Fatal("Nell wasn't added")
 	}
 	if r := lee.get("/dates/" + date); strings.Contains(between(r.body, `id="answer"`, "</section>"), "Nell") {
 		t.Fatal("someone added by name shows in who's coming")
 	}
 
-	// Visitors are a number, kept from 0 to 500.
+	// Visitors are a number from 0 to 500.
 	visitors := func(v string) (int, resp) {
 		r := htmxPost(lee, page, page+"/visitors", "#visitors", url.Values{"visitors": {v}})
 		return s.Count(t, `SELECT visitors FROM dates WHERE uid = ?`, date), r
@@ -112,17 +128,13 @@ func TestTakeAttendance(t *testing.T) {
 	if n, r := visitors("2"); n != 2 || !strings.Contains(r.body, "Saved.") || !strings.Contains(r.body, `value="2"`) || !strings.Contains(r.body, `name="visitors" value="3"`) {
 		t.Fatalf("2 visitors: %d %s", n, r.body)
 	}
-	if n, _ := visitors("900"); n != 500 {
-		t.Fatalf("900 visitors kept as %d", n)
+	for _, v := range []string{"900", "-3", "lots"} {
+		if n, r := visitors(v); n != 2 || !strings.HasSuffix(r.header.Get("HX-Redirect"), "done=number") {
+			t.Fatalf("%s visitors: %d %v", v, n, r.header)
+		}
 	}
-	if n, _ := visitors("-3"); n != 0 {
-		t.Fatalf("-3 visitors kept as %d", n)
-	}
-	if n, r := visitors("lots"); n != 0 || !strings.HasSuffix(r.header.Get("HX-Redirect"), "done=number") {
-		t.Fatalf("not a number: %d %v", n, r.header)
-	}
-	visitors("2")
-	if r := lee.get("/dates/" + date); !strings.Contains(r.body, "2 came · 2 visitors") {
+	visitors("1")
+	if r := lee.get("/dates/" + date); !strings.Contains(r.body, ">3 came · 1 visitor</p>") {
 		t.Fatalf("the count: %s", between(r.body, `id="attended-h"`, "</section>"))
 	}
 
@@ -138,7 +150,7 @@ func TestTakeAttendance(t *testing.T) {
 		}
 		n++
 	}
-	if n != 8 { // Mia, Gina, Mia off, Nell; 2, 500, 0, 2 visitors
+	if n != 7 { // Mia, Gina, Mia off, Cal, Nell; 2 and 1 visitors
 		t.Errorf("%d audit rows", n)
 	}
 	if s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'attendance.mark' AND subjects = json_array(?, ?)`, date, s.uidOf("nell@example.org")) != 1 {
@@ -229,6 +241,10 @@ func TestNoAttendanceBeforeTheStartOrOnACancelledDate(t *testing.T) {
 	if r := admin.get("/dates/" + soon + "/attendance"); r.status != http.StatusOK {
 		t.Fatalf("after the start: %d", r.status)
 	}
+	admin.post("/dates/"+soon+"/attendance", "/dates/"+soon+"/attendance/visitors", url.Values{"visitors": {"2"}})
+	if r := admin.get("/dates/" + soon); !strings.Contains(r.body, ">2 visitors</p>") {
+		t.Fatalf("visitors alone: %s", between(r.body, `id="attended-h"`, "</section>"))
+	}
 	if r := admin.get("/dates/" + off + "/attendance"); r.status != http.StatusNotFound {
 		t.Fatalf("a cancelled date: %d", r.status)
 	}
@@ -237,5 +253,112 @@ func TestNoAttendanceBeforeTheStartOrOnACancelledDate(t *testing.T) {
 	}
 	if r := admin.get("/dates/" + off); strings.Contains(r.body, "Attendance") {
 		t.Fatal("a cancelled date's page shows attendance")
+	}
+}
+
+// R75: people on the waitlist who came are on the list, marked so, guests
+// included, and can be marked present.
+func TestWaitlistedPeopleAreOnTheList(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Supper Club", "public")
+	form := eventForm("Supper", "2026-11-25", "11:00", "once")
+	form.Set("seats", "1")
+	date := firstDate(admin.get("/events/" + s.schedule(admin, group, form)).body)
+	for _, name := range []string{"Mia Member", "Will Waiting"} {
+		b := s.member(name, strings.ToLower(strings.Fields(name)[0])+"@example.org")
+		b.post("/groups/"+group, "/groups/"+group+"/join", nil)
+		b.post("/dates/"+date, "/dates/"+date+"/answer", url.Values{"answer": {"going"}})
+	}
+	s.guestGoing(date, "Wanda Guest", "wanda@example.org")
+	s.Clock.Advance(90 * time.Minute)
+	page := "/dates/" + date + "/attendance"
+	list := between(admin.get(page).body, "<ul", "</ul>")
+	if !strings.Contains(list, `Will Waiting <span class="tag">On the waitlist</span>`) ||
+		!strings.Contains(list, `Wanda Guest <span class="tag">Guest</span> <span class="tag">On the waitlist</span>`) {
+		t.Fatalf("the list: %s", list)
+	}
+	for _, email := range []string{"will@example.org", "wanda@example.org"} {
+		if r := admin.post(page, page, url.Values{"person": {s.uidOf(email)}, "present": {"1"}}); !strings.HasSuffix(r.header.Get("Location"), "done=saved") {
+			t.Fatalf("%s: %s", email, r.header.Get("Location"))
+		}
+	}
+	if s.present(date) != 2 {
+		t.Fatalf("%d present", s.present(date))
+	}
+}
+
+// DEC-7: a church-wide event's host takes its attendance; a member doesn't.
+func TestAHostTakesAttendance(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	hana := s.member("Hana Host", "hana@example.org")
+	mia := s.member("Mia Member", "mia@example.org")
+	r := admin.post("/events/new", "/events/new", eventForm("Family supper", "2026-11-25", "11:00", "once"))
+	event := strings.TrimPrefix(strings.SplitN(r.header.Get("Location"), "?", 2)[0], "/events/")
+	admin.post("/events/"+event+"/hosts", "/events/"+event+"/hosts/add", url.Values{"person": {s.uidOf("hana@example.org")}})
+	date := firstDate(admin.get("/events/" + event).body)
+	s.Clock.Advance(90 * time.Minute)
+	page := "/dates/" + date + "/attendance"
+	if r := hana.get(page); r.status != http.StatusOK {
+		t.Fatalf("the host opens the page: %d", r.status)
+	}
+	if r := hana.post(page, page, url.Values{"person": {s.uidOf("mia@example.org")}, "present": {"1"}}); !strings.HasSuffix(r.header.Get("Location"), "done=saved") || s.present(date) != 1 {
+		t.Fatalf("the host marks Mia: %s", r.header.Get("Location"))
+	}
+	if r := mia.get(page); r.status != http.StatusNotFound {
+		t.Fatalf("a member opens the page: %d", r.status)
+	}
+}
+
+// R75: a date that lasts days gives its leaders a week from its end, not
+// its start.
+func TestAMultiDayDatesWeekRunsFromItsEnd(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	lee := s.member("Lee Leader", "lee@example.org")
+	group := s.start(lee, "Retreat Team", "public")
+	admin.post("/admin/groups", "/admin/groups/"+group+"/approve", nil)
+	form := eventForm("Retreat", "2026-11-25", "11:00", "once")
+	form.Set("hours", "72")
+	form.Set("minutes", "0")
+	page := "/dates/" + firstDate(lee.get("/events/"+s.schedule(lee, group, form)).body) + "/attendance"
+	s.Clock.Advance(9 * 24 * time.Hour) // nine days after it began, six after it ended
+	lee = s.sessionFor("lee@example.org")
+	if r := lee.get(page); r.status != http.StatusOK {
+		t.Fatalf("six days after the end: %d", r.status)
+	}
+	s.Clock.Advance(26 * time.Hour)
+	if r := lee.get(page); r.status != http.StatusNotFound {
+		t.Fatalf("a week and an hour after the end: %d", r.status)
+	}
+}
+
+// The event page lists the dates that ended in the last 8 weeks to those
+// who run its attendance, an admin outside the group included, so they can
+// find them again; nobody else sees the list.
+func TestRecentDatesOnTheEventPage(t *testing.T) {
+	s, _, lee, date := attendanceSite(t)
+	event := "/events/" + between(lee.get("/dates/"+date).body, `href="/events/`, `"`)
+	link := `href="/dates/` + date + `"`
+	if strings.Contains(lee.get(event).body, "Recent dates") {
+		t.Fatal("a date still going on is recent")
+	}
+	s.Clock.Advance(2 * time.Hour)
+	pat := s.sessionFor("pat@cloverdale.example")
+	pat.giveCode("pat@cloverdale.example")
+	for name, b := range map[string]*browser{"the leader": lee, "an admin outside the group": pat} {
+		if r := b.get(event); !strings.Contains(between(r.body, `id="recent-h"`, "</section>"), link) {
+			t.Errorf("%s has no recent dates: %s", name, between(r.body, "<main", "</main>"))
+		}
+	}
+	if r := s.sessionFor("mia@example.org").get(event); strings.Contains(r.body, "Recent dates") {
+		t.Error("a member sees recent dates")
+	}
+	s.Clock.Advance(8 * 7 * 24 * time.Hour)
+	pat = s.sessionFor("pat@cloverdale.example")
+	pat.giveCode("pat@cloverdale.example")
+	if r := pat.get(event); strings.Contains(r.body, "Recent dates") {
+		t.Error("a date that ended more than 8 weeks ago is recent")
 	}
 }

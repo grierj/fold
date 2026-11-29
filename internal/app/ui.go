@@ -77,8 +77,8 @@ type Choice struct {
 type Chip struct {
 	ID, Label, Name, Value, Type string
 	Pressed, Disabled            bool
-	Row                          bool   // a whole row of a list, such as a name to tick (R75)
-	Tag                          string // a tag beside the label, such as "Guest" (R46)
+	Row                          bool     // a whole row of a list, such as a name to tick (R75)
+	Tags                         []string // beside the label, such as "Guest" (R46)
 }
 
 type Segment struct {

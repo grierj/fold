@@ -81,7 +81,7 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 			{ID: "g-s2", Name: "g-s2", Label: "With an error", Options: []Option{{Value: "", Label: "Choose one"}}, Error: "Choose a time zone from the list."},
 		},
 		Chips:    []Chip{{Label: "Women"}, {Label: "Men", Pressed: true}, {Label: "Youth", Disabled: true}},
-		RowChips: []Chip{{Label: "Mia Member", Row: true, Pressed: true}, {Label: "Gina Guest", Row: true, Tag: "Guest"}},
+		RowChips: []Chip{{Label: "Mia Member", Row: true, Pressed: true}, {Label: "Gina Guest", Row: true, Tags: []string{"Guest", "On the waitlist"}}},
 		Segment:  Segment{Label: "Your answer", Name: "g-seg", Options: []SegmentOption{{Label: "Going", Value: "going", Pressed: true}, {Label: "Maybe", Value: "maybe"}, {Label: "Can't go", Value: "no"}}},
 		Menu:     Menu{ID: "g-menu", Label: "More", Items: []MenuItem{{Label: "Edit", Href: "#menu"}, {Label: "Share", Href: "#menu"}}},
 		Dialog: Dialog{ID: "g-dialog", OpenLabel: "Delete this", OpenKind: "danger-outline", Title: "Delete this group?",

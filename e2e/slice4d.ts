@@ -5,23 +5,28 @@ import { gate } from "./gates";
 // session after milestone 3, as Pat, who co-leads the Tuesday Bible Study.
 // A three-day retreat began yesterday at noon, so it has started on the
 // real clock and can still be answered. Pat says Going, ticks himself, adds
-// Noor (imported in milestone 3) by name, and counts two visitors.
+// Noor (imported in milestone 3) by name, and counts two visitors. A supper
+// two days ago is under the event page's recent dates.
 
-function yesterday(): string {
-  return new Date(Date.now() - 24 * 3600 * 1000).toLocaleDateString("en-CA", { timeZone: "America/Boise" });
+function daysAgo(n: number): string {
+  return new Date(Date.now() - n * 24 * 3600 * 1000).toLocaleDateString("en-CA", { timeZone: "America/Boise" });
 }
 
-export async function slice4m4(page: Page) {
+async function schedule(page: Page, title: string, day: string, hours: string) {
   await page.goto("/groups");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
   await page.getByRole("link", { name: "Schedule an event" }).click();
-  await page.getByLabel("Title").fill("Fall retreat");
-  await page.getByLabel("Date", { exact: true }).fill(yesterday());
+  await page.getByLabel("Title").fill(title);
+  await page.getByLabel("Date", { exact: true }).fill(day);
   await page.getByLabel("Starts at").fill("12:00");
-  await page.getByLabel("Hours").fill("72");
+  await page.getByLabel("Hours").fill(hours);
   await page.getByLabel("Minutes").fill("0");
   await page.getByRole("button", { name: "Schedule it" }).click();
   await expect(page.getByText("Your event is scheduled.")).toBeVisible();
+}
+
+export async function slice4m4(page: Page) {
+  await schedule(page, "Fall retreat", daysAgo(1), "72");
   await page.locator('a[href^="/dates/"]').first().click();
   await page.getByRole("button", { name: "Going", exact: true }).click();
   await expect(page.getByText("You're going. See you there!")).toBeVisible();
@@ -56,4 +61,8 @@ export async function slice4m4(page: Page) {
   await page.getByRole("link", { name: /^Fall retreat, / }).click();
   await expect(page.getByText("2 came · 2 visitors")).toBeVisible();
   await gate(page, "date attendance count");
+
+  await schedule(page, "Harvest supper", daysAgo(2), "2");
+  await expect(page.getByRole("heading", { name: "Recent dates" })).toBeVisible();
+  await gate(page, "event recent dates");
 }

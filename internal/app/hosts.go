@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 
 	"fold/internal/accounts"
 	"fold/internal/events"
@@ -44,10 +43,7 @@ var hostStatuses = map[string]string{
 }
 
 func (a *App) getHosts(w http.ResponseWriter, r *http.Request) {
-	find := strings.TrimSpace(r.URL.Query().Get("find"))
-	if len(find) > 100 {
-		find = find[:100]
-	}
+	find := searchTerm(r.URL.Query().Get("find"))
 	var hosts, found []events.Person
 	searched, busy := false, false
 	f, ok := a.loadEvent(w, r, false, func(q *sql.Tx, f *eventFacts) error {

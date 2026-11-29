@@ -94,7 +94,7 @@
 </div>{{end}}
 
 {{/* chip: a toggle shown as a pill, or with Row as a whole row of a list. */}}
-{{define "chip"}}<button class="chip{{if .Row}} chip-row{{end}}" type="{{or .Type "button"}}"{{with .ID}} id="{{.}}"{{end}} aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}{{with .Tag}} <span class="tag">{{.}}</span>{{end}}</button>{{end}}
+{{define "chip"}}<button class="chip{{if .Row}} chip-row{{end}}" type="{{or .Type "button"}}"{{with .ID}} id="{{.}}"{{end}} aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}{{range .Tags}} <span class="tag">{{.}}</span>{{end}}</button>{{end}}
 
 {{/* segment: a joined set of choices; the chosen one is pressed. */}}
 {{define "segment"}}<div class="segment-bar" role="group" aria-label="{{.Label}}">

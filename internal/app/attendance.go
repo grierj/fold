@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +62,13 @@ var attendanceStatuses = map[string]string{
 func (a *App) attendRow(r *http.Request, dateUID string, p events.Attendee) attendRow {
 	// Pressing the switch posts the state it changes to.
 	c := Chip{ID: "present-" + p.UID, Label: p.Name, Name: "present", Value: map[bool]string{true: "0", false: "1"}[p.Present], Type: "submit",
-		Pressed: p.Present, Row: true, Tag: map[bool]string{true: "Guest"}[p.Guest]}
+		Pressed: p.Present, Row: true}
+	if p.Guest {
+		c.Tags = append(c.Tags, "Guest")
+	}
+	if p.Waiting {
+		c.Tags = append(c.Tags, "On the waitlist")
+	}
 	return attendRow{UID: p.UID, DateUID: dateUID, CSRF: a.csrfToken(r), Chip: c}
 }
 
@@ -73,10 +80,7 @@ func visitorsView(dateUID string, n int, status string) visitorsBlock {
 }
 
 func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
-	find := strings.TrimSpace(r.URL.Query().Get("find"))
-	if len(find) > 100 {
-		find = find[:100]
-	}
+	find := searchTerm(r.URL.Query().Get("find"))
 	var list []events.Attendee
 	var found []events.Person
 	var visitors int
@@ -122,10 +126,11 @@ func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 }
 
 // runAttendance runs an attendance change, c, for someone who may take it,
-// or nil for a value that can't be saved. With htmx it answers with block,
-// built by view; without, and whenever it could not save, it goes back to
-// the page, which reads again and says why.
-func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Command, block string, view func() attendanceData) {
+// or nil for a value that can't be saved, which bad then words. With htmx
+// it answers with block, built by view; without, and whenever it could not
+// save, it goes back to the page, which reads again and says why, keeping
+// any search the change came from.
+func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Command, bad, block string, view func() attendanceData) {
 	f, ok := a.loadEvent(w, r, true, nil)
 	if !ok {
 		return
@@ -139,7 +144,11 @@ func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Comm
 		return
 	}
 	back := func(done string) {
-		to := "/dates/" + f.date.UID + "/attendance?done=" + done
+		q := url.Values{"done": {done}}
+		if find := searchTerm(r.PostFormValue("find")); find != "" && done != "saved" {
+			q.Set("find", find)
+		}
+		to := "/dates/" + f.date.UID + "/attendance?" + q.Encode()
 		if htmx {
 			w.Header().Set("HX-Redirect", to)
 			return
@@ -151,7 +160,7 @@ func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Comm
 		return
 	}
 	if c == nil {
-		back("number")
+		back(bad)
 		return
 	}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
@@ -172,23 +181,27 @@ func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Comm
 }
 
 func (a *App) postPresent(w http.ResponseWriter, r *http.Request) {
-	c := &events.MarkPresent{DateUID: r.PathValue("uid"), PersonUID: r.PostFormValue("person"), Present: r.PostFormValue("present") == "1"}
-	a.runAttendance(w, r, c, "marked", func() attendanceData {
-		row := a.attendRow(r, c.DateUID, events.Attendee{UID: c.PersonUID, Name: c.Name, Guest: c.Guest, Present: c.Present})
+	p := r.PostFormValue("present")
+	mark := &events.MarkPresent{DateUID: r.PathValue("uid"), PersonUID: r.PostFormValue("person"), Present: p == "1"}
+	var c write.Command
+	if p == "0" || p == "1" {
+		c = mark
+	}
+	a.runAttendance(w, r, c, "refused", "marked", func() attendanceData {
+		row := a.attendRow(r, mark.DateUID, mark.Who)
 		row.Status = "Saved."
 		return attendanceData{Row: row}
 	})
 }
 
-// postVisitors saves the number of visitors, kept from 0 to 500.
+// postVisitors saves the number of visitors, from 0 to 500.
 func (a *App) postVisitors(w http.ResponseWriter, r *http.Request) {
 	var c write.Command
 	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("visitors")))
-	if err == nil {
-		n = min(max(n, 0), policy.MaxVisitors)
+	if err == nil && n >= 0 && n <= policy.MaxVisitors {
 		c = events.SetVisitors{DateUID: r.PathValue("uid"), Count: n}
 	}
-	a.runAttendance(w, r, c, "visitors", func() attendanceData {
+	a.runAttendance(w, r, c, "number", "visitors", func() attendanceData {
 		return attendanceData{Visitors: visitorsView(r.PathValue("uid"), n, "Saved.")}
 	})
 }
@@ -196,11 +209,24 @@ func (a *App) postVisitors(w http.ResponseWriter, r *http.Request) {
 // attendedLine is how many came, as the date page shows it to those
 // policy.CanSeeAttendance allows (DEC-63).
 func attendedLine(came, visitors int) string {
-	switch {
-	case came == 0 && visitors == 0:
-		return "Attendance hasn't been taken yet."
-	case visitors == 0:
-		return strconv.Itoa(came) + " came"
+	var parts []string
+	if came > 0 {
+		parts = append(parts, strconv.Itoa(came)+" came")
 	}
-	return strconv.Itoa(came) + " came · " + plural(visitors, "visitor", "visitors")
+	if visitors > 0 {
+		parts = append(parts, plural(visitors, "visitor", "visitors"))
+	}
+	if parts == nil {
+		return "Attendance hasn't been taken yet."
+	}
+	return strings.Join(parts, " · ")
+}
+
+// searchTerm is a name search's words, at most 100 characters.
+func searchTerm(s string) string {
+	s = strings.TrimSpace(s)
+	if r := []rune(s); len(r) > 100 {
+		return string(r[:100])
+	}
+	return s
 }
