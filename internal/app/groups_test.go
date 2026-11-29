@@ -312,6 +312,27 @@ func personUID(s *site, email string) string {
 	return uid
 }
 
+// The form to start a group says a member's waits for an administrator,
+// and an administrator's needs no approval, as each turns out.
+func TestStartAGroupSaysWhoApproves(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	mel := s.member("Mel Leader", "mel@example.org")
+	const waits, needsNone = "An administrator approves new groups.", "It needs no approval, since you're an administrator."
+	if r := mel.get("/groups/new"); !strings.Contains(r.body, waits) || strings.Contains(r.body, needsNone) {
+		t.Fatal("a member isn't told an administrator approves it")
+	}
+	if r := admin.get("/groups/new"); strings.Contains(r.body, waits) || !strings.Contains(r.body, needsNone) {
+		t.Fatal("an administrator is told someone approves it")
+	}
+	if r := admin.post("/groups/new", "/groups/new", groupForm("", "", "church")); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, needsNone) {
+		t.Fatalf("the form with an error: %d", r.status)
+	}
+	if uid := s.start(admin, "Tuesday Bible Study", "church"); s.Count(t, `SELECT count(*) FROM groups WHERE uid = ? AND status = 'active'`, uid) != 1 {
+		t.Fatal("an administrator's group is not active at once")
+	}
+}
+
 // One member cannot flood the admins with groups: at most 3 waiting at once.
 func TestWaitingGroupsAreBounded(t *testing.T) {
 	s := newSite(t)
