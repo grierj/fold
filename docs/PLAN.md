@@ -328,6 +328,7 @@ mail, and admins see both on the person.
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting; an admin made or removed (slice 4) |
+   | The bell alone (R92) | added to a group by an import, whose welcome email names the groups (slice 4) |
 
    An always-sent email over the 5-a-day cap is skipped and stays in the bell (R64); optional
    notice email has its own per-person daily cap. A settings page for signed-in people, where
@@ -486,12 +487,14 @@ church goes live, and this slice is done when they are using it.
      matches no active group or more than one. The admin confirms the people are adults.
    - **Confirming** rechecks every row against the database as it is then, never a hidden form,
      and writes in small batches that are safe to repeat after a crash. New addresses become
-     active members. Existing active members are only added to the listed groups. Pending,
-     disabled, guest or bounce-stopped addresses are left alone and listed. Group adds are an
-     admin's direct add (R32): the person is told and can leave.
+     active members, waiting requests are approved and guests become members keeping their
+     answers (R93). Existing active members are only added to the listed groups. Disabled or
+     bounce-stopped active accounts are left alone and listed. Group adds are an admin's direct
+     add (R32): the person is told at the bell and can leave.
    - **The welcome email** is account mail with a sign-in link (a new purpose, 24 hours, a page
-     with a button), saying how to ask for a new link if it has run out. It goes in batches under
-     the per-address caps. An admin may import at most 2,000 people a day. The import is audited
+     with a button), naming the groups the import put them in, and their one email from it
+     (R92); it says how to ask for a new link if it has run out. It goes in batches under the
+     per-address caps. An admin may import at most 2,000 people a day. The import is audited
      with counts.
 4. **Attendance (R75, DEC-63).** Those running an event open "Take attendance" on a date from its
    start until a week after; admins can correct it at any time. The list starts from Going and
@@ -517,6 +520,7 @@ church goes live, and this slice is done when they are using it.
      - links (including a pending guest link found by its address MAC), sessions, the feed, email
        choices, unsubscribe links, stops, reminder rows;
      - invitations to or by them (open ones from them are cancelled);
+     - import previews not yet confirmed that hold them (sealed rows, R91);
      - their pending mail jobs and the secrets in them;
      - their second-factor secret, recovery codes and any pending new address;
      - any export zip that holds them.

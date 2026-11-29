@@ -53,23 +53,27 @@ choose File, Save As, then "CSV UTF-8"; from Google Sheets, File, Download, then
   already has one, which groups each joins, and every row that can't be used and why: a
   missing or malformed name or address, an address in the file more than once (every row
   with it is refused, since only you know which is right), or a group name that matches no
-  active group or more than one. An existing account is never changed: an active member only
-  joins the groups listed for them, and someone waiting for approval, turned off, a guest, or
-  whose email bounces is left as they are. The file itself is never stored (R91): what was
-  read is kept sealed for an hour, for you alone, and a newer file replaces it.
+  active group or more than one. Nobody's name or address is changed. Someone whose account
+  request is waiting is approved, and a guest becomes a member, keeping their RSVPs (R93);
+  an active member only joins the groups listed for them; someone turned off, or an active
+  member whose email bounces, is left as they are. The preview says when someone it changes
+  can't be emailed because their email bounces. The file itself is never stored (R91): what
+  was read is kept sealed for an hour, for you alone, and a newer file replaces it.
 - **Importing.** Tick "Everyone here is 18 or older" and press Import. It needs your
   authenticator app's code from the last ten minutes, so it may ask for it first. Every row is
   checked again against the site as it is then: someone who took an address since the
   preview is skipped, never joined to groups instead. The people are written about fifty at
-  a time in the background, so a large file takes a few seconds to finish after the page says
-  it is done.
-- **What people get.** Each new person gets one welcome email from the site, naming the church
-  and saying an administrator made them an account. Its button signs them in once, within
-  24 hours; after that they ask for a new link at `/signin`, as anyone does. Joining a group
-  is an administrator's direct add (R32): each person is told at the bell, and by email under
-  their group updates setting, and can leave.
-- **Limits.** An administrator can import at most 2,000 new people a day and check 20 files an
-  hour; a restart of the server forgets both counts. A restore drops any import that was
+  a time in the background, so a large file takes a few seconds to finish; the page that
+  follows says what is under way.
+- **What people get.** Everyone the import makes a member (new, approved, or a guest until
+  now) gets one welcome email from the site, naming the church and the groups it put them in,
+  and no other email (R92). Its button signs them in once, within 24 hours; after that they
+  ask for a new link at `/signin`, as anyone does. A former guest's links to manage their
+  RSVPs stop working; they manage them signed in now. Joining a group is an administrator's
+  direct add (R32): each person is told at the bell, not by email, and can leave.
+- **Limits.** An administrator can make at most 2,000 people members by import a day, counted
+  when they press Import, and check 20 files an hour; a restart of the server forgets both
+  counts. A restore drops any import that was
   waiting or under way in the backup: import the file again, and the people already in show
   as having an account.
 

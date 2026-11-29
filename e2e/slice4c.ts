@@ -6,8 +6,9 @@ import { giveCode } from "./totp";
 // Slice 4, milestone 3: the people import, through the gates. Runs in slice
 // 2's session after milestone 2, as Pat. The file is saved with semicolons
 // and holds a new person, Noor; Una, whose account request from slice 3
-// waits; Sam, who leads the group already; Ivy, who joins it; and rows that
-// cannot be used. Noor opens her welcome.
+// waits and is approved (R93); Vera, slice 2's guest, who becomes a member;
+// Sam, who leads the group already; Ivy, who joins it; and rows that cannot
+// be used. Noor opens her one welcome, which names her group (R92).
 
 const pat = "pat@cloverdale.example";
 const noor = "noor@example.org";
@@ -16,6 +17,7 @@ const file = [
   "Name;Email;Groups",
   "Noor Import;noor@example.org;Tuesday Bible Study",
   "Una Asker;una@example.org;Tuesday Bible Study",
+  "Vera Visitor;vera@example.org;",
   "Sam Member;sam@example.org;Tuesday Bible Study",
   "Ivy Admin;ivy@example.org;Tuesday Bible Study",
   "Bad Address;not-an-address;",
@@ -52,13 +54,15 @@ export async function slice4m3(page: Page, browser: Browser) {
   await expect(page.getByRole("heading", { name: "Check before you import" })).toBeVisible();
   for (const line of [
     "1 new person gets an account and a welcome email",
+    "1 account request is approved",
+    "1 guest becomes a member",
     "1 person who already has an account joins groups",
-    "2 people who already have an account are left as they are",
+    "1 person who already has an account is left as they are",
     "4 rows can't be used",
     "Could not be used: the address is in the file twice.",
     "Could not be used: no active group is called “Bowling League”.",
-    "Joins Tuesday Bible Study.",
-    "Left as they are: their account request is waiting for approval.",
+    "Their account request will be approved. Joins Tuesday Bible Study.",
+    "Becomes a member, keeping their RSVPs.",
     "Nothing to change.",
   ]) {
     await expect(page.getByText(line).first()).toBeVisible();
@@ -72,12 +76,15 @@ export async function slice4m3(page: Page, browser: Browser) {
   await page.getByLabel("Everyone here is 18 or older").check();
   await importIt(page);
   await expect(page.getByRole("heading", { name: "Imported" })).toBeVisible();
-  await expect(page.getByText("1 new person has an account now")).toBeVisible();
+  await expect(page.getByText("1 new person is getting an account now.")).toBeVisible();
+  await expect(page.getByText("1 account request is being approved.")).toBeVisible();
+  await expect(page.getByText("1 guest is becoming a member.")).toBeVisible();
   await gate(page, "import done");
 
   // Noor's welcome opens on a page with a button, then signs her in.
   let link = "";
   await expect.poll(async () => (link = await latestLink(page, noor)), { timeout: 10_000 }).not.toBe("");
+  await expect(page.locator("li", { hasText: `To ${noor}` }).first()).toContainText("You're in “Tuesday Bible Study”.");
   const welcome = await (await browser.newContext()).newPage();
   await watchCSP(welcome);
   await welcome.goto(link);
