@@ -23,7 +23,7 @@ const (
 	demoInvitee    = "Priya Shah"
 	disabledPerson = "Gary Lund"
 	emailInvitee   = "Jordan Reyes"
-	bouncingPerson = "Joyce Palmer" // Postmark reported her address hard bounced
+	bouncingPerson = "Joyce Palmer"  // Postmark reported her address hard bounced
 	guestName      = "Elena Visitor" // a guest, not a member
 )
 

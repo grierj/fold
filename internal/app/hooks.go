@@ -63,14 +63,7 @@ func (a *App) postPostmarkHook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "That was too large to send.", http.StatusRequestEntityTooLarge)
 		return
 	}
-	report, ok := mail.ParsePostmark(body)
-	switch {
-	case !ok:
-	case report.Kind == mail.Resubscribed:
-		// Postmark sends to the address again; Fold's own stop, if any,
-		// waits for an admin's Clear.
-		a.log.Info("postmark webhook: an address may get email again at Postmark; nothing changed here")
-	default:
+	if report, ok := mail.ParsePostmark(body); ok {
 		if err := a.exec.Run(r.Context(), write.System(), notices.Report{Report: report}); err != nil {
 			a.log.Error("postmark webhook: save", "err", err)
 			http.Error(w, "Something went wrong on our side.", http.StatusInternalServerError)
@@ -160,7 +153,7 @@ func (a *App) stopViews(r *http.Request, f pageFacts, uid string, s notices.Stop
 	var out []stopView
 	if !s.Bouncing.IsZero() {
 		out = append(out, stopView{Title: "Email bouncing since " + day(s.Bouncing),
-			Text: "Email to their address couldn't be delivered, so the site has stopped sending them anything, sign-in links included. Once their mailbox works again, clear this.",
+			Text: "Their address bounced, or Postmark stopped sending to it, so the site has stopped emailing them, sign-in links included. Once their mailbox works again, clear this.",
 			Clear: clear(notices.StopBounce, "Clear the bounce?",
 				"The site starts emailing them again, sign-in links included. If Postmark stopped sending to this address too, reactivate it there as well.")})
 	}

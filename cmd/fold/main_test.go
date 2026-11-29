@@ -15,3 +15,19 @@ func TestRestoreWarnsAboutEmailChoices(t *testing.T) {
 		t.Fatalf("the restore says %q", msg)
 	}
 }
+
+// R69: fold clear-bounce wants one address, and answers plainly whether
+// or not there was anything to clear, without the address.
+func TestClearBounceSaysWhatHappened(t *testing.T) {
+	for _, args := range [][]string{nil, {"not an address"}, {"a@example.org", "b@example.org"}} {
+		if err := clearBounce(args); err == nil || !strings.Contains(err.Error(), "fold clear-bounce pat@example.org") {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+	if m := clearedMessage(true); !strings.HasPrefix(m, "Cleared.") {
+		t.Errorf("cleared: %q", m)
+	}
+	if m := clearedMessage(false); !strings.HasPrefix(m, "Nothing to clear") {
+		t.Errorf("nothing: %q", m)
+	}
+}

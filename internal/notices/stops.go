@@ -70,8 +70,9 @@ func StopsOf(ctx context.Context, q db.Querier, personID int64) (Stops, error) {
 }
 
 // Report is the mail service telling Fold about an address: a hard bounce
-// or a spam complaint stops email to it, and an unsubscribe through the
-// service's own link turns off that email's kind. It is the system acting,
+// or a spam complaint stops email to it, the service sending to it again
+// clears those stops (R70), and an unsubscribe through the service's own
+// link turns off that email's kind. It is the system acting,
 // and explains why someone's email stopped, so it is audited (R20) with
 // the person's id alone. An address that is nobody's now, a soft bounce
 // or a change already made changes nothing; a record that changed
@@ -115,6 +116,10 @@ func (c Report) Apply(tx *write.Tx) error {
 		}
 		n, _ := res.RowsAffected()
 		changed = n > 0
+	case mail.Resubscribed:
+		if changed, err = clearStops(tx, id, c.Address); err != nil {
+			return err
+		}
 	case mail.Unsubscribed:
 		m, err := MaileeOf(tx.Context(), tx, id)
 		if err != nil {
@@ -131,6 +136,53 @@ func (c Report) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(uid)
 	tx.Detail("report", string(c.Kind))
+	return nil
+}
+
+// clearStops deletes the stops on a person's address, bounce and complaint
+// alike, and says whether there were any.
+func clearStops(tx *write.Tx, personID int64, address string) (bool, error) {
+	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ?`, personID, strings.ToLower(address))
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
+// ClearAddress is `fold clear-bounce`, run at the server (R69): it clears
+// the stops on whoever's address it is, so a church whose only admin's
+// address bounced is never locked out. It is the system acting, audited
+// with the person's id alone. Cleared says whether there was anything to
+// clear.
+type ClearAddress struct {
+	Address string
+	Cleared bool
+}
+
+func (*ClearAddress) Action() string { return "email.clear" }
+
+func (c *ClearAddress) Apply(tx *write.Tx) error {
+	if !tx.Actor.IsSystem() {
+		return write.ErrNotAllowed
+	}
+	var id int64
+	var uid string
+	err := tx.QueryRow(`SELECT id, uid FROM people WHERE email = ?`, strings.ToLower(c.Address)).Scan(&id, &uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return write.ErrNothing
+	}
+	if err != nil {
+		return err
+	}
+	if c.Cleared, err = clearStops(tx, id, c.Address); err != nil || !c.Cleared {
+		if err == nil {
+			err = write.ErrNothing
+		}
+		return err
+	}
+	tx.Subject(uid)
+	tx.Detail("from", "server")
 	return nil
 }
 

@@ -64,9 +64,15 @@ func spamComplaint(id int, email string) string {
 	return fmt.Sprintf(`{"RecordType":"SpamComplaint","ID":%d,"Type":"SpamComplaint","MessageID":"m-%d","Email":%q,"BouncedAt":"2026-11-25T16:33:54Z"}`, id, id, email)
 }
 
-func subscriptionChange(n int, email, tag, reason string, suppress bool) string {
-	return fmt.Sprintf(`{"RecordType":"SubscriptionChange","MessageID":"s-%d","ChangedAt":"2026-11-25T10:53:%02dZ","Recipient":%q,"Tag":%q,"SuppressSending":%v,"SuppressionReason":%q}`,
-		n, n, email, tag, suppress, reason)
+func subscriptionChange(n int, email, tag, reason, origin string, suppress bool) string {
+	return fmt.Sprintf(`{"RecordType":"SubscriptionChange","MessageID":"s-%d","ChangedAt":"2026-11-25T10:53:%02dZ","Recipient":%q,"Tag":%q,"SuppressSending":%v,"SuppressionReason":%q,"Origin":%q}`,
+		n, n, email, tag, suppress, reason, origin)
+}
+
+// pageChange is a change made in Postmark's own pages: no message, no id.
+func pageChange(email string, suppress bool) string {
+	return fmt.Sprintf(`{"RecordType":"SubscriptionChange","MessageID":"","ChangedAt":"2026-11-26T09:00:00Z","Recipient":%q,"Origin":"Customer","SuppressSending":%v,"SuppressionReason":"ManualSuppression"}`,
+		email, suppress)
 }
 
 // stops is a person's stops in force, as "bounce" and "complaint".
@@ -366,7 +372,8 @@ func TestStopsOnAnEvent(t *testing.T) {
 }
 
 // R27: a request whose address bounced, from the "we got your request"
-// email, is declined like any other, and nothing about it is kept.
+// email, says so beside it, since the approval email won't reach them; it
+// is declined like any other, and nothing about it is kept.
 func TestDecliningABouncedRequest(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -377,7 +384,11 @@ func TestDecliningABouncedRequest(t *testing.T) {
 	if s.Count(t, `SELECT count(*) FROM mail_stops`) != 1 {
 		t.Fatal("the bounce wasn't recorded on the waiting request")
 	}
-	uid := between(admin.get("/admin/requests").body, `/admin/requests/`, `/approve`)
+	page := admin.get("/admin/requests").body
+	if !strings.Contains(page, "We can't email this address (it bounced)") {
+		t.Fatal("the requests page doesn't say the address bounced")
+	}
+	uid := between(page, `/admin/requests/`, `/approve`)
 	if r := admin.post("/admin/requests", "/admin/requests/"+uid+"/decline", nil); r.header.Get("Location") != "/admin/requests?done=declined" {
 		t.Fatalf("decline: %d %s", r.status, r.header.Get("Location"))
 	}
@@ -412,28 +423,28 @@ func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
 	}
 }
 
-// A SubscriptionChange from Postmark's own unsubscribe link turns off the
-// kind its email carried as a tag, or else messages from leaders; one
-// that follows Postmark's own hard bounce is a bounce; sending again
-// changes nothing here.
+// A SubscriptionChange from the recipient's use of Postmark's own
+// unsubscribe link turns off the kind its email carried as a tag, or else
+// messages from leaders; one that follows Postmark's own hard bounce is a
+// bounce; sending again to someone with no stop changes nothing.
 func TestSubscriptionChanges(t *testing.T) {
 	s := newSite(t)
 	admin, _, _, _ := studyGroup(t, s)
 	user, password, _ := s.hookSecret(admin, "")
-	s.hook(user, password, subscriptionChange(1, "ann@example.org", "event", "ManualSuppression", true))
+	s.hook(user, password, subscriptionChange(1, "ann@example.org", "event", "ManualSuppression", "Recipient", true))
 	if got := s.off("ann@example.org"); len(got) != 1 || got[0] != "event" {
 		t.Fatalf("a tagged unsubscribe: %v", got)
 	}
-	s.hook(user, password, subscriptionChange(2, "mel@example.org", "", "ManualSuppression", true))
+	s.hook(user, password, subscriptionChange(2, "mel@example.org", "", "ManualSuppression", "Recipient", true))
 	if got := s.off("mel@example.org"); len(got) != 1 || got[0] != "leaders" {
 		t.Fatalf("an untagged unsubscribe: %v", got)
 	}
 	audit := s.Count(t, `SELECT count(*) FROM audit_log`)
-	s.hook(user, password, subscriptionChange(3, "mel@example.org", "", "", false))
+	s.hook(user, password, subscriptionChange(3, "mel@example.org", "", "", "Customer", false))
 	if got := s.off("mel@example.org"); len(got) != 1 || s.Count(t, `SELECT count(*) FROM audit_log`) != audit {
 		t.Fatalf("sending again changed something: %v", got)
 	}
-	s.hook(user, password, subscriptionChange(4, "mel@example.org", "leaders", "HardBounce", true))
+	s.hook(user, password, subscriptionChange(4, "mel@example.org", "leaders", "HardBounce", "Recipient", true))
 	if got := s.stops("mel@example.org"); len(got) != 1 || got[0] != "bounce" || len(s.off("mel@example.org")) != 1 {
 		t.Fatalf("Postmark's own suppression: %v %v", got, s.off("mel@example.org"))
 	}
@@ -441,6 +452,163 @@ func TestSubscriptionChanges(t *testing.T) {
 	s.Writer.QueryRow(`SELECT details FROM audit_log WHERE action = 'email.report' ORDER BY seq LIMIT 1`).Scan(&details)
 	if !strings.Contains(details, `"switch":"event"`) || strings.Contains(details, "@") {
 		t.Fatalf("the audit row: %s", details)
+	}
+}
+
+// R70: Postmark sending to an address again clears Fold's stops on it,
+// bounce and complaint alike, audited as the system; a change made in
+// Postmark's own pages, with no message id, counts like any other.
+func TestReactivatingInPostmarkClears(t *testing.T) {
+	s := newSite(t)
+	admin, _, _, _ := studyGroup(t, s)
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, hardBounce(1, "ann@example.org"))
+	s.hook(user, password, spamComplaint(2, "ann@example.org"))
+	s.hook(user, password, subscriptionChange(3, "ann@example.org", "", "", "Customer", false))
+	if got := s.stops("ann@example.org"); len(got) != 0 {
+		t.Fatalf("still stopped: %v", got)
+	}
+	var actor, details string
+	s.Writer.QueryRow(`SELECT actor, details FROM audit_log WHERE action = 'email.report' ORDER BY seq DESC LIMIT 1`).Scan(&actor, &details)
+	if actor != "system" || !strings.Contains(details, "resubscribe") || strings.Contains(details, "@") {
+		t.Fatalf("the audit row: %s %s", actor, details)
+	}
+	s.browser().post("/signin", "/signin", url.Values{"email": {"ann@example.org"}})
+	s.work()
+	if m, ok := s.outbox.LatestTo("ann@example.org"); !ok || !strings.Contains(m.Subject, "sign-in link") {
+		t.Fatal("no sign-in link once Postmark sends again")
+	}
+	// From Postmark's own pages: suppressed by hand is a bounce (R72), and
+	// reactivated by hand clears it.
+	s.hook(user, password, pageChange("ann@example.org", true))
+	if got := s.stops("ann@example.org"); len(got) != 1 || got[0] != "bounce" {
+		t.Fatalf("a suppression made in Postmark's pages: %v", got)
+	}
+	s.hook(user, password, pageChange("ann@example.org", false))
+	if got := s.stops("ann@example.org"); len(got) != 0 {
+		t.Fatalf("a reactivation made in Postmark's pages: %v", got)
+	}
+}
+
+// R72: Postmark's other stops, a badly formed address and one deactivated
+// or suppressed by hand, are bounces: shown on the person, cleared the
+// same way, and never a switch of theirs turned off. Two made in Postmark's
+// pages in the same instant, for two addresses, both count.
+func TestPostmarksOtherStopsAreBounces(t *testing.T) {
+	s := newSite(t)
+	admin, mel, ann, group := studyGroup(t, s)
+	bo := s.member("Bo Member", "bo@example.org")
+	bo.post("/groups/"+group, "/groups/"+group+"/join", nil)
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, strings.Replace(hardBounce(1, "ann@example.org"), "HardBounce", "BadEmailAddress", 1))
+	s.hook(user, password, strings.Replace(hardBounce(2, "mel@example.org"), "HardBounce", "ManuallyDeactivated", 1))
+	s.hook(user, password, pageChange("bo@example.org", true))
+	s.hook(user, password, pageChange("pat@cloverdale.example", true))
+	for _, a := range []string{"ann@example.org", "mel@example.org", "bo@example.org", "pat@cloverdale.example"} {
+		if got := s.stops(a); len(got) != 1 || got[0] != "bounce" || len(s.off(a)) != 0 {
+			t.Errorf("%s: stops %v, off %v", a, got, s.off(a))
+		}
+	}
+	if r := admin.get("/admin/people/" + personUID(s, "bo@example.org")); !strings.Contains(r.body, "Email bouncing since") {
+		t.Fatal("not shown on the person")
+	}
+	bouncing := personUID(s, "bo@example.org")
+	admin.post("/admin/people/"+bouncing, "/admin/people/"+bouncing+"/email/clear?kind=bounce", nil)
+	if got := s.stops("bo@example.org"); len(got) != 0 {
+		t.Fatalf("not cleared: %v", got)
+	}
+	_, _ = mel, ann
+}
+
+// Mail already queued when the bounce arrives is not sent when its job
+// runs, and is marked not sent: an optional notice, an announcement and a
+// reminder, each held back by a mail service that was down.
+func TestQueuedMailStopsWhenTheBounceArrives(t *testing.T) {
+	s, admin, event, date := reminderEvent(t, "")
+	ann := s.member("Ann Member", "ann@example.org")
+	answer(ann, date, "going", "date")
+	user, password, _ := s.hookSecret(admin, "")
+	s.outbox.Fail = fmt.Errorf("the mail service is down")
+	s.addTo(admin, s.groupOf(event), "ann@example.org")
+	f := announceForm("send", "Parking", "Park at the back.")
+	f["answer"] = []string{"going"}
+	uid := sentUID(t, admin.write("date="+date, f))
+	s.remindAt("2026-11-30T18:00")
+	if n := s.Count(t, `SELECT count(*) FROM jobs WHERE state = 'pending' AND kind IN ('mail.notice_optional', 'mail.announcement', 'mail.reminder')`); n < 3 {
+		t.Fatalf("%d emails waiting, want the notice, the announcement and the reminder", n)
+	}
+	s.outbox.Fail = nil
+	s.hook(user, password, hardBounce(1, "ann@example.org"))
+	sent := len(s.outbox.All())
+	for range 3 {
+		s.Clock.Advance(time.Hour)
+		s.work()
+	}
+	for _, m := range s.outbox.All()[:len(s.outbox.All())-sent] {
+		if m.To == "ann@example.org" {
+			t.Errorf("sent %q after the bounce", m.Subject)
+		}
+	}
+	if s.Count(t, `SELECT count(*) FROM jobs WHERE state = 'pending' AND kind LIKE 'mail.%'`) != 0 {
+		t.Fatal("email still waiting")
+	}
+	annID := `(SELECT id FROM people WHERE email = 'ann@example.org')`
+	if s.Count(t, `SELECT count(*) FROM recipients WHERE state = 'off' AND person_id = `+annID) != 1 ||
+		s.Count(t, `SELECT count(*) FROM reminders WHERE state = 'off' AND person_id = `+annID) != 1 ||
+		s.Count(t, `SELECT count(*) FROM unsubscribes WHERE person_id = `+annID) != 0 {
+		t.Fatal("not marked as not sent, or an unsubscribe link outlived its email")
+	}
+	if r := admin.get("/announcements/" + uid); !strings.Contains(r.body, "didn&#39;t get it by email") {
+		t.Fatalf("the announcement's page: %s", between(r.body, "Its emails", "</section>"))
+	}
+}
+
+// A confirmed guest whose address bounces gets no more email: not the
+// email moving them up off the waitlist with its manage link, nor the
+// reminder.
+func TestABouncedGuestGetsNothing(t *testing.T) {
+	s, admin, _, date := reminderEvent(t, "1")
+	mia := s.member("Mia Member", "mia@example.org")
+	answer(mia, date, "going", "date")
+	s.guestGoing(date, "Gina Guest", "gina@example.org")
+	if answerOf(s, "gina@example.org") != "waiting" {
+		t.Fatalf("the guest is %q", answerOf(s, "gina@example.org"))
+	}
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, hardBounce(1, "gina@example.org"))
+	sent := len(s.outbox.All())
+	answer(mia, date, "cant", "date")
+	s.work()
+	if answerOf(s, "gina@example.org") != "going" {
+		t.Fatal("the guest wasn't moved up")
+	}
+	s.remindAt("2026-11-30T18:00")
+	for _, m := range s.outbox.All()[:len(s.outbox.All())-sent] {
+		if m.To == "gina@example.org" {
+			t.Errorf("sent %q to a bounced guest", m.Subject)
+		}
+	}
+	if _, ok := s.outbox.LatestTo("mia@example.org"); !ok {
+		t.Fatal("nobody was emailed")
+	}
+}
+
+// R71: a person whose email is stopped sees it on their own email
+// settings page, with what to do.
+func TestTheirOwnPageSaysTheirEmailIsStopped(t *testing.T) {
+	s := newSite(t)
+	admin, _, ann, _ := studyGroup(t, s)
+	if r := ann.get("/email"); strings.Contains(r.body, "Ask an admin") {
+		t.Fatal("a stop shown with none")
+	}
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, spamComplaint(1, "ann@example.org"))
+	if r := ann.get("/email"); !strings.Contains(r.body, "Optional email to you is paused, because one of our emails was marked as spam.") {
+		t.Fatalf("a complaint: %s", between(r.body, "<main", "</main>"))
+	}
+	s.hook(user, password, hardBounce(2, "ann@example.org"))
+	if r := ann.get("/email"); !strings.Contains(r.body, "We can&#39;t reach your email address right now (it bounced). Ask an admin to check it.") {
+		t.Fatalf("a bounce: %s", between(r.body, "<main", "</main>"))
 	}
 }
 
