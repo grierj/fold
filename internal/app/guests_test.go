@@ -415,6 +415,41 @@ func TestManageLink(t *testing.T) {
 	}
 }
 
+// A manage link that died with its RSVP still standing, as after a
+// restore, says to ask for a new one from the date's page; doing so, with
+// the same email, keeps the one person and their answer and sends a link
+// that works.
+func TestDeadManageLinkAsksForANewOne(t *testing.T) {
+	s, _, _, date := publicDate(t, "")
+	b := s.browser()
+	b.rsvp(date, "Gina Guest", "gina@example.org")
+	s.work()
+	b.get("/l/" + s.confirmLink("gina@example.org"))
+	s.work()
+	m, _ := s.outbox.LatestTo("gina@example.org")
+	old := managePattern.FindStringSubmatch(m.Text)[1]
+	s.Writer.Exec(`UPDATE links SET cancelled_at = 1 WHERE purpose = 'manage'`)
+	if r := s.browser().get("/g/" + old); !strings.Contains(r.body, "Ask for a new one from the date&#39;s page") {
+		t.Fatalf("the dead link: %s", between(r.body, "<main", "</main>"))
+	}
+	again := s.browser()
+	if r := again.get("/dates/" + date); !strings.Contains(r.body, "RSVP as a guest") {
+		t.Fatal("the date's page doesn't offer the guest RSVP")
+	}
+	again.rsvp(date, "Gina Guest", "gina@example.org")
+	s.work()
+	again.get("/l/" + s.confirmLink("gina@example.org"))
+	s.work()
+	m, _ = s.outbox.LatestTo("gina@example.org")
+	tok := managePattern.FindStringSubmatch(m.Text)[1]
+	if r := s.browser().get("/g/" + tok); tok == old || r.status != http.StatusOK || !strings.Contains(r.body, "Cancel my RSVP") {
+		t.Fatalf("the new link: %d", r.status)
+	}
+	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'gina@example.org'`) != 1 || s.Count(t, `SELECT count(*) FROM answers WHERE status = 'going'`) != 1 {
+		t.Fatal("asking again made a second person or answer")
+	}
+}
+
 type manageFor struct {
 	email string
 	out   *string

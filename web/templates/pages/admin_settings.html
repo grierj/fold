@@ -53,10 +53,10 @@
           <li>Use Postmark's Send test on each: your site answers it.</li>
         </ol>
       {{else if .Set}}
-        <p class="mt-2 text-text-muted">Postmark tells your site when an email bounces or someone marks it as spam, using the secret you made. The site stops emailing that address and shows it on the person's page. If the secret was lost, or seen by someone it shouldn't have been, make a new one and paste it into Postmark.</p>
+        <p class="mt-2 text-text-muted">Postmark tells your site when an email bounces or someone marks it as spam, using the secret you made. The site stops emailing that address and shows it on the person's page. If the secret was lost, or seen by someone it shouldn't have been, make a new one and paste it into the webhooks on both of Postmark's streams.</p>
         <div class="mt-4">{{template "dialog" .Replace}}</div>
       {{else}}
-        <p class="mt-2 text-text-muted">Postmark can tell your site when an email bounces or someone marks it as spam, so the site stops emailing that address and shows it on the person's page. Make a secret, then add it to a webhook in Postmark.</p>
+        <p class="mt-2 text-text-muted">Postmark can tell your site when an email bounces or someone marks it as spam, so the site stops emailing that address and shows it on the person's page. Make a secret, then add it to a webhook on each of Postmark's two streams.</p>
         <form class="mt-4" method="post" action="/admin/settings/webhook">{{template "csrf" $}}{{template "button" (button "secondary" "Make a webhook secret")}}</form>
       {{end}}
     {{end}}

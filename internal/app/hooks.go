@@ -87,7 +87,7 @@ type hookView struct {
 func (a *App) hookSection(r *http.Request, s settings.Settings) hookView {
 	return hookView{Webhook: s.Webhook(), Set: s.HookPrint() != "", From: s[settings.MailFrom],
 		Replace: Dialog{ID: "hook-new", OpenLabel: "Make a new secret", OpenKind: "secondary", Title: "Make a new secret?",
-			Text:        "The secret Postmark has now stops working at once. Until you paste the new one into Postmark's webhook, bounces and spam complaints aren't recorded.",
+			Text:        "The secret Postmark has now stops working at once. Until you paste the new one into Postmark's webhooks on both streams, bounces and spam complaints aren't recorded.",
 			CancelLabel: "Keep this secret", ConfirmLabel: "Make a new secret", ConfirmKind: "primary",
 			Action: "/admin/settings/webhook?replaces=" + s.HookPrint(), CSRF: a.csrfToken(r)}}
 }
