@@ -17,6 +17,7 @@ import { slice4m3 } from "./slice4c";
 import { slice4m4 } from "./slice4d";
 import { slice4m5 } from "./slice4e";
 import { slice4m6 } from "./slice4f";
+import { slice4m7 } from "./slice4g";
 
 // Slice 2, milestone 1a: events and dates through the gates. Runs after
 // slice1.spec.ts on the same site: Pat, an admin, co-leads Sam's
@@ -145,4 +146,5 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await slice4m4(page);
   await slice4m5(page);
   await slice4m6(page, browser);
+  await slice4m7(page, browser);
 });
