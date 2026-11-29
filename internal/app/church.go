@@ -28,7 +28,7 @@ func churchForm(name, zone, office string, errs map[string]string, status string
 		Zone: Select{ID: "church-zone", Name: "zone", Label: "Time zone", Error: errs["zone"],
 			Hint: "New events start in it. Events already scheduled keep their own time zone, so none of them moves."},
 		Office: Field{ID: "office", Name: "office", Label: "Office email", Type: "email", Value: office, Error: errs["office"],
-			Hint: "The church office's address. It's told at once about serious things, such as a request to open the audit log.", MaxLength: maxEmail, Autocomplete: "email"}}
+			Hint: "The church office's address. It's told at once about serious things, such as a request to open the audit log, and the privacy and terms pages name it for questions.", MaxLength: maxEmail, Autocomplete: "email"}}
 	if !slices.Contains(zoneNames, zone) {
 		v.Zone.Options = append(v.Zone.Options, Option{Value: zone, Label: zone, Selected: true})
 	}

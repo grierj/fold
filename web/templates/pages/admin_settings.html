@@ -55,6 +55,11 @@
     {{end}}
     {{end}}
   </section>
+  <section class="section mt-10" aria-labelledby="legal-h">
+    <h2 id="legal-h" class="text-xl font-bold">Privacy and terms</h2>
+    <p class="mt-2 text-text-muted">Your church's privacy and terms pages, linked at the foot of every page and email. Until you edit them, they show a template filled in with your church's name; read both before people start using the site.</p>
+    <div class="mt-4 flex flex-wrap gap-3">{{template "linkbutton" (linkbutton "secondary" "Edit the privacy page" "/admin/pages/privacy")}}{{template "linkbutton" (linkbutton "secondary" "Edit the terms page" "/admin/pages/terms")}}</div>
+  </section>
   <section class="section mt-10" aria-labelledby="data-h">
     <h2 id="data-h" class="text-xl font-bold">The church's data</h2>
     <p class="mt-2 text-text-muted">Everyone's names and email addresses, groups, events, RSVPs and attendance, as spreadsheets.</p>
