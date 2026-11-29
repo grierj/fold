@@ -43,7 +43,10 @@ type choicesView struct {
 	Status   string
 	Error    string
 	Stopped  string // why their email is stopped, if it is (R71)
-	MyData   string // a guest's own data's download, from here
+	// BroadcastStopped is their own unsubscribe in their email app, which
+	// only they can turn back on (R103).
+	BroadcastStopped bool
+	MyData           string // a guest's own data's download, from here
 }
 
 // stoppedLines say to a person why their email is stopped, and what to do.
@@ -53,7 +56,7 @@ var stoppedLines = map[policy.NoMail]string{
 }
 
 func choicesOf(m policy.Mailee, status, problem string) choicesView {
-	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem,
+	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem, BroadcastStopped: m.BroadcastStopped,
 		Stopped: stoppedLines[policy.WhyNoMail(policy.EventUpdates, policy.Transactional, m)]}
 	for _, s := range m.Switches() {
 		on := !m.Off[s]
@@ -82,7 +85,7 @@ func (a *App) getEmail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := choicesOf(m, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")], "")
+	v := choicesOf(m, map[string]string{"saved": "Saved.", "broadcast-on": "Turned back on. Announcements and reminders come to you again."}[r.URL.Query().Get("done")], "")
 	v.MyData = myDataProblem(r)
 	f.Data = v
 	a.render(w, r, http.StatusOK, "email", "", f.page)
@@ -132,6 +135,29 @@ func (a *App) postEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	m.Off[c.Switch] = c.Off
 	answer(http.StatusOK, choicesOf(m, "Saved.", ""))
+}
+
+// postBroadcastOn is "Turn them back on", for whoever is signed in, a
+// member or a guest (R103): their own choice, which nobody makes for them.
+func (a *App) postBroadcastOn(w http.ResponseWriter, r *http.Request) {
+	f, m, ok := a.loadChoices(w, r)
+	if !ok {
+		return
+	}
+	if !a.limits.profile.Allow(f.someone().Person.UID) {
+		f.Data = choicesOf(m, "", tooMany)
+		a.render(w, r, http.StatusUnprocessableEntity, "email", "", f.page)
+		return
+	}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), notices.TurnBroadcastOn{})
+	switch {
+	case errors.Is(err, write.ErrSignedOut):
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+	case err != nil:
+		a.serverError(w, r, err)
+	default:
+		http.Redirect(w, r, "/email?done=broadcast-on", http.StatusSeeOther)
+	}
 }
 
 // unsubscribeBody caps the one-click POST, which is never read: RFC 8058's

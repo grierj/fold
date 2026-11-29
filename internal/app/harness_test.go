@@ -46,18 +46,14 @@ func newSite(t *testing.T) *site {
 }
 
 // newSiteOn is newSite over env, whose log a test may have replaced, with
-// any changes to its config.
-func newSiteOn(t *testing.T, env *testenv.Env, configs ...func(*app.Config)) *site {
+// any changes to what its jobs are given.
+func newSiteOn(t *testing.T, env *testenv.Env, jobs ...func(*server.JobDeps)) *site {
 	t.Helper()
 	outbox := &mail.Outbox{}
 	queue := accounts.NewQueue(env.Exec, env.Log)
 	srv := httptest.NewUnstartedServer(nil)
 	u, _ := url.Parse("http://" + srv.Listener.Addr().String())
-	cfg := app.Config{SiteURL: u, Dev: true, Proxies: httpx.Proxies{}}
-	for _, c := range configs {
-		c(&cfg)
-	}
-	a, err := app.New(cfg,
+	a, err := app.New(app.Config{SiteURL: u, Dev: true, Proxies: httpx.Proxies{}},
 		app.Deps{Reader: env.Reader, Exec: env.Exec, Queue: queue, Keys: env.Keys, Clock: env.Clock, Log: env.Log, Outbox: outbox, DataDir: env.Dir})
 	if err != nil {
 		t.Fatal(err)
@@ -66,8 +62,12 @@ func newSiteOn(t *testing.T, env *testenv.Env, configs ...func(*app.Config)) *si
 	srv.Start()
 	t.Cleanup(srv.Close)
 	runner := write.NewRunner(env.Exec, env.Log)
-	server.RegisterJobs(runner, server.JobDeps{Exec: env.Exec, Reader: env.Reader, Keys: env.Keys, SiteURL: u.String(),
-		Outbox: outbox, Dev: true, Clock: env.Clock, DataDir: env.Dir, Log: env.Log})
+	deps := server.JobDeps{Exec: env.Exec, Reader: env.Reader, Keys: env.Keys, SiteURL: u.String(),
+		Outbox: outbox, Dev: true, Clock: env.Clock, DataDir: env.Dir, Log: env.Log}
+	for _, j := range jobs {
+		j(&deps)
+	}
+	server.RegisterJobs(runner, deps)
 	return &site{Env: env, t: t, app: a, srv: srv, runner: runner, queue: queue, outbox: outbox,
 		secrets: map[string][]byte{}, recovery: map[string][]string{}, steps: map[string]int64{}}
 }

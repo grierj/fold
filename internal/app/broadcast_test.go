@@ -1,9 +1,21 @@
 package app_test
 
 import (
+	"bytes"
+	"encoding/base64"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
+
+	foldkeys "fold/internal/keys"
+	"fold/internal/server"
+	"fold/internal/testenv"
 )
 
 // R103: the composer counts someone who unsubscribed from the broadcast
@@ -68,5 +80,230 @@ func TestABroadcastStopHoldsAnnouncementsAndReminders(t *testing.T) {
 	s.work()
 	if m, ok := s.outbox.LatestTo("ann@example.org"); !ok || !strings.Contains(m.Subject, "sign-in link") {
 		t.Fatal("no sign-in link")
+	}
+}
+
+// fakePostmark is Postmark's API for lifting a stop: it keeps each request
+// and answers status, saying the stop was deleted on a 200.
+type fakePostmark struct {
+	mu       sync.Mutex
+	status   int
+	requests []string // method, path, token and body
+}
+
+func (f *fakePostmark) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	b, _ := io.ReadAll(r.Body)
+	f.requests = append(f.requests, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Postmark-Server-Token")+" "+string(b))
+	w.WriteHeader(f.status)
+	if f.status == http.StatusOK {
+		w.Write([]byte(`{"Suppressions":[{"EmailAddress":"x","Status":"Deleted","Message":null}]}`))
+	}
+}
+
+func (f *fakePostmark) set(status int) { f.mu.Lock(); f.status = status; f.mu.Unlock() }
+func (f *fakePostmark) seen() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.requests...)
+}
+
+// postmarkSite is a study group on a site whose jobs call pm for
+// Postmark, logging into buf.
+func postmarkSite(t *testing.T, pm *fakePostmark, buf *bytes.Buffer) (s *site, admin, mel, ann *browser, group string) {
+	t.Helper()
+	srv := httptest.NewServer(pm)
+	t.Cleanup(srv.Close)
+	env := testenv.New(t)
+	env.Log = slog.New(slog.NewTextHandler(buf, nil))
+	s = newSiteOn(t, env, func(d *server.JobDeps) { d.PostmarkAPI = srv.URL })
+	admin, mel, ann, group = studyGroup(t, s)
+	return s, admin, mel, ann, group
+}
+
+// onPostmark makes Postmark the church's mail service, with its token and
+// a broadcast stream of its own id. Every email job would then go to the
+// real Postmark, so the caller runs jobs only while none is waiting.
+func (s *site) onPostmark(on bool) {
+	s.t.Helper()
+	provider := map[bool]string{true: "postmark", false: "outbox"}[on]
+	for k, v := range map[string]string{"mail.provider": provider, "mail.postmark.broadcast": "church-news",
+		"mail.postmark.token.sealed": base64.StdEncoding.EncodeToString(s.Keys.Seal(foldkeys.Settings, []byte("pm-token")))} {
+		if _, err := s.Writer.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 0) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, k, v); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+}
+
+// runOnly runs the jobs due, which must be the one job kind given.
+func (s *site) runOnly(kind string) {
+	s.t.Helper()
+	if n := s.Count(s.t, `SELECT count(*) FROM jobs WHERE state = 'pending' AND run_at <= ? AND kind <> ?`, s.Clock.Now().Unix(), kind); n != 0 {
+		s.t.Fatalf("%d other jobs waiting, which would go to the real Postmark", n)
+	}
+	s.work()
+}
+
+const stoppedLine = "Announcements and reminders are stopped, because you unsubscribed from one in your email app."
+
+// R103: the person's own Email settings page says what stopped and offers
+// Turn them back on, a POST with its CSRF token. It lifts the site's stop
+// at once, audited as them, and the job after it lifts Postmark's: one
+// request to the church's broadcast stream with the server token and the
+// address, which is sealed in the job, gone when it ends, and in no log.
+// The same unsubscribe sent again stops nothing; a new one stops them
+// again. The admin's person page says so with no Clear, and neither its
+// Clear nor an admin's own press lifts it.
+func TestTurningThemBackOn(t *testing.T) {
+	var buf bytes.Buffer
+	pm := &fakePostmark{status: http.StatusOK}
+	s, admin, mel, ann, group := postmarkSite(t, pm, &buf)
+	user, password, _ := s.hookSecret(admin, "")
+	if r := ann.get("/email"); strings.Contains(r.body, "Turn them back on") {
+		t.Fatal("offered with nothing stopped")
+	}
+	s.hook(user, password, unsubscribed(1, "ann@example.org"))
+	r := ann.get("/email")
+	if !strings.Contains(r.body, stoppedLine) || !strings.Contains(r.body, `action="/email/broadcast"`) || !strings.Contains(r.body, "Turn them back on") {
+		t.Fatalf("her page: %s", between(r.body, "<main", "</main>"))
+	}
+	uid := personUID(s, "ann@example.org")
+	page := admin.get("/admin/people/" + uid).body
+	if !strings.Contains(page, "Unsubscribed from announcements and reminders through their email app since Wed, Nov 25, 2026") ||
+		!strings.Contains(page, "It&#39;s their choice, so only they can turn them back on") || strings.Contains(page, "kind=broadcast") || strings.Contains(page, ">Clear<") {
+		t.Fatalf("the admin's page: %s", between(page, "<main", "</main>"))
+	}
+	if r := admin.post("/admin/people/"+uid, "/admin/people/"+uid+"/email/clear?kind=broadcast", nil); r.status != http.StatusNotFound {
+		t.Fatalf("an admin's Clear: %d", r.status)
+	}
+	admin.post("/email", "/email/broadcast", nil)
+	mel.post("/email", "/email/broadcast", nil)
+	if len(s.stops("ann@example.org")) != 1 || s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.broadcast_on'`) != 0 {
+		t.Fatal("someone else turned hers back on")
+	}
+
+	s.onPostmark(true)
+	if r := ann.postRaw("/email/broadcast", url.Values{}, nil); len(s.stops("ann@example.org")) != 1 || !strings.Contains(r.body, "That page was out of date") {
+		t.Fatal("turned back on without a CSRF token")
+	}
+	r = ann.post("/email", "/email/broadcast", nil)
+	if r.header.Get("Location") != "/email?done=broadcast-on" || len(s.stops("ann@example.org")) != 0 {
+		t.Fatalf("turn them back on: %d %s", r.status, r.header.Get("Location"))
+	}
+	var actor, subjects, details string
+	s.Writer.QueryRow(`SELECT actor, subjects, details FROM audit_log WHERE action = 'email.broadcast_on'`).Scan(&actor, &subjects, &details)
+	if actor != uid || !strings.Contains(subjects, uid) || strings.Contains(subjects+details, "@") {
+		t.Fatalf("the audit row: %s %s %s", actor, subjects, details)
+	}
+	if strings.Contains(s.dump("jobs"), "ann@") {
+		t.Fatal("the address is in the jobs table unsealed")
+	}
+	s.runOnly("mail.broadcast_on")
+	if got := pm.seen(); len(got) != 1 || got[0] != `POST /message-streams/church-news/suppressions/delete pm-token {"Suppressions":[{"EmailAddress":"ann@example.org"}]}` {
+		t.Fatalf("Postmark was asked %q", got)
+	}
+	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.broadcast_on' AND state = 'done' AND secret IS NULL`) != 1 {
+		t.Fatal("the job didn't end done, its secret erased")
+	}
+	if r := ann.get("/email?done=broadcast-on"); !strings.Contains(r.body, "Turned back on. Announcements and reminders come to you again.") || strings.Contains(r.body, stoppedLine) {
+		t.Fatalf("her page after: %s", between(r.body, "<main", "</main>"))
+	}
+	if strings.Contains(buf.String(), "ann@") {
+		t.Fatalf("her address is in the log:\n%s", buf.String())
+	}
+	s.onPostmark(false)
+
+	// Postmark's own record of the lift, and the first unsubscribe sent
+	// again, change nothing; an announcement reaches her.
+	s.hook(user, password, subscriptionChange(2, "ann@example.org", "church-news", "", "Customer", false))
+	s.hook(user, password, subscriptionChange(1, "ann@example.org", "church-news", "ManualSuppression", "Recipient", true))
+	if len(s.stops("ann@example.org")) != 0 {
+		t.Fatal("stopped again by a record already used")
+	}
+	sentUID(t, mel.write("group="+group, announceForm("send", "Rain plan", "Indoors")))
+	s.work()
+	if m, ok := s.outbox.LatestTo("ann@example.org"); !ok || m.Subject != "Rain plan" {
+		t.Fatal("no announcement once turned back on")
+	}
+	// Pressed again from an old page: nothing to do, and nothing queued.
+	ann.post("/email", "/email/broadcast", nil)
+	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.broadcast_on'`) != 1 {
+		t.Fatal("a second press queued another job")
+	}
+	s.hook(user, password, subscriptionChange(3, "ann@example.org", "church-news", "ManualSuppression", "Recipient", true))
+	if got := s.stops("ann@example.org"); len(got) != 1 || got[0] != "broadcast" {
+		t.Fatalf("a new unsubscribe: %v", got)
+	}
+}
+
+const notOnLine = "Announcements and reminders could not be turned back on. Try again on your Email settings page, or ask an admin."
+
+// When Postmark refuses to lift its stop, or the last try fails, the
+// site's stop goes back on as it was, so the page offers to turn them back
+// on again, and the person is told at the bell, with no email. Nothing
+// reaches the log.
+func TestAFailedTurnBackOnTellsThem(t *testing.T) {
+	var buf bytes.Buffer
+	pm := &fakePostmark{status: http.StatusUnprocessableEntity}
+	s, admin, _, ann, _ := postmarkSite(t, pm, &buf)
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, unsubscribed(1, "ann@example.org"))
+	since := s.Count(t, `SELECT since FROM mail_stops WHERE kind = 'broadcast'`)
+	s.onPostmark(true)
+	s.Clock.Advance(time.Hour)
+	ann.post("/email", "/email/broadcast", nil)
+	sent := len(s.outbox.All())
+	s.runOnly("mail.broadcast_on")
+	if len(pm.seen()) != 1 || s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.broadcast_on' AND state = 'failed'`) != 1 {
+		t.Fatalf("asked Postmark %d times", len(pm.seen()))
+	}
+	if got := s.stops("ann@example.org"); len(got) != 1 || s.Count(t, `SELECT since FROM mail_stops WHERE kind = 'broadcast'`) != since {
+		t.Fatalf("the stop didn't go back on as it was: %v", got)
+	}
+	if r := ann.get("/notices"); !strings.Contains(r.body, notOnLine) {
+		t.Fatalf("her bell: %s", between(r.body, "<main", "</main>"))
+	}
+	if r := ann.get("/email"); !strings.Contains(r.body, stoppedLine) || !strings.Contains(r.body, "Turn them back on") {
+		t.Fatal("not offered again")
+	}
+	if len(s.outbox.All()) != sent {
+		t.Fatal("the failure was emailed")
+	}
+
+	// Postmark down for every try: the last puts it back.
+	pm.set(http.StatusServiceUnavailable)
+	ann.post("/email", "/email/broadcast", nil)
+	for range 8 {
+		s.runOnly("mail.broadcast_on")
+		if len(s.stops("ann@example.org")) != 0 && len(pm.seen()) < 7 {
+			t.Fatalf("put back after %d tries", len(pm.seen())-1)
+		}
+		s.Clock.Advance(time.Hour)
+	}
+	if len(pm.seen()) != 7 || len(s.stops("ann@example.org")) != 1 || s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'email.broadcast_not_on'`) != 2 {
+		t.Fatalf("after %d tries: stops %v", len(pm.seen())-1, s.stops("ann@example.org"))
+	}
+	if strings.Contains(buf.String(), "ann@") {
+		t.Fatalf("her address is in the log:\n%s", buf.String())
+	}
+}
+
+// Guests get the same on their Email settings page (R57).
+func TestAGuestTurnsThemBackOn(t *testing.T) {
+	s, admin, _, date := publicDate(t, "")
+	g := s.guestGoing(date, "Gina Guest", "gina@example.org")
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, unsubscribed(1, "gina@example.org"))
+	if r := g.get("/email"); !strings.Contains(r.body, stoppedLine) {
+		t.Fatalf("her page: %s", between(r.body, "<main", "</main>"))
+	}
+	if r := g.post("/email", "/email/broadcast", nil); r.header.Get("Location") != "/email?done=broadcast-on" || len(s.stops("gina@example.org")) != 0 {
+		t.Fatalf("turn them back on: %d", r.status)
+	}
+	// With the outbox, as on SMTP, there is no stop at the mail service to lift.
+	s.work()
+	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.broadcast_on' AND state = 'done'`) != 1 {
+		t.Fatal("the job didn't end done")
 	}
 }

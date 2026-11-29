@@ -53,6 +53,8 @@ var mailing = map[string]mailRule{
 	DatesMoved:       {going: policy.Always, other: policy.EventUpdates},
 	// The author's own announcement not going is news only they can act on.
 	AnnouncementRefused: both(policy.Always),
+	// R103: at the bell.
+	BroadcastNotOn: both(policy.Bell),
 	// Admin notices are an admin's switch, which a removed admin no longer
 	// has: the person it is about is always told.
 	AdminMade:    {going: policy.AdminNotices, other: policy.AdminNotices, self: policy.Always},

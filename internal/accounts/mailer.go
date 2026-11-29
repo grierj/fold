@@ -33,6 +33,9 @@ type Mailer struct {
 	Outbox  *mail.Outbox
 	Dev     bool
 	Clock   interface{ Now() time.Time }
+	// PostmarkAPI is Postmark's root for its API beyond sending; "" is
+	// Postmark's own. Tests point it at a fake.
+	PostmarkAPI string
 }
 
 // Register adds the mailer's job handlers to the runner.
@@ -57,6 +60,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobEmailTaken, m.toPerson(takenEmail))
 	r.Handle(JobErasedMail, m.SendErased)
 	r.Handle(notices.JobAuditMail, m.SendAuditMail)
+	r.Handle(notices.JobBroadcastOn, m.LiftBroadcastStop)
 }
 
 // guestWhen words a date for a guest's email in the event's own zone:

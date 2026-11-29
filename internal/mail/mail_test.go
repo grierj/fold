@@ -232,6 +232,49 @@ func TestPostmarkStreams(t *testing.T) {
 	}
 }
 
+// R103: lifting a stop is one POST to the broadcast stream's own
+// suppressions, by its id, with the server token and the one address;
+// only an answer saying it was deleted is success, and only Postmark's
+// limit and its own errors are worth trying again. No error names the
+// address.
+func TestUnsuppress(t *testing.T) {
+	var path, method, token, body string
+	answer, status := `{"Suppressions":[{"EmailAddress":"pat@example.org","Status":"Deleted","Message":null}]}`, http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		path, method, token, body = r.URL.Path, r.Method, r.Header.Get("X-Postmark-Server-Token"), string(b)
+		w.WriteHeader(status)
+		w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	p := NewPostmark("tok", "office@example.org", "church-news")
+	p.API = srv.URL
+	if err := p.Unsuppress(context.Background(), "pat@example.org"); err != nil || method != http.MethodPost || path != "/message-streams/church-news/suppressions/delete" ||
+		token != "tok" || body != `{"Suppressions":[{"EmailAddress":"pat@example.org"}]}` {
+		t.Fatalf("%v: %s %s %q %s", err, method, path, token, body)
+	}
+	for _, c := range []struct {
+		answer    string
+		status    int
+		permanent bool
+	}{
+		{`{"Suppressions":[{"EmailAddress":"pat@example.org","Status":"Failed","Message":"You do not have the required authority to change this suppression."}]}`, http.StatusOK, true},
+		{`{"Suppressions":[]}`, http.StatusOK, true},
+		{`not json`, http.StatusOK, true},
+		{`{"ErrorCode":10,"Message":"Bad or missing Server API token."}`, http.StatusUnauthorized, true},
+		{`{"ErrorCode":1226,"Message":"The message stream for the provided 'ID' was not found."}`, http.StatusUnprocessableEntity, true},
+		{``, http.StatusFound, true},
+		{``, http.StatusTooManyRequests, false},
+		{``, http.StatusInternalServerError, false},
+	} {
+		answer, status = c.answer, c.status
+		err := p.Unsuppress(context.Background(), "pat@example.org")
+		if err == nil || IsPermanent(err) != c.permanent || strings.Contains(err.Error(), "pat@") || strings.Contains(err.Error(), "authority") {
+			t.Errorf("%d %s: %v", c.status, c.answer, err)
+		}
+	}
+}
+
 // An announcement's From name is "author via church", both names people
 // typed: a line break in either, or in the subject, adds no header.
 func TestAnnouncementHeadersCannotBeInjected(t *testing.T) {

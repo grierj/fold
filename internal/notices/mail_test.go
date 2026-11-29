@@ -41,6 +41,7 @@ var planned = map[string][2]policy.Switch{
 	AccountRequested:    {policy.AdminNotices, policy.AdminNotices},
 	GroupRequested:      {policy.AdminNotices, policy.AdminNotices},
 	AnnouncementRefused: {policy.Always, policy.Always},
+	BroadcastNotOn:      {policy.Bell, policy.Bell},                 // R103
 	AdminMade:           {policy.AdminNotices, policy.AdminNotices}, // the person it is about: always (selfAlways)
 	AdminRemoved:        {policy.AdminNotices, policy.AdminNotices},
 	EmailChangeStarted:  {policy.Always, policy.Always}, // R86

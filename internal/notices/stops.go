@@ -3,6 +3,7 @@ package notices
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -206,4 +207,84 @@ func (c ClearStop) Apply(tx *write.Tx) error {
 	tx.Subject(c.PersonUID)
 	tx.Detail("stop", c.Kind)
 	return nil
+}
+
+// JobBroadcastOn lifts Postmark's own stop on the broadcast stream after a
+// person turns announcements and reminders back on (R103). Its ref is the
+// person; its secret, sealed while it waits, is a BroadcastOn.
+const JobBroadcastOn = "mail.broadcast_on"
+
+// BroadcastOn is the stop a person lifted: the address it was on, kept
+// only in the job's sealed secret, and when it began.
+type BroadcastOn struct {
+	Address string
+	Since   int64
+}
+
+// TurnBroadcastOn is a person turning announcements and reminders back on
+// from their own Email settings page (R103). It is their own choice, so it
+// acts on whoever is signed in and names nobody else. It lifts the site's
+// stop now and queues the job that lifts Postmark's after the commit.
+type TurnBroadcastOn struct{}
+
+func (TurnBroadcastOn) Action() string { return "email.broadcast_on" }
+
+func (TurnBroadcastOn) Apply(tx *write.Tx) error {
+	p := tx.Actor.Person
+	if p == nil {
+		return write.ErrNotAllowed
+	}
+	on := BroadcastOn{Address: p.Email}
+	err := tx.QueryRow(`SELECT since FROM live_mail_stops WHERE person_id = ? AND kind = ?`, p.ID, StopBroadcast).Scan(&on.Since)
+	if errors.Is(err, sql.ErrNoRows) {
+		return write.ErrNothing
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND kind = ?`, p.ID, StopBroadcast); err != nil {
+		return err
+	}
+	secret, err := json.Marshal(on)
+	if err != nil {
+		return err
+	}
+	tx.Subject(p.UID)
+	tx.Detail("stop", StopBroadcast)
+	return tx.Enqueue(write.NewJob{Kind: JobBroadcastOn, Ref: p.ID, Secret: secret})
+}
+
+// BroadcastStillOff is the job giving up on lifting Postmark's stop: the
+// site's stop goes back on, so the page offers to turn them back on again,
+// and the person hears at the bell. It is the system acting, and explains
+// why their email stays stopped (R20). An address no longer theirs, or a
+// stop already back, changes nothing.
+type BroadcastStillOff struct {
+	PersonID int64
+	BroadcastOn
+}
+
+func (BroadcastStillOff) Action() string { return "email.broadcast_still_off" }
+
+func (c BroadcastStillOff) Apply(tx *write.Tx) error {
+	var uid string
+	err := tx.QueryRow(`SELECT uid FROM people WHERE id = ? AND email = ? AND status IN ('active', 'guest')`, c.PersonID, strings.ToLower(c.Address)).Scan(&uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return write.ErrNothing
+	}
+	if err != nil {
+		return err
+	}
+	res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (?, ?, ?, ?)
+		ON CONFLICT (person_id, kind) DO UPDATE SET address = excluded.address, since = excluded.since WHERE address <> excluded.address`,
+		c.PersonID, StopBroadcast, strings.ToLower(c.Address), c.Since)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return write.ErrNothing
+	}
+	tx.Subject(uid)
+	tx.Detail("stop", StopBroadcast)
+	return Add(tx, New{PersonID: c.PersonID, Kind: BroadcastNotOn})
 }

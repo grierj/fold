@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -115,4 +116,40 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 	// 5xx may clear up.
 	return "", &SendError{Provider: "Postmark", Message: msg,
 		Permanent: resp.StatusCode == http.StatusUnprocessableEntity || resp.StatusCode == http.StatusUnauthorized}
+}
+
+// Unsuppress lifts Postmark's stop on one address on the broadcast stream,
+// which the person's own unsubscribe there put on it (R103). An answer that
+// does not say the stop was deleted is a refusal; only reaching Postmark,
+// its limit and its own errors may clear up. Neither the address nor
+// Postmark's words about it are in the error.
+func (p *Postmark) Unsuppress(ctx context.Context, address string) error {
+	if p.Token == "" {
+		return refused{errors.New("mail: Postmark needs a server token")}
+	}
+	body, err := json.Marshal(map[string][]map[string]string{"Suppressions": {{"EmailAddress": address}}})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.API+"/message-streams/"+url.PathEscape(p.Broadcast)+"/suppressions/delete", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Postmark-Server-Token", p.Token)
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return fmt.Errorf("mail: could not reach Postmark: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return &SendError{Provider: "Postmark", Message: "answered " + resp.Status + " to lifting a stop on the broadcast stream",
+			Permanent: resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < 500}
+	}
+	var res struct{ Suppressions []struct{ Status string } }
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&res); err != nil || len(res.Suppressions) != 1 || res.Suppressions[0].Status != "Deleted" {
+		return &SendError{Provider: "Postmark", Message: "did not lift the stop on the broadcast stream", Permanent: true}
+	}
+	return nil
 }
