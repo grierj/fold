@@ -22,7 +22,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -98,7 +97,7 @@ func run(cmd string, args []string) error {
 			fmt.Println("No backups yet. One is taken every night at 3 am, church time.")
 		}
 		for _, m := range list {
-			fmt.Printf("%s  taken %s  audit row %d  %s\n", m.Name, m.TakenAt.Local().Format("Mon 2 Jan 2006 15:04"), m.Checkpoint.Seq, m.Note)
+			fmt.Println(backupLine(m))
 		}
 		return nil
 	case "restore":
@@ -263,13 +262,18 @@ func clearedMessage(cleared bool) string {
 		"If they still get nothing, check it is the address on their account, and Postmark's Suppressions.\n"
 }
 
+// backupLine is one backup in fold backups. Its name is the time it was
+// taken in UTC, so the time beside it is too, and says so.
+func backupLine(m backup.Meta) string {
+	return strings.TrimSpace(fmt.Sprintf("%s  taken %s  audit row %d  %s", m.Name, m.TakenAt.UTC().Format("Mon 2 Jan 2006 15:04 UTC"), m.Checkpoint.Seq, m.Note))
+}
+
 // restoredMessage is what a restore says it did, and what it lost (R65).
 func restoredMessage(m backup.Meta) string {
-	b, _ := json.Marshal(m.Checkpoint)
 	return fmt.Sprintf("Restored backup %s. Everyone was signed out and every emailed link stopped working, but the unsubscribe links in email already sent, which can only turn email off.\n"+
 		"Email choices made since this backup are lost; people may need to turn them off again.\n"+
 		"Anyone deleted since this backup was taken was erased again.\n"+
-		"Audit checkpoint of the backup: %s\n", m.Name, b)
+		"Audit checkpoint of the backup: %s\n", m.Name, m.Checkpoint)
 }
 
 // verify checks the chain of the live database, read-only.

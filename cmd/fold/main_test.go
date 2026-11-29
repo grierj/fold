@@ -3,16 +3,31 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
+	"fold/internal/audit"
 	"fold/internal/backup"
 )
 
 // R65: a restore says plainly that email choices made since the backup
-// are lost.
+// are lost. It gives the checkpoint as seq:hash, as fold backup does.
 func TestRestoreWarnsAboutEmailChoices(t *testing.T) {
-	msg := restoredMessage(backup.Meta{Name: "20261125-030000"})
-	if !strings.Contains(msg, "Email choices made since this backup are lost; people may need to turn them off again.") || !strings.Contains(msg, "20261125-030000") || !strings.Contains(msg, "erased again") {
+	msg := restoredMessage(backup.Meta{Name: "20261125-100000", Checkpoint: audit.Checkpoint{Seq: 68, Hash: "ab12"}})
+	if !strings.Contains(msg, "Email choices made since this backup are lost; people may need to turn them off again.") || !strings.Contains(msg, "20261125-100000") || !strings.Contains(msg, "erased again") {
 		t.Fatalf("the restore says %q", msg)
+	}
+	if !strings.Contains(msg, "Audit checkpoint of the backup: 68:ab12\n") {
+		t.Fatalf("the checkpoint: %q", msg)
+	}
+}
+
+// fold backups names its times as UTC, like the backups' names, whatever
+// the server's own zone.
+func TestBackupsListTimesInUTC(t *testing.T) {
+	boise, _ := time.LoadLocation("America/Boise")
+	m := backup.Meta{Name: "20261125-100000", TakenAt: time.Date(2026, 11, 25, 3, 0, 0, 0, boise), Checkpoint: audit.Checkpoint{Seq: 68}}
+	if got := backupLine(m); got != "20261125-100000  taken Wed 25 Nov 2026 10:00 UTC  audit row 68" {
+		t.Fatalf("%q", got)
 	}
 }
 
