@@ -16,12 +16,12 @@ export async function slice3m1(page: Page, browser: Browser) {
   await expect(page.getByText("Add your mailing address")).toBeVisible();
   await gate(page, "admin email settings");
   await page.getByLabel("Where replies go").fill("not an address");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("region", { name: "Email" }).getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Check these, then try again")).toBeVisible();
   await gate(page, "admin email settings errors");
   await page.getByLabel("Church mailing address").fill("1234 W Main St, Boise, ID 83702");
   await page.getByLabel("Where replies go").fill("office@cloverdale.example");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("region", { name: "Email" }).getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
   await gate(page, "admin email settings saved");
 
