@@ -482,7 +482,7 @@ func TestAChurchBlockStopsOnlyAnnouncements(t *testing.T) {
 
 // R104: a hard bounce on the broadcast stream holds announcements and
 // reminders but not a sign-in link or a notice, and says so on both pages
-// in its own words.
+// in its own words; so does a spam complaint there.
 func TestABroadcastBounceHoldsOnlyBroadcastMail(t *testing.T) {
 	s := newSite(t)
 	admin, mel, ann, group := studyGroup(t, s)
@@ -508,6 +508,19 @@ func TestABroadcastBounceHoldsOnlyBroadcastMail(t *testing.T) {
 	}
 	page := admin.get("/admin/people/" + personUID(s, "ann@example.org")).body
 	if !strings.Contains(page, "Announcements and reminders bouncing since") || strings.Contains(page, "Email bouncing since") || !strings.Contains(page, "kind=bounce") {
+		t.Fatalf("the admin's page: %s", between(page, "<main", "</main>"))
+	}
+
+	// A spam complaint about an announcement: in its own words too.
+	s.hook(user, password, `{"RecordType":"SpamComplaint","MessageStream":"broadcast","ID":2,"Type":"SpamComplaint","MessageID":"m-2","Email":"mel@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`)
+	r = mel.get("/email")
+	if !strings.Contains(r.body, "Announcements and reminders to you are paused, because one was marked as spam. To get them again, ask an admin.") ||
+		strings.Contains(r.body, "Optional email to you is paused") || strings.Contains(r.body, "Turn them back on") {
+		t.Fatalf("his page: %s", between(r.body, "<main", "</main>"))
+	}
+	page = admin.get("/admin/people/" + personUID(s, "mel@example.org")).body
+	if !strings.Contains(page, "Marked an announcement or reminder as spam on Wed, Nov 25, 2026") || strings.Contains(page, "Marked our email as spam") ||
+		!strings.Contains(page, `/email/clear?kind=complaint"`) {
 		t.Fatalf("the admin's page: %s", between(page, "<main", "</main>"))
 	}
 }
