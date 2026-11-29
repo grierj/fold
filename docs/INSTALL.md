@@ -9,6 +9,16 @@ For a volunteer setting up their church's site. Allow about 15 minutes. You need
   (the one we suggest), or the name, port, username and password of a mail server that
   offers encryption.
 
+### Postmark
+
+In Postmark, make a server for the site. Then:
+
+- Under the server's API Tokens, copy its server token. Setup asks for it.
+- Under its Message Streams, open the broadcast stream (create a Broadcasts stream if there is
+  none; its id is usually `broadcast`). In its Settings, set Unsubscribe handling to None, so
+  the site's own unsubscribe link is used: Postmark's own would stop every announcement and
+  reminder at once (`docs/DECISIONS.md` R102). Setup checks it and says so if it is not None.
+
 ## 1. Point the domain at the server
 
 In your DNS, add an `A` record for the site's name with the server's IP address. It can

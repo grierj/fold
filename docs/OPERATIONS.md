@@ -220,6 +220,13 @@ usually `broadcast`. If you gave it another id, enter it under Admin, Settings, 
 broadcast stream". Each announcement carries its own unsubscribe link and headers. A church
 on SMTP sends announcements like every other email.
 
+Then, in Postmark, open the broadcast stream's Settings, and set Unsubscribe handling to None,
+so the site's own unsubscribe link is used (`docs/DECISIONS.md` R102). Postmark's own handling,
+its default, puts its link and headers in place of the site's, and one press of it stops every
+announcement and reminder to that person; with None, each email's own link turns off just its
+kind. Setup and Admin, Settings ask Postmark how the stream is set and say so if it is not
+None, or if they could not tell.
+
 A scheduled announcement still goes after a restore. One that was going out at the moment the
 backup was taken shows as failed for the people it had not reached; its author or an admin can
 try again for them.
@@ -395,9 +402,10 @@ Then:
   announcements and reminders. Sign-in links, account email and news that changes whether
   someone should show up still go. The person's page says "Marked our email as spam on" and the
   day, and the person's own Email settings page says their optional email is paused.
-- **An unsubscribe through Postmark's own link**, if Postmark adds one on the broadcast stream,
-  turns off the kind of email it was on, as the site's own unsubscribe link would; when Postmark
-  does not say which, it turns off messages from leaders. Only the person's own unsubscribe
+- **An unsubscribe through Postmark's own link**, which it adds on the broadcast stream until
+  that stream's Unsubscribe handling is None (see "Announcements"), turns off on the site the
+  kind of email it was on; when Postmark does not say which, messages from leaders. Postmark
+  itself then stops all broadcast mail to that address. Only the person's own unsubscribe
   turns a switch off; a suppression made by the church in Postmark is a bounce.
 - In the announcement composer, a person whose email bounces or who marked it as spam counts
   among those who "won't get this email", and the send and Try again leave them out. Leaders
