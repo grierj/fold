@@ -65,9 +65,10 @@ func (c *MarkPresent) Apply(tx *write.Tx) error {
 		return err
 	}
 	c.Guest = status == string(people.StatusGuest)
+	markable := policy.CanMarkPresent(status == string(people.StatusActive), answer)
 	query := `DELETE FROM attendance WHERE date_id = ? AND person_id = ?`
 	if c.Present {
-		if !policy.CanMarkPresent(status == string(people.StatusActive), answer) {
+		if !markable {
 			return write.ErrNotAllowed
 		}
 		query = `INSERT INTO attendance (date_id, person_id) VALUES (?, ?) ON CONFLICT DO NOTHING`
@@ -77,6 +78,11 @@ func (c *MarkPresent) Apply(tx *write.Tx) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		// Someone neither marked nor markable is not on the list: the page
+		// shows no name for them.
+		if !markable {
+			return write.ErrNotAllowed
+		}
 		return write.ErrNothing
 	}
 	tx.Subject(c.PersonUID)

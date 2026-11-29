@@ -83,6 +83,14 @@ func TestTakeAttendance(t *testing.T) {
 		t.Fatal("unmarking someone not marked")
 	}
 
+	// Someone waiting for an account is neither marked nor named.
+	s.Writer.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES ('paula', 'Paula Pending', 'paula@example.org', 'pending', 0, 0)`)
+	for _, present := range []string{"1", "0"} {
+		if h := mark("paula@example.org", present, true); strings.Contains(h.body, "Paula") || !strings.HasSuffix(h.header.Get("HX-Redirect"), "done=refused") {
+			t.Fatalf("someone pending, %s: %s %v", present, h.body, h.header)
+		}
+	}
+
 	// Someone who didn't answer is found by name and added.
 	found := lee.get(page + "?find=me")
 	if !strings.Contains(found.body, "Nell Newcomer") || strings.Contains(between(found.body, `id="add-h"`, "</section>"), "Mia Member") {
