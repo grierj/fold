@@ -245,7 +245,8 @@ When it is ready the page shows a Download button, and a notice arrives at the b
 administrator who asked can download it, and only within 24 hours; downloading it deletes it
 from the server, and every administrator is emailed who downloaded it (R83), whatever their
 email choices (within the usual five always-sent emails a day to one person). Nothing about it
-is ever a link in an email.
+is ever a link in an email. A download cut off part way has still used it up: ask for it again,
+after the hour if need be.
 
 While it waits, the zip is kept encrypted with the secret key in `exports/` in the data volume,
 beside `backups/` and never inside it, so no backup holds it; the hourly cleanup deletes one
@@ -418,6 +419,9 @@ the change (14 nights on the server, longer for copies kept elsewhere). Restorin
 those backups needs it: set it as `SECRET_KEY_PREVIOUS` first. A restore refuses a backup
 whose mail settings or authenticator app secrets open with neither key, rather than leave the site
 unable to send sign-in links or open its admin pages.
+
+A download of the church's data still waiting when `SECRET_KEY_PREVIOUS` is removed no longer
+opens; its page says it has gone, and the administrator asks for it again.
 
 Anyone in the middle of filling in a form sees "That page was out of date" once. Nobody is
 signed out. Each use of the key (form tokens, saved settings, emails waiting to go, the
