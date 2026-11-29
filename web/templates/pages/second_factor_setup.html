@@ -30,7 +30,7 @@
   <form class="mt-4" method="post" action="/second-factor/setup">
     {{template "csrf" .}}
     {{template "hidden" (hidden "next" .Data.Next)}}
-    {{template "button" (button "ghost" "Start again with a new code")}}
+    {{template "button" (button "ghost" "Start again with a new QR code")}}
   </form>
   {{end}}
 </div>{{end}}

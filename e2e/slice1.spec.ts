@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
-import { latestLink, signIn } from "./session";
+import { latestLink, signInAdmin } from "./session";
 
 // Slice 1 pages through the gates. Runs after slice0.spec.ts, on the same
 // site: the church is set up and Pat is its first admin.
@@ -32,7 +32,7 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await expect(visitor.getByRole("heading", { name: "Thanks for asking" })).toBeVisible();
   await gate(visitor, "request sent");
 
-  await signIn(page, admin);
+  await signInAdmin(page, admin);
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Pat Admin$/ })).toBeVisible();
   await expect(page.locator(".site-nav .badge")).toHaveText(/1/);
   await page.goto("/notices");

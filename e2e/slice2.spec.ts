@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
-import { signIn } from "./session";
+import { signInAdmin } from "./session";
 import { milestone1b } from "./slice2b";
 import { milestone2a } from "./slice2c";
 import { milestone2b } from "./slice2d";
@@ -12,6 +12,7 @@ import { slice3m2 } from "./slice3b";
 import { slice3m3 } from "./slice3c";
 import { slice3m4 } from "./slice3d";
 import { slice4m1 } from "./slice4a";
+import { slice4m2 } from "./slice4b";
 
 // Slice 2, milestone 1a: events and dates through the gates. Runs after
 // slice1.spec.ts on the same site: Pat, an admin, co-leads Sam's
@@ -41,7 +42,7 @@ function springForward(): string {
 test("scheduling, the event and date pages, and the series edit, through the gates", async ({ page, browser }) => {
   test.setTimeout(600_000);
   await watchCSP(page);
-  await signIn(page, admin);
+  await signInAdmin(page, admin);
 
   await page.goto("/groups");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
@@ -135,4 +136,5 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await slice3m3(page);
   await slice3m4(page);
   await slice4m1(page, browser);
+  await slice4m2(page, browser);
 });
