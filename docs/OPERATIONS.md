@@ -240,7 +240,7 @@ gives their authenticator app's code again if it was more than a few minutes ago
 puts the zip together in the background: people (with their status and whether each is an
 administrator), groups, memberships, events, dates (with visitor counts), RSVPs and attendance.
 Deleted groups and events are left out, and so are video links, which can hold a meeting's
-passcode. It never holds sign-in links, sessions, authenticator secrets, mail settings or the
+passcode. Deleted people are not in `people.csv`, nor anywhere else in it. It never holds sign-in links, sessions, authenticator secrets, mail settings or the
 audit log. Once an hour for the whole church; a second press while it is being put together, or
 once it is ready, just shows the page. It is put together only while the administrator who
 asked is still signed in, in that browser, with their code given within 15 minutes; otherwise
@@ -296,7 +296,9 @@ remembered browsers, calendar feed, email choices, unsubscribe links, bounce rec
 reminders, invitations to them, a change of email waiting, and mail waiting to go to them.
 Open invitations they sent are cancelled, and so are announcements they scheduled. Every
 import preview not yet confirmed, and every download of the church's data waiting, is deleted
-too, since any of them may hold the person. If the office email or where replies go (Admin,
+too, since any of them may hold the person; if that fails, the hourly cleanup tries again, and
+the site will not start until it has. One being put together at that moment is put together
+again afterwards. If the office email or where replies go (Admin,
 Settings) was their address, it is cleared, and every administrator is told at the bell to give
 it a new one.
 
