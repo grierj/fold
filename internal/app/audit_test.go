@@ -1,0 +1,648 @@
+package app_test
+
+import (
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"fold/internal/audit"
+	"fold/internal/auditreq"
+	"fold/internal/backup"
+	"fold/internal/policy"
+	"fold/internal/write"
+)
+
+const auditPage = "/admin/audit"
+
+func (s *site) office(addr string) {
+	s.t.Helper()
+	if _, err := s.Writer.Exec(`INSERT INTO settings (key, value, updated_at) VALUES ('church.office_email', ?, 0)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, addr); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// twoAdmins is a church with two admins, Pat and Ann, each having just
+// given their code, an office email, and Mia, a member.
+func twoAdmins(t *testing.T) (*site, *browser, *browser) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	ann := s.admin(pat, "Ann Admin", "ann@example.org")
+	ann.setUpSecondFactor("ann@example.org")
+	s.member("Mia Member", "mia@example.org")
+	s.office("office@cloverdale.example")
+	s.work()
+	return s, pat, ann
+}
+
+func (s *site) newestRequest() (uid, state string) {
+	s.Writer.QueryRow(`SELECT uid, state FROM audit_requests ORDER BY id DESC LIMIT 1`).Scan(&uid, &state)
+	return uid, state
+}
+
+func (s *site) releases() []string {
+	entries, _ := os.ReadDir(filepath.Join(s.Dir, "audit-releases"))
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+// mailed is who was emailed a subject, sorted.
+func (s *site) mailed(subject string) []string {
+	var out []string
+	for _, m := range s.outbox.All() {
+		if strings.Contains(m.Subject, subject) {
+			out = append(out, m.To)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+type releaseLine struct {
+	Seq      int64  `json:"seq"`
+	At       int64  `json:"at"`
+	Action   string `json:"action"`
+	Actor    string `json:"actor"`
+	Subjects string `json:"subjects"`
+	Details  string `json:"details"`
+	Format   int    `json:"format"`
+	Text     string `json:"text"`
+	Prev     string `json:"prev_hash"`
+	Hash     string `json:"hash"`
+}
+
+type releaseHead struct {
+	Report struct {
+		Request, Purpose, Scope, Person, AskedBy string
+		Rows                                     int
+		Chain                                    struct {
+			Intact     bool
+			Checked    int64 `json:"rows_checked"`
+			BrokenAt   int64 `json:"broken_at"`
+			Problem    string
+			Checkpoint audit.Checkpoint
+		}
+		Hashing string
+	} `json:"report"`
+}
+
+// hashOf recomputes a row's hash from the words the file gives for it, so
+// the test holds those words true.
+func hashOf(l releaseLine) string {
+	h := sha256.New()
+	field := func(b []byte) {
+		h.Write(binary.AppendUvarint(nil, uint64(len(b))))
+		h.Write(b)
+	}
+	prev, _ := hex.DecodeString(l.Prev)
+	for _, f := range []string{"audit-format-" + strconv.Itoa(l.Format), strconv.FormatInt(l.Seq, 10), strconv.FormatInt(l.At, 10), l.Action, l.Actor, l.Subjects, l.Details} {
+		field([]byte(f))
+	}
+	if l.Format == 2 {
+		field([]byte(l.Text))
+	}
+	field(prev)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// parseRelease reads a downloaded release: its report, then its rows, and
+// which of them do not match their own hash.
+func parseRelease(t *testing.T, r resp) (releaseHead, []releaseLine, []int64) {
+	t.Helper()
+	if r.status != http.StatusOK || r.header.Get("Content-Disposition") != `attachment; filename="fold-audit-log.jsonl"` {
+		t.Fatalf("not the release: %d %q %s", r.status, r.header.Get("Content-Disposition"), r.body)
+	}
+	sc := bufio.NewScanner(strings.NewReader(r.body))
+	sc.Buffer(nil, 1<<24)
+	var head releaseHead
+	var rows []releaseLine
+	var bad []int64
+	for i := 0; sc.Scan(); i++ {
+		if i == 0 {
+			if err := json.Unmarshal(sc.Bytes(), &head); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		var l releaseLine
+		if err := json.Unmarshal(sc.Bytes(), &l); err != nil {
+			t.Fatal(err)
+		}
+		if hashOf(l) != l.Hash {
+			bad = append(bad, l.Seq)
+		}
+		rows = append(rows, l)
+	}
+	if head.Report.Rows != len(rows) || !strings.Contains(head.Report.Hashing, "SHA-256") {
+		t.Fatalf("the report says %d rows of %d: %+v", head.Report.Rows, len(rows), head.Report)
+	}
+	return head, rows, bad
+}
+
+func seqs(rows []releaseLine) []int64 {
+	var out []int64
+	for _, l := range rows {
+		out = append(out, l.Seq)
+	}
+	return out
+}
+
+func (s *site) seqsWhere(where string, args ...any) []int64 {
+	s.t.Helper()
+	rows, err := s.Writer.Query(`SELECT seq FROM audit_log WHERE `+where+` ORDER BY seq`, args...)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var n int64
+		rows.Scan(&n)
+		out = append(out, n)
+	}
+	return out
+}
+
+// P17, R6, R79: asking needs the office email and a code given just now,
+// checked by the command too; it emails every admin and the office at once
+// whatever their switches, is in the log, and puts a notice on every admin
+// page for 30 days. One request at a time, one a day for each admin. The
+// asker cannot approve their own; another admin does, with their code just
+// given; the asker alone downloads the release, once, by POST, and it holds
+// exactly the rows about the person asked about.
+func TestAskingForTheAuditLog(t *testing.T) {
+	s, pat, ann := twoAdmins(t)
+	mia := s.sessionFor("mia@example.org")
+	if r := mia.get(auditPage); r.status != http.StatusNotFound {
+		t.Fatalf("a member sees the ask page: %d", r.status)
+	}
+	if r := mia.post("/profile", auditPage, url.Values{"purpose": {"legal"}, "scope": {"all"}}); r.status != http.StatusNotFound {
+		t.Fatalf("a member asks: %d", r.status)
+	}
+	if p := pat.get("/admin/settings"); !strings.Contains(p.body, `href="/admin/audit"`) {
+		t.Fatal("settings does not lead to it")
+	}
+
+	// R79: without the office email it says to set it first.
+	s.office("")
+	form := url.Values{"purpose": {policy.AuditSafeguarding}, "scope": {policy.AuditPerson}, "person": {s.uidOf("mia@example.org")}}
+	if p := pat.get(auditPage); !strings.Contains(p.body, "First, add the church office&#39;s email") || strings.Contains(p.body, `name="purpose"`) {
+		t.Fatalf("no office email: %s", between(p.body, "<main", "</main>"))
+	}
+	if r := pat.post(auditPage, auditPage, form); r.status != http.StatusConflict || s.Count(t, `SELECT count(*) FROM audit_requests`) != 0 {
+		t.Fatalf("asked without an office email: %d", r.status)
+	}
+	s.office("office@cloverdale.example")
+
+	// A code given a while ago is asked for again: by the page, the post,
+	// and the command itself.
+	s.Clock.Advance(policy.FreshCodeFor)
+	if p := pat.get(auditPage); !strings.Contains(p.body, "Enter your code") || strings.Contains(p.body, `name="purpose"`) {
+		t.Fatal("a stale code is offered the form")
+	}
+	if r := pat.post(auditPage, auditPage, form); r.status != http.StatusSeeOther || !strings.HasPrefix(r.header.Get("Location"), "/second-factor?next=") {
+		t.Fatalf("a stale code: %d %s", r.status, r.header.Get("Location"))
+	}
+	if err := s.Exec.Run(context.Background(), sessionOf(pat), &auditreq.Ask{Purpose: policy.AuditLegal, Scope: policy.AuditAll}); !errors.Is(err, write.ErrStaleCode) {
+		t.Fatalf("the ask with a stale code: %v", err)
+	}
+	pat.giveCode("pat@cloverdale.example")
+	ann.giveCode("ann@example.org")
+	if r := pat.post(auditPage, auditPage, url.Values{"scope": {policy.AuditPerson}}); r.status != http.StatusUnprocessableEntity ||
+		!strings.Contains(r.body, "Choose why you&#39;re asking.") || !strings.Contains(r.body, "Choose the person.") {
+		t.Fatalf("a form missing its choices: %d", r.status)
+	}
+
+	// Every switch off, for both admins: the asking still emails them.
+	s.Writer.Exec(`INSERT INTO mail_off (person_id, kind) SELECT p.id, k.kind FROM people p,
+		(SELECT 'group' kind UNION SELECT 'event' UNION SELECT 'leaders' UNION SELECT 'admin' UNION SELECT 'all') k WHERE p.is_admin = 1`)
+	s.work()
+	before := len(s.outbox.All())
+	r := pat.post(auditPage, auditPage, form)
+	uid, state := s.newestRequest()
+	if r.status != http.StatusSeeOther || r.header.Get("Location") != auditPage+"/"+uid || state != policy.AuditOpen {
+		t.Fatalf("ask: %d %s, %s", r.status, r.header.Get("Location"), state)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'audit.asked' AND actor = ? AND subjects LIKE '%' || ? || '%' AND subjects LIKE '%' || ? || '%'
+		AND details LIKE '%"purpose":"safeguarding"%' AND details LIKE '%"scope":"person"%'`, s.uidOf("pat@cloverdale.example"), s.uidOf("mia@example.org"), uid); n != 1 {
+		t.Fatalf("the ask is not in the log: %s", s.dump("audit_log"))
+	}
+	s.work()
+	if got := s.mailed("Someone asked to open the audit log"); !slices.Equal(got, []string{"ann@example.org", "office@cloverdale.example", "pat@cloverdale.example"}) ||
+		len(s.outbox.All()) != before+3 {
+		t.Fatalf("emailed %v", got)
+	}
+	m, _ := s.outbox.LatestTo("office@cloverdale.example")
+	for _, want := range []string{"Pat Admin asked to open the church's sealed audit log on ", "for a safeguarding concern", "the entries about Mia Member", "another administrator approves it within 7 days"} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("the email lacks %q: %s", want, m.Text)
+		}
+	}
+	if strings.Contains(m.Text, "/admin/audit/") {
+		t.Error("the office's email links to an admin page")
+	}
+	if p := ann.get("/notices"); !strings.Contains(p.body, "Pat Admin asked to open the church&#39;s sealed audit log") {
+		t.Fatal("the bell does not say so")
+	}
+	banner := regexp.MustCompile(`Pat Admin asked for the audit log on \w{3}, \w{3} \d+ \(a safeguarding concern\)\.`)
+	for _, page := range []string{"/admin/requests", "/admin/people", "/admin/settings", auditPage + "/" + uid} {
+		if p := ann.get(page); !banner.MatchString(p.body) {
+			t.Fatalf("%s carries no notice", page)
+		}
+	}
+	if p := mia.get("/"); strings.Contains(p.body, "asked for the audit log") {
+		t.Fatal("a member sees the notice")
+	}
+
+	// One request at a time, church-wide.
+	if p := ann.get(auditPage); !strings.Contains(p.body, "A request is already under way") || !strings.Contains(p.body, auditPage+"/"+uid) {
+		t.Fatal("the page does not say one is under way")
+	}
+	if r := ann.post(auditPage, auditPage, url.Values{"purpose": {"legal"}, "scope": {"all"}}); r.status != http.StatusConflict || s.Count(t, `SELECT count(*) FROM audit_requests`) != 1 {
+		t.Fatalf("a second request while one is open: %d", r.status)
+	}
+
+	// The asker cannot approve their own.
+	page := auditPage + "/" + uid
+	if p := pat.get(page); strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, "Withdraw the request") {
+		t.Fatal("the asker is offered the approval")
+	}
+	if r := pat.post(page, page+"/approve", nil); r.status != http.StatusConflict || !strings.Contains(r.body, "moved on") {
+		t.Fatalf("the asker approves: %d", r.status)
+	}
+	if err := s.Exec.Run(context.Background(), sessionOf(pat), auditreq.Move{UID: uid, To: policy.AuditApproved}); !errors.Is(err, write.ErrNotAllowed) {
+		t.Fatalf("the asker's own approval: %v", err)
+	}
+	if p := ann.get(page); !strings.Contains(p.body, `action="/admin/audit/`+uid+`/approve"`) || !strings.Contains(p.body, `/refuse"`) {
+		t.Fatalf("another admin is not offered the decision: %s", between(p.body, "<main", "</main>"))
+	}
+	s.Clock.Advance(policy.FreshCodeFor)
+	if p := ann.get(page); strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, "Enter your code") {
+		t.Fatal("a stale code is offered the approval")
+	}
+	if r := ann.post(page, page+"/approve", nil); r.status != http.StatusSeeOther || !strings.HasPrefix(r.header.Get("Location"), "/second-factor?next=") {
+		t.Fatalf("an approval with a stale code: %d", r.status)
+	}
+	if err := s.Exec.Run(context.Background(), sessionOf(ann), auditreq.Move{UID: uid, To: policy.AuditApproved}); !errors.Is(err, write.ErrStaleCode) {
+		t.Fatalf("the approval with a stale code: %v", err)
+	}
+	if _, state := s.newestRequest(); state != policy.AuditOpen || len(s.releases()) != 0 {
+		t.Fatalf("released without an approval: %s", state)
+	}
+	ann.giveCode("ann@example.org")
+	if r := ann.post(page, page+"/approve", nil); r.status != http.StatusSeeOther {
+		t.Fatalf("approve: %d %s", r.status, r.body)
+	}
+	cut := s.Count(t, `SELECT max(seq) FROM audit_log`)
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.releases()) != 1 {
+		t.Fatalf("approved, not released: %s %v", state, s.releases())
+	}
+	if got := s.mailed("was approved"); !slices.Equal(got, []string{"ann@example.org", "office@cloverdale.example", "pat@cloverdale.example"}) {
+		t.Fatalf("the approval emailed %v", got)
+	}
+
+	// Sealed on disk, in its own folder, which no backup holds.
+	raw, _ := os.ReadFile(filepath.Join(s.Dir, "audit-releases", s.releases()[0]))
+	if strings.Contains(string(raw), "report") || strings.Contains(string(raw), "audit.asked") {
+		t.Fatal("the file on disk is not sealed")
+	}
+	if _, err := backup.Take(context.Background(), s.Exec, s.Dir); err != nil {
+		t.Fatal(err)
+	}
+	backups, _ := os.ReadDir(backup.Dir(s.Dir))
+	for _, b := range backups {
+		if !strings.HasSuffix(b.Name(), ".db") && !strings.HasSuffix(b.Name(), ".json") {
+			t.Fatalf("a backup holds %s", b.Name())
+		}
+	}
+	if p := pat.get("/notices"); !strings.Contains(p.body, "The audit log entries you asked for are ready.") {
+		t.Fatal("the asker is not told it's ready")
+	}
+
+	// The asker alone downloads it, by POST, once, with a code just given.
+	if p := ann.get(page); strings.Contains(p.body, `/download"`) {
+		t.Fatal("another admin is offered the download")
+	}
+	if r := ann.post(page, page+"/download", nil); r.status != http.StatusConflict {
+		t.Fatalf("another admin downloads: %d", r.status)
+	}
+	if r := pat.get(page + "/download"); r.status != http.StatusNotFound || len(s.releases()) != 1 {
+		t.Fatalf("a GET downloads: %d", r.status)
+	}
+	s.Clock.Advance(policy.FreshCodeFor)
+	if err := s.Exec.Run(context.Background(), sessionOf(pat), &auditreq.Download{Store: auditreq.NewStore(s.Dir, s.Keys), UID: uid}); !errors.Is(err, write.ErrStaleCode) {
+		t.Fatalf("the download with a stale code: %v", err)
+	}
+	pat.giveCode("pat@cloverdale.example")
+	if p := pat.get(page); !strings.Contains(p.body, `action="/admin/audit/`+uid+`/download"`) {
+		t.Fatal("the asker is not offered the download")
+	}
+	head, rows, bad := parseRelease(t, pat.post(page, page+"/download", nil))
+	mine := s.uidOf("mia@example.org")
+	want := s.seqsWhere(`seq <= ? AND (actor = ? OR subjects LIKE '%"' || ? || '"%')`, cut, mine, mine)
+	if len(want) < 2 || !slices.Equal(seqs(rows), want) || len(bad) != 0 {
+		t.Fatalf("rows %v, want %v", seqs(rows), want)
+	}
+	for _, l := range rows {
+		if l.Actor != mine && !strings.Contains(l.Subjects, `"`+mine+`"`) {
+			t.Errorf("row %d is not about Mia", l.Seq)
+		}
+	}
+	if !head.Report.Chain.Intact || head.Report.Chain.Checked < int64(cut) || head.Report.Chain.Checkpoint.Seq != head.Report.Chain.Checked ||
+		head.Report.Person != mine || head.Report.Request != uid || head.Report.Purpose != policy.AuditSafeguarding {
+		t.Fatalf("the report: %+v", head.Report)
+	}
+	if len(s.releases()) != 0 {
+		t.Fatalf("still on disk after its download: %v", s.releases())
+	}
+	if r := pat.post(page, page+"/download", nil); r.status != http.StatusConflict || !strings.Contains(r.body, "moved on") {
+		t.Fatalf("a second download: %d", r.status)
+	}
+	s.work()
+	if got := s.mailed("The audit log was downloaded"); !slices.Equal(got, []string{"ann@example.org", "office@cloverdale.example", "pat@cloverdale.example"}) {
+		t.Fatalf("the download emailed %v", got)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action IN ('audit.approved', 'audit.released', 'audit.downloaded') AND subjects LIKE '%' || ? || '%'`, uid); n != 3 {
+		t.Fatalf("%d audit rows for its steps", n)
+	}
+	if p := ann.get("/notices"); !strings.Contains(p.body, "Pat Admin downloaded the entries about Mia Member") {
+		t.Fatal("the bell does not tell of the download")
+	}
+
+	// One a day for each admin; the notice stays 30 days from the ask.
+	if p := pat.get(auditPage); !strings.Contains(p.body, "You asked in the last day") {
+		t.Fatal("the daily limit is not shown")
+	}
+	if r := pat.post(auditPage, auditPage, url.Values{"purpose": {"legal"}, "scope": {"all"}}); r.status != http.StatusConflict {
+		t.Fatalf("a second ask in a day: %d", r.status)
+	}
+	asked := time.Unix(int64(s.Count(t, `SELECT created_at FROM audit_requests WHERE uid = ?`, uid)), 0)
+	s.Clock.Set(asked.Add(policy.AuditBanner - time.Minute))
+	ann = s.sessionFor("ann@example.org")
+	ann.giveCode("ann@example.org")
+	if p := ann.get("/admin/requests"); !banner.MatchString(p.body) {
+		t.Fatal("the notice is gone before 30 days")
+	}
+	s.Clock.Set(asked.Add(policy.AuditBanner))
+	if p := ann.get("/admin/requests"); strings.Contains(p.body, "asked for the audit log") {
+		t.Fatal("the notice stays past 30 days")
+	}
+	if p := ann.get(auditPage); !strings.Contains(p.body, `name="purpose"`) {
+		t.Fatal("asking again is not offered")
+	}
+}
+
+// Another admin refuses; the asker withdraws; a request nobody decides
+// lapses after 7 days. Each is in the log and emails every admin and the
+// office. An admin a request is about cannot decide it.
+func TestRefusedWithdrawnAndLapsed(t *testing.T) {
+	s, pat, ann := twoAdmins(t)
+	all := []string{"ann@example.org", "office@cloverdale.example", "pat@cloverdale.example"}
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
+	uid, _ := s.newestRequest()
+	page := auditPage + "/" + uid
+	if r := ann.post(page, page+"/refuse", nil); r.status != http.StatusSeeOther {
+		t.Fatalf("refuse: %d", r.status)
+	}
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditRefused || len(s.releases()) != 0 || !slices.Equal(s.mailed("was refused"), all) {
+		t.Fatalf("refused: %s %v %v", state, s.releases(), s.mailed("was refused"))
+	}
+	if p := pat.get(page); !strings.Contains(p.body, "Ann Admin refused Pat Admin&#39;s request") || strings.Contains(p.body, "Withdraw") {
+		t.Fatal("the page does not say it was refused")
+	}
+
+	s.Clock.Advance(policy.AuditAskEvery)
+	pat, ann = s.sessionFor("pat@cloverdale.example"), s.sessionFor("ann@example.org")
+	pat.giveCode("pat@cloverdale.example")
+	ann.giveCode("ann@example.org")
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditSecurity}, "scope": {policy.AuditAll}})
+	uid, _ = s.newestRequest()
+	page = auditPage + "/" + uid
+	s.Clock.Advance(policy.FreshCodeFor) // withdrawing needs no code given just now
+	if r := ann.post(page, page+"/withdraw", nil); r.status != http.StatusConflict {
+		t.Fatalf("another admin withdraws it: %d", r.status)
+	}
+	if r := pat.post(page, page+"/withdraw", nil); r.status != http.StatusSeeOther {
+		t.Fatalf("withdraw: %d", r.status)
+	}
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditWithdrawn || !slices.Equal(s.mailed("was withdrawn"), all) {
+		t.Fatalf("withdrawn: %s %v", state, s.mailed("was withdrawn"))
+	}
+
+	// Ann asks about Pat: Pat, the only other admin, may not decide it, so
+	// it lapses.
+	ann.giveCode("ann@example.org")
+	ann.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditSafeguarding}, "scope": {policy.AuditPerson}, "person": {s.uidOf("pat@cloverdale.example")}})
+	uid, _ = s.newestRequest()
+	page = auditPage + "/" + uid
+	pat.giveCode("pat@cloverdale.example")
+	if p := pat.get(page); strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, "it lapses on") {
+		t.Fatal("the admin it is about is offered the decision")
+	}
+	if r := pat.post(page, page+"/approve", nil); r.status != http.StatusConflict {
+		t.Fatalf("the admin it is about approves: %d", r.status)
+	}
+	asked := time.Unix(int64(s.Count(t, `SELECT created_at FROM audit_requests WHERE uid = ?`, uid)), 0)
+	s.Clock.Set(asked.Add(policy.AuditLapse - time.Minute))
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditOpen {
+		t.Fatalf("lapsed early: %s", state)
+	}
+	s.Clock.Set(asked.Add(policy.AuditLapse))
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditLapsed || !slices.Equal(s.mailed("lapsed"), all) || len(s.releases()) != 0 {
+		t.Fatalf("lapsed: %s %v", state, s.mailed("lapsed"))
+	}
+	for _, action := range []string{"audit.refused", "audit.withdrawn", "audit.lapsed"} {
+		if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = ?`, action); n != 1 {
+			t.Errorf("%d %s rows", n, action)
+		}
+	}
+}
+
+// R16, R17: with one admin, every leader of an approved, active group but
+// the asker is emailed too, and the log is released only once those emails
+// have gone; with no such leader it is refused, office email or not.
+func TestALoneAdminsRequest(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.office("office@cloverdale.example")
+	s.approvedGroup(pat, pat, "Pat's Group")
+	form := url.Values{"purpose": {policy.AuditSecurity}, "scope": {policy.AuditAll}}
+	if p := pat.get(auditPage); !strings.Contains(p.body, "First, the church needs a second administrator") {
+		t.Fatalf("a lone admin who leads every group: %s", between(p.body, "<main", "</main>"))
+	}
+	s.work()
+	before := len(s.outbox.All())
+	if r := pat.post(auditPage, auditPage, form); r.status != http.StatusConflict || s.Count(t, `SELECT count(*) FROM audit_requests`) != 0 {
+		t.Fatalf("asked with nobody else to tell: %d", r.status)
+	}
+	s.work()
+	if len(s.outbox.All()) != before {
+		t.Fatal("a refused request emailed someone")
+	}
+
+	lee := s.member("Lee Leader", "lee@example.org")
+	s.approvedGroup(pat, lee, "Supper Club")
+	pending := s.member("Pam Pending", "pam@example.org")
+	s.start(pending, "Not Yet", "church")
+	s.member("Mia Member", "mia@example.org")
+	s.work()
+	if r := pat.post(auditPage, auditPage, form); r.status != http.StatusSeeOther {
+		t.Fatalf("ask: %d %s", r.status, r.body)
+	}
+	uid, _ := s.newestRequest()
+	page := auditPage + "/" + uid
+	// Lee's email is the last queued; it waits an hour, as a retry would.
+	s.Writer.Exec(`UPDATE jobs SET run_at = run_at + 3600 WHERE id = (SELECT max(id) FROM jobs WHERE kind = 'mail.audit')`)
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditOpen || len(s.releases()) != 0 || len(s.mailed("Someone asked")) != 2 {
+		t.Fatalf("released before Lee was emailed: %s %v", state, s.mailed("Someone asked"))
+	}
+	if p := pat.get(page); !strings.Contains(p.body, "every group leader are being emailed") || strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, `hx-trigger="every 3s"`) {
+		t.Fatalf("while its emails go: %s", between(p.body, "<main", "</main>"))
+	}
+	s.Clock.Advance(time.Hour)
+	s.work()
+	s.Clock.Advance(time.Minute) // the job looks again each minute
+	s.work()
+	if got := s.mailed("Someone asked"); !slices.Equal(got, []string{"lee@example.org", "office@cloverdale.example", "pat@cloverdale.example"}) {
+		t.Fatalf("emailed %v", got)
+	}
+	m, _ := s.outbox.LatestTo("lee@example.org")
+	if !strings.Contains(m.Text, "They're the only administrator, so every leader of an active group is told too") || strings.Contains(m.Text, "/admin/") {
+		t.Fatalf("Lee's email: %s", m.Text)
+	}
+	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.releases()) != 1 {
+		t.Fatalf("not released once the emails went: %s", state)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'audit.released' AND details LIKE '%"intact":"true"%'`); n != 1 {
+		t.Fatalf("the release's row: %s", s.dump("audit_log"))
+	}
+	cut := s.Count(t, `SELECT max(seq) FROM audit_log WHERE action <> 'audit.released'`)
+	pat.giveCode("pat@cloverdale.example")
+	head, rows, bad := parseRelease(t, pat.post(page, page+"/download", nil))
+	if !slices.Equal(seqs(rows), s.seqsWhere(`seq <= ?`, cut)) || len(bad) != 0 || !head.Report.Chain.Intact || head.Report.Scope != policy.AuditAll {
+		t.Fatalf("everything: %v, %+v", seqs(rows), head.Report)
+	}
+}
+
+// The chain report says broken when a row was changed behind the log's
+// back; a range of dates holds just those days' rows; a release nobody
+// downloads is deleted at 24 hours.
+func TestReleaseReportsATamperedChainAndExpires(t *testing.T) {
+	s, _, _ := twoAdmins(t)
+	first := s.Count(t, `SELECT max(at) FROM audit_log`)
+	s.Clock.Advance(48 * time.Hour)
+	s.work()
+	pat, ann := s.sessionFor("pat@cloverdale.example"), s.sessionFor("ann@example.org")
+	pat.giveCode("pat@cloverdale.example")
+	ann.giveCode("ann@example.org")
+	day := time.Unix(int64(first), 0).In(boise).Format("2006-01-02")
+	if r := pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditDates}, "from": {"2026-13-01"}, "to": {day}}); r.status != http.StatusUnprocessableEntity ||
+		!strings.Contains(r.body, "Enter the first day.") {
+		t.Fatalf("a day that isn't one: %d", r.status)
+	}
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditDates}, "from": {day}, "to": {day}})
+	uid, _ := s.newestRequest()
+	page := auditPage + "/" + uid
+	if _, err := s.Writer.Exec(`DROP TRIGGER audit_log_no_update`); err != nil {
+		t.Fatal(err)
+	}
+	s.Writer.Exec(`UPDATE audit_log SET details = '{"changed":"yes"}' WHERE seq = 3`)
+	ann.post(page, page+"/approve", nil)
+	s.work()
+	start, _ := time.ParseInLocation("2006-01-02", day, boise)
+	want := s.seqsWhere(`at >= ? AND at < ?`, start.Unix(), start.AddDate(0, 0, 1).Unix())
+	files := s.releases()
+	head, rows, bad := parseRelease(t, pat.post(page, page+"/download", nil))
+	if c := head.Report.Chain; c.Intact || c.BrokenAt != 3 || !strings.Contains(c.Problem, "changed") || !slices.Equal(bad, []int64{3}) {
+		t.Fatalf("a changed row is not reported: %+v", c)
+	}
+	if !slices.Equal(seqs(rows), want) || len(want) == 0 {
+		t.Fatalf("rows %v, want %v", seqs(rows), want)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'audit.released' AND details LIKE '%"intact":"false"%'`); n != 1 || len(files) != 1 {
+		t.Fatal("the release's row does not say the chain was broken")
+	}
+
+	// The next one waits its 24 hours, then is deleted, and expires.
+	s.Clock.Advance(policy.AuditAskEvery)
+	ann = s.sessionFor("ann@example.org")
+	ann.giveCode("ann@example.org")
+	ann.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
+	uid, _ = s.newestRequest()
+	pat = s.sessionFor("pat@cloverdale.example")
+	pat.giveCode("pat@cloverdale.example")
+	pat.post(auditPage+"/"+uid, auditPage+"/"+uid+"/approve", nil)
+	s.work()
+	if len(s.releases()) != 1 {
+		t.Fatalf("not released: %v", s.releases())
+	}
+	os.WriteFile(filepath.Join(s.Dir, "audit-releases", "stray"), []byte("x"), 0o600)
+	s.Clock.Advance(policy.AuditKept)
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditExpired || len(s.releases()) != 0 {
+		t.Fatalf("past its day: %s %v", state, s.releases())
+	}
+	ann = s.sessionFor("ann@example.org")
+	ann.giveCode("ann@example.org")
+	if r := ann.post(auditPage+"/"+uid, auditPage+"/"+uid+"/download", nil); r.status != http.StatusConflict {
+		t.Fatalf("downloaded past its day: %d", r.status)
+	}
+	if p := ann.get(auditPage + "/" + uid); !strings.Contains(p.body, "wasn&#39;t downloaded within 24 hours") {
+		t.Fatal("the page does not say it expired")
+	}
+}
+
+// docs/HAZARDS.md section 9: no GET of the request's routes changes
+// anything, whoever opens it.
+func TestAuditGETsChangeNothing(t *testing.T) {
+	s, pat, ann := twoAdmins(t)
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
+	uid, _ := s.newestRequest()
+	src, err := os.ReadFile("routes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var paths []string
+	for _, m := range regexp.MustCompile(`"(?:GET|POST) "\+auditPath(\+"[^"]*")?`).FindAllStringSubmatch(string(src), -1) {
+		paths = append(paths, auditPage+strings.ReplaceAll(strings.Trim(m[1], `+"`), "{uid}", uid))
+	}
+	if len(paths) != 7 {
+		t.Fatalf("found %d routes: %v", len(paths), paths)
+	}
+	state := func() string {
+		return s.dump("audit_requests") + strconv.Itoa(s.Count(t, `SELECT count(*) FROM audit_log`)) + strconv.Itoa(s.Count(t, `SELECT count(*) FROM jobs`))
+	}
+	s.work()
+	before := state()
+	for _, b := range []*browser{pat, ann, s.sessionFor("mia@example.org")} {
+		for _, p := range paths {
+			b.get(p)
+		}
+	}
+	if after := state(); after != before {
+		t.Fatalf("a GET changed something:\n%s\n%s", before, after)
+	}
+}

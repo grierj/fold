@@ -106,7 +106,8 @@ type page struct {
 	Product string
 	Church  string
 	Viewer  *viewerInfo
-	Unread  int // the bell's count
+	Unread  int      // the bell's count
+	Asked   []Notice // admin pages: requests for the audit log in the last 30 days
 	CSRF    string
 	Data    any
 }

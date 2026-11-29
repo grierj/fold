@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"fold/internal/accounts"
+	"fold/internal/auditreq"
 	"fold/internal/clock"
 	"fold/internal/db"
 	"fold/internal/export"
@@ -55,6 +56,7 @@ type App struct {
 	origin string
 
 	exports export.Store // the church's data, waiting for its download
+	audits  auditreq.Store
 	erased  accounts.ErasedList
 }
 
@@ -116,7 +118,7 @@ func New(cfg Config, d Deps) (*App, error) {
 	}
 	c := d.Clock
 	a := &App{cfg: cfg, reader: d.Reader, exec: d.Exec, queue: d.Queue, keys: d.Keys, clock: c, log: d.Log,
-		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys), erased: accounts.ErasedListIn(d.DataDir),
+		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys), audits: auditreq.NewStore(d.DataDir, d.Keys), erased: accounts.ErasedListIn(d.DataDir),
 		origin: cfg.SiteURL.Scheme + "://" + cfg.SiteURL.Host,
 		limits: limits{
 			signinPair:    ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),

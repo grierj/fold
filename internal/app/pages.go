@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"fold/internal/auditreq"
 	"fold/internal/httpx"
 	"fold/internal/keys"
 	"fold/internal/policy"
@@ -70,8 +71,18 @@ func (a *App) adminPage(w http.ResponseWriter, r *http.Request, extra func(q *sq
 			return err
 		}
 		admin = f.session != nil && policy.IsAdmin(f.session.Person.Policy())
-		if !admin || extra == nil {
+		if !admin {
 			return nil
+		}
+		// P17: every admin page says the log was asked for, for 30 days.
+		now := a.clock.Now()
+		asked, err := auditreq.Recent(r.Context(), q, now)
+		for _, x := range asked {
+			f.Asked = append(f.Asked, Notice{Tone: "warning", Text: x.Asker + " asked for the audit log on " + dayWords(x.At.In(viewerZone(f)), now) + " (" + x.Purpose + ").",
+				Links: []LinkButton{{Label: "See the request", Href: auditPath + "/" + x.UID}}})
+		}
+		if err != nil || extra == nil {
+			return err
 		}
 		return extra(q, &f)
 	})
