@@ -24,7 +24,9 @@ func TestStrangerWithoutCodeCannotSetUp(t *testing.T) {
 	if r := stranger.post("/setup", "/setup", setupForm("evil@example.org")); !strings.Contains(r.body, "setup code") {
 		t.Fatalf("form without the code: %d", r.status)
 	}
-	if r := stranger.post("/setup", "/setup/code", url.Values{"code": {"AAAA-BBBB-CCCC-DDDD"}}); !strings.Contains(r.body, "does not match") {
+	// It points to the command the install guide gives, not the log.
+	if r := stranger.post("/setup", "/setup/code", url.Values{"code": {"AAAA-BBBB-CCCC-DDDD"}}); !strings.Contains(r.body, "does not match") ||
+		!strings.Contains(r.body, "run docker compose exec app /fold setup-code on the server") || strings.Contains(r.body, "server&#39;s log") {
 		t.Fatalf("wrong code: %d", r.status)
 	}
 	if r := stranger.post("/setup", "/setup", setupForm("evil@example.org")); !strings.Contains(r.body, "setup code") {

@@ -23,7 +23,8 @@ import (
 
 // The setup code stops a stranger who reaches a fresh install from making
 // themselves its admin (docs/HAZARDS.md section 5). It lives only in memory
-// and in the server's log; a restart prints a new one.
+// and in the server's log, and fold setup-code prints it; a restart makes a
+// new one.
 type setupCode struct {
 	mu   sync.Mutex
 	code string
@@ -132,13 +133,13 @@ func (a *App) postSetupCode(w http.ResponseWriter, r *http.Request) {
 	client := httpx.ClientKey(a.cfg.Proxies.ClientIP(r))
 	if !a.limits.setupCode.Allow(client) {
 		a.log.Warn("setup: too many code attempts", "client", client)
-		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. Check the server's log for the current code; it changes each time the server starts.")
+		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. For the current one, run docker compose exec app /fold setup-code on the server; it changes each time the server starts.")
 		return
 	}
 	code := a.currentCode()
 	got := r.PostFormValue("code")
 	if code == "" || len(got) > 40 || !constantEqual(keys.NormalizeCode(got), keys.NormalizeCode(code)) {
-		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. Check the server's log for the current code; it changes each time the server starts.")
+		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. For the current one, run docker compose exec app /fold setup-code on the server; it changes each time the server starts.")
 		return
 	}
 	a.setCookie(w, "setup", a.unlockValue(), 24*time.Hour)
