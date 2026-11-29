@@ -51,6 +51,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobEmailCurrent, m.SendEmailChange)
 	r.Handle(JobEmailNew, m.SendEmailChange)
 	r.Handle(JobEmailChanged, m.SendEmailChange)
+	r.Handle(JobEmailChangedFeedOff, m.SendEmailChange)
 	r.Handle(JobEmailTaken, m.toPerson(takenEmail))
 }
 

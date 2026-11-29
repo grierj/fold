@@ -24,8 +24,9 @@ import (
 //     address that is already someone's gets only an email saying someone
 //     tried, and the person sees the same as for any other (section 3).
 //  3. UseEmailNewLink: the new address's link makes the change, ends the
-//     account's other sessions and links, and sends the old address a
-//     standing link to put it back for seven days (UndoEmailChange).
+//     account's other sessions and links, turns the calendar feed off, and
+//     sends the old address a standing link to put it back for seven days
+//     (UndoEmailChange).
 //
 // Each link keeps the one address it is about sealed in its row. The row is
 // deleted when it is used or the change is cancelled, and within the hour
@@ -37,17 +38,19 @@ const (
 
 	// The emails of a change. Each one's ref is its link, and its secret
 	// the token; JobEmailTaken's ref is the person whose address it is.
-	JobEmailCurrent = "mail.email_current"
-	JobEmailNew     = "mail.email_new"
-	JobEmailChanged = "mail.email_changed"
-	JobEmailTaken   = "mail.email_taken"
+	// JobEmailChangedFeedOff is JobEmailChanged when the change also turned
+	// a calendar feed off, which the email then says.
+	JobEmailCurrent        = "mail.email_current"
+	JobEmailNew            = "mail.email_new"
+	JobEmailChanged        = "mail.email_changed"
+	JobEmailChangedFeedOff = "mail.email_changed_feed"
+	JobEmailTaken          = "mail.email_taken"
 )
 
-// emailJobs is the email that carries each step's link.
-var emailJobs = map[string]string{
+// pendingJobs is the email that carries each waiting step's link.
+var pendingJobs = map[string]string{
 	policy.LinkEmailCurrent: JobEmailCurrent,
 	policy.LinkEmailNew:     JobEmailNew,
-	policy.LinkEmailUndo:    JobEmailChanged,
 }
 
 // ErrEmailTaken is a change, or its undo, whose address became another
@@ -103,7 +106,7 @@ func dropPending(tx *write.Tx, personID int64) (bool, error) {
 		if _, err := tx.Exec(`DELETE FROM links WHERE id = ?`, l.id); err != nil {
 			return false, err
 		}
-		if err := tx.CancelJobs(emailJobs[l.purpose], l.id); err != nil {
+		if err := tx.CancelJobs(pendingJobs[l.purpose], l.id); err != nil {
 			return false, err
 		}
 	}
@@ -212,13 +215,16 @@ func (c *UseEmailCurrentLink) Apply(tx *write.Tx) error {
 // other session of the account ends; Keep is the token hash of the browser
 // pressing the button, whose session stays only if it is this person's own.
 // Every link of the account still out is cancelled, but an undo link from
-// an earlier change, which belongs to an address the person proved before.
-// The old address is sent a link to put it back.
+// an earlier change, which belongs to an address the person proved before,
+// and the calendar feed is turned off, since its link may have been seen.
+// Unsubscribe links stay: each can only turn one kind of email off. The
+// old address is sent a link to put it back.
 type UseEmailNewLink struct {
-	Token string
-	Keep  []byte
-	Kept  bool // set on success: the browser that pressed it is still signed in
-	Taken bool // set on success: the address became someone's since, and nothing changed
+	Token   string
+	Keep    []byte
+	Kept    bool // set on success: the browser that pressed it is still signed in
+	Taken   bool // set on success: the address became someone's since, and nothing changed
+	FeedOff bool // set on success: a calendar feed was on, and is off now
 }
 
 func (*UseEmailNewLink) Action() string { return "email.change" }
@@ -239,11 +245,11 @@ func (c *UseEmailNewLink) Apply(tx *write.Tx) error {
 		return err
 	}
 	now := tx.Now.Unix()
+	c.FeedOff = p.FeedPrint != ""
 	for _, q := range []string{
-		`UPDATE people SET email = ?3, updated_at = ?1, version = version + 1 WHERE id = ?2`,
+		`UPDATE people SET email = ?3, feed_hash = NULL, updated_at = ?1, version = version + 1 WHERE id = ?2`,
 		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL AND token_hash IS NOT ?4`,
 		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND used_at IS NULL AND cancelled_at IS NULL AND purpose <> 'email_undo'`,
-		`DELETE FROM unsubscribes WHERE person_id = ?2`,
 	} {
 		if _, err := tx.Exec(q, now, p.ID, addr, c.Keep); err != nil {
 			return err
@@ -256,7 +262,11 @@ func (c *UseEmailNewLink) Apply(tx *write.Tx) error {
 		c.Keep, p.ID, now).Scan(&c.Kept); err != nil {
 		return err
 	}
-	return emailLink(tx, p.ID, policy.LinkEmailUndo, p.Email, EmailUndoLife, JobEmailChanged)
+	job := JobEmailChanged
+	if c.FeedOff {
+		job = JobEmailChangedFeedOff
+	}
+	return emailLink(tx, p.ID, policy.LinkEmailUndo, p.Email, EmailUndoLife, job)
 }
 
 // UndoEmailChange is the old address's link: it puts the address back,
@@ -264,8 +274,11 @@ func (c *UseEmailNewLink) Apply(tx *write.Tx) error {
 // calendar feed off, since whoever made the change may have seen it. Undo
 // links from later changes go with it, since they belong to addresses
 // after this one; one from an earlier change still works, so the first
-// address has the last word for its seven days.
-type UndoEmailChange struct{ Token string }
+// address has the last word for its seven days. Unsubscribe links stay.
+type UndoEmailChange struct {
+	Token   string
+	FeedOff bool // set on success: a calendar feed was on, and is off now
+}
 
 func (*UndoEmailChange) Action() string { return "email.change_undone" }
 
@@ -281,11 +294,11 @@ func (c *UndoEmailChange) Apply(tx *write.Tx) error {
 		return ErrEmailTaken
 	}
 	now := tx.Now.Unix()
+	c.FeedOff = p.FeedPrint != ""
 	for _, q := range []string{
 		`UPDATE people SET email = ?3, feed_hash = NULL, updated_at = ?1, version = version + 1 WHERE id = ?2`,
 		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
 		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND used_at IS NULL AND cancelled_at IS NULL AND purpose <> 'email_undo'`,
-		`DELETE FROM unsubscribes WHERE person_id = ?2`,
 	} {
 		if _, err := tx.Exec(q, now, p.ID, addr); err != nil {
 			return err
@@ -349,8 +362,12 @@ func PendingEmailOf(ctx context.Context, q db.Querier, k *keys.Keys, personID in
 	return PendingEmail{Address: addr, Proved: purpose == policy.LinkEmailNew}, nil
 }
 
+// FeedOffLine is what the person is told when a change of email, or its
+// undo, turned their calendar feed off.
+const FeedOffLine = "Your calendar feed was turned off. You can turn it on again from your profile."
+
 // SendEmailChange emails a change's link (JobEmailCurrent, JobEmailNew,
-// JobEmailChanged), to the address it is about: the one the account has
+// JobEmailChanged and JobEmailChangedFeedOff), to the address it is about: the one the account has
 // for the first, and the one sealed in the link for the others, never
 // people.email. A link used, cancelled or expired since sends nothing. The
 // new address is unproven, so nothing the person typed but the address
@@ -406,9 +423,12 @@ func (m *Mailer) SendEmailChange(ctx context.Context, j write.Job) error {
 	case policy.LinkEmailUndo:
 		to = addr
 		e.Subject = "Your email at " + church + " was changed"
-		e.Before = []string{"The email you sign in with at " + church + " was changed to " + current + ".",
-			"If you made this change, there's nothing more to do.",
-			"If you didn't, press the button. It puts this address back and signs everyone out of your account."}
+		e.Before = []string{"The email you sign in with at " + church + " was changed to " + current + "."}
+		if j.Kind == JobEmailChangedFeedOff {
+			e.Before = append(e.Before, FeedOffLine)
+		}
+		e.Before = append(e.Before, "If you made this change, there's nothing more to do.",
+			"If you didn't, press the button. It puts this address back and signs everyone out of your account.")
 		e.Button = &mail.Button{Label: "Undo the change", URL: url}
 		e.After = []string{"The button works once, for seven days."}
 	default:

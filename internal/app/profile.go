@@ -28,6 +28,8 @@ var profileStatuses = map[string]string{
 	"email-sent":      "Sent. Check your inbox.",
 	"email-cancelled": "Cancelled. Your email stays as it is.",
 	"email-changed":   "Saved. You sign in with this address now, and every other device was signed out.",
+	"email-changed-feed": "Saved. You sign in with this address now, and every other device was signed out. " +
+		accounts.FeedOffLine,
 }
 
 // profileFacts is the profile's one read: the person, and any change of
@@ -342,15 +344,22 @@ func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpos
 		case err != nil:
 		case c.Taken:
 			lp.Title, lp.Text = "Your email could not be changed", "That address belongs to another account now, so your email stays as it was."
+		case c.Kept && c.FeedOff:
+			http.Redirect(w, r, "/profile?done=email-changed-feed", http.StatusSeeOther)
+			return
 		case c.Kept:
 			http.Redirect(w, r, "/profile?done=email-changed", http.StatusSeeOther)
 			return
 		default:
 			lp.Title, lp.Text = "Your email is changed", "Sign in with your new address from now on. Every device that was signed in to your account has been signed out."
 			lp.Next = &LinkButton{Kind: "primary", Label: "Sign in", Href: "/signin"}
+			if c.FeedOff {
+				lp.Text += " " + accounts.FeedOffLine
+			}
 		}
 	case policy.LinkEmailUndo:
-		err = a.exec.Run(r.Context(), write.Anonymous(), &accounts.UndoEmailChange{Token: token})
+		c := &accounts.UndoEmailChange{Token: token}
+		err = a.exec.Run(r.Context(), write.Anonymous(), c)
 		lp.Next = &LinkButton{Kind: "primary", Label: "Sign in", Href: "/signin"}
 		switch {
 		case errors.Is(err, accounts.ErrEmailTaken):
@@ -359,6 +368,9 @@ func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpos
 			lp.Next = nil
 		case err == nil:
 			lp.Title, lp.Text = "Your email is back as it was", "Everyone who was signed in to your account has been signed out. If you didn't make the change, sign in again and check your profile."
+			if c.FeedOff {
+				lp.Text += " " + accounts.FeedOffLine
+			}
 		}
 	}
 	if errors.Is(err, write.ErrNotAllowed) {
