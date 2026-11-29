@@ -69,7 +69,7 @@ func visitorsView(dateUID string, n int, status string) visitorsBlock {
 	return visitorsBlock{Action: "/dates/" + dateUID + "/attendance/visitors", Less: max(n-1, 0), More: min(n+1, policy.MaxVisitors), Status: status,
 		Minus: Button{Kind: "secondary", Label: "−", ID: "visitors-less", AriaLabel: "One fewer visitor", Disabled: n == 0},
 		Plus:  Button{Kind: "secondary", Label: "+", ID: "visitors-more", AriaLabel: "One more visitor", Disabled: n >= policy.MaxVisitors},
-		Count: Field{ID: "visitors", Name: "visitors", Label: "Visitors", Type: "number", Inputmode: "numeric", Value: strconv.Itoa(n), MaxLength: 3}}
+		Count: Field{ID: "visitor-count", Name: "visitors", Label: "Visitors", Type: "number", Inputmode: "numeric", Value: strconv.Itoa(n), MaxLength: 3}}
 }
 
 func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
