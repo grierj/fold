@@ -16,6 +16,7 @@ test:
 
 # What CI runs before the browser gates.
 check: css-check
+	sh scripts/budgets.sh
 	go vet ./...
 	go run $(STATICCHECK) ./...
 	go run $(GOVULNCHECK) ./...
@@ -58,8 +59,6 @@ e2e: build
 image:
 	docker build -t fold:dev .
 
-# The budgets in AGENTS.md.
+# The budgets in AGENTS.md, counted by one script (R98).
 budgets:
-	@echo "Go and templates, not tests: $$(find . -path ./e2e -prune -o \( -name '*.go' -o -name '*.html' \) ! -name '*_test.go' -print | xargs cat | wc -l) of 35000 lines"
-	@echo "Tables: $$(cat migrations/*.sql | grep -ci 'create table') of 35"
-	@echo "Routes: $$(grep -c 'mux.Handle' internal/app/routes.go) of 200"
+	@sh scripts/budgets.sh
