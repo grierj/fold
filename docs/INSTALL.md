@@ -35,19 +35,27 @@ and 443.
 ## 2. Put the files on the server
 
 Find the newest release on the project's
-[releases page](https://github.com/grierj/fold/releases), sign in to the server, and run
-this, with that release's number on the first line:
+[releases page](https://github.com/grierj/fold/releases), sign in to the server, and paste
+this, with that release's number on the `VERSION` line:
 
 ```sh
-VERSION=0.6.1
-mkdir fold && cd fold
 umask 077   # the files made here, .env above all, are readable by you alone
-release=https://raw.githubusercontent.com/grierj/fold/v$VERSION
-curl -fsSLO $release/docker-compose.yml
-curl -fsSLO $release/Caddyfile
-curl -fsSL -o .env $release/.env.example
-sed -i "s/^VERSION=.*/VERSION=$VERSION/" .env
+VERSION=0.6.1
+mkdir -p ~/fold
+cd ~/fold && (
+  set -eu
+  release="https://raw.githubusercontent.com/grierj/fold/v$VERSION"
+  curl -fsSLO "$release/docker-compose.yml"
+  curl -fsSLO "$release/Caddyfile"
+  curl -fsSLO "$release/.env.example"
+  [ -e .env ] || cp .env.example .env
+  sed -i "s/^VERSION=.*/VERSION=$VERSION/" .env
+)
 ```
+
+It stops at the first thing that fails and says why. It is safe to paste again: it works only
+in the `fold` folder in your home folder, and keeps a `.env` you have filled in, changing only
+its `VERSION`.
 
 ## 3. Fill in `.env`
 
