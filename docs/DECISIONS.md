@@ -112,6 +112,8 @@ the code or the pull request.
 | R89 | **An admin gives their code once per browser every 30 days.** | 2026-11-28. Chose "Once per browser per 30 days" over once per session and over every 12 hours. |
 | R90 | **The pages call it the "authenticator app"**: "Set up your authenticator app", "Enter the 6-digit code from your authenticator app", "Reset their authenticator app". | 2026-11-28. Chose "Authenticator app" over "second factor" and "sign-in code". |
 | R91 | **The people import takes a CSV file upload that is read in memory and never stored**; only the parsed preview is kept, sealed, for an hour. It is the one upload that is not an image. | 2026-11-28. Chose "File upload, never stored" over pasting the text. |
+| R92 | **An imported person gets one welcome email that names their groups.** The "added to a group" notices still go to the bell, so they can leave any group, but are not emailed for an import. | 2026-11-28. Chose "One welcome, groups listed in it" over a welcome plus each group's email. |
+| R93 | **An import approves the people it lists who are waiting for approval, and makes guests members** (keeping their answers), then adds them to the listed groups; the preview says so for each. | 2026-11-28. Chose "Approve them as members" over leaving them alone. |
 
 Standing yardsticks, in Grier's words from the Fold work. They apply to every design choice.
 
