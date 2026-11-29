@@ -165,7 +165,7 @@ func qrOf(text string) (qrCode, error) {
 // postFeed turns the feed on or makes a new link, and shows the link on the
 // page it answers with, never in an address.
 func (a *App) postNewFeed(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.signedIn(w, r, nil)
+	f, ok := a.profileFacts(w, r)
 	if !ok {
 		return
 	}
@@ -191,7 +191,7 @@ func (a *App) postNewFeed(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) postEndFeed(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.signedIn(w, r, nil)
+	f, ok := a.profileFacts(w, r)
 	if !ok {
 		return
 	}

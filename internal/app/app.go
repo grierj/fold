@@ -271,6 +271,7 @@ type pageFacts struct {
 	session *people.Session
 	guest   *people.Session
 	setup   settings.Settings
+	pending accounts.PendingEmail // the profile's: a change of email waiting
 }
 
 // someone is whoever is signed in, a member or a guest.

@@ -1,12 +1,16 @@
 package app
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
 	"slices"
 	"strconv"
 
 	"fold/internal/accounts"
+	"fold/internal/mail"
+	"fold/internal/people"
+	"fold/internal/policy"
 	"fold/internal/write"
 )
 
@@ -19,8 +23,21 @@ func (a *App) profileData(r *http.Request, f pageFacts, name string, version int
 
 // profileStatuses are the profile's status lines, by its done= value.
 var profileStatuses = map[string]string{
-	"saved":     "Saved.",
-	"not-admin": "Saved. You're no longer an administrator.",
+	"saved":           "Saved.",
+	"not-admin":       "Saved. You're no longer an administrator.",
+	"email-sent":      "Sent. Check your inbox.",
+	"email-cancelled": "Cancelled. Your email stays as it is.",
+	"email-changed":   "Saved. You sign in with this address now, and every other device was signed out.",
+}
+
+// profileFacts is the profile's one read: the person, and any change of
+// email they have waiting.
+func (a *App) profileFacts(w http.ResponseWriter, r *http.Request) (pageFacts, bool) {
+	return a.signedIn(w, r, func(q *sql.Tx, f *pageFacts) error {
+		var err error
+		f.pending, err = accounts.PendingEmailOf(r.Context(), q, a.keys, f.session.Person.ID, a.clock.Now())
+		return err
+	})
 }
 
 func (a *App) profileDataWith(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool, status string) any {
@@ -45,23 +62,24 @@ func zoneSelect(f pageFacts, zoneErr string) Select {
 }
 
 type profilePage struct {
-	Name       Field
-	Version    int64
-	Email      string
-	Contact    Chip
-	ContactErr string
-	Status     string
-	Conflict   bool
-	Zone       Select
-	ZoneStatus string
-	Feed       feedView
+	Name        Field
+	Version     int64
+	Email       string
+	EmailChange emailChange
+	Contact     Chip
+	ContactErr  string
+	Status      string
+	Conflict    bool
+	Zone        Select
+	ZoneStatus  string
+	Feed        feedView
 }
 
 func (a *App) profileView(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool, status, zoneStatus, zoneErr string) profilePage {
 	p := f.session.Person
 	nameF := Field{ID: "name", Name: "name", Label: "Your name", Hint: "As people at church know you. It's shown on rosters and notices.",
 		Value: name, MaxLength: maxName, Required: true, Error: nameErr, Autocomplete: "name"}
-	return profilePage{Name: nameF, Version: version, Email: p.Email,
+	return profilePage{Name: nameF, Version: version, Email: p.Email, EmailChange: a.emailChangeView(r, f, "", ""),
 		// Pressing the switch posts the state it changes to.
 		Contact: Chip{ID: "contact-switch", Label: "Show my email to leaders of my groups", Name: "hide", Value: map[bool]string{true: "0", false: "1"}[p.ContactHidden], Type: "submit", Pressed: !p.ContactHidden},
 		Status:  status, Conflict: conflict, Zone: zoneSelect(f, zoneErr), ZoneStatus: zoneStatus, Feed: a.feedSection(r, p.FeedPrint, "", "")}
@@ -71,7 +89,7 @@ func (a *App) profileView(r *http.Request, f pageFacts, name string, version int
 const tooMany = "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while."
 
 func (a *App) getProfile(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.signedIn(w, r, nil)
+	f, ok := a.profileFacts(w, r)
 	if !ok {
 		return
 	}
@@ -82,7 +100,7 @@ func (a *App) getProfile(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) postProfileName(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.signedIn(w, r, nil)
+	f, ok := a.profileFacts(w, r)
 	if !ok {
 		return
 	}
@@ -117,7 +135,7 @@ func (a *App) postProfileName(w http.ResponseWriter, r *http.Request) {
 // postProfileContact flips the one switch. With htmx it answers with the
 // switch and "Saved"; without, it redirects back to the profile.
 func (a *App) postProfileContact(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.signedIn(w, r, nil)
+	f, ok := a.profileFacts(w, r)
 	if !ok {
 		return
 	}
@@ -156,7 +174,7 @@ func (a *App) postProfileContact(w http.ResponseWriter, r *http.Request) {
 // browser's first-visit guess (first=1, static/zone.js) answers 204 whatever
 // happened: it saves only while the person has no zone.
 func (a *App) postProfileZone(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.signedIn(w, r, nil)
+	f, ok := a.profileFacts(w, r)
 	if !ok {
 		return
 	}
@@ -211,4 +229,146 @@ func (a *App) postProfileZone(w http.ResponseWriter, r *http.Request) {
 	f.session.Person.Zone = zone
 	f.Data = a.profileView(r, f, f.session.Person.Name, f.session.Person.Version, "", false, "", "Saved.", "")
 	a.render(w, r, http.StatusOK, "profile", "zone", f.page)
+}
+
+// emailChange is the profile's change of address (R81): the form for a new
+// one, or the change waiting and its Cancel. A change to an address that is
+// already someone's reads exactly like any other (docs/HAZARDS.md section 3).
+type emailChange struct {
+	New     Field
+	Waiting *Notice
+	Cancel  Dialog
+}
+
+func (a *App) emailChangeView(r *http.Request, f pageFacts, value, problem string) emailChange {
+	v := emailChange{New: Field{ID: "new-email", Name: "email", Label: "New email", Type: "email", Value: value, Error: problem,
+		Hint: "We'll email a link to the address you have now first, to make sure it's you.", Autocomplete: "email", MaxLength: maxEmail, Autofocus: problem != ""}}
+	if pending := f.pending; pending.Address != "" {
+		v.New.Label, v.New.Hint = "Or a different new email", "Asking again cancels the change waiting."
+		v.Waiting = &Notice{Tone: "info", Title: "Waiting for you to confirm",
+			Text: "To change your email to " + pending.Address + ", open the link we emailed to " + f.session.Person.Email + ". It works for 24 hours."}
+		if pending.Proved {
+			v.Waiting.Title = "Waiting for you to confirm " + pending.Address
+			v.Waiting.Text = "Open the link we emailed to " + pending.Address + " to finish. It works for 24 hours."
+		}
+		v.Cancel = Dialog{ID: "email-cancel", OpenLabel: "Cancel the change", OpenKind: "secondary", Title: "Cancel the change to your email?",
+			Text: "The links we emailed stop working, and your email stays as it is.", CancelLabel: "Keep waiting", ConfirmLabel: "Cancel the change",
+			ConfirmKind: "primary", Action: "/profile/email/cancel", CSRF: a.csrfToken(r)}
+	}
+	return v
+}
+
+// postProfileEmail is step 1 of changing one's email: it checks the new
+// address, then emails a link to the current one, and marks this browser
+// so that link acts at once here (R26). It never looks the new address up.
+func (a *App) postProfileEmail(w http.ResponseWriter, r *http.Request) {
+	f, ok := a.profileFacts(w, r)
+	if !ok {
+		return
+	}
+	raw, okText := text(r, "email", maxEmail)
+	email := people.NormalizeEmail(raw)
+	var problem string
+	switch {
+	case !okText || !mail.ValidAddress(email):
+		problem = "Enter an email address like name@example.org."
+	case email == f.session.Person.Email:
+		problem = "That's the address you have now."
+	case !a.limits.emailPerson.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(email):
+		problem = tooMany
+	}
+	if problem == "" {
+		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), accounts.AskEmailChange{Email: email})
+		switch {
+		case errors.Is(err, write.ErrSignedOut):
+			http.Redirect(w, r, "/signin", http.StatusSeeOther)
+			return
+		case errors.Is(err, write.ErrNotAllowed):
+			problem = "That could not be saved. Check the address and try again."
+		case err != nil:
+			a.serverError(w, r, err)
+			return
+		default:
+			a.markDevice(w, f.session.Person.Email)
+			http.Redirect(w, r, "/profile?done=email-sent", http.StatusSeeOther)
+			return
+		}
+	}
+	d := a.profileView(r, f, f.session.Person.Name, f.session.Person.Version, "", false, "", "", "")
+	d.EmailChange = a.emailChangeView(r, f, raw, problem)
+	f.Data = d
+	a.render(w, r, http.StatusUnprocessableEntity, "profile", "", f.page)
+}
+
+func (a *App) postProfileEmailCancel(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.profileFacts(w, r); !ok {
+		return
+	}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), accounts.CancelEmailChange{})
+	switch {
+	case errors.Is(err, write.ErrSignedOut):
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+	case err != nil && !errors.Is(err, write.ErrNotAllowed):
+		a.serverError(w, r, err)
+	default:
+		http.Redirect(w, r, "/profile?done=email-cancelled", http.StatusSeeOther)
+	}
+}
+
+// useEmailLink runs a step of an email change from its link: the button's
+// POST, or for the current address's link, opening it in the browser that
+// asked (R26). Each answers with a page of its own and never touches the
+// session cookie but to end it with an undo.
+func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpose string) {
+	lp := linkPage{Message: true, Next: &LinkButton{Kind: "primary", Label: "Go to your profile", Href: "/profile"}}
+	var err error
+	switch purpose {
+	case policy.LinkEmailCurrent:
+		err = a.exec.Run(r.Context(), write.Anonymous(), &accounts.UseEmailCurrentLink{Token: token})
+		// The same page whether or not the new address is someone's
+		// already (docs/HAZARDS.md section 3).
+		lp.Title, lp.Text = "Check your new inbox", "We emailed a link to your new address. Open it there to finish changing your email. It works once, within 24 hours."
+		if err == nil {
+			a.setCookie(w, "device", "", -1)
+		}
+	case policy.LinkEmailNew:
+		var keep []byte
+		if t := a.sessionToken(r); t != "" {
+			keep = accounts.Hash(t)
+		}
+		c := &accounts.UseEmailNewLink{Token: token, Keep: keep}
+		err = a.exec.Run(r.Context(), write.Anonymous(), c)
+		switch {
+		case err != nil:
+		case c.Taken:
+			lp.Title, lp.Text = "Your email could not be changed", "That address belongs to another account now, so your email stays as it was."
+		case c.Kept:
+			http.Redirect(w, r, "/profile?done=email-changed", http.StatusSeeOther)
+			return
+		default:
+			lp.Title, lp.Text = "Your email is changed", "Sign in with your new address from now on. Every device that was signed in to your account has been signed out."
+			lp.Next = &LinkButton{Kind: "primary", Label: "Sign in", Href: "/signin"}
+		}
+	case policy.LinkEmailUndo:
+		err = a.exec.Run(r.Context(), write.Anonymous(), &accounts.UndoEmailChange{Token: token})
+		lp.Next = &LinkButton{Kind: "primary", Label: "Sign in", Href: "/signin"}
+		switch {
+		case errors.Is(err, accounts.ErrEmailTaken):
+			err = nil
+			lp.Title, lp.Text = "Your email could not be changed back", "That address belongs to another account now. Ask one of the church's administrators for help."
+			lp.Next = nil
+		case err == nil:
+			// Every session of the account ended, this one too if it was theirs.
+			lp.Title, lp.Text = "Your email is back as it was", "Everyone who was signed in to your account has been signed out. If you didn't make the change, sign in again and check your profile."
+		}
+	}
+	if errors.Is(err, write.ErrNotAllowed) {
+		a.showLink(w, r, false) // used, cancelled or expired since the page was drawn
+		return
+	}
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	a.renderPlain(w, r, http.StatusOK, "link", lp)
 }

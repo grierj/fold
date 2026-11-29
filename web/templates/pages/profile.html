@@ -14,6 +14,16 @@
     <p class="mt-2 wrap-anywhere">{{.Data.Email}}</p>
     <p class="mt-2 text-text-muted">You sign in with it. Admins can always see it. Leaders of your groups see it unless you turn this off.</p>
     <div class="mt-4">{{template "contact" .}}</div>
+    {{with .Data.EmailChange}}<h3 class="mt-8 font-bold">Change your email</h3>
+    {{with .Waiting}}
+      <div class="mt-3">{{template "notice" .}}</div>
+      <div class="mt-4">{{template "dialog" $.Data.EmailChange.Cancel}}</div>
+    {{end}}
+    <form class="form-stack mt-4" method="post" action="/profile/email" novalidate>
+      {{template "csrf" $}}
+      {{template "field" .New}}
+      {{template "button" (button "secondary" "Change my email")}}
+    </form>{{end}}
   </section>
   <section class="section mt-10" aria-labelledby="zone-h">
     <h2 id="zone-h" class="text-xl font-bold">Time zone</h2>

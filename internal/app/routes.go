@@ -99,6 +99,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /profile/name", http.HandlerFunc(a.postProfileName))
 	mux.Handle("POST /profile/contact", http.HandlerFunc(a.postProfileContact))
 	mux.Handle("POST /profile/zone", http.HandlerFunc(a.postProfileZone))
+	mux.Handle("POST /profile/email", http.HandlerFunc(a.postProfileEmail))
+	mux.Handle("POST /profile/email/cancel", http.HandlerFunc(a.postProfileEmailCancel))
 	mux.Handle("POST /profile/feed/new", http.HandlerFunc(a.postNewFeed))
 	mux.Handle("POST /profile/feed/off", http.HandlerFunc(a.postEndFeed))
 	mux.Handle("GET /feed/{token}/calendar.ics", http.HandlerFunc(a.getFeed))
