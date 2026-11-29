@@ -4,7 +4,7 @@ What to build, in what order, and how to tell a slice is done. This page adds no
 is in `docs/DECISIONS.md` (cited here as R, P or a Fold DEC number). If this page and a decision
 disagree, the decision wins and this page is fixed.
 
-Slices 0 to 3 are written in detail. Each later slice gets its detail in a pull request to
+Slices 0 to 4 are written in detail. Each later slice gets its detail in a pull request to
 this page when the slice before it is merged, so the plan is written with what was just learned
 and never runs far ahead of the code.
 
@@ -18,7 +18,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 4 | First-church readiness. **Pilot goes live.** | Not started |
+| 4 | First-church readiness. **Pilot goes live.** | Planned below (R73 to R80); milestone 1 next |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
@@ -424,15 +424,108 @@ through Fold (deferred).
 
 ---
 
-## Slices 4 to 6, in outline
+## Slice 4: first-church readiness
 
-**Slice 4: first-church readiness.** An admin imports the church's people from a spreadsheet, with
-a preview before anything is created. A leader takes attendance for a date on their phone in under
-a minute. An admin can delete a person, which erases them; a person can download their own data,
-and an admin the church's. Admins sign in with a second factor. The audit log can be requested
-(R7, and R16 and R17 for a church with one admin). The church's privacy and terms pages exist as
-templates it can edit. Then the pilot church goes live, and this slice is done when they are using
-it. *Rests on:* R6, R7, P10, P11, P17.
+**End state.** An admin brings the church's people in from a spreadsheet, sees exactly what will
+be created before anything is, and each person gets one welcome email. Admins can make other
+admins, and every admin signs in with a code from an authenticator app as well as the emailed
+link. A leader takes attendance for a date on their phone in under a minute. Anyone can change
+their own email address, download their own data, or delete their account, and an admin can
+download the church's data or delete a person, who is then erased. The audit log can be asked
+for, which tells every admin and the office at once, and is released only as P17 and R16 and
+R17 say. The church's privacy and terms pages exist from a template it edits. Then the pilot
+church goes live, and this slice is done when they are using it.
+
+**Milestones**, one pull request each, in this order:
+
+1. **Admin basics (R77).** An admin makes an active adult member an admin, or removes one, never
+   the last; it is audited and every admin is told. A person changes their own email: a link to
+   the new address confirms it, the old address gets a notice with a link to cancel, and every
+   other session and outstanding link ends (P3, `docs/HAZARDS.md` section 5). Admins edit the
+   church's name and time zone; existing events keep their own zone (R37). The "Office email"
+   setting (R79). Admins never change another person's address.
+2. **The second factor (R73).** Every admin sets up an authenticator app (a QR code from the
+   existing encoder, a standard 6-digit time-based code) and gets ten one-time recovery codes to
+   print. An admin's session reaches admin pages only after the code, and a new admin sets it up
+   before using any admin page. Code entry has its own attempt limit (`docs/HAZARDS.md`
+   section 9). The secret is sealed at rest and recovery codes are stored hashed. Another admin
+   can reset someone's second factor (audited, the person told); `fold reset-second-factor
+   <email>` does it from the server when there is no other admin (as R69).
+3. **Import (R74).** An admin uploads a CSV (any spreadsheet saves as CSV) with name, email, and
+   optionally group names. The preview shows who will be created, who already has an account
+   (skipped), which groups each joins, and every row that cannot be used and why, before anything
+   is written. The admin confirms the people are adults. Then one write per small batch creates
+   active members, adds them to existing active groups as an admin's direct add, and queues one
+   welcome email each that signs them in. Size and row limits come before parsing; nothing in a
+   cell is ever run or fetched; the import is audited with counts.
+4. **Attendance (R75, DEC-63).** Those running an event open "Take attendance" on a date from its
+   start until a week after. The list starts from Going and Maybe; each name is one tap; any
+   member can be added by name search; visitors without an account are a count. Saved as it is
+   tapped (DEC-98). Counts first everywhere; names only to those running the event and admins.
+   Phone first: the whole thing works in under a minute on a 390 px screen.
+5. **Export (R80).** A person downloads a zip of their own data from their profile; an admin
+   downloads the church's from the admin pages. CSV files, one per kind, with any cell that
+   begins with `=`, `+`, `-`, `@`, a tab or a carriage return neutralised (`docs/HAZARDS.md`
+   section 6). Built in a job after commit for the church export, rate-limited, offered once by
+   a link that works for 24 hours, audited.
+6. **Erasure (R76, P10, DEC-144).** "Delete my account" on the profile, confirmed by typing one's
+   name; an admin's "Delete this person". A sole leader names a successor first and the last
+   admin cannot be deleted. Erasing blanks the person's row to a tombstone, deletes their
+   answers, memberships, notices, links, sessions, feed, email choices, stops and reminder rows,
+   and adds their random id to the erased list kept beside the database and outside every
+   backup; on start the app erases anyone on that list, so the built-in restore cannot bring them
+   back. The confirmation says that a whole-disk snapshot restore would. What they sent stays in
+   the sealed log (R30), and announcements they wrote stay on their group's page from "a former
+   member".
+7. **Asking for the audit log (P17, R6, R7, R16, R17, R79).** An admin, signed in with the second
+   factor, asks for it: a purpose from a fixed list (a safeguarding concern, a legal request, a
+   security incident) and a scope (one person, a range of dates, or everything). At once every
+   admin and the office address are emailed who asked, when and why; the request is written to
+   the log; admin pages carry a notice for 30 days. With more than one admin, a second admin must
+   approve before anything is released. With one admin, every leader of an approved, active group
+   is also emailed and there is no hold; with no such leader the request is refused and the page
+   says to add a second admin (R17). What is released is one export file with a report on whether
+   the chain is intact, downloadable once within 24 hours, and the download is logged. Never a
+   link that acts, never a GET that changes anything.
+8. **Privacy and terms (R78).** Two pages from plain-text templates (R54's format) that admins
+   edit, linked in every page's and every email's footer. The templates say plainly what Fold
+   stores and why, and that they are not legal advice.
+
+**Checks.**
+
+- A: the last admin can never be removed or deleted; making or removing an admin tells every
+  admin; a removed admin's open admin pages refuse at once.
+- A: changing an email needs the link from the new address, the old address can cancel it, and
+  afterwards every other session and link is dead; the sign-in form still gives one answer.
+- A: an admin page is unreachable until the code is given; the code has an attempt limit; a
+  recovery code works once; the reset tells the person.
+- A: the import preview writes nothing; the import creates exactly the rows the preview listed;
+  an existing address is never changed; a malformed or huge file is refused before parsing.
+- A: attendance is only for those running the event, only from the start to a week after, and
+  never shows names to anyone else.
+- A: every exported cell that could be a formula is neutralised; a person's export holds only
+  their rows; the church export link works once and for 24 hours.
+- A: after erasure no table but the sealed log holds the person's name or address, the erased
+  list is outside the backup, and restoring a backup taken before the erasure erases them again
+  on start.
+- A: asking for the audit log needs the second factor, emails every admin and the office at once,
+  is itself in the log, waits for a second admin when there is one, follows R16 and R17 when
+  there is not, and releases one download once within 24 hours.
+- A: the accessibility, layout and contrast gates pass on every new page at 390 and 1280 px.
+- P: a real spreadsheet of the pilot church's people imports, and the welcome emails arrive.
+- P: a leader takes attendance on a real phone in under a minute.
+- P: an admin sets up the authenticator app on a real phone and signs in with it.
+
+**Size.** About 6,000 lines, leaving room under 35,000 (R53).
+
+**Rests on.** R6, R7, R16, R17, R30, R37, R53, R73 to R80, P3, P10, P11, P17.
+
+**Not in this slice.** Spreadsheet formats other than CSV. Visitors' names in attendance (R75).
+Admins changing another person's address (R77). Households and teens (slice 5).
+
+---
+
+## Slices 5 and 6, in outline
 
 **Slice 5: households, children, teens.** A parent adds their children and signs them up; events
 count childcare; a teen has an account with a guardian's and an admin's consent. The finder gains
