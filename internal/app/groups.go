@@ -285,6 +285,7 @@ type groupFormData struct {
 	Submit      string
 	Conflict    bool
 	TooMany     bool
+	Approves    bool // a new group waits for an administrator
 }
 
 // readGroupForm reads and checks the group form.
@@ -317,10 +318,16 @@ func (a *App) getNewGroup(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	d := a.groupForm("", "", "", nil)
-	d.Action, d.Submit = "/groups/new", "Start the group"
-	f.Data = d
+	f.Data = a.newGroupForm(f.session.Person.Policy(), "", "", "", nil)
 	a.render(w, r, http.StatusOK, "group_form", "", f.page)
+}
+
+// newGroupForm is the form to start a group: a member's waits for an
+// administrator, and an administrator's needs no approval.
+func (a *App) newGroupForm(p *policy.Person, name, about, vis string, errs map[string]string) groupFormData {
+	d := a.groupForm(name, about, vis, errs)
+	d.Action, d.Submit, d.Approves = "/groups/new", "Start the group", policy.NewGroupStatus(p) == policy.GroupPending
+	return d
 }
 
 func (a *App) postNewGroup(w http.ResponseWriter, r *http.Request) {
@@ -330,15 +337,13 @@ func (a *App) postNewGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	name, about, vis, errs := readGroupForm(r)
 	if errs != nil {
-		d := a.groupForm(name, about, vis, errs)
-		d.Action, d.Submit = "/groups/new", "Start the group"
-		f.Data = d
+		f.Data = a.newGroupForm(f.session.Person.Policy(), name, about, vis, errs)
 		a.render(w, r, http.StatusUnprocessableEntity, "group_form", "", f.page)
 		return
 	}
 	if !a.limits.newGroups.Allow(f.session.Person.UID) {
-		d := a.groupForm(name, about, vis, nil)
-		d.Action, d.Submit, d.TooMany = "/groups/new", "Start the group", true
+		d := a.newGroupForm(f.session.Person.Policy(), name, about, vis, nil)
+		d.TooMany = true
 		f.Data = d
 		a.render(w, r, http.StatusTooManyRequests, "group_form", "", f.page)
 		return
@@ -346,8 +351,8 @@ func (a *App) postNewGroup(w http.ResponseWriter, r *http.Request) {
 	c := &groups.Create{Name: name, About: about, Visibility: vis}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	if errors.Is(err, groups.ErrTooManyWaiting) {
-		d := a.groupForm(name, about, vis, nil)
-		d.Action, d.Submit, d.TooMany = "/groups/new", "Start the group", true
+		d := a.newGroupForm(f.session.Person.Policy(), name, about, vis, nil)
+		d.TooMany = true
 		f.Data = d
 		a.render(w, r, http.StatusTooManyRequests, "group_form", "", f.page)
 		return

@@ -259,13 +259,15 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 // Manage is what a manage link's page shows, read without using it.
 type Manage struct {
 	Works    bool
+	AskAgain bool // it stopped working, and its guest may RSVP again
 	DateUID  string
 	PersonID int64
 	Answer   string
 }
 
 // LookUpManage reads a manage link (DEC-55). Anything but a working one
-// comes back as the zero Manage, so every failure answers alike.
+// comes back as the zero Manage, so every failure answers alike, but for
+// one policy.ManageLinkAskAgain names, which carries its date.
 func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time) (Manage, error) {
 	if !ValidTokenShape(token) {
 		return Manage{}, nil
@@ -294,10 +296,15 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 			return Manage{}, err
 		}
 	}
-	facts := policy.ManageLink{Found: true, Revoked: revoked.Valid, Ended: !d.EndsAt.After(now),
+	ended := !d.EndsAt.After(now)
+	facts := policy.ManageLink{Found: true, Revoked: revoked.Valid, Ended: ended,
 		Visible: policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.Rel{}),
-		SignsIn: status == string(people.StatusActive) || status == string(people.StatusGuest), Answer: m.Answer}
+		SignsIn: status == string(people.StatusActive) || status == string(people.StatusGuest), Guest: status == string(people.StatusGuest),
+		Open: policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled, ended), Answer: m.Answer}
 	if !policy.ManageLinkWorks(facts) {
+		if policy.ManageLinkAskAgain(facts) {
+			return Manage{AskAgain: true, DateUID: m.DateUID}, nil
+		}
 		return Manage{}, nil
 	}
 	m.Works = true

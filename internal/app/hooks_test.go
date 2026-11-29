@@ -114,6 +114,11 @@ func TestWebhookSecret(t *testing.T) {
 		!strings.Contains(page.body, s.srv.URL+"/hooks/postmark") || page.header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("the secret's page: %q %q %s", user, password, between(page.body, "hook-h", "</section>"))
 	}
+	// Postmark's webhooks are per stream: one on each, or announcements'
+	// and reminders' bounces never arrive.
+	if !strings.Contains(page.body, "to both the transactional stream and the broadcast stream") || !strings.Contains(page.body, "Do the same on the broadcast stream.") {
+		t.Fatal("the page doesn't say to add the webhook to both streams")
+	}
 	if r := admin.get("/admin/settings"); strings.Contains(r.body, password) || strings.Contains(r.body, user) || !strings.Contains(r.body, "Make a new secret") {
 		t.Fatal("the secret showed again")
 	}

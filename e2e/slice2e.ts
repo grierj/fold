@@ -64,7 +64,8 @@ export async function milestone3a(page: Page, browser: Browser) {
   await expect(elsewhere.getByRole("heading", { name: "Your RSVPs" })).toBeVisible();
   await gate(elsewhere, "guest home");
 
-  // The manage link shows the date and a Cancel, and dies once used.
+  // The manage link shows the date and a Cancel, and dies once used; then
+  // it points back to the date, where Vera may RSVP again.
   let manage = "";
   await expect.poll(async () => (manage = await mailTo(page, "vera@example.org", /http:\/\/[^\s]+\/g\/[A-Za-z0-9_-]{43}/)).length, { timeout: 10_000 }).toBeGreaterThan(0);
   await asker.goto(manage);
@@ -75,5 +76,6 @@ export async function milestone3a(page: Page, browser: Browser) {
   await gate(asker, "guest cancelled");
   await asker.goto(manage);
   await expect(asker.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
+  await expect(asker.getByRole("link", { name: "Go to the date" })).toBeVisible();
   await gate(asker, "guest manage link gone");
 }

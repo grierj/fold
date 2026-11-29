@@ -366,6 +366,10 @@ func TestManageLink(t *testing.T) {
 	}
 	dead := func(path string) resp { return s.browser().get(path) }
 	unknown := dead("/g/" + strings.Repeat("A", 43))
+	// An unknown link says only that it no longer works.
+	if !strings.Contains(unknown.body, "This link no longer works") || !strings.Contains(unknown.body, `href="/groups"`) || strings.Contains(unknown.body, "RSVP as a guest again") {
+		t.Errorf("an unknown link says %q", between(unknown.body, "<main", "</main>"))
+	}
 	s.browser().rsvp(date, "Zed", "zed@example.org")
 	s.work()
 	for name, got := range map[string]resp{"short": dead("/g/abc"), "a confirm token": dead("/g/" + s.confirmLink("zed@example.org"))} {
@@ -392,8 +396,9 @@ func TestManageLink(t *testing.T) {
 	if s.Count(t, `SELECT count(*) FROM answers WHERE status = 'cancelled'`) != 1 {
 		t.Fatal("the answer wasn't taken back")
 	}
-	if got := dead("/g/" + tok); got.status != unknown.status || stripTokens(got.body) != stripTokens(unknown.body) {
-		t.Error("a revoked link answers differently from an unknown one")
+	// Revoked with the date still open to guests, it says how to RSVP again.
+	if got := dead("/g/" + tok); got.status != unknown.status || !strings.Contains(got.body, "RSVP as a guest again from the date&#39;s page") || !strings.Contains(got.body, `href="/dates/`+date+`"`) {
+		t.Errorf("a revoked link says %q", between(got.body, "<main", "</main>"))
 	}
 	// Answer again, and the new link dies when the date ends.
 	b.post("/dates/"+date, "/dates/"+date+"/answer", url.Values{"answer": {"going"}, "scope": {"date"}})
@@ -407,6 +412,52 @@ func TestManageLink(t *testing.T) {
 	s.Clock.Set(time.Date(2026, 12, 2, 6, 0, 0, 0, time.UTC))
 	if got := dead("/g/" + tok2); got.status != unknown.status || stripTokens(got.body) != stripTokens(unknown.body) {
 		t.Error("a link for an ended date answers differently from an unknown one")
+	}
+}
+
+// A manage link that died with its RSVP still standing, as after a
+// restore, says to RSVP as a guest again from the date's page; doing so,
+// with the same email, keeps the one person and their answer and sends a
+// link that works. Once the date is no longer public, or is over, it says
+// only that the link no longer works, as an unknown one does.
+func TestDeadManageLinkAsksForANewOne(t *testing.T) {
+	s, _, _, date := publicDate(t, "")
+	b := s.browser()
+	b.rsvp(date, "Gina Guest", "gina@example.org")
+	s.work()
+	b.get("/l/" + s.confirmLink("gina@example.org"))
+	s.work()
+	m, _ := s.outbox.LatestTo("gina@example.org")
+	old := managePattern.FindStringSubmatch(m.Text)[1]
+	s.Writer.Exec(`UPDATE links SET cancelled_at = 1 WHERE purpose = 'manage'`)
+	unknown := s.browser().get("/g/" + strings.Repeat("A", 43))
+	if r := s.browser().get("/g/" + old); !strings.Contains(r.body, "RSVP as a guest again from the date&#39;s page, with the same email") || !strings.Contains(r.body, `href="/dates/`+date+`"`) {
+		t.Fatalf("the dead link: %s", between(r.body, "<main", "</main>"))
+	}
+	s.Writer.Exec(`UPDATE events SET visibility = 'church'`)
+	if r := s.browser().get("/g/" + old); r.status != unknown.status || stripTokens(r.body) != stripTokens(unknown.body) {
+		t.Error("a dead link for a date no longer public answers differently from an unknown one")
+	}
+	s.Writer.Exec(`UPDATE events SET visibility = 'public'`)
+	again := s.browser()
+	if r := again.get("/dates/" + date); !strings.Contains(r.body, "RSVP as a guest") {
+		t.Fatal("the date's page doesn't offer the guest RSVP")
+	}
+	again.rsvp(date, "Gina Guest", "gina@example.org")
+	s.work()
+	again.get("/l/" + s.confirmLink("gina@example.org"))
+	s.work()
+	m, _ = s.outbox.LatestTo("gina@example.org")
+	tok := managePattern.FindStringSubmatch(m.Text)[1]
+	if r := s.browser().get("/g/" + tok); tok == old || r.status != http.StatusOK || !strings.Contains(r.body, "Cancel my RSVP") {
+		t.Fatalf("the new link: %d", r.status)
+	}
+	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'gina@example.org'`) != 1 || s.Count(t, `SELECT count(*) FROM answers WHERE status = 'going'`) != 1 {
+		t.Fatal("asking again made a second person or answer")
+	}
+	s.Clock.Set(time.Date(2026, 12, 2, 6, 0, 0, 0, time.UTC))
+	if r := s.browser().get("/g/" + old); r.status != unknown.status || stripTokens(r.body) != stripTokens(unknown.body) {
+		t.Error("a dead link for a date that is over answers differently from an unknown one")
 	}
 }
 

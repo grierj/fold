@@ -22,7 +22,7 @@
     <p class="mb-4">To make sure it's you, enter the code from your authenticator app first.</p>
     {{template "linkbutton" .}}
   {{else}}{{with .Data.SignIn}}
-    <p class="mb-4">To make sure it's you, sign in again first. We'll email you a link; open it on this device and you'll come straight back here.</p>
+    <p class="mb-4">To make sure it's you, sign in again first. We'll email you a link; open it in this browser and you'll come straight back here.</p>
     <form method="post" action="/signin">
       {{template "csrf" $}}{{template "hidden" (hidden "email" .)}}{{template "hidden" (hidden "next" "delete")}}
       {{template "button" (button "primary" "Email me a sign-in link")}}

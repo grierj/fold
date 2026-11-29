@@ -58,7 +58,6 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 			{ID: "g-disabled", Name: "g-disabled", Label: "Church", Value: "Cloverdale", Disabled: true},
 			{ID: "g-readonly", Name: "g-readonly", Label: "Time zone", Value: "America/Boise", ReadOnly: true},
 			{ID: "g-password", Name: "g-password", Label: "Token", Type: "password", Hint: "One is saved. Leave this blank to keep it."},
-			{ID: "g-list", Name: "g-list", Label: "With suggestions", List: "g-list-options", Options: []string{"America/Boise", "America/Denver"}},
 		},
 		Areas: []Field{
 			{ID: "g-about", Name: "g-about", Label: "About the group", Hint: "What you do and who it's for.", Value: "We read a chapter a week and talk about it over coffee.", MaxLength: 2000},

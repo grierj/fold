@@ -48,11 +48,22 @@ type ManageLink struct {
 	Ended   bool   // the date, as it is now, has ended
 	Visible bool   // a signed-out visitor may see the date now (HAZARDS 2)
 	SignsIn bool   // the account is active or a guest
+	Guest   bool   // the account is a guest's
+	Open    bool   // guests may answer the date now (GuestCanAnswer)
 	Answer  string // the person's answer on the date now
 }
 
 // ManageLinkWorks: a manage link shows its date and a Cancel while all of
-// these hold; otherwise it answers exactly as an unknown link (DEC-55).
+// these hold; otherwise it answers as an unknown link (DEC-55), unless
+// ManageLinkAskAgain.
 func ManageLinkWorks(l ManageLink) bool {
 	return l.Found && !l.Revoked && !l.Ended && l.Visible && l.SignsIn && (l.Answer == AnswerGoing || l.Answer == AnswerWaiting)
+}
+
+// ManageLinkAskAgain: a guest's link that stopped working, cancelled with
+// its RSVP or by a restore, on a date guests may still answer, says to RSVP
+// as a guest again from the date's page, which sends a new one. A date
+// that is over or no longer public still answers as an unknown link.
+func ManageLinkAskAgain(l ManageLink) bool {
+	return l.Found && l.Guest && l.Open && !ManageLinkWorks(l)
 }

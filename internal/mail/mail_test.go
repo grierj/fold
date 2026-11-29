@@ -61,7 +61,7 @@ func TestPostmark(t *testing.T) {
 	}))
 	defer srv.Close()
 	p := NewPostmark("tok", "office@example.org", "")
-	p.api = srv.URL
+	p.API = srv.URL
 	id, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "Hi\nthere", Text: "x", FromName: "Cloverdale"})
 	if err != nil || id != "pm-1" || token != "tok" || got.Subject != "Hi there" || got.From != `"Cloverdale" <office@example.org>` {
 		t.Fatalf("send: %v %q %q %+v", err, id, token, got)
@@ -133,7 +133,7 @@ func TestOptionalMailHeaders(t *testing.T) {
 	}))
 	defer pm.Close()
 	p := NewPostmark("tok", "office@example.org", "")
-	p.api = pm.URL
+	p.API = pm.URL
 	if _, err := p.Send(context.Background(), optional); err != nil {
 		t.Fatal(err)
 	}
@@ -219,16 +219,52 @@ func TestPostmarkStreams(t *testing.T) {
 		want      string
 	}{{"", false, "outbound"}, {"", true, "broadcast"}, {"church-news", true, "church-news"}, {"church-news", false, "outbound"}} {
 		p := NewPostmark("tok", "office@example.org", c.name)
-		p.api = srv.URL
+		p.API = srv.URL
 		if _, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "s", Text: "x", Broadcast: c.broadcast}); err != nil || got.MessageStream != c.want {
 			t.Errorf("%+v: stream %q, %v", c, got.MessageStream, err)
 		}
 	}
 	// An optional email's kind goes as its tag, for the webhook to hand back.
 	p := NewPostmark("tok", "office@example.org", "")
-	p.api = srv.URL
+	p.API = srv.URL
 	if _, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "s", Text: "x", Tag: "event"}); err != nil || got.Tag != "event" {
 		t.Errorf("tag %q, %v", got.Tag, err)
+	}
+}
+
+// R102: the broadcast stream's unsubscribe handling is read from Postmark
+// with the server token, by the stream's own id; anything but a plain
+// answer naming it is an error, never a handling.
+func TestBroadcastUnsubscribes(t *testing.T) {
+	var path, method, token string
+	answer, status := `{"ID":"broadcast","SubscriptionManagementConfiguration":{"UnsubscribeHandlingType":"Postmark"}}`, http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, method, token = r.URL.Path, r.Method, r.Header.Get("X-Postmark-Server-Token")
+		w.WriteHeader(status)
+		w.Write([]byte(answer))
+	}))
+	defer srv.Close()
+	p := NewPostmark("tok", "office@example.org", "")
+	p.API = srv.URL
+	if h, err := p.BroadcastUnsubscribes(context.Background()); err != nil || h != "Postmark" || path != "/message-streams/broadcast" || method != http.MethodGet || token != "tok" {
+		t.Fatalf("%q %v: %s %s %q", h, err, method, path, token)
+	}
+	p = NewPostmark("tok", "office@example.org", "church-news")
+	p.API = srv.URL
+	answer = `{"SubscriptionManagementConfiguration":{"UnsubscribeHandlingType":"None"}}`
+	if h, err := p.BroadcastUnsubscribes(context.Background()); err != nil || h != UnsubscribesByFold || path != "/message-streams/church-news" {
+		t.Fatalf("%q %v: %s", h, err, path)
+	}
+	for _, c := range []struct {
+		answer string
+		status int
+	}{{`{"ErrorCode":1226,"Message":"The message stream for the provided 'ID' was not found."}`, http.StatusUnprocessableEntity},
+		{`{"ErrorCode":10,"Message":"Bad or missing Server API token."}`, http.StatusUnauthorized},
+		{`{"ID":"broadcast"}`, http.StatusOK}, {`not json`, http.StatusOK}, {``, http.StatusFound}} {
+		answer, status = c.answer, c.status
+		if h, err := p.BroadcastUnsubscribes(context.Background()); err == nil || h != "" {
+			t.Errorf("%d %s: %q %v", c.status, c.answer, h, err)
+		}
 	}
 }
 

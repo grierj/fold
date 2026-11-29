@@ -23,7 +23,8 @@ import (
 
 // The setup code stops a stranger who reaches a fresh install from making
 // themselves its admin (docs/HAZARDS.md section 5). It lives only in memory
-// and in the server's log; a restart prints a new one.
+// and in the server's log, and fold setup-code prints it; a restart makes a
+// new one.
 type setupCode struct {
 	mu   sync.Mutex
 	code string
@@ -107,7 +108,8 @@ func (a *App) getSetup(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/setup/sent", http.StatusSeeOther)
 		return
 	}
-	a.renderSetupForm(w, r, http.StatusOK, a.setupForm(in, nil, hasToken, hasPassword, false))
+	// Saved answers were sent with the box ticked: setup refuses them without.
+	a.renderSetupForm(w, r, http.StatusOK, a.setupForm(in, nil, hasToken, hasPassword, in.Email != ""))
 }
 
 func (a *App) renderSetupCode(w http.ResponseWriter, r *http.Request, status int, problem string) {
@@ -131,13 +133,13 @@ func (a *App) postSetupCode(w http.ResponseWriter, r *http.Request) {
 	client := httpx.ClientKey(a.cfg.Proxies.ClientIP(r))
 	if !a.limits.setupCode.Allow(client) {
 		a.log.Warn("setup: too many code attempts", "client", client)
-		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. Check the server's log for the current code; it changes each time the server starts.")
+		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. For the current one, run docker compose exec app /fold setup-code on the server; it changes each time the server starts.")
 		return
 	}
 	code := a.currentCode()
 	got := r.PostFormValue("code")
 	if code == "" || len(got) > 40 || !constantEqual(keys.NormalizeCode(got), keys.NormalizeCode(code)) {
-		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. Check the server's log for the current code; it changes each time the server starts.")
+		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. For the current one, run docker compose exec app /fold setup-code on the server; it changes each time the server starts.")
 		return
 	}
 	a.setCookie(w, "setup", a.unlockValue(), 24*time.Hour)
@@ -146,13 +148,14 @@ func (a *App) postSetupCode(w http.ResponseWriter, r *http.Request) {
 
 // setupFormData is the setup form's fields.
 type setupFormData struct {
-	ChurchName, Zone, Name, Email, From Field
-	PostmarkToken, Broadcast            Field
-	SMTPHost, SMTPPort                  Field
-	SMTPUsername, SMTPPassword          Field
-	Adult                               Choice
-	Providers                           []Choice
-	Errors                              []FieldError
+	ChurchName, Name, Email, From Field
+	Zone                          Select
+	PostmarkToken, Broadcast      Field
+	SMTPHost, SMTPPort            Field
+	SMTPUsername, SMTPPassword    Field
+	Adult                         Choice
+	Providers                     []Choice
+	Errors                        []FieldError
 }
 
 const (
@@ -163,7 +166,6 @@ const (
 )
 
 func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken, hasPassword, adult bool) setupFormData {
-	zoneDefault := in.Zone
 	port := ""
 	if in.Mail.SMTPPort != 0 {
 		port = strconv.Itoa(in.Mail.SMTPPort)
@@ -176,11 +178,10 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 	}
 	d := setupFormData{
 		ChurchName: Field{ID: "church_name", Name: "church_name", Label: "Church name", Value: in.ChurchName, MaxLength: maxName, Required: true, Autocomplete: "organization"},
-		Zone: Field{ID: "zone", Name: "zone", Label: "Time zone", Hint: "Where your church meets, so event times are right. Start typing a city, for example Boise, then choose from the list.",
-			Value: zoneDefault, List: "zones", Options: zoneNames, MaxLength: 64, Required: true, Autocomplete: "off"},
-		Name:  Field{ID: "name", Name: "name", Label: "Your name", Hint: "As people at church know you.", Value: in.Name, MaxLength: maxName, Required: true, Autocomplete: "name"},
-		Email: Field{ID: "email", Name: "email", Label: "Your email", Hint: "You sign in with it. The test message goes here.", Type: "email", Value: in.Email, MaxLength: maxEmail, Required: true, Autocomplete: "email"},
-		Adult: Choice{ID: "adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "I am 18 or older", Hint: "The first administrator must be an adult.", Checked: adult},
+		Zone:       zoneSelect("zone", "Time zone", "Where your church meets, so event times are right.", in.Zone, errs["zone"]),
+		Name:       Field{ID: "name", Name: "name", Label: "Your name", Hint: "As people at church know you.", Value: in.Name, MaxLength: maxName, Required: true, Autocomplete: "name"},
+		Email:      Field{ID: "email", Name: "email", Label: "Your email", Hint: "You sign in with it. The test message goes here.", Type: "email", Value: in.Email, MaxLength: maxEmail, Required: true, Autocomplete: "email"},
+		Adult:      Choice{ID: "adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "I am 18 or older", Hint: "The first administrator must be an adult.", Checked: adult},
 		From: Field{ID: "from", Name: "from", Label: "Send email from", Hint: "The address your church's email comes from, for example office@yourchurch.org. Your mail service must allow it.",
 			Type: "email", Value: in.Mail.From, MaxLength: maxEmail, Required: true, Autocomplete: "off"},
 		PostmarkToken: Field{ID: "postmark_token", Name: "postmark_token", Label: "Postmark server token", Type: "password", Autocomplete: "off", MaxLength: maxToken,
@@ -205,14 +206,14 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 			Label: "Development outbox", Hint: "Keeps mail on this computer at /dev/outbox.", Checked: provider == "outbox"})
 	}
 	set := func(f *Field) { f.Error = errs[f.Name] }
-	for _, f := range []*Field{&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword} {
+	for _, f := range []*Field{&d.ChurchName, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword} {
 		set(f)
 	}
 	d.Adult.Error = errs["adult"]
 	if e := errs["provider"]; e != "" {
 		d.Providers[0].Error = e
 	}
-	d.Errors = errorSummary(d.ChurchName, d.Zone, d.Name, d.Email)
+	d.Errors = errorSummary(d.ChurchName, Field{ID: d.Zone.ID, Error: d.Zone.Error}, d.Name, d.Email)
 	if d.Adult.Error != "" {
 		d.Errors = append(d.Errors, FieldError{ID: d.Adult.ID, Message: d.Adult.Error})
 	}
@@ -437,15 +438,29 @@ func (a *App) setupSent(w http.ResponseWriter, r *http.Request, block string) {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
-	var st accounts.SetupStatus
+	var d setupSentPage
+	var s settings.Settings
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		var err error
-		st, err = accounts.LoadSetupStatus(r.Context(), q)
+		if d.SetupStatus, err = accounts.LoadSetupStatus(r.Context(), q); err != nil {
+			return err
+		}
+		s, err = settings.Load(r.Context(), q)
 		return err
 	})
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
-	a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: st})
+	// The whole page asks Postmark about the stream; the status it polls
+	// every few seconds does not.
+	if block == "" {
+		d.Stream = a.checkStream(r.Context(), s)
+	}
+	a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: d})
+}
+
+type setupSentPage struct {
+	accounts.SetupStatus
+	Stream *streamWarning
 }

@@ -13,7 +13,9 @@
     {{template "button" (button "danger-outline" "Cancel my RSVP")}}
   </form>
   <p class="mt-3 text-sm text-text-muted">Cancelling frees your seat for someone else. This link stops working when you cancel or when the date is over.</p>
+{{else if .Data.AskAgain}}
+  {{template "empty" (emptypage "link-expired.svg" "This link no longer works" "RSVP as a guest again from the date's page, with the same email, and we'll send you a new one." (linkbutton "primary" "Go to the date" (print "/dates/" .Data.DateUID)))}}
 {{else}}
-  {{template "empty" (emptypage "link-expired.svg" "This link no longer works" "It stops working once an RSVP is cancelled or the date is over." (linkbutton "primary" "See what's coming up" "/groups"))}}
+  {{template "empty" (emptypage "link-expired.svg" "This link no longer works" "" (linkbutton "primary" "See what's coming up" "/groups"))}}
 {{end}}
 </div>{{end}}

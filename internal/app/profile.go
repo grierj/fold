@@ -44,18 +44,29 @@ func (a *App) profileFacts(w http.ResponseWriter, r *http.Request) (pageFacts, b
 
 var feedStatuses = map[string]string{"feed-off": "Your calendar feed is off. Its link no longer works."}
 
-// zoneSelect is the profile's time zone: the person's, else the church's,
-// from the same full list setup offers, plus the person's own if a browser
-// gave a name that list leaves out.
-func zoneSelect(f pageFacts, zoneErr string) Select {
-	current := viewerZone(f).String()
-	s := Select{ID: "zone", Name: "zone", Label: "Your time zone", Hint: "Event times and notices are shown in it.", Error: zoneErr, Trigger: "/profile/zone"}
-	if !slices.Contains(zoneNames, current) {
+// zoneSelect is the one time zone control, in setup, the church's settings
+// and a profile: the full list, plus current if a browser gave a name the
+// list leaves out. With no current zone it starts on an empty choice, so
+// nothing is chosen for the person.
+func zoneSelect(id, label, hint, current, problem string) Select {
+	s := Select{ID: id, Name: "zone", Label: label, Hint: hint, Error: problem}
+	switch {
+	case current == "":
+		s.Options = append(s.Options, Option{Label: "Choose a time zone", Selected: true})
+	case !slices.Contains(zoneNames, current):
 		s.Options = append(s.Options, Option{Value: current, Label: current, Selected: true})
 	}
 	for _, z := range zoneNames {
 		s.Options = append(s.Options, Option{Value: z, Label: z, Selected: z == current})
 	}
+	return s
+}
+
+// profileZone is the profile's time zone: the person's, else the church's.
+// It saves when changed.
+func profileZone(f pageFacts, zoneErr string) Select {
+	s := zoneSelect("zone", "Your time zone", "Event times and notices are shown in it.", viewerZone(f).String(), zoneErr)
+	s.Trigger = "/profile/zone"
 	return s
 }
 
@@ -82,7 +93,7 @@ func (a *App) profileView(r *http.Request, f pageFacts, name string, version int
 	return profilePage{Name: nameF, Version: version, Email: p.Email, EmailChange: a.emailChangeView(r, f, "", ""),
 		// Pressing the switch posts the state it changes to.
 		Contact: Chip{ID: "contact-switch", Label: "Show my email to leaders of my groups", Name: "hide", Value: map[bool]string{true: "0", false: "1"}[p.ContactHidden], Type: "submit", Pressed: !p.ContactHidden},
-		Status:  status, Conflict: conflict, Zone: zoneSelect(f, zoneErr), ZoneStatus: zoneStatus, Feed: a.feedSection(r, p.FeedPrint, "", "")}
+		Status:  status, Conflict: conflict, Zone: profileZone(f, zoneErr), ZoneStatus: zoneStatus, Feed: a.feedSection(r, p.FeedPrint, "", "")}
 }
 
 // tooMany is what a person sees when their own changes outpace the limit.

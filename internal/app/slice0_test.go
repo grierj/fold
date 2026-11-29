@@ -24,7 +24,9 @@ func TestStrangerWithoutCodeCannotSetUp(t *testing.T) {
 	if r := stranger.post("/setup", "/setup", setupForm("evil@example.org")); !strings.Contains(r.body, "setup code") {
 		t.Fatalf("form without the code: %d", r.status)
 	}
-	if r := stranger.post("/setup", "/setup/code", url.Values{"code": {"AAAA-BBBB-CCCC-DDDD"}}); !strings.Contains(r.body, "does not match") {
+	// It points to the command the install guide gives, not the log.
+	if r := stranger.post("/setup", "/setup/code", url.Values{"code": {"AAAA-BBBB-CCCC-DDDD"}}); !strings.Contains(r.body, "does not match") ||
+		!strings.Contains(r.body, "run docker compose exec app /fold setup-code on the server") || strings.Contains(r.body, "server&#39;s log") {
 		t.Fatalf("wrong code: %d", r.status)
 	}
 	if r := stranger.post("/setup", "/setup", setupForm("evil@example.org")); !strings.Contains(r.body, "setup code") {
@@ -97,6 +99,22 @@ func TestSecondSetupReplacesFirst(t *testing.T) {
 	}
 	if n := s.Count(t, `SELECT count(*) FROM people`); n != 1 {
 		t.Fatalf("%d people", n)
+	}
+}
+
+// "Change the settings" keeps "I am 18 or older" ticked like every other
+// answer, so sending again as it stands is not refused.
+func TestChangeTheSettingsKeepsTheAdultBox(t *testing.T) {
+	s := newSite(t)
+	b := s.browser()
+	b.unlock()
+	ticked := regexp.MustCompile(`id="adult"[^>]* checked`)
+	if r := b.get("/setup"); ticked.MatchString(r.body) {
+		t.Fatal("a fresh form ticks the box")
+	}
+	b.post("/setup", "/setup", setupForm("pat@cloverdale.example"))
+	if r := b.get("/setup?edit=1"); !ticked.MatchString(r.body) {
+		t.Fatal("Change the settings unticks the box")
 	}
 }
 

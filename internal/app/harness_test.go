@@ -45,14 +45,19 @@ func newSite(t *testing.T) *site {
 	return newSiteOn(t, testenv.New(t))
 }
 
-// newSiteOn is newSite over env, whose log a test may have replaced.
-func newSiteOn(t *testing.T, env *testenv.Env) *site {
+// newSiteOn is newSite over env, whose log a test may have replaced, with
+// any changes to its config.
+func newSiteOn(t *testing.T, env *testenv.Env, configs ...func(*app.Config)) *site {
 	t.Helper()
 	outbox := &mail.Outbox{}
 	queue := accounts.NewQueue(env.Exec, env.Log)
 	srv := httptest.NewUnstartedServer(nil)
 	u, _ := url.Parse("http://" + srv.Listener.Addr().String())
-	a, err := app.New(app.Config{SiteURL: u, Dev: true, Proxies: httpx.Proxies{}},
+	cfg := app.Config{SiteURL: u, Dev: true, Proxies: httpx.Proxies{}}
+	for _, c := range configs {
+		c(&cfg)
+	}
+	a, err := app.New(cfg,
 		app.Deps{Reader: env.Reader, Exec: env.Exec, Queue: queue, Keys: env.Keys, Clock: env.Clock, Log: env.Log, Outbox: outbox, DataDir: env.Dir})
 	if err != nil {
 		t.Fatal(err)

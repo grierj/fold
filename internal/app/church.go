@@ -25,17 +25,10 @@ func churchForm(name, zone, office string, errs map[string]string, status string
 	v := churchSettings{Status: status,
 		Name: Field{ID: "church-name", Name: "church_name", Label: "Church name", Value: name, Error: errs["church_name"],
 			Hint: "It leads every page and every email.", MaxLength: settings.MaxChurchName, Required: true, Autocomplete: "organization"},
-		Zone: Select{ID: "church-zone", Name: "zone", Label: "Time zone", Error: errs["zone"],
-			Hint: "New events start in it. Events already scheduled keep their own time zone, so none of them moves."},
+		Zone: zoneSelect("church-zone", "Time zone", "New events start in it. Events already scheduled keep their own time zone, so none of them moves.", zone, errs["zone"]),
 		Office: Field{ID: "office", Name: "office", Label: "Office email", Type: "email", Value: office, Error: errs["office"],
 			Hint: "The church office's address. It's told at once about serious things, such as a request to open the audit log.", MaxLength: maxEmail, Autocomplete: "email"}}
-	if !slices.Contains(zoneNames, zone) {
-		v.Zone.Options = append(v.Zone.Options, Option{Value: zone, Label: zone, Selected: true})
-	}
-	for _, z := range zoneNames {
-		v.Zone.Options = append(v.Zone.Options, Option{Value: z, Label: z, Selected: z == zone})
-	}
-	focusFirstError(&v.Name, &v.Office)
+	focusFirstError(&v.Name, &v.Zone, &v.Office)
 	v.Errors = errorSummary(v.Name, Field{ID: v.Zone.ID, Error: v.Zone.Error}, v.Office)
 	return v
 }
