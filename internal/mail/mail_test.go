@@ -232,42 +232,6 @@ func TestPostmarkStreams(t *testing.T) {
 	}
 }
 
-// R102: the broadcast stream's unsubscribe handling is read from Postmark
-// with the server token, by the stream's own id; anything but a plain
-// answer naming it is an error, never a handling.
-func TestBroadcastUnsubscribes(t *testing.T) {
-	var path, method, token string
-	answer, status := `{"ID":"broadcast","SubscriptionManagementConfiguration":{"UnsubscribeHandlingType":"Postmark"}}`, http.StatusOK
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path, method, token = r.URL.Path, r.Method, r.Header.Get("X-Postmark-Server-Token")
-		w.WriteHeader(status)
-		w.Write([]byte(answer))
-	}))
-	defer srv.Close()
-	p := NewPostmark("tok", "office@example.org", "")
-	p.API = srv.URL
-	if h, err := p.BroadcastUnsubscribes(context.Background()); err != nil || h != "Postmark" || path != "/message-streams/broadcast" || method != http.MethodGet || token != "tok" {
-		t.Fatalf("%q %v: %s %s %q", h, err, method, path, token)
-	}
-	p = NewPostmark("tok", "office@example.org", "church-news")
-	p.API = srv.URL
-	answer = `{"SubscriptionManagementConfiguration":{"UnsubscribeHandlingType":"None"}}`
-	if h, err := p.BroadcastUnsubscribes(context.Background()); err != nil || h != UnsubscribesByFold || path != "/message-streams/church-news" {
-		t.Fatalf("%q %v: %s", h, err, path)
-	}
-	for _, c := range []struct {
-		answer string
-		status int
-	}{{`{"ErrorCode":1226,"Message":"The message stream for the provided 'ID' was not found."}`, http.StatusUnprocessableEntity},
-		{`{"ErrorCode":10,"Message":"Bad or missing Server API token."}`, http.StatusUnauthorized},
-		{`{"ID":"broadcast"}`, http.StatusOK}, {`not json`, http.StatusOK}, {``, http.StatusFound}} {
-		answer, status = c.answer, c.status
-		if h, err := p.BroadcastUnsubscribes(context.Background()); err == nil || h != "" {
-			t.Errorf("%d %s: %q %v", c.status, c.answer, h, err)
-		}
-	}
-}
-
 // An announcement's From name is "author via church", both names people
 // typed: a line break in either, or in the subject, adds no header.
 func TestAnnouncementHeadersCannotBeInjected(t *testing.T) {

@@ -1,16 +1,13 @@
 package app
 
 import (
-	"context"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"fold/internal/accounts"
-	"fold/internal/brand"
 	"fold/internal/httpx"
 	"fold/internal/keys"
 	"fold/internal/mail"
@@ -222,47 +219,9 @@ type emailSettings struct {
 	Church                      churchSettings
 	Address, ReplyTo, Broadcast Field
 	Postmark                    bool
-	Stream                      *streamWarning
 	Errors                      []FieldError
 	Status                      string
 	Hook                        hookView
-}
-
-// streamWarning says Postmark's broadcast stream is not set as R102 asks.
-type streamWarning struct{ Title, Text string }
-
-const fixStream = "In Postmark, open the broadcast stream's Settings, and set Unsubscribe handling to None, so " + brand.Name + "'s own unsubscribe link is used."
-
-// checkStream asks Postmark how the broadcast stream handles unsubscribes
-// (R102), for setup's sent page and the admin's settings. It talks only to
-// the mail service setup named (R22), only reads, runs outside any
-// transaction, and never stops anything: it warns, or gives nil for a
-// stream set as it should be and for a church on another mail service.
-func (a *App) checkStream(ctx context.Context, s settings.Settings) *streamWarning {
-	if s[settings.MailProvider] != "postmark" {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	token, err := s.Open(a.keys, settings.PostmarkToken)
-	handling := ""
-	if err == nil {
-		p := mail.NewPostmark(token, s[settings.MailFrom], s[settings.PostmarkBroadcast])
-		if a.cfg.PostmarkAPI != "" {
-			p.API = a.cfg.PostmarkAPI
-		}
-		handling, err = p.BroadcastUnsubscribes(ctx)
-	}
-	switch {
-	case err != nil:
-		a.log.Warn("postmark: could not check the broadcast stream", "err", err)
-		return &streamWarning{Title: "The broadcast stream could not be checked",
-			Text: "Postmark did not say how the broadcast stream handles unsubscribes. Check that its id is right. " + fixStream}
-	case handling != mail.UnsubscribesByFold:
-		return &streamWarning{Title: "Postmark's own unsubscribe link is on",
-			Text: fixStream + " Postmark's own link stops every announcement and reminder at once."}
-	}
-	return nil
 }
 
 func emailSettingsForm(address, replyTo, broadcast string, postmark bool, errs map[string]string, status string) emailSettings {
@@ -289,7 +248,6 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 		nil, map[string]string{"saved": "Saved."}[done])
 	v.Hook = a.hookSection(r, s)
 	v.Church = churchSaved(s, map[string]string{"church-saved": "Saved."}[done])
-	v.Stream = a.checkStream(r.Context(), s)
 	f.Data = v
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }

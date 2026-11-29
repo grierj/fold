@@ -220,13 +220,6 @@ usually `broadcast`. If you gave it another id, enter it under Admin, Settings, 
 broadcast stream". Each announcement carries its own unsubscribe link and headers. A church
 on SMTP sends announcements like every other email.
 
-Then, in Postmark, open the broadcast stream's Settings, and set Unsubscribe handling to None,
-so the site's own unsubscribe link is used (`docs/DECISIONS.md` R102). Postmark's own handling,
-its default, puts its link and headers in place of the site's, and one press of it stops every
-announcement and reminder to that person; with None, each email's own link turns off just its
-kind. Setup and Admin, Settings ask Postmark how the stream is set and say so if it is not
-None, or if they could not tell.
-
 A scheduled announcement still goes after a restore. One that was going out at the moment the
 backup was taken shows as failed for the people it had not reached; its author or an admin can
 try again for them.

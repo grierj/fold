@@ -17,11 +17,8 @@ In Postmark, make a server for the site. Then:
 - Under Sender Signatures, add the address the site will send from, such as
   `office@yourchurch.org`, and press the link in the email Postmark sends to it; or verify
   the address's whole domain there. Postmark sends only from an address it has confirmed.
-- Under the server's Message Streams, open the broadcast stream (create a Broadcasts stream if
-  there is none; its id is usually `broadcast`). In its Settings, set Unsubscribe handling to
-  None, so the site's own unsubscribe link is used: Postmark's own would stop every
-  announcement and reminder at once (`docs/DECISIONS.md` R102). Setup checks it and says so
-  if it is not None.
+- Under the server's Message Streams, check there is a Broadcasts stream, and create one if
+  there is none; its id is usually `broadcast`. Announcements and reminders go on it.
 
 ## 1. Point the domain at the server
 

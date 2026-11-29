@@ -3,7 +3,6 @@
   <img src="{{asset "illustrations/request-sent.svg"}}" alt="" width="160" height="120" class="mb-4 h-auto w-32">
   <h1 class="text-2xl font-bold sm:text-3xl">Check your email</h1>
   {{template "setupstatus" .}}
-  {{with .Data.Stream}}<div class="mt-4">{{template "notice" (notice "warning" .Title .Text)}}</div>{{end}}
   <div class="mt-6 flex flex-wrap gap-3">
     <form method="post" action="/setup/resend">{{template "csrf" .}}{{template "button" (button "secondary" "Send it again")}}</form>
     {{template "linkbutton" (linkbutton "ghost" "Change the settings" "/setup?edit=1")}}

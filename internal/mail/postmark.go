@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 )
@@ -116,43 +115,4 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 	// 5xx may clear up.
 	return "", &SendError{Provider: "Postmark", Message: msg,
 		Permanent: resp.StatusCode == http.StatusUnprocessableEntity || resp.StatusCode == http.StatusUnauthorized}
-}
-
-// UnsubscribesByFold is how Postmark names a stream that leaves
-// unsubscribes to the mail it carries (R102). Any other handling replaces
-// Fold's own link and headers with Postmark's, which stops all broadcast
-// mail to the person.
-const UnsubscribesByFold = "None"
-
-// BroadcastUnsubscribes reads how the broadcast stream handles
-// unsubscribes, as Postmark names it. It only reads.
-func (p *Postmark) BroadcastUnsubscribes(ctx context.Context) (string, error) {
-	if p.Token == "" {
-		return "", errors.New("mail: Postmark needs a server token")
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.API+"/message-streams/"+url.PathEscape(p.Broadcast), nil)
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("X-Postmark-Server-Token", p.Token)
-	resp, err := p.client.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("mail: could not reach Postmark: %w", err)
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("mail: Postmark answered %s for the broadcast stream", resp.Status)
-	}
-	var stream struct {
-		SubscriptionManagementConfiguration struct{ UnsubscribeHandlingType string }
-	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&stream); err != nil {
-		return "", fmt.Errorf("mail: Postmark's answer for the broadcast stream: %w", err)
-	}
-	h := stream.SubscriptionManagementConfiguration.UnsubscribeHandlingType
-	if h == "" {
-		return "", errors.New("mail: Postmark did not say how the broadcast stream handles unsubscribes")
-	}
-	return h, nil
 }

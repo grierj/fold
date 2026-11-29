@@ -438,29 +438,15 @@ func (a *App) setupSent(w http.ResponseWriter, r *http.Request, block string) {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
-	var d setupSentPage
-	var s settings.Settings
+	var st accounts.SetupStatus
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		var err error
-		if d.SetupStatus, err = accounts.LoadSetupStatus(r.Context(), q); err != nil {
-			return err
-		}
-		s, err = settings.Load(r.Context(), q)
+		st, err = accounts.LoadSetupStatus(r.Context(), q)
 		return err
 	})
 	if err != nil {
 		a.serverError(w, r, err)
 		return
 	}
-	// The whole page asks Postmark about the stream; the status it polls
-	// every few seconds does not.
-	if block == "" {
-		d.Stream = a.checkStream(r.Context(), s)
-	}
-	a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: d})
-}
-
-type setupSentPage struct {
-	accounts.SetupStatus
-	Stream *streamWarning
+	a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: st})
 }
