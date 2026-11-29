@@ -56,4 +56,25 @@ export async function slice3m4(page: Page) {
   await expect(page.getByText("Cleared. They get the email their settings allow again.")).toBeVisible();
   await page.goto("/email");
   await expect(page.getByText("Optional email to you is paused")).toHaveCount(0);
+
+  // Pat unsubscribes from an announcement with the inbox's button, which
+  // goes to Postmark: announcements and reminders stop (R103). Pat's Email
+  // settings page offers to turn them back on; Pat's person page says so,
+  // with no Clear.
+  const unsubscribe = { RecordType: "SubscriptionChange", MessageID: "e2e-3", MessageStream: "broadcast", ChangedAt: new Date().toISOString(),
+    Recipient: "pat@cloverdale.example", Origin: "Recipient", SuppressSending: true, SuppressionReason: "ManualSuppression" };
+  expect((await page.request.post("/hooks/postmark", { data: unsubscribe, headers: { Authorization: auth } })).status()).toBe(200);
+  await page.goto("/email");
+  await expect(page.getByText("Announcements and reminders are stopped, because you unsubscribed from one in your email app.")).toBeVisible();
+  await gate(page, "email settings broadcast stopped");
+  await page.goto("/admin/people?q=pat%40cloverdale.example");
+  await page.locator("#main").getByRole("link", { name: "Pat Admin" }).click();
+  await expect(page.getByText(/^Unsubscribed from announcements and reminders through their email app since /)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Clear/ })).toHaveCount(0);
+  await gate(page, "admin person broadcast stopped");
+  await page.goto("/email");
+  await page.getByRole("button", { name: "Turn them back on" }).click();
+  await expect(page.getByText("Turned back on. Announcements and reminders come to you again.")).toBeVisible();
+  await expect(page.getByText("Announcements and reminders are stopped")).toHaveCount(0);
+  await gate(page, "email settings broadcast on again");
 }
