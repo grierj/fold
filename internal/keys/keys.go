@@ -20,6 +20,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
+	"unicode"
 )
 
 // Purpose names one use of a key. A new purpose gets its own name; a key is
@@ -41,6 +43,10 @@ const (
 	// EmailChange seals the address an email change's link is about. A
 	// rotation drops a change still waiting, like a guest's confirm link.
 	EmailChange Purpose = "email-change/v1"
+	// SecondFactor seals an admin's authenticator secret (R73). It lasts
+	// as long as the admin does, so a rotation reseals it rather than
+	// dropping it.
+	SecondFactor Purpose = "second-factor/v1"
 )
 
 // Token is 32 random bytes, URL-safe: every emailed link and session.
@@ -50,6 +56,38 @@ func Token() string {
 		panic(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b[:])
+}
+
+// CodeAlphabet is the letters and digits of a code a person reads and
+// types: no 0 or O, no 1 or I.
+const CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+// Code is n random characters from CodeAlphabet, 5 bits each, with a dash
+// after every group of them.
+func Code(n, group int) string {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		panic(err)
+	}
+	var s strings.Builder
+	for i, x := range b {
+		if i > 0 && i%group == 0 {
+			s.WriteByte('-')
+		}
+		s.WriteByte(CodeAlphabet[int(x)%len(CodeAlphabet)]) // 256 is a multiple of 32: no bias
+	}
+	return s.String()
+}
+
+// NormalizeCode ignores case, dashes and any whitespace, so a code pasted
+// from a terminal with a trailing newline still matches.
+func NormalizeCode(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '-' || unicode.IsSpace(r) {
+			return -1
+		}
+		return r
+	}, strings.ToUpper(s))
 }
 
 // TokenHash is what the database stores for a token, so a copy of the

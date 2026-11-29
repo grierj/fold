@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { cspViolations, gate, watchCSP } from "./gates";
+import { keepSecret, nextCode, wrongCode } from "./totp";
 
 // Slice 0 from a fresh install to a signed-in admin, passing the gates on
 // every page along the way (docs/PLAN.md, slice 0 checks).
@@ -71,8 +72,30 @@ test("setup, sign in and out, with every page through the gates", async ({ page,
   await expect(page.getByText("You're not in any groups yet")).toBeVisible();
   await gate(page, "home signed in");
 
-  // The gallery: every control, and a fragment update under the strict policy.
+  // The first admin page asks the first admin to set up the authenticator app
+  // (R73), and then opens.
   await page.goto("/admin/gallery");
+  await expect(page.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
+  await gate(page, "authenticator setup start");
+  await page.getByRole("button", { name: "Set it up" }).click();
+  await expect(page.getByRole("img", { name: "QR code to scan with your authenticator app" })).toBeVisible();
+  await expect(page.locator("#secret")).toHaveText(/^([A-Z2-7]{4} ){7}[A-Z2-7]{4}$/);
+  await gate(page, "authenticator setup qr");
+  keepSecret(admin, await page.locator("#secret").innerText());
+  await page.getByLabel("Code from the app").fill(wrongCode(admin));
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  await expect(page.getByText("That code didn't work.")).toBeVisible();
+  await gate(page, "authenticator setup wrong code");
+  await page.getByLabel("Code from the app").fill(await nextCode(admin));
+  await page.getByRole("button", { name: "Turn it on" }).click();
+  await expect(page.getByRole("heading", { name: "Your recovery codes" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(10);
+  await expect(page.getByRole("button", { name: "Print them" })).toBeVisible();
+  await gate(page, "authenticator recovery codes");
+  await page.getByRole("link", { name: "I've saved them, continue" }).click();
+
+  // The gallery: every control, and a fragment update under the strict policy.
+  await expect(page).toHaveURL(/\/admin\/gallery$/);
   await gate(page, "gallery");
   const toggle = page.locator("#g-toggle");
   await toggle.getByRole("button", { name: "Remind me" }).click();

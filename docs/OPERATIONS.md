@@ -33,7 +33,54 @@ turned off. Remove as admin is on every administrator's page, your own included,
 the last one, so a site always has an administrator. Each asks first, and every administrator,
 the person it is about included, is told at the bell and by email. A removed administrator
 keeps their account, the groups they lead and the events they host; from their next click, no
-admin page opens for them.
+admin page opens for them, and their authenticator app's secret and remembered browsers are
+deleted, so made an administrator again they set it up again.
+
+## The administrators' authenticator app
+
+Administrators open the admin pages with a 6-digit code from an authenticator app on their
+phone (Google Authenticator, Microsoft Authenticator, 1Password, the iPhone's Passwords app) as
+well as the emailed link (R73). Everything else on the site needs only the link.
+
+- **Setting it up.** The first admin page an administrator opens without one, the first
+  administrator of a site that was running before this came in included, asks them to set it
+  up: they scan a QR code with the app, or type the key shown under it, and enter the app's
+  first code. Only then does it count. The page then shows ten recovery codes, once; they print
+  them or save them away from the phone. Every administrator, them included, is emailed that
+  they set it up, whatever their settings (R87): if it wasn't them, reset it at once.
+- **Someone made an administrator** is signed out everywhere, and any sign-in link they had
+  stops working, so they set it up after a fresh sign-in by email: no session from before can
+  set it up first.
+- **Giving the code.** After signing in, the first admin page asks for the code and then opens.
+  The browser is then remembered for 30 days (R89), so each browser asks once a month. A code
+  works once. Five codes that don't work in fifteen minutes pause code entry for that account
+  for fifteen minutes, and twenty in a day pause it for a day (R88); the page says until when,
+  and a day's pause is emailed to every administrator, since someone may have that person's
+  email. A reset lifts the pause, and so does a restart of the server, which forgets the count.
+- **Forgetting a browser.** Signing out (which signs out everywhere), a reset, removing the
+  administrator, turning their account off and a restore each forget every browser remembered
+  for them.
+- **Asked again.** Making new recovery codes and resetting another administrator's
+  authenticator app need a code given in the last ten minutes, even in a remembered browser; the
+  page asks for one first.
+- **A lost phone.** On the code's page, "Use a recovery code instead". Each works once, and the
+  administrator is emailed whenever one is used. "Your authenticator app" on their profile shows
+  how many are left and makes ten new ones, which stops the old ones.
+- **A lost phone and lost codes.** Another administrator opens their page under Admin, People
+  and chooses "Reset their authenticator app". Check who is asking first: whoever then signs in
+  with their email sets it up anew. The reset deletes the secret and the recovery codes, forgets
+  their remembered browsers and signs them out everywhere; they and every administrator are
+  emailed, whatever their settings, and the audit log records who did it. They set it up again
+  on their next admin page.
+- **No other administrator.** The person at the server runs:
+
+  ```sh
+  docker compose exec app /fold reset-second-factor pat@example.org
+  ```
+
+  It does the same as the reset above, from the server: the audit log records it as done from
+  the server, and it prints the same answer whether or not that address had one, never prints
+  the address, and writes it nowhere.
 
 ## The church's name, time zone and office email
 
@@ -224,7 +271,11 @@ The restore:
 5. writes "restored from the backup of *date*" in the audit log.
 
 Anything changed since the backup was taken is gone. That includes email choices: email
-choices made since this backup are lost; people may need to turn them off again. A restore also
+choices made since this backup are lost; people may need to turn them off again. It includes
+authenticator apps: one reset since the backup, perhaps for a lost phone, comes back, so reset
+it again; and administrators set up since the backup set theirs up again. Everyone signs in
+afresh and every remembered browser is forgotten, so every administrator gives a code again; no
+session from the backup counts as having given one. A restore also
 brings back bounces and spam complaints that were cleared after the backup was taken; clear them
 again. Nothing
 keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
@@ -267,20 +318,21 @@ Do this if `.env` may have been seen by someone it should not have been.
 
 1. Put the current value of `SECRET_KEY` in `SECRET_KEY_PREVIOUS`.
 2. Set `SECRET_KEY` to a new `openssl rand -hex 32`.
-3. Run `docker compose up -d`. On start the site re-encrypts the saved mail settings with
-   the new key and says so in its log. Postmark's webhook secret is kept as a hash, not
+3. Run `docker compose up -d`. On start the site re-encrypts the saved mail settings and the
+   administrators' authenticator app secrets with the new key and says so in its log. Recovery
+   codes need nothing: each is checked with its administrator's own secret. Postmark's webhook secret is kept as a hash, not
    encrypted, so it keeps working.
 4. Remove `SECRET_KEY_PREVIOUS` and run `docker compose up -d` again.
 
 Keep the old key with the church's records for as long as you keep backups taken before
 the change (14 nights on the server, longer for copies kept elsewhere). Restoring one of
 those backups needs it: set it as `SECRET_KEY_PREVIOUS` first. A restore refuses a backup
-whose mail settings open with neither key, rather than leave the site unable to send
-sign-in links.
+whose mail settings or authenticator app secrets open with neither key, rather than leave the site
+unable to send sign-in links or open its admin pages.
 
 Anyone in the middle of filling in a form sees "That page was out of date" once. Nobody is
 signed out. Each use of the key (form tokens, saved settings, emails waiting to go, the
-setup code) has its own key derived from the secret.
+setup code, authenticator app secrets) has its own key derived from the secret.
 
 ## Where the setup code is
 

@@ -63,7 +63,7 @@
     <div class="mt-4">{{template "linkbutton" (linkbutton "secondary" "Email settings" "/email")}}</div>
   </section>
   <section class="section mt-10 flex flex-wrap items-center gap-3" aria-label="More">
-    {{if .Viewer.IsAdmin}}{{template "linkbutton" (linkbutton "secondary" "Admin" "/admin/requests")}}{{template "linkbutton" (linkbutton "ghost" "Components" "/admin/gallery")}}{{end}}
+    {{if .Viewer.IsAdmin}}{{template "linkbutton" (linkbutton "secondary" "Admin" "/admin/requests")}}{{template "linkbutton" (linkbutton "secondary" "Your authenticator app" "/admin/second-factor")}}{{template "linkbutton" (linkbutton "ghost" "Components" "/admin/gallery")}}{{end}}
     <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>
   </section>
 </div>{{end}}

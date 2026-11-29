@@ -153,7 +153,7 @@ func (c *FinishSetup) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(p.UID)
-	c.SessionToken, err = startSession(tx, p.ID)
+	c.SessionToken, err = startSession(tx, p.ID, nil)
 	return err
 }
 

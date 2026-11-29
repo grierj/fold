@@ -260,7 +260,7 @@ func (a *App) useLink(w http.ResponseWriter, r *http.Request, token, purpose str
 		a.useEmailLink(w, r, token, purpose)
 		return
 	default:
-		c := &accounts.UseSignInLink{Token: token}
+		c := &accounts.UseSignInLink{Token: token, Remember: a.remembered(r)}
 		err = a.exec.Run(r.Context(), write.Anonymous(), c)
 		session = c.SessionToken
 	}
@@ -288,6 +288,7 @@ func (a *App) postSignout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	a.setCookie(w, "session", "", -1)
+	a.setCookie(w, "remember", "", -1)
 	http.Redirect(w, r, "/signin?out=1", http.StatusSeeOther)
 }
 

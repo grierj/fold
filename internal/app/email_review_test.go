@@ -122,9 +122,10 @@ func TestEmailChangeWhileTheCurrentAddressBounces(t *testing.T) {
 func TestRemovedAdminKeepsTheirGroupsAndEvents(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
-	mia := s.member("Mia Member", "mia@example.org")
+	s.member("Mia Member", "mia@example.org")
 	miaUID := personUID(s, "mia@example.org")
 	pat.post("/admin/people/"+miaUID, "/admin/people/"+miaUID+"/admin/make", nil)
+	mia := s.sessionFor("mia@example.org")
 	group := s.start(mia, "Study", "church")
 	form := eventForm("Christmas Eve service", "2026-12-24", "18:00", "once")
 	form.Set("visibility", "church")

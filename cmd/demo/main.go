@@ -30,12 +30,23 @@ import (
 	"fold/internal/policy"
 	"fold/internal/server"
 	"fold/internal/settings"
+	"fold/internal/totp"
 	"fold/internal/write"
 )
 
+// demoSecret is the demo admins' second-factor secret (R73), the same for
+// both, so make demo works without a phone. It lives only here: the
+// Dockerfile builds ./cmd/fold alone, and every real admin's is random.
+var demoSecret = []byte("fold-demo-admins-key")
+
 func main() {
 	dir := flag.String("data", "data-demo", "the data folder to create")
+	code := flag.Bool("code", false, "print the demo admins' current second-factor code, and nothing else")
 	flag.Parse()
+	if *code {
+		fmt.Println(totp.Code(demoSecret, totp.StepAt(time.Now())))
+		return
+	}
 	if err := seed(context.Background(), *dir, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "demo:", err)
 		os.Exit(1)
@@ -99,13 +110,19 @@ func seed(ctx context.Context, dir string, out io.Writer) (err error) {
 	fmt.Fprintf(out, `%s is ready at %s
 
 Sign in with one of these addresses. The sign-in link appears at %s/dev/outbox.
-  An admin:                  %s
+  An admin:                  %s (and %s)
   A leader:                  %s (leads %s)
   A member:                  %s (event updates turned off)
   Email bouncing:            %s (see Admin, People)
   Has an invitation waiting: %s
   Invited by email:          %s (no account yet; the invitation is in the outbox and works for 24 hours)
-`, church, site, site, adminEmail, email(demoLeader), groupList[0].name, email(demoMember), email(bouncingPerson), email(demoInvitee), email(emailInvitee))
+
+The admin pages also ask the admins for a code from an authenticator app.
+  The current code:          go run ./cmd/demo -code
+  Or with oathtool:          oathtool --totp -b %s
+  Or add this key to an app: %s
+`, church, site, site, adminEmail, email(secondAdmin), email(demoLeader), groupList[0].name, email(demoMember), email(bouncingPerson), email(demoInvitee), email(emailInvitee),
+		strings.ReplaceAll(totp.Text(demoSecret), " ", ""), totp.Text(demoSecret))
 	return nil
 }
 
@@ -126,6 +143,7 @@ func (s *seeder) build() {
 	fin := &accounts.FinishSetup{Token: s.token(adminEmail)}
 	s.run("", fin)
 	s.signedIn(adminEmail, fin.SessionToken)
+	s.secondFactor(adminEmail)
 
 	for _, name := range invitedPeople {
 		e := email(name)
@@ -135,6 +153,8 @@ func (s *seeder) build() {
 		s.signedIn(e, r.SessionToken)
 	}
 	s.run(adminEmail, accounts.MakeAdmin{PersonUID: s.person(email(secondAdmin)).UID})
+	s.signIn(email(secondAdmin)) // being made an admin signed them out
+	s.secondFactor(email(secondAdmin))
 	s.run(adminEmail, settings.SaveChurch{Name: church, Zone: churchZone, Office: "office@example.org"})
 	for _, name := range requestedPeople {
 		e := email(name)
@@ -300,6 +320,21 @@ func (s *seeder) run(by string, c write.Command) {
 	if err := s.o.Exec.Run(s.ctx, as, c); err != nil {
 		s.err = fmt.Errorf("%s by %q: %w", c.Action(), by, err)
 	}
+}
+
+// signIn signs someone in again by an emailed link.
+func (s *seeder) signIn(addr string) {
+	s.run("", accounts.RequestSignIn{Email: addr})
+	l := &accounts.UseSignInLink{Token: s.token(addr)}
+	s.run("", l)
+	s.signedIn(addr, l.SessionToken)
+}
+
+// secondFactor sets up an admin's authenticator app from the demo secret, as
+// the setup page would, which also gives its code in their session.
+func (s *seeder) secondFactor(addr string) {
+	s.run(addr, accounts.StartSecondFactor{Secret: demoSecret})
+	s.run(addr, &accounts.ConfirmSecondFactor{Code: totp.Code(demoSecret, totp.StepAt(time.Now()))})
 }
 
 func (s *seeder) read(f func(q *sql.Tx) error) {

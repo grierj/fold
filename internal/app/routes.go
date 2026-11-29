@@ -29,6 +29,11 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /l/{token}", http.HandlerFunc(a.getLink))
 	mux.Handle("POST /l/{token}", http.HandlerFunc(a.postLink))
 	mux.Handle("POST /signout", http.HandlerFunc(a.postSignout))
+	mux.Handle("GET /second-factor", http.HandlerFunc(a.getCode))
+	mux.Handle("POST /second-factor", http.HandlerFunc(a.postCode))
+	mux.Handle("GET /second-factor/setup", http.HandlerFunc(a.getSetupSecondFactor))
+	mux.Handle("POST /second-factor/setup", http.HandlerFunc(a.postStartSecondFactor))
+	mux.Handle("POST /second-factor/setup/confirm", http.HandlerFunc(a.postConfirmSecondFactor))
 	mux.Handle("GET /request", http.HandlerFunc(a.getRequest))
 	mux.Handle("POST /request", http.HandlerFunc(a.postRequest))
 
@@ -95,6 +100,9 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /admin/people/{uid}/admin/make", a.postAdminRole(true))
 	mux.Handle("POST /admin/people/{uid}/admin/remove", a.postAdminRole(false))
 	mux.Handle("POST /admin/people/{uid}/email", http.HandlerFunc(a.postStartEmailChange))
+	mux.Handle("POST /admin/people/{uid}/second-factor/reset", http.HandlerFunc(a.postResetSecondFactor))
+	mux.Handle("GET /admin/second-factor", http.HandlerFunc(a.getManageSecondFactor))
+	mux.Handle("POST /admin/second-factor/recovery", http.HandlerFunc(a.postNewRecoveryCodes))
 
 	mux.Handle("GET /profile", http.HandlerFunc(a.getProfile))
 	mux.Handle("POST /profile/name", http.HandlerFunc(a.postProfileName))

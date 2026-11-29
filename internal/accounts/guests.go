@@ -252,7 +252,7 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 	if err := notices.SendManage(tx, p.ID, d.ID); err != nil {
 		return err
 	}
-	c.SessionToken, err = startSession(tx, p.ID)
+	c.SessionToken, err = startSession(tx, p.ID, nil)
 	return err
 }
 

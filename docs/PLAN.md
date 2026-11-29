@@ -18,7 +18,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 4 | First-church readiness. **Pilot goes live.** | Milestone 1 in review. Planned below (R73 to R84) |
+| 4 | First-church readiness. **Pilot goes live.** | Milestone 2 in review. Planned below (R73 to R90) |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
@@ -324,7 +324,7 @@ mail, and admins see both on the person.
 
    | Switch | Notice kinds |
    |---|---|
-   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list; your own announcement not sent (milestone 2); being made an admin or removed as one yourself; a change of someone's email started by an admin or from the server, to every admin (slice 4, R86) |
+   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list; your own announcement not sent (milestone 2); being made an admin or removed as one yourself; a change of someone's email started by an admin or from the server, to every admin (slice 4, R86); an admin's authenticator app reset, to them and every admin (R84); one of your recovery codes used (slice 4); an admin's authenticator app set up (R87), or their code entry locked for a day (R88), to every admin |
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting; an admin made or removed (slice 4) |
@@ -455,16 +455,22 @@ church goes live, and this slice is done when they are using it.
      change for them: the link goes only to the new address, the person opens it, and every
      admin is told, by email whatever their switches (R85). Never for an admin: an admin's goes
      through `fold change-email <old> <new>` on the server, the same flow (R86).
-2. **The second factor (R73, R84).**
+2. **The authenticator app (R73, R84, R87 to R90).** The pages call it the "authenticator app"
+   (R90).
    - **Setup.** A time-based 6-digit code from an authenticator app, set up from a QR code (the
      existing encoder). The secret is sealed under its own derived key and only becomes live after
      a first correct code. Ten one-time recovery codes (ten random characters each, stored hashed)
-     are shown once; using one tells the admin; they can be made again.
-   - **Use.** A session reaches admin pages only once the code has been given in that session, a
-     flag stored on the session. Someone made an admin sets it up before any admin page opens; the
-     first admin of an existing install can reach setup. A code is accepted once (the last step is
-     kept). Five wrong codes in fifteen minutes lock code entry for that account for fifteen
-     minutes, counted in memory (`docs/HAZARDS.md` sections 4 and 9).
+     are shown once; using one tells the admin; they can be made again. Setting it up, or setting
+     it up again, emails every admin (R87).
+   - **Use.** A session reaches admin pages only once the code has been given in it, or in the
+     browser that signed it in within 30 days: a browser is remembered for 30 days (R89), and a
+     reset, removing the admin, disabling the account, signing out and a restore forget it.
+     Someone made an admin is signed out everywhere and sets it up after a fresh sign-in, before
+     any admin page opens; the first admin of an existing install can reach setup. A code is
+     accepted once (the last step is kept). Five wrong codes in fifteen minutes lock code entry for
+     that account for fifteen minutes, and twenty in a day for a day, counted in memory
+     (`docs/HAZARDS.md` sections 4 and 9); a reset lifts the lock, and a day's lock tells every
+     admin (R88).
    - **Reset (R84).** Another admin can reset it; the person and every admin are told and the
      person's sessions end. `fold reset-second-factor <email>` does it from the server, audited
      (R20). A restore already ends every session.

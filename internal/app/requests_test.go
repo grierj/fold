@@ -113,6 +113,7 @@ func TestAccountRequestAnswersTheSame(t *testing.T) {
 func TestUnder18IsToldAndNothingKept(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
+	sent := len(s.outbox.All())
 	form := requestForm("Young Person", "young@example.org")
 	form.Set("age", "young")
 	r := s.browser().post("/request", "/request", form)
@@ -120,7 +121,7 @@ func TestUnder18IsToldAndNothingKept(t *testing.T) {
 		t.Fatalf("answer: %s", r.body)
 	}
 	s.work()
-	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'young@example.org'`) != 0 || len(s.outbox.All()) != 1 {
+	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'young@example.org'`) != 0 || len(s.outbox.All()) != sent {
 		t.Fatal("something was kept or sent for an under-18")
 	}
 }
@@ -135,7 +136,7 @@ func TestDeclinedRequestIsDeleted(t *testing.T) {
 	if r := admin.post("/admin/requests", "/admin/requests/"+uid+"/decline", nil); r.header.Get("Location") != "/admin/requests?done=declined" {
 		t.Fatalf("decline: %s", r.header.Get("Location"))
 	}
-	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'sam@example.org'`) != 0 || s.Count(t, `SELECT count(*) FROM notices`) != 0 {
+	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'sam@example.org'`) != 0 || s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'account.requested'`) != 0 {
 		t.Fatal("something about a declined person was kept")
 	}
 	sent := len(s.outbox.All())

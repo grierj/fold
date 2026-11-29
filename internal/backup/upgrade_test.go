@@ -86,8 +86,10 @@ func TestUpgradeFromSchema1(t *testing.T) {
 	if rep, err := audit.Verify(ctx, w); err != nil || !rep.Intact() || rep.Rows != 3 {
 		t.Fatalf("chain after upgrade: %+v %v", rep, err)
 	}
+	// The first admin of an existing install keeps the role, and sets up
+	// the second factor before the session acts as an admin (R73).
 	s, err := people.BySession(ctx, w, hash, c.Now())
-	if err != nil || s.Person.UID != "u1" || !s.Person.IsAdmin {
+	if err != nil || s.Person.UID != "u1" || !s.Admin || s.Live || s.Person.IsAdmin {
 		t.Fatalf("session after upgrade: %+v %v", s, err)
 	}
 	var hidden int

@@ -95,3 +95,104 @@ func (l *Limiter) sweep(now time.Time) {
 		}
 	}
 }
+
+// Lockout guards a comparison an attacker would repeat, such as an admin's
+// second-factor code: reaching any rule's N tries within its Per locks the
+// key for that Per from the try that reached it. A try is spent before the
+// comparison, in the same step as the check, and given back only when it
+// was right, so parallel guesses each count (docs/HAZARDS.md section 4).
+type Lockout struct {
+	mu    sync.Mutex
+	clock clock.Clock
+	rules []Rule
+	keep  time.Duration // the longest rule's Per
+	seen  map[string]*tries
+}
+
+type tries struct {
+	at    []time.Time // tries still counting, oldest first
+	until time.Time   // locked until
+}
+
+func NewLockout(c clock.Clock, rules ...Rule) *Lockout {
+	l := &Lockout{clock: c, rules: rules, seen: map[string]*tries{}}
+	for _, r := range rules {
+		l.keep = max(l.keep, r.Per)
+	}
+	return l
+}
+
+// Spend takes one try for key and reports whether it may go ahead; while
+// key is locked it takes nothing and reports when the lock lifts.
+func (l *Lockout) Spend(key string) (ok bool, until time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.clock.Now()
+	t := l.seen[key]
+	if t == nil {
+		t = &tries{}
+		l.seen[key] = t
+	}
+	if now.Before(t.until) {
+		return false, t.until
+	}
+	kept := t.at[:0]
+	for _, at := range t.at {
+		if now.Sub(at) < l.keep {
+			kept = append(kept, at)
+		}
+	}
+	t.at = append(kept, now)
+	t.until = l.lockedUntil(t.at, now)
+	return true, time.Time{}
+}
+
+// lockedUntil is when a lock the tries reach lifts, or zero for none.
+func (l *Lockout) lockedUntil(at []time.Time, now time.Time) time.Time {
+	var until time.Time
+	for _, r := range l.rules {
+		n := 0
+		for _, a := range at {
+			if now.Sub(a) < r.Per {
+				n++
+			}
+		}
+		if n >= r.N && now.Add(r.Per).After(until) {
+			until = now.Add(r.Per)
+		}
+	}
+	return until
+}
+
+// Refund gives back a try that turned out right. The try it gives back was
+// let through, so no rule had locked the key before it.
+func (l *Lockout) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := l.seen[key]
+	if t == nil || len(t.at) == 0 {
+		return
+	}
+	t.at = t.at[:len(t.at)-1]
+	t.until = time.Time{}
+	if len(t.at) == 0 {
+		delete(l.seen, key)
+	}
+}
+
+// Locked reports whether key is locked now, and until when.
+func (l *Lockout) Locked(key string) (bool, time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if t := l.seen[key]; t != nil && l.clock.Now().Before(t.until) {
+		return true, t.until
+	}
+	return false, time.Time{}
+}
+
+// Clear forgets key's tries and lifts its lock.
+func (l *Lockout) Clear(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.seen, key)
+}

@@ -1,0 +1,15 @@
+{{define "title"}}Your authenticator app{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Your authenticator app</h1></div>
+  <p class="text-text-muted">You open the admin pages with a code from your authenticator app, set up on {{.Data.Since}}. Each browser you give a code in is remembered for 30 days.</p>
+  <section class="section mt-10" aria-labelledby="recovery-h">
+    <h2 id="recovery-h" class="mb-2 text-xl font-bold">Recovery codes</h2>
+    <p class="mb-4">You have {{.Data.Left}} of 10 left. If you lose your phone, each one works once in place of a code from the app. Making new ones stops the ones you have from working.</p>
+    {{with .Data.Remake}}{{template "dialog" .}}{{end}}
+    {{with .Data.Ask}}{{template "linkbutton" .}}{{end}}
+  </section>
+  <section class="section mt-10" aria-labelledby="lost-h">
+    <h2 id="lost-h" class="mb-2 text-xl font-bold">If you lose your phone</h2>
+    <p class="text-text-muted">Use a recovery code. Without one, another administrator can reset your authenticator app from your page under People, and you set it up again. If you're the only administrator, ask the person who runs your site's server.</p>
+  </section>
+</div>{{end}}

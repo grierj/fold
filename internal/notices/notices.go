@@ -56,6 +56,18 @@ const (
 	// To every admin: an admin, or the server, started someone's change of
 	// email (R85, R86); actor, none for the server; subject.
 	EmailChangeStarted = "admin.email_change"
+	// To every admin, the person it is about among them: their
+	// authenticator app was reset by an admin or from the server (R84);
+	// actor, none for the server; subject.
+	SecondFactorReset = "admin.second_factor_reset"
+	// To an admin who used one of their recovery codes; subject: them.
+	RecoveryCodeUsed = "admin.recovery_code"
+	// To every admin: an admin set up their authenticator app (R87);
+	// actor and subject: them.
+	AuthenticatorSetUp = "admin.authenticator_set_up"
+	// To every admin: an account's code entry locked for the day (R88);
+	// subject.
+	CodeEntryLocked = "admin.code_locked"
 )
 
 // New is one notice to add inside a command.
@@ -320,6 +332,8 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordRefused(ctx, q, r, x, n)
 	case AdminMade, AdminRemoved, EmailChangeStarted:
 		return wordAdmin(ctx, q, r, x, n)
+	case SecondFactorReset, RecoveryCodeUsed, AuthenticatorSetUp, CodeEntryLocked:
+		return wordSecondFactor(ctx, q, r, x, n)
 	}
 	return n, false, nil
 }
@@ -375,6 +389,73 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 	default:
 		n.Text, n.Subject, n.Href = who+" removed "+name+" as an administrator.", "An administrator was removed", "/admin/people/"+uid
 	}
+	return n, true, nil
+}
+
+// wordSecondFactor words the authenticator app's notices: a reset, a
+// recovery code used, one set up, and code entry locked for the day. The
+// person it is about reads theirs whether or not they have given a code
+// since: after a reset they have none.
+func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
+	if !x.subjectID.Valid {
+		return n, false, nil
+	}
+	self := x.subjectID.Int64 == r.ID
+	if !self && (!r.Admin || x.kind == RecoveryCodeUsed) {
+		return n, false, nil
+	}
+	var uid, name string
+	err := q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return n, false, nil
+	}
+	if err != nil {
+		return n, false, err
+	}
+	n.Href = "/admin/people/" + uid
+	switch x.kind {
+	case RecoveryCodeUsed:
+		n.Subject, n.Href = "A recovery code was used", "/admin/second-factor"
+		n.Text = "One of your recovery codes was used to open the admin pages as you. If it wasn't you, tell another administrator at once."
+		return n, true, nil
+	case AuthenticatorSetUp:
+		n.Subject = "An administrator set up their authenticator app"
+		n.Text = name + " set up their authenticator app. If they didn't, someone may have their email: reset it from their page."
+		if self {
+			n.Text, n.Href = "You set up your authenticator app. If you didn't, tell another administrator at once.", "/admin/second-factor"
+		}
+		return n, true, nil
+	case CodeEntryLocked:
+		n.Subject = "An administrator's code entry is paused for a day"
+		n.Text = "After 20 codes that didn't work today, code entry for " + name + "'s authenticator app is paused for a day. If it wasn't them, someone may have their email: reset their authenticator app from their page."
+		if self {
+			n.Text, n.Href = "After 20 codes that didn't work today, code entry for your authenticator app is paused for a day. If it wasn't you, someone may have your email: tell another administrator.", "/"
+		}
+		return n, true, nil
+	}
+	who := "Someone"
+	if x.actorID.Valid && x.actorID.Int64 == r.ID {
+		who = "You"
+	} else if x.actorID.Valid {
+		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
+	}
+	switch {
+	case self && !x.actorID.Valid:
+		n.Text = "Your authenticator app was reset from the server."
+	case self:
+		n.Text = who + " reset your authenticator app."
+	case !x.actorID.Valid:
+		n.Text = name + "'s authenticator app was reset from the server."
+	default:
+		n.Text = who + " reset " + name + "'s authenticator app."
+	}
+	if self {
+		n.Subject, n.Href = "Your authenticator app was reset", "/admin/requests"
+		n.Text += " Its codes and your recovery codes no longer work here, and you were signed out everywhere. The next time you open an admin page, you'll set it up again."
+		return n, true, nil
+	}
+	n.Subject = "An administrator's authenticator app was reset"
+	n.Text += " They were signed out everywhere, and they'll set it up again the next time they open an admin page."
 	return n, true, nil
 }
 

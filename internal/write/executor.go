@@ -21,6 +21,7 @@ import (
 	"fold/internal/clock"
 	"fold/internal/keys"
 	"fold/internal/people"
+	"fold/internal/policy"
 )
 
 var (
@@ -36,6 +37,10 @@ var (
 	// ErrNothing is a command deciding there is nothing to change. The
 	// transaction is rolled back, no audit row is written, and Run returns nil.
 	ErrNothing = errors.New("write: nothing to change")
+	// ErrStaleCode is an admin action that needs the second factor's code
+	// given just now (policy.FreshCode), from a session that gave it longer
+	// ago. Nothing is changed; the page asks for the code again.
+	ErrStaleCode = errors.New("write: the code is needed again")
 )
 
 type actorKind int
@@ -58,11 +63,14 @@ func System() ActorRef    { return ActorRef{kind: system} }
 // Session is a signed-in person, named by their session's token hash.
 func Session(tokenHash []byte) ActorRef { return ActorRef{kind: bySession, sessionHash: tokenHash} }
 
-// Actor is who is acting, as the database says right now.
+// Actor is who is acting, as the database says right now. Person is an
+// admin only once the second factor's code is given in the session
+// (people.BySession).
 type Actor struct {
 	kind      actorKind
 	Person    *people.Person // nil for anonymous and system
 	SessionID int64
+	CodeAt    time.Time // when the session last gave the code; zero if never
 }
 
 func (a Actor) IsSystem() bool    { return a.kind == system }
@@ -171,6 +179,15 @@ func (t *Tx) Seal(p keys.Purpose, plain []byte) []byte { return t.keys.Seal(p, p
 // Open decrypts a sealed value.
 func (t *Tx) Open(p keys.Purpose, sealed []byte) ([]byte, bool, error) { return t.keys.Open(p, sealed) }
 
+// NeedFreshCode refuses an action the acting admin's code must have been
+// given for within policy.FreshCodeFor.
+func (t *Tx) NeedFreshCode() error {
+	if !policy.FreshCode(t.Actor.CodeAt, t.Now) {
+		return ErrStaleCode
+	}
+	return nil
+}
+
 // Run executes c as the actor ref names.
 func (e *Executor) Run(ctx context.Context, as ActorRef, c Command) error {
 	tx, err := e.w.BeginTx(ctx, nil)
@@ -216,7 +233,7 @@ func loadActor(ctx context.Context, tx *sql.Tx, as ActorRef, now time.Time) (Act
 	if err != nil {
 		return Actor{}, err
 	}
-	return Actor{kind: bySession, Person: &s.Person, SessionID: s.ID}, nil
+	return Actor{kind: bySession, Person: &s.Person, SessionID: s.ID, CodeAt: s.CodeAt}, nil
 }
 
 // Wake tells the job runner new work may be due.

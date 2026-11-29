@@ -1,10 +1,7 @@
 package app
 
 import (
-	"database/sql"
 	"net/http"
-
-	"fold/internal/policy"
 )
 
 // The component gallery shows every partial in every state, for the browser
@@ -33,24 +30,8 @@ type galleryData struct {
 }
 
 func (a *App) galleryFacts(w http.ResponseWriter, r *http.Request) (pageFacts, bool) {
-	var f pageFacts
-	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
-		var err error
-		f, err = a.load(r.Context(), r, q)
-		return err
-	})
-	if err != nil {
-		a.serverError(w, r, err)
-		return f, false
-	}
-	if !policyViewGallery(f) {
-		a.notFound(w, r)
-		return f, false
-	}
-	return f, true
+	return a.adminPage(w, r, nil)
 }
-
-func policyViewGallery(f pageFacts) bool { return policy.ViewGallery(viewerFacts(f.session)) }
 
 func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.galleryFacts(w, r)

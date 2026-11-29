@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
-import { latestLink, signIn } from "./session";
+import { latestLink, signInAdmin } from "./session";
 
 // Slice 1 pages through the gates. Runs after slice0.spec.ts, on the same
 // site: the church is set up and Pat is its first admin.
@@ -32,11 +32,14 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await expect(visitor.getByRole("heading", { name: "Thanks for asking" })).toBeVisible();
   await gate(visitor, "request sent");
 
-  await signIn(page, admin);
+  await signInAdmin(page, admin);
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Pat Admin$/ })).toBeVisible();
-  await expect(page.locator(".site-nav .badge")).toHaveText(/1/);
+  // Sam's request, and slice 0's notice that Pat set up his authenticator
+  // app (R87).
+  await expect(page.locator(".site-nav .badge")).toHaveText(/2/);
   await page.goto("/notices");
   await expect(page.getByText("Sam Member asked for an account.")).toBeVisible();
+  await expect(page.getByText("You set up your authenticator app.")).toBeVisible();
   await gate(page, "notices");
   await page.getByRole("button", { name: /Sam Member asked for an account/ }).click();
   await expect(page.getByRole("heading", { name: "Account requests" })).toBeVisible();

@@ -364,7 +364,8 @@ func (c *UseEmailNewLink) Apply(tx *write.Tx) error {
 }
 
 // UndoEmailChange is the old address's link: it puts the address back,
-// ends every session, cancels every link of the account, and turns the
+// ends every session, forgets every browser remembered for the second
+// factor's code, cancels every link of the account, and turns the
 // calendar feed off, since whoever made the change may have seen it. Undo
 // links from later changes go with it, since they belong to addresses
 // after this one; one from an earlier change still works, so the first
@@ -393,6 +394,7 @@ func (c *UndoEmailChange) Apply(tx *write.Tx) error {
 		`UPDATE people SET email = ?3, feed_hash = NULL, updated_at = ?1, version = version + 1 WHERE id = ?2`,
 		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
 		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND used_at IS NULL AND cancelled_at IS NULL AND purpose <> 'email_undo'`,
+		`DELETE FROM remembered_browsers WHERE person_id = ?2`,
 	} {
 		if _, err := tx.Exec(q, now, p.ID, addr); err != nil {
 			return err

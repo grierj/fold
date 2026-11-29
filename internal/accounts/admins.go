@@ -25,8 +25,17 @@ func (c MakeAdmin) Apply(tx *write.Tx) error {
 	if !policy.CanMakeAdmin(tx.Actor.Person.Policy(), target.Policy()) {
 		return write.ErrNotAllowed
 	}
-	if _, err := tx.Exec(`UPDATE people SET is_admin = 1, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), target.ID); err != nil {
-		return err
+	// Every session and sign-in link they had ends, so setting up the
+	// authenticator app needs a fresh sign-in by email: an old or copied
+	// session cannot race them to it.
+	for _, q := range []string{
+		`UPDATE people SET is_admin = 1, updated_at = ?1, version = version + 1 WHERE id = ?2`,
+		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
+		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND purpose = 'signin' AND used_at IS NULL AND cancelled_at IS NULL`,
+	} {
+		if _, err := tx.Exec(q, tx.Now.Unix(), target.ID); err != nil {
+			return err
+		}
 	}
 	// A change of email waiting for them may be one an admin started (R85),
 	// which must not finish on an admin account (R86). They can ask again.
@@ -75,10 +84,16 @@ func (c RemoveAdmin) Apply(tx *write.Tx) error {
 	return notices.Add(tx, n)
 }
 
-// endAdmin is everything that ends with being an admin: the role, and with
-// milestone 2 the second factor's secret and recovery codes, which belong
-// to no one else.
+// endAdmin is everything that ends with being an admin: the role, the
+// authenticator app's secret and recovery codes, and the browsers
+// remembered for its code. Made an admin again, they set it up again, and
+// no earlier code counts for the new one.
 func endAdmin(tx *write.Tx, personID int64) error {
-	_, err := tx.Exec(`UPDATE people SET is_admin = 0, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID)
-	return err
+	if _, err := tx.Exec(`UPDATE people SET is_admin = 0, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM second_factors WHERE person_id = ?`, personID); err != nil {
+		return err
+	}
+	return forgetBrowsers(tx, personID)
 }

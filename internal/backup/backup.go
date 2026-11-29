@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"fold/internal/accounts"
 	"fold/internal/audit"
 	"fold/internal/clock"
 	"fold/internal/db"
@@ -250,8 +251,12 @@ func (restored) Action() string { return "backup.restored" }
 
 func (c restored) Apply(tx *write.Tx) error {
 	now := tx.Now.Unix()
-	// Sessions and links from the backup's day must not come back to life.
+	// Sessions, links and browsers remembered for the authenticator app's
+	// code (R89) from the backup's day must not come back to life.
 	if _, err := tx.Exec(`UPDATE sessions SET ended_at = ? WHERE ended_at IS NULL`, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM remembered_browsers`); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE links SET cancelled_at = ? WHERE used_at IS NULL AND cancelled_at IS NULL`, now); err != nil {
@@ -269,6 +274,10 @@ func (c restored) Apply(tx *write.Tx) error {
 	// the church unable to send a sign-in link once everyone is signed out.
 	// Refuse before anything goes live; reseal any that need the old key.
 	if _, err := settings.Reseal(tx); err != nil {
+		return fmt.Errorf("backup: %w. Set SECRET_KEY_PREVIOUS to the key in use when %s was taken, then restore again (docs/OPERATIONS.md)", err, c.m.Name)
+	}
+	// So are the admins' second factors, without which no admin page opens.
+	if _, err := accounts.ResealSecondFactors(tx); err != nil {
 		return fmt.Errorf("backup: %w. Set SECRET_KEY_PREVIOUS to the key in use when %s was taken, then restore again (docs/OPERATIONS.md)", err, c.m.Name)
 	}
 	tx.Detail("from", c.m.Name)

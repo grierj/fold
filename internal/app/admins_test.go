@@ -39,6 +39,17 @@ func TestMakeAndRemoveAnAdmin(t *testing.T) {
 	if r.status != http.StatusSeeOther || !strings.HasSuffix(r.header.Get("Location"), "?done=made-admin") {
 		t.Fatalf("make: %d %s", r.status, r.header.Get("Location"))
 	}
+	// Being made an admin signs them out everywhere. Signed in again, a new
+	// admin sets up their authenticator app before any admin page opens
+	// (R73), and comes back to the page they asked for.
+	if r := mia.get("/"); greeted(r.body, "Mia") {
+		t.Fatal("a new admin's session outlived being made one")
+	}
+	mia = s.sessionFor("mia@example.org")
+	if r := mia.get("/admin/people"); r.status != http.StatusSeeOther || r.header.Get("Location") != "/second-factor/setup?next=%2Fadmin%2Fpeople" {
+		t.Fatalf("a new admin isn't sent to set up their second factor: %d %s", r.status, r.header.Get("Location"))
+	}
+	mia.setUpSecondFactor("mia@example.org")
 	if r := mia.get("/admin/people"); r.status != http.StatusOK {
 		t.Fatalf("a new admin is refused: %d", r.status)
 	}
@@ -67,6 +78,9 @@ func TestMakeAndRemoveAnAdmin(t *testing.T) {
 	}
 	if r := mia.get("/admin/people"); r.status != http.StatusNotFound {
 		t.Fatalf("a removed admin still reaches admin pages: %d", r.status)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM second_factors WHERE person_id = (SELECT id FROM people WHERE uid = ?)`, miaUID); n != 0 {
+		t.Fatal("a removed admin's second factor was kept")
 	}
 	annUID := personUID(s, "pat@cloverdale.example")
 	if r := mia.postRaw("/admin/people/"+annUID+"/admin/remove", url.Values{"csrf": {tok}}, nil); r.status != http.StatusNotFound {
@@ -106,9 +120,11 @@ func TestTheLastAdminStays(t *testing.T) {
 		t.Fatal("the last admin was removed")
 	}
 
-	ann := s.member("Ann Other", "ann@example.org")
+	s.member("Ann Other", "ann@example.org")
 	annUID := personUID(s, "ann@example.org")
 	pat.post("/admin/people/"+annUID, "/admin/people/"+annUID+"/admin/make", nil)
+	ann := s.sessionFor("ann@example.org")
+	ann.setUpSecondFactor("ann@example.org")
 	if r := pat.get("/admin/people/" + patUID); !strings.Contains(r.body, "Stop being an administrator?") {
 		t.Fatal("with another admin, no way to stop being one")
 	}

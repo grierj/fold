@@ -195,7 +195,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		if err := o.Exec.Run(ctx, write.System(), Reseal{}); err != nil {
 			return fmt.Errorf("resealing settings with the new secret: %w", err)
 		}
-		log.Info("settings resealed with the new SECRET_KEY; SECRET_KEY_PREVIOUS can be removed")
+		log.Info("settings and second-factor secrets resealed with the new SECRET_KEY; SECRET_KEY_PREVIOUS can be removed")
 	}
 	var outbox *mail.Outbox
 	if env.Dev {
@@ -211,7 +211,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	RegisterJobs(runner, JobDeps{Exec: o.Exec, Reader: o.Reader, Keys: env.Keys, SiteURL: env.SiteURL.String(),
 		Outbox: outbox, Dev: env.Dev, Clock: c, DataDir: env.DataDir, Log: log})
 
-	ctrl := &control{env: env, exec: o.Exec, reader: o.Reader, app: a, log: log}
+	ctrl := &control{env: env, exec: o.Exec, reader: o.Reader, app: a, log: log, unlock: a.ClearCodeLock}
 	if err := ctrl.announceSetup(ctx); err != nil {
 		return err
 	}
