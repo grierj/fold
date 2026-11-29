@@ -72,6 +72,7 @@ type profilePage struct {
 	Zone        Select
 	ZoneStatus  string
 	Feed        feedView
+	MyData      string
 }
 
 func (a *App) profileView(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool, status, zoneStatus, zoneErr string) profilePage {
@@ -93,7 +94,7 @@ func (a *App) getProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := a.profileView(r, f, f.session.Person.Name, f.session.Person.Version, "", false, profileStatuses[r.URL.Query().Get("done")], "", "")
-	d.Feed.Status = feedStatuses[r.URL.Query().Get("done")]
+	d.Feed.Status, d.MyData = feedStatuses[r.URL.Query().Get("done")], myDataProblem(r)
 	f.Data = d
 	a.render(w, r, http.StatusOK, "profile", "", f.page)
 }

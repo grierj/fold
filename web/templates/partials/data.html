@@ -1,0 +1,7 @@
+{{/* mydata: a person's own data to download (R80); .Data.MyData is why a press could not be answered. */}}
+{{define "mydata"}}<section id="data" class="section mt-10" aria-labelledby="data-h">
+  <h2 id="data-h" class="text-xl font-bold">Your data</h2>
+  <p class="mt-2 text-text-muted">A zip of spreadsheets with what the site keeps about you: your profile, groups, RSVPs, attendance, notices and email settings.</p>
+  {{with .Data.MyData}}<p class="field-error mt-3" role="alert"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
+  <form class="mt-4" method="post" action="/profile/data">{{template "csrf" .}}{{template "button" (button "secondary" "Download my data")}}</form>
+</section>{{end}}

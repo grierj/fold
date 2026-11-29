@@ -43,6 +43,7 @@ type choicesView struct {
 	Status   string
 	Error    string
 	Stopped  string // why their email is stopped, if it is (R71)
+	MyData   string // a guest's own data's download, from here
 }
 
 // stoppedLines say to a person why their email is stopped, and what to do.
@@ -81,7 +82,9 @@ func (a *App) getEmail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	f.Data = choicesOf(m, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")], "")
+	v := choicesOf(m, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")], "")
+	v.MyData = myDataProblem(r)
+	f.Data = v
 	a.render(w, r, http.StatusOK, "email", "", f.page)
 }
 
