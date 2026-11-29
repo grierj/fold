@@ -8,15 +8,16 @@ import (
 	"time"
 )
 
-// R78: the privacy and terms pages are for anyone, signed in, a guest or
-// neither. Until an admin edits one, it is the template, filled in with the
-// church's name and office, dated no earlier than its words.
+// R78, R101: the privacy and terms pages are for anyone, signed in, a guest
+// or neither. Until an admin edits one, it is the template, filled in with
+// the church's name and where replies go, never the office's address,
+// dated no earlier than its words and moving with what fills it in.
 func TestLegalPagesShowTheTemplate(t *testing.T) {
 	s := newSite(t)
 	if r := s.browser().get("/privacy"); r.status != http.StatusSeeOther || r.header.Get("Location") != "/setup" {
 		t.Fatalf("before setup: %d %s", r.status, r.header.Get("Location"))
 	}
-	s.finishSetup()
+	admin := s.finishSetup()
 	stranger := s.browser()
 	for path, want := range map[string]string{
 		"/privacy": "Cloverdale Church of God runs this site for its groups and events. This page says what the site keeps",
@@ -32,8 +33,16 @@ func TestLegalPagesShowTheTemplate(t *testing.T) {
 		t.Fatalf("the template is not filled in: %s", r)
 	}
 	s.office("office@cloverdale.example")
-	if r := stranger.get("/terms"); !strings.Contains(r.body, "Write to office@cloverdale.example with any question") {
-		t.Fatal("the office isn't named")
+	s.Clock.Advance(5 * 24 * time.Hour) // November 30
+	admin.post("/admin/settings", "/admin/settings", url.Values{"reply_to": {"replies@cloverdale.example"}})
+	for _, path := range []string{"/privacy", "/terms"} {
+		r := stranger.get(path)
+		if !strings.Contains(r.body, "Write to replies@cloverdale.example with any question") || !strings.Contains(r.body, "Last updated November 30, 2026") {
+			t.Errorf("%s doesn't name where replies go, from that day", path)
+		}
+		if strings.Contains(r.body, "office@cloverdale.example") {
+			t.Errorf("%s shows the office's address", path)
+		}
 	}
 }
 
@@ -138,8 +147,19 @@ func TestAdminEditsALegalPage(t *testing.T) {
 	if r := s.browser().get("/privacy"); !strings.Contains(r.body, "This page says what the site keeps") || !strings.Contains(r.body, "Last updated December 4, 2026") {
 		t.Fatalf("the template isn't back: %s", between(r.body, "<main", "</main>"))
 	}
-	// Using the template again when it already shows changes nothing.
-	admin.post("/admin/pages/privacy", "/admin/pages/privacy/reset", nil)
+	// Using the template again when it already shows, or saving the words
+	// already saved, changes nothing and says so.
+	same := func(path string, form url.Values) {
+		t.Helper()
+		r := admin.post("/admin/pages/privacy", path, form)
+		if loc := r.header.Get("Location"); loc != "/admin/pages/privacy?done=same" ||
+			!strings.Contains(admin.get(loc).body, "That&#39;s what the page already says, so nothing changed.") {
+			t.Errorf("%s with nothing to change: %d %s", path, r.status, loc)
+		}
+	}
+	same("/admin/pages/privacy/reset", nil)
+	admin.post("/admin/pages/privacy", "/admin/pages/privacy", legalForm("Ours"))
+	same("/admin/pages/privacy", legalForm("Ours\r\n"))
 
 	rows, err := s.Writer.Query(`SELECT details, text FROM audit_log WHERE action = 'settings.page' ORDER BY seq`)
 	if err != nil {
@@ -152,7 +172,7 @@ func TestAdminEditsALegalPage(t *testing.T) {
 		got = append(got, details+text)
 	}
 	rows.Close()
-	if strings.Join(got, " ") != `{"changed":"page.privacy"} {"changed":"page.privacy"} {"changed":"page.privacy","template":"yes"}` {
+	if strings.Join(got, " ") != `{"changed":"page.privacy"} {"changed":"page.privacy"} {"changed":"page.privacy","template":"yes"} {"changed":"page.privacy"}` {
 		t.Fatalf("the audit rows: %q", got)
 	}
 }

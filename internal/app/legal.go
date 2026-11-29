@@ -34,8 +34,13 @@ var legalPages = map[string]legalPage{
 	"terms":   {Name: "terms", Title: "Terms", Heading: "Edit the terms page", key: settings.TermsPage, template: legalTemplate("terms")},
 }
 
-// templatesWritten is the day the templates' words last changed.
-const templatesWritten = "2026-11-29"
+// templatesWritten is the day the templates' words, or the backup days
+// they name, last changed. templatesHash pins both, so a test fails when
+// either changes without the day moving and "Last updated" standing still.
+const (
+	templatesWritten = "2026-11-29"
+	templatesHash    = "3b4cb1f719fb4b0fd16fc57cdb403e7bf9a63b6af95ca45a6742b6cd46fadede"
+)
 
 func legalTemplate(name string) string {
 	b, err := fs.ReadFile(web.Templates, "templates/legal/"+name+".txt")
@@ -46,13 +51,14 @@ func legalTemplate(name string) string {
 }
 
 // text is what the page says: the church's own words, or the template
-// filled in with its name, its office and how long backups keep a person.
+// filled in with its name, where replies go (R101; never the office, whose
+// address is kept for audit-log alerts) and how long backups keep a person.
 func (l legalPage) text(s settings.Settings) string {
 	if t := s[l.key]; t != "" {
 		return t
 	}
 	return strings.TrimSpace(strings.NewReplacer("{church}", s[settings.ChurchName],
-		"{contact}", cmp.Or(s[settings.OfficeEmail], "the church office"), "{days}", strconv.Itoa(backup.Keep)).Replace(l.template))
+		"{contact}", cmp.Or(s[settings.ReplyTo], "the church office"), "{days}", strconv.Itoa(backup.Keep)).Replace(l.template))
 }
 
 // updated is the day the page's words last changed, in loc. A template's
@@ -62,7 +68,7 @@ func (l legalPage) updated(ctx context.Context, q db.Querier, s settings.Setting
 		t, err := settings.Updated(ctx, q, l.key)
 		return t.In(loc).Format("January 2, 2006"), err
 	}
-	t, err := settings.Updated(ctx, q, l.key, settings.ChurchName, settings.OfficeEmail)
+	t, err := settings.Updated(ctx, q, l.key, settings.ChurchName, settings.ReplyTo)
 	if written, _ := time.ParseInLocation("2006-01-02", templatesWritten, loc); t.Before(written) {
 		t = written
 	}
@@ -142,7 +148,8 @@ func (a *App) getLegalForm(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	done := map[string]string{"saved": "Saved.", "template": "Saved. The page shows the template again."}[r.URL.Query().Get("done")]
+	done := map[string]string{"saved": "Saved.", "template": "Saved. The page shows the template again.",
+		"same": "That's what the page already says, so nothing changed."}[r.URL.Query().Get("done")]
 	f.Data = a.legalForm(r, f, l, l.text(f.setup), "", done)
 	a.render(w, r, http.StatusOK, "admin_legal", "", f.page)
 }
@@ -190,7 +197,11 @@ func (a *App) postLegalReset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) savePage(w http.ResponseWriter, r *http.Request, l legalPage, text, done string) {
-	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), settings.SavePage{Key: l.key, Text: text})
+	c := &settings.SavePage{Key: l.key, Text: text}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
+	if !c.Changed {
+		done = "same"
+	}
 	switch {
 	case errors.Is(err, write.ErrSignedOut):
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)

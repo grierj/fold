@@ -230,7 +230,7 @@ func emailSettingsForm(address, replyTo, broadcast string, postmark bool, errs m
 			Hint:  "One line, such as 1234 W Main St, Boise, ID 83702. It goes at the foot of email people can turn off, as the law in many places asks.",
 			Value: address, MaxLength: settings.MaxMailingAddress, Autocomplete: "street-address", Error: errs["address"]},
 		ReplyTo: Field{ID: "reply_to", Name: "reply_to", Label: "Where replies go", Type: "email",
-			Hint:  "Replies to announcements go here, such as the church office. Leave it empty and replies go nowhere.",
+			Hint:  "Replies to announcements go here, such as the church office, and the privacy and terms pages give it for questions, so anyone can read it there. Leave it empty and replies go nowhere.",
 			Value: replyTo, MaxLength: maxEmail, Autocomplete: "email", Error: errs["reply_to"]}}
 	focusFirstError(&v.Address, &v.ReplyTo, &v.Broadcast)
 	v.Errors = errorSummary(v.Address, v.ReplyTo, v.Broadcast)

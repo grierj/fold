@@ -38,12 +38,16 @@ func ValidPage(s string) bool {
 }
 
 // SavePage is an admin saving a page's text; Text "" puts its template
-// back. The audit row says which page changed, never its words.
-type SavePage struct{ Key, Text string }
+// back. The audit row says which page changed, never its words. Changed
+// is set when the stored text differed, for the page to say so.
+type SavePage struct {
+	Key, Text string
+	Changed   bool
+}
 
-func (SavePage) Action() string { return "settings.page" }
+func (*SavePage) Action() string { return "settings.page" }
 
-func (c SavePage) Apply(tx *write.Tx) error {
+func (c *SavePage) Apply(tx *write.Tx) error {
 	if p := tx.Actor.Person; p == nil || !policy.IsAdmin(p.Policy()) {
 		return write.ErrNotAllowed
 	}
@@ -53,7 +57,9 @@ func (c SavePage) Apply(tx *write.Tx) error {
 	if c.Text == "" {
 		tx.Detail("template", "yes")
 	}
-	return saveChanged(tx, [][2]string{{c.Key, c.Text}})
+	err := saveChanged(tx, [][2]string{{c.Key, c.Text}})
+	c.Changed = err == nil
+	return err
 }
 
 // Updated is when the newest of keys was last saved; zero when none was.
