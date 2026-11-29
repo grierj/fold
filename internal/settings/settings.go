@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -31,6 +32,9 @@ const (
 	// go (DEC-130). Each is one line, or "".
 	MailingAddress = "church.address"
 	ReplyTo        = "mail.reply_to"
+	// OfficeEmail is the church office's address (R79), told at once when
+	// someone asks to open the audit log. A plain address, or "".
+	OfficeEmail = "church.office_email"
 
 	MailProvider  = "mail.provider" // postmark, smtp, or outbox (development only)
 	MailFrom      = "mail.from"     // the church's address, not a person's (R23)
@@ -113,8 +117,18 @@ const MaxMailingAddress = 200
 
 // ValidMailingAddress: one short line of text, so it can only ever be a
 // line at the foot of an email.
-func ValidMailingAddress(s string) bool {
-	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > MaxMailingAddress {
+func ValidMailingAddress(s string) bool { return oneLine(s, MaxMailingAddress) }
+
+// MaxChurchName is the longest church name, in characters.
+const MaxChurchName = 100
+
+// ValidChurchName: one line of text, never empty. It goes into every
+// email's subject and From, so nothing in it can start a header
+// (docs/HAZARDS.md section 6).
+func ValidChurchName(s string) bool { return s != "" && s == strings.TrimSpace(s) && oneLine(s, MaxChurchName) }
+
+func oneLine(s string, max int) bool {
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > max {
 		return false
 	}
 	for _, c := range s {
@@ -123,6 +137,57 @@ func ValidMailingAddress(s string) bool {
 		}
 	}
 	return true
+}
+
+// ValidOffice: the office's address is one plain address in lower case.
+func ValidOffice(s string) bool { return mail.ValidAddress(s) && s == strings.ToLower(s) }
+
+// SaveChurch is an admin saving the church's name, its time zone and the
+// office's address (R77, R79). The zone is the one new events start in;
+// every event keeps its own (R37). An empty office address clears it. No
+// value goes in the audit row, only which changed.
+type SaveChurch struct {
+	Name, Zone, Office string
+}
+
+func (SaveChurch) Action() string { return "settings.church" }
+
+func (c SaveChurch) Apply(tx *write.Tx) error {
+	if p := tx.Actor.Person; p == nil || !policy.IsAdmin(p.Policy()) {
+		return write.ErrNotAllowed
+	}
+	// events.LoadZone's rule; events reads settings, so it cannot be called.
+	if _, err := time.LoadLocation(c.Zone); err != nil || c.Zone == "" || c.Zone == "Local" || len(c.Zone) > 64 {
+		return write.ErrNotAllowed
+	}
+	if !ValidChurchName(c.Name) || (c.Office != "" && !ValidOffice(c.Office)) {
+		return write.ErrNotAllowed
+	}
+	return saveChanged(tx, [][2]string{{ChurchName, c.Name}, {ChurchZone, c.Zone}, {OfficeEmail, c.Office}})
+}
+
+// saveChanged saves each value that differs from the one stored, and names
+// the keys it changed in the audit row; none is ErrNothing.
+func saveChanged(tx *write.Tx, kvs [][2]string) error {
+	s, err := Load(tx.Context(), tx)
+	if err != nil {
+		return err
+	}
+	var changed []string
+	for _, kv := range kvs {
+		if s[kv[0]] == kv[1] {
+			continue
+		}
+		if err := Save(tx, kv[0], kv[1]); err != nil {
+			return err
+		}
+		changed = append(changed, kv[0])
+	}
+	if len(changed) == 0 {
+		return write.ErrNothing
+	}
+	tx.Detail("changed", strings.Join(changed, "+"))
+	return nil
 }
 
 // ValidStream: a Postmark stream's id, lower case letters, digits, dashes
@@ -155,25 +220,7 @@ func (c SaveEmail) Apply(tx *write.Tx) error {
 	if !ValidMailingAddress(c.Address) || (c.ReplyTo != "" && !mail.ValidAddress(c.ReplyTo)) || !ValidStream(c.Broadcast) {
 		return write.ErrNotAllowed
 	}
-	s, err := Load(tx.Context(), tx)
-	if err != nil {
-		return err
-	}
-	var changed []string
-	for _, kv := range [][2]string{{MailingAddress, c.Address}, {ReplyTo, c.ReplyTo}, {PostmarkBroadcast, c.Broadcast}} {
-		if s[kv[0]] == kv[1] {
-			continue
-		}
-		if err := Save(tx, kv[0], kv[1]); err != nil {
-			return err
-		}
-		changed = append(changed, kv[0])
-	}
-	if len(changed) == 0 {
-		return write.ErrNothing
-	}
-	tx.Detail("changed", strings.Join(changed, "+"))
-	return nil
+	return saveChanged(tx, [][2]string{{MailingAddress, c.Address}, {ReplyTo, c.ReplyTo}, {PostmarkBroadcast, c.Broadcast}})
 }
 
 // Webhook reports whether the church's mail service reports bounces to the

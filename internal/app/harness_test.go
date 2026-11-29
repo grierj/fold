@@ -144,6 +144,18 @@ func (s *site) linkIn(addr string) string {
 	return l[1]
 }
 
+// signInAs signs a new browser in with the address.
+func (s *site) signInAs(email string) *browser {
+	s.t.Helper()
+	b := s.browser()
+	b.post("/signin", "/signin", url.Values{"email": {email}})
+	s.work()
+	if r := b.get("/l/" + s.linkIn(email)); r.status != http.StatusSeeOther {
+		s.t.Fatalf("sign in %s: %d", email, r.status)
+	}
+	return b
+}
+
 func setupForm(email string) url.Values {
 	return url.Values{
 		"church_name": {"Cloverdale Church of God"}, "zone": {"America/Boise"},

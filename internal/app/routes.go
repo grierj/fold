@@ -123,6 +123,7 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /admin/settings", http.HandlerFunc(a.getAdminSettings))
 	mux.Handle("POST /admin/settings", http.HandlerFunc(a.postAdminSettings))
 	mux.Handle("POST /admin/settings/webhook", http.HandlerFunc(a.postWebhookSecret))
+	mux.Handle("POST /admin/settings/church", http.HandlerFunc(a.postChurchSettings))
 	mux.Handle("POST /admin/people/{uid}/email/clear", http.HandlerFunc(a.postClearStop))
 	mux.Handle("POST "+hookPath, httpx.LimitBody(hookBody, http.HandlerFunc(a.postPostmarkHook)))
 
