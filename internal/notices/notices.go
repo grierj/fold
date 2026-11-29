@@ -53,6 +53,9 @@ const (
 	// one (R77); actor; subject.
 	AdminMade    = "admin.made"
 	AdminRemoved = "admin.removed"
+	// To every admin: an admin started someone's change of email (R85);
+	// actor; subject.
+	EmailChangeStarted = "admin.email_change"
 )
 
 // New is one notice to add inside a command.
@@ -315,14 +318,15 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordSignedUp(ctx, q, r, x, n)
 	case AnnouncementRefused:
 		return wordRefused(ctx, q, r, x, n)
-	case AdminMade, AdminRemoved:
+	case AdminMade, AdminRemoved, EmailChangeStarted:
 		return wordAdmin(ctx, q, r, x, n)
 	}
 	return n, false, nil
 }
 
-// wordAdmin words an admin made or removed for every admin, and for the
-// person it is about, whether or not they are one now.
+// wordAdmin words an admin made or removed, or a change of email an admin
+// started, for every admin, and for the person it is about, whether or not
+// they are one now.
 func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
 	if !x.subjectID.Valid {
 		return n, false, nil
@@ -346,6 +350,15 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
 	}
 	made := x.kind == AdminMade
+	if x.kind == EmailChangeStarted {
+		whose := name + "'s"
+		if self {
+			whose = "your"
+		}
+		n.Text = who + " started a change of " + whose + " email. Nothing changes until the link sent to the new address is opened."
+		n.Subject, n.Href = "An administrator started a change of email", "/admin/people/"+uid
+		return n, true, nil
+	}
 	switch {
 	case self && made:
 		n.Text, n.Subject, n.Href = who+" made you an administrator.", "You're an administrator now", "/admin/requests"

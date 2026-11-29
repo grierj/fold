@@ -10,6 +10,7 @@ import (
 	"fold/internal/accounts"
 	"fold/internal/db"
 	"fold/internal/groups"
+	"fold/internal/mail"
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -83,6 +84,12 @@ func (a *App) getAdminPerson(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int, msg string, missing map[string]bool) {
+	a.showAdminPersonWith(w, r, status, msg, missing, "", "")
+}
+
+// showAdminPersonWith is the person page with the new address an admin
+// typed to start their change of email, and what is wrong with it.
+func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status int, msg string, missing map[string]bool, newEmail, emailErr string) {
 	var p people.Person
 	var mine []groups.Listed
 	var succession []successorChoice
@@ -157,17 +164,19 @@ func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int
 		Succession []successorChoice
 		Stops      []stopView // a bounce or a spam complaint (DEC-112, DEC-113)
 		Admin      adminRole
+		EmailStart *Field // an admin starting their change of email (R85)
 		Self       bool
 		Guest      bool // a guest, or one turned off (R48)
 		Message    string
 		Status     string
-	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), self, guest, msg, map[string]string{
+	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), emailStartField(f, p, newEmail, emailErr), self, guest, msg, map[string]string{
 		"disabled":                         "Disabled. They've been signed out and can't sign in until you turn their account on again. Any seats they held went to the next people waiting.",
 		"enabled":                          "Turned on again. Their groups are back as they were, and their answers too where there's room. If a date they said Going to is full now, they've been told to ask a leader.",
 		"cleared-" + notices.StopBounce:    "Cleared. The site emails them again.",
 		"cleared-" + notices.StopComplaint: "Cleared. They get the email their settings allow again.",
 		"made-admin":                       "Saved. They're an administrator now, and every administrator has been told.",
 		"removed-admin":                    "Saved. They're no longer an administrator, and every administrator has been told.",
+		"email-started":                    "Sent. Nothing changes until they open the link we emailed to the new address. Every administrator has been told.",
 	}[r.URL.Query().Get("done")]}
 	a.render(w, r, status, "admin_person", "", f.page)
 }
@@ -312,4 +321,51 @@ func (a *App) postAdminRole(grant bool) http.HandlerFunc {
 			http.Redirect(w, r, "/admin/people/"+uid+"?done="+done, http.StatusSeeOther)
 		}
 	}
+}
+
+// emailStartField is the new address an admin types when someone's old
+// inbox is gone (R85), or nil where policy does not offer it.
+func emailStartField(f pageFacts, p people.Person, value, problem string) *Field {
+	if !policy.CanStartEmailChange(f.session.Person.Policy(), p.Policy()) {
+		return nil
+	}
+	return &Field{ID: "start-email", Name: "email", Label: "Their new email", Type: "email", Value: value, Error: problem,
+		Hint: "We'll email a link to it, and nothing changes until they open it there.", MaxLength: maxEmail, Autocomplete: "off", Autofocus: problem != ""}
+}
+
+// postStartEmailChange is an admin starting someone's change of email when
+// their old inbox is gone (R85). It answers the same whether or not the
+// new address is someone's, and shows no link.
+func (a *App) postStartEmailChange(w http.ResponseWriter, r *http.Request) {
+	f, ok := a.adminPage(w, r, nil)
+	if !ok {
+		return
+	}
+	uid := r.PathValue("uid")
+	raw, okText := text(r, "email", maxEmail)
+	email := people.NormalizeEmail(raw)
+	var problem string
+	switch {
+	case !okText || !mail.ValidAddress(email):
+		problem = "Enter an email address like name@example.org."
+	case !a.limits.emailStart.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(inboxKey(email)):
+		problem = tooMany
+	}
+	if problem == "" {
+		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), accounts.StartEmailChange{PersonUID: uid, Email: email})
+		switch {
+		case errors.Is(err, write.ErrSignedOut):
+			http.Redirect(w, r, "/signin", http.StatusSeeOther)
+			return
+		case errors.Is(err, write.ErrNotAllowed):
+			problem = "That could not be saved. Check it isn't the address they have now, and try again."
+		case err != nil:
+			a.serverError(w, r, err)
+			return
+		default:
+			http.Redirect(w, r, "/admin/people/"+uid+"?done=email-started", http.StatusSeeOther)
+			return
+		}
+	}
+	a.showAdminPersonWith(w, r, http.StatusUnprocessableEntity, "", nil, raw, problem)
 }

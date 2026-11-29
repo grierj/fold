@@ -47,6 +47,23 @@ func TestEmailChange(t *testing.T) {
 	if !CanChangeEmail(adult) || CanChangeEmail(nil) || CanChangeEmail(&Person{ID: 2, Inactive: true}) {
 		t.Error("CanChangeEmail: active members only")
 	}
+	for _, c := range []struct {
+		name      string
+		p, target *Person
+		want      bool
+	}{
+		{"an admin, for an active member (R85)", admin, adult, true},
+		{"for another admin", admin, &Person{ID: 6, Admin: true}, true},
+		{"never for themselves", admin, admin, false},
+		{"a member can't", adult, adult2, false},
+		{"a turned-off admin can't", &Person{ID: 1, Admin: true, Inactive: true}, adult, false},
+		{"not for a guest", admin, nil, false},
+		{"not for a turned-off or waiting account", admin, &Person{ID: 5, Inactive: true}, false},
+	} {
+		if got := CanStartEmailChange(c.p, c.target); got != c.want {
+			t.Errorf("CanStartEmailChange: %s: %v", c.name, got)
+		}
+	}
 }
 
 func TestAdmins(t *testing.T) {

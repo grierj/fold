@@ -42,6 +42,18 @@ export async function slice4m1(page: Page, browser: Browser) {
   await gate(page, "admin person remove admin dialog");
   await page.getByRole("dialog").getByRole("button", { name: "Remove as admin" }).click();
   await expect(page.getByText("They're no longer an administrator")).toBeVisible();
+
+  // Starting Sam's change of email for him, as if his old inbox were gone
+  // (R85). His own change below replaces it.
+  await expect(page.getByRole("heading", { name: "Change their email" })).toBeVisible();
+  await page.getByLabel("Their new email").fill("not an address");
+  await page.getByRole("button", { name: "Email them a link" }).click();
+  await expect(page.getByText("Enter an email address like name@example.org.")).toBeVisible();
+  await gate(page, "admin person start email error");
+  await page.getByLabel("Their new email").fill("sam.phone@example.org");
+  await page.getByRole("button", { name: "Email them a link" }).click();
+  await expect(page.getByText("Nothing changes until they open the link")).toBeVisible();
+  await gate(page, "admin person start email sent");
   await page.goto("/admin/people?q=pat%40cloverdale.example");
   await page.locator("#main").getByRole("link", { name: "Pat Admin" }).click();
   await expect(page.getByText("You're the only administrator, so you can't stop being one.")).toBeVisible();

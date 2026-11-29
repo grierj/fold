@@ -327,7 +327,7 @@ mail, and admins see both on the person.
    | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list; your own announcement not sent (milestone 2); being made an admin or removed as one yourself (slice 4) |
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
-   | Admin notices | an account request waiting; a group request waiting; an admin made or removed (slice 4) |
+   | Admin notices | an account request waiting; a group request waiting; an admin made or removed; an admin starting someone's change of email (slice 4) |
 
    An always-sent email over the 5-a-day cap is skipped and stays in the bell (R64); optional
    notice email has its own per-person daily cap. A settings page for signed-in people, where
@@ -450,7 +450,10 @@ church goes live, and this slice is done when they are using it.
      the request is rate-limited. The pending address is personal data. Bounce stops are by
      address, so a new address starts clean.
    - **The church.** Admins edit its name and time zone; existing events keep their own zone
-     (R37). The "Office email" setting (R79). Admins never change another person's address.
+     (R37). The "Office email" setting (R79). Admins never change another person's address,
+     but when someone's old inbox is gone an admin who has checked who they are starts the
+     change for them: the link goes only to the new address, the person opens it, and every
+     admin is told (R85).
 2. **The second factor (R73, R84).**
    - **Setup.** A time-based 6-digit code from an authenticator app, set up from a QR code (the
      existing encoder). The secret is sealed under its own derived key and only becomes live after

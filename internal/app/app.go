@@ -81,7 +81,8 @@ type limits struct {
 	clearStop     *ratelimit.Limiter // bounces and complaints one admin clears
 	admins        *ratelimit.Limiter // admins one admin makes or removes
 	emailPerson   *ratelimit.Limiter // email changes one person asks for
-	emailAddress  *ratelimit.Limiter // email changes to one new address, from anyone
+	emailAddress  *ratelimit.Limiter // email changes to one new inbox, from anyone
+	emailStart    *ratelimit.Limiter // email changes one admin starts for others (R85)
 }
 
 type Deps struct {
@@ -135,6 +136,7 @@ func New(cfg Config, d Deps) (*App, error) {
 			// Each change's second step emails its new address once.
 			emailPerson:  ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
 			emailAddress: ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 5, Per: 24 * time.Hour}),
+			emailStart:   ratelimit.New(c, ratelimit.Rule{N: 5, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
 		}}
 	return a, nil
 }

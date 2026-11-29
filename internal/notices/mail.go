@@ -55,6 +55,8 @@ var mailing = map[string]mailRule{
 	// has: the person it is about is always told.
 	AdminMade:    {going: policy.AdminNotices, other: policy.AdminNotices, self: policy.Always},
 	AdminRemoved: {going: policy.AdminNotices, other: policy.AdminNotices, self: policy.Always},
+	// An admin starting someone's change of email (R85).
+	EmailChangeStarted: both(policy.AdminNotices),
 }
 
 // MailSwitch is the switch a notice's email follows.

@@ -22,6 +22,13 @@ func EmailStep(p *Person, l Link, purpose string, now time.Time) bool {
 	return CanChangeEmail(p) && LinkUsable(l, purpose, now)
 }
 
+// CanStartEmailChange: when someone's old inbox is gone, an admin who has
+// checked who they are starts their change of email (R85): for an active
+// member, never their own, which needs proof from their own inbox.
+func CanStartEmailChange(p, target *Person) bool {
+	return IsAdmin(p) && CanChangeEmail(target) && target.ID != p.ID
+}
+
 // CanMakeAdmin: an admin makes an active adult member an admin (R77). A
 // guest is nobody here (nil).
 func CanMakeAdmin(p, target *Person) bool {

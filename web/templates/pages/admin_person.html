@@ -27,6 +27,15 @@
     {{with .Make}}{{template "dialog" .}}{{end}}
     {{with .Remove}}{{template "dialog" .}}{{end}}
   </section>{{end}}{{end}}
+  {{with .Data.EmailStart}}<section class="section mt-10" aria-labelledby="start-email-h">
+    <h2 id="start-email-h" class="mb-2 text-xl font-bold">Change their email</h2>
+    <p class="mb-4 text-text-muted">Only when they can no longer get email at {{$.Data.Person.Email}}. Check who they are in person first: whoever opens the link sent to the new address signs in as them from then on. Every administrator is told.</p>
+    <form class="form-stack" method="post" action="/admin/people/{{$.Data.Person.UID}}/email" novalidate>
+      {{template "csrf" $}}
+      {{template "field" .}}
+      {{template "button" (button "secondary" "Email them a link")}}
+    </form>
+  </section>{{end}}
   {{if not .Data.Self}}
   <section class="section mt-10" aria-labelledby="account-h">
     <h2 id="account-h" class="mb-2 text-xl font-bold">Account</h2>

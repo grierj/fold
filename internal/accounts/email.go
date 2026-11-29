@@ -9,6 +9,7 @@ import (
 	"fold/internal/db"
 	"fold/internal/keys"
 	"fold/internal/mail"
+	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/settings"
@@ -27,6 +28,9 @@ import (
 //     account's other sessions and links, turns the calendar feed off, and
 //     sends the old address a standing link to put it back for seven days
 //     (UndoEmailChange).
+//
+// When the old inbox is gone, an admin who has checked who the person is
+// starts at step 2 for them (StartEmailChange, R85).
 //
 // Each link keeps the one address it is about sealed in its row. The row is
 // deleted when it is used or the change is cancelled, and within the hour
@@ -196,19 +200,64 @@ func (c *UseEmailCurrentLink) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`DELETE FROM links WHERE id = ?`, l.ID); err != nil {
 		return err
 	}
+	tx.Subject(p.UID)
+	return newAddressLink(tx, p.ID, addr)
+}
+
+// newAddressLink makes the new address's link either way, so every page
+// reads the same; only for an address nobody has is it emailed. One that is
+// someone's, an account or a guest, gets an email saying someone tried,
+// and the link goes nowhere.
+func newAddressLink(tx *write.Tx, personID int64, addr string) error {
 	owner, err := addressOwner(tx, addr)
 	if err != nil {
 		return err
 	}
-	tx.Subject(p.UID)
 	if owner != 0 {
 		tx.Detail("address", "in_use")
 		if err := tx.Enqueue(write.NewJob{Kind: JobEmailTaken, Ref: owner}); err != nil {
 			return err
 		}
-		return emailLink(tx, p.ID, policy.LinkEmailNew, addr, LinkLife, "")
+		return emailLink(tx, personID, policy.LinkEmailNew, addr, LinkLife, "")
 	}
-	return emailLink(tx, p.ID, policy.LinkEmailNew, addr, LinkLife, JobEmailNew)
+	return emailLink(tx, personID, policy.LinkEmailNew, addr, LinkLife, JobEmailNew)
+}
+
+// StartEmailChange is an admin starting someone's change of email when
+// their old inbox is gone, having checked who they are in person (R85).
+// It begins at step 2: the new address's link goes there alone, and the
+// person still opens it, as in their own change. The admin never sees the
+// link, and every admin is told.
+type StartEmailChange struct{ PersonUID, Email string }
+
+func (StartEmailChange) Action() string { return "email.change_started" }
+
+func (c StartEmailChange) Apply(tx *write.Tx) error {
+	if tx.Actor.Person == nil {
+		return write.ErrNotAllowed
+	}
+	target, err := byUID(tx, c.PersonUID)
+	if err != nil {
+		return err
+	}
+	if !policy.CanStartEmailChange(tx.Actor.Person.Policy(), target.Policy()) {
+		return write.ErrNotAllowed
+	}
+	if c.Email != people.NormalizeEmail(c.Email) || !mail.ValidAddress(c.Email) || c.Email == target.Email {
+		return write.ErrNotAllowed
+	}
+	replaced, err := dropPending(tx, target.ID)
+	if err != nil {
+		return err
+	}
+	tx.Subject(target.UID)
+	if replaced {
+		tx.Detail("replaced", "1")
+	}
+	if err := newAddressLink(tx, target.ID, c.Email); err != nil {
+		return err
+	}
+	return notices.ToAdmins(tx, notices.New{Kind: notices.EmailChangeStarted, ActorID: tx.Actor.Person.ID, SubjectID: target.ID})
 }
 
 // UseEmailNewLink is step 3: the new address's link makes the change. Every
