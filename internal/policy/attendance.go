@@ -27,11 +27,11 @@ func CanTakeAttendance(p *Person, e Event, g Group, r Rel, d DateState, ends, no
 	return CanManageEvent(p, e, g, r) && now.Before(ends.Add(AttendanceFor))
 }
 
-// CanSeeAttendance: how many came shows on a date's page to the people
-// running its event and to admins. Everyone else gets nothing about it at
-// all (DEC-63, DEC-64).
-func CanSeeAttendance(p *Person, e Event, g Group, r Rel) bool {
-	return CanManageEvent(p, e, g, r) || (IsAdmin(p) && CanSeeEvent(p, e, g, r))
+// CanSeeAttendance: how many came shows on the page of a date that is on
+// and has begun, to the people running its event and to admins, after the
+// week too. Everyone else gets nothing about it at all (DEC-63, DEC-64).
+func CanSeeAttendance(p *Person, e Event, g Group, r Rel, d DateState) bool {
+	return d.Started && !d.Cancelled && (CanManageEvent(p, e, g, r) || (IsAdmin(p) && CanSeeEvent(p, e, g, r)))
 }
 
 // CanMarkPresent: anyone who said Going or Maybe to the date, guests

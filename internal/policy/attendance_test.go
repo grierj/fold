@@ -51,23 +51,26 @@ func TestCanTakeAttendance(t *testing.T) {
 }
 
 func TestCanSeeAttendance(t *testing.T) {
-	ev := event(Public)
+	ev, on := event(Public), DateState{Started: true}
 	cases := []struct {
 		name string
 		p    *Person
 		g    Group
 		r    Rel
+		d    DateState
 		want bool
 	}{
-		{"leader", adult, active(Public), leader, true},
-		{"admin", admin, active(Public), none, true},
-		{"admin on an archived group's event", admin, archived, none, true},
-		{"member", adult, active(Public), member, false},
-		{"outsider", adult, active(Public), none, false},
-		{"guest", guest, active(Public), none, false},
+		{"leader", adult, active(Public), leader, on, true},
+		{"leader before it starts", adult, active(Public), leader, DateState{}, false},
+		{"leader on a cancelled date", adult, active(Public), leader, DateState{Started: true, Cancelled: true}, false},
+		{"admin", admin, active(Public), none, on, true},
+		{"admin on an archived group's event", admin, archived, none, on, true},
+		{"member", adult, active(Public), member, on, false},
+		{"outsider", adult, active(Public), none, on, false},
+		{"guest", guest, active(Public), none, on, false},
 	}
 	for _, c := range cases {
-		if got := CanSeeAttendance(c.p, ev, c.g, c.r); got != c.want {
+		if got := CanSeeAttendance(c.p, ev, c.g, c.r, c.d); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}

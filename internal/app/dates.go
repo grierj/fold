@@ -58,11 +58,11 @@ type answerFacts struct {
 	telling                     int  // for those running it: whom cancelling tells
 	open                        bool // who's coming stays open, after a removal
 	news                        newsBlock
-	attended                    *attendedBlock // only for those who may see it (DEC-63)
+	attended                    *attendedBlock // only for those policy.CanSeeAttendance allows
 }
 
-// attendedBlock is how many came to a date that has begun, and the way to
-// take attendance while the viewer may.
+// attendedBlock is how many came, and the way to take attendance while the
+// viewer may.
 type attendedBlock struct {
 	Line string
 	Take bool
@@ -88,7 +88,7 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 				}
 			}
 		}
-		if now := a.clock.Now(); policy.CanSeeAttendance(p, ev, g, f.rel) && f.date.State(now).Started && !f.date.Cancelled {
+		if now := a.clock.Now(); policy.CanSeeAttendance(p, ev, g, f.rel, f.date.State(now)) {
 			came, visitors, err := events.Attended(ctx, q, f.date.ID)
 			if err != nil {
 				return err

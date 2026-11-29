@@ -147,7 +147,8 @@ func Attendees(ctx context.Context, q db.Querier, dateID int64) ([]Attendee, err
 }
 
 // Attended is how many were marked present on a date, and how many
-// visitors came. The caller has asked policy.CanSeeAttendance.
+// visitors came. The caller has asked policy.CanSeeAttendance or
+// policy.CanTakeAttendance.
 func Attended(ctx context.Context, q db.Querier, dateID int64) (came, visitors int, err error) {
 	err = q.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM attendance WHERE date_id = ?1), visitors FROM dates WHERE id = ?1`, dateID).Scan(&came, &visitors)
 	return came, visitors, err
