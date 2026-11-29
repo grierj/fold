@@ -31,7 +31,6 @@
     {{- if ne .Type "password"}} value="{{.Value}}"{{end}}
     {{- with .Autocomplete}} autocomplete="{{.}}"{{end}}
     {{- with .Inputmode}} inputmode="{{.}}"{{end}}
-    {{- with .List}} list="{{.}}"{{end}}
     {{- with .MaxLength}} maxlength="{{.}}"{{end}}
     {{- if .Required}} required{{end}}
     {{- if .Disabled}} disabled{{end}}
@@ -39,7 +38,6 @@
     {{- if .Autofocus}} autofocus{{end}}
     {{- if .Error}} aria-invalid="true"{{end}}
     {{- if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}>
-  {{with .Options}}<datalist id="{{$.List}}">{{range .}}<option value="{{.}}"></option>{{end}}</datalist>{{end}}
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
