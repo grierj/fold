@@ -88,6 +88,16 @@ const (
 	// To every admin, the person it is about among them: made an admin
 	// from the server (fold make-admin); subject.
 	AdminMadeFromServer = "admin.made_server"
+	// A request to open the audit log (P17), worded from the request: to
+	// every admin, its asking and how it ended (AuditTold), and to its
+	// asker, its release being ready.
+	AuditAsked      = "audit.asked"
+	AuditApproved   = "audit.approved"
+	AuditRefused    = "audit.refused"
+	AuditWithdrawn  = "audit.withdrawn"
+	AuditLapsed     = "audit.lapsed"
+	AuditReady      = "audit.ready"
+	AuditDownloaded = "audit.downloaded"
 )
 
 // New is one notice to add inside a command.
@@ -100,6 +110,7 @@ type New struct {
 	EventID   int64 // 0 if none
 	DateID    int64 // 0 if none
 	MessageID int64 // 0 if none
+	RequestID int64 // a request to open the audit log, 0 if none
 	// Answer is the person's answer to the date, or for a group's deletion
 	// their Going or Maybe on any of its dates still to come, for the mail
 	// rules of R59 and R66. It is not stored.
@@ -126,7 +137,7 @@ func AddMany(tx *write.Tx, ns []New) error {
 	for len(ns) > 0 {
 		chunk := ns[:min(batch, len(ns))]
 		ns = ns[len(chunk):]
-		args := make([]any, 0, len(chunk)*9)
+		args := make([]any, 0, len(chunk)*10)
 		// RETURNING gives no order, so each row finds its switch by person
 		// and kind; told twice, the always-sent one wins.
 		switches := map[[2]any]policy.Switch{}
@@ -139,10 +150,10 @@ func AddMany(tx *write.Tx, ns []New) error {
 			if switches[key] != policy.Always {
 				switches[key] = s
 			}
-			args = append(args, n.PersonID, n.Kind, nullID(n.ActorID), nullID(n.SubjectID), nullID(n.GroupID), nullID(n.EventID), nullID(n.DateID), nullID(n.MessageID), tx.Now.Unix())
+			args = append(args, n.PersonID, n.Kind, nullID(n.ActorID), nullID(n.SubjectID), nullID(n.GroupID), nullID(n.EventID), nullID(n.DateID), nullID(n.MessageID), nullID(n.RequestID), tx.Now.Unix())
 		}
-		rows, err := tx.Query(`INSERT INTO notices (person_id, kind, actor_id, subject_id, group_id, event_id, date_id, message_id, created_at) VALUES `+
-			strings.TrimSuffix(strings.Repeat("(?, ?, ?, ?, ?, ?, ?, ?, ?), ", len(chunk)), ", ")+` RETURNING id, person_id, kind`, args...)
+		rows, err := tx.Query(`INSERT INTO notices (person_id, kind, actor_id, subject_id, group_id, event_id, date_id, message_id, request_id, created_at) VALUES `+
+			strings.TrimSuffix(strings.Repeat("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?), ", len(chunk)), ", ")+` RETURNING id, person_id, kind`, args...)
 		if err != nil {
 			return err
 		}
@@ -211,6 +222,7 @@ type row struct {
 	kind                      string
 	actorID, subjectID, group sql.NullInt64
 	event, date, message      sql.NullInt64
+	request                   sql.NullInt64
 	at                        int64
 	read                      sql.NullInt64
 }
@@ -226,7 +238,7 @@ type Reader struct {
 // List is a person's notices, newest first, worded for them. A notice whose
 // subject they may no longer see is left out.
 func List(ctx context.Context, q db.Querier, r Reader, limit int) ([]Notice, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id, person_id, kind, actor_id, subject_id, group_id, event_id, date_id, message_id, created_at, read_at
+	rows, err := q.QueryContext(ctx, `SELECT id, person_id, kind, actor_id, subject_id, group_id, event_id, date_id, message_id, request_id, created_at, read_at
 		FROM notices WHERE person_id = ? ORDER BY created_at DESC, id DESC LIMIT ?`, r.ID, limit)
 	if err != nil {
 		return nil, err
@@ -234,7 +246,7 @@ func List(ctx context.Context, q db.Querier, r Reader, limit int) ([]Notice, err
 	var raw []row
 	for rows.Next() {
 		var x row
-		if err := rows.Scan(&x.id, &x.personID, &x.kind, &x.actorID, &x.subjectID, &x.group, &x.event, &x.date, &x.message, &x.at, &x.read); err != nil {
+		if err := rows.Scan(&x.id, &x.personID, &x.kind, &x.actorID, &x.subjectID, &x.group, &x.event, &x.date, &x.message, &x.request, &x.at, &x.read); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -277,8 +289,8 @@ var ErrGone = errors.New("notices: gone")
 // One reads a single notice for its person.
 func One(ctx context.Context, q db.Querier, r Reader, id int64) (Notice, error) {
 	var x row
-	err := q.QueryRowContext(ctx, `SELECT id, person_id, kind, actor_id, subject_id, group_id, event_id, date_id, message_id, created_at, read_at
-		FROM notices WHERE id = ?`, id).Scan(&x.id, &x.personID, &x.kind, &x.actorID, &x.subjectID, &x.group, &x.event, &x.date, &x.message, &x.at, &x.read)
+	err := q.QueryRowContext(ctx, `SELECT id, person_id, kind, actor_id, subject_id, group_id, event_id, date_id, message_id, request_id, created_at, read_at
+		FROM notices WHERE id = ?`, id).Scan(&x.id, &x.personID, &x.kind, &x.actorID, &x.subjectID, &x.group, &x.event, &x.date, &x.message, &x.request, &x.at, &x.read)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && x.personID != r.ID) {
 		return Notice{}, ErrGone
 	}
@@ -358,6 +370,11 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordExport(ctx, q, r, x, n)
 	case PersonErased:
 		return wordErased(ctx, q, r, x, n)
+	case AuditAsked, AuditApproved, AuditRefused, AuditWithdrawn, AuditLapsed, AuditReady, AuditDownloaded:
+		a, err := AuditWords(ctx, q, x.request.Int64, x.kind)
+		a.ID, a.At, a.Read = n.ID, n.At, n.Read
+		return a, err == nil && r.Admin, err
+
 	case ExportCleanupFailed:
 		n.Href, n.Subject = "/admin/export", "An old file of the church's data could not be deleted"
 		n.Text = "After an account was deleted, an old file of the church's data could not be deleted from the server. It can't be downloaded, and the server tries again every hour. Whoever looks after the server can check its log."

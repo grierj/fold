@@ -56,6 +56,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobEmailChangedFeedOff, m.SendEmailChange)
 	r.Handle(JobEmailTaken, m.toPerson(takenEmail))
 	r.Handle(JobErasedMail, m.SendErased)
+	r.Handle(notices.JobAuditMail, m.SendAuditMail)
 }
 
 // guestWhen words a date for a guest's email in the event's own zone:
@@ -364,6 +365,53 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 	sent, err := m.send(ctx, s, to, e)
 	if optional && ((err == nil && !sent) || write.IsPermanent(err)) {
 		err = errors.Join(err, m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: string(j.Secret)}))
+	}
+	return err
+}
+
+// errNotSent is an email the site may not send to its address now.
+var errNotSent = errors.New("the address is stopped")
+
+// SendAuditMail emails an admin, a leader or the church office about a
+// request to open the audit log (notices.JobAuditMail), whatever their
+// choices. One that cannot go to its address fails, so a lone admin's
+// request is never released on an email that did not go (R17).
+func (m *Mailer) SendAuditMail(ctx context.Context, j write.Job) error {
+	var a notices.AuditMail
+	if err := json.Unmarshal(j.Secret, &a); err != nil {
+		return write.Permanent(errors.New("who it is for is gone"))
+	}
+	to, admin := a.Office, false
+	var n notices.Notice
+	var s settings.Settings
+	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
+		if a.Person != 0 {
+			var status string
+			if err := q.QueryRowContext(ctx, `SELECT email, status, is_admin FROM people WHERE id = ?`, a.Person).Scan(&to, &status, &admin); err != nil {
+				return err
+			}
+			if status != "active" {
+				to = ""
+			}
+		}
+		var err error
+		if n, err = notices.AuditWords(ctx, q, j.Ref, a.What); err != nil {
+			return err
+		}
+		s, err = settings.Load(ctx, q)
+		return err
+	})
+	if err != nil || to == "" {
+		return cmp.Or(err, write.Permanent(errNotSent))
+	}
+	church := s[settings.ChurchName]
+	e := mail.Email{Church: church, Subject: n.Subject + " at " + church, Footer: footer(church), Before: []string{n.Text}}
+	if admin {
+		e.Button = &mail.Button{Label: "See the request", URL: m.SiteURL + n.Href}
+	}
+	sent, err := m.send(ctx, s, to, e)
+	if err == nil && !sent {
+		err = write.Permanent(errNotSent)
 	}
 	return err
 }

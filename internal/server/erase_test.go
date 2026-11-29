@@ -24,6 +24,9 @@ var notAboutOnePerson = map[string]bool{
 	"guests.cleanup": true, "announce.batch": true, "import.batch": true, "remind.sweep": true, "remind.batch": true, "events.extend": true,
 	// R95: the erasure itself queues this one, after cancelling the rest.
 	accounts.JobErasedMail: true,
+	// About a request for the audit log, which the log's uids outlive
+	// (R30); its emails read who they are for when they go.
+	"audit.advance": true, "mail.audit": true,
 }
 
 // Every kind of job is either cancelled when the person it is for is
