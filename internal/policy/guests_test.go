@@ -77,6 +77,25 @@ func TestManageLinkWorks(t *testing.T) {
 			t.Errorf("%s: works", name)
 		}
 	}
+	// A guest's link that stopped working, on a date still open to guests,
+	// says to RSVP again; any other answers as an unknown link.
+	revoked := ok
+	revoked.Revoked, revoked.Guest, revoked.Open = true, true, true
+	if !ManageLinkAskAgain(revoked) {
+		t.Error("a guest's revoked link on an open date doesn't say to RSVP again")
+	}
+	for name, change := range map[string]func(*ManageLink){
+		"working":         func(l *ManageLink) { l.Revoked = false },
+		"unknown":         func(l *ManageLink) { l.Found = false },
+		"a member's":      func(l *ManageLink) { l.Guest = false },
+		"over or private": func(l *ManageLink) { l.Open = false },
+	} {
+		l := revoked
+		change(&l)
+		if ManageLinkAskAgain(l) {
+			t.Errorf("%s: says to RSVP again", name)
+		}
+	}
 	if !GuestCanCancel(AnswerGoing, false) || !GuestCanCancel(AnswerWaiting, false) || GuestCanCancel(AnswerMaybe, false) || GuestCanCancel(AnswerGoing, true) {
 		t.Error("guest cancel")
 	}

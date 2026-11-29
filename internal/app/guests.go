@@ -165,7 +165,8 @@ func (a *App) useGuestLink(w http.ResponseWriter, r *http.Request, token string)
 }
 
 // The manage link's page (DEC-55): the date and a Cancel. It never acts on
-// a GET, signs nobody in, and every link that does not work answers alike.
+// a GET, signs nobody in, and every link that does not work answers alike,
+// but a guest's that may RSVP again (policy.ManageLinkAskAgain).
 
 func (a *App) showManage(w http.ResponseWriter, r *http.Request, status string) {
 	token := r.PathValue("token")
@@ -189,7 +190,7 @@ func (a *App) showManage(w http.ResponseWriter, r *http.Request, status string) 
 		return
 	}
 	if !m.Works {
-		a.deadManage(w, r, f)
+		a.deadManage(w, r, f, m)
 		return
 	}
 	loc := churchZone(f)
@@ -209,9 +210,13 @@ func (a *App) showManage(w http.ResponseWriter, r *http.Request, status string) 
 	a.render(w, r, http.StatusOK, "manage", "", f.page)
 }
 
-// deadManage is the one answer for every manage link that does not work.
-func (a *App) deadManage(w http.ResponseWriter, r *http.Request, f pageFacts) {
-	f.Data = struct{ Works bool }{false}
+// deadManage answers a manage link that does not work: the one answer for
+// all of them, or for a guest who may RSVP again, the way to.
+func (a *App) deadManage(w http.ResponseWriter, r *http.Request, f pageFacts, m accounts.Manage) {
+	f.Data = struct {
+		Works, AskAgain bool
+		DateUID         string
+	}{false, m.AskAgain, m.DateUID}
 	a.render(w, r, http.StatusNotFound, "manage", "", f.page)
 }
 
@@ -228,7 +233,7 @@ func (a *App) postManage(w http.ResponseWriter, r *http.Request) {
 			a.serverError(w, r, err)
 			return
 		}
-		a.deadManage(w, r, f)
+		a.deadManage(w, r, f, accounts.Manage{})
 		return
 	}
 	c := &accounts.CancelByManageLink{Token: r.PathValue("token")}
