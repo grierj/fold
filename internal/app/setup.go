@@ -452,8 +452,8 @@ func (a *App) setupSent(w http.ResponseWriter, r *http.Request, block string) {
 		a.serverError(w, r, err)
 		return
 	}
-	// The whole page checks the stream once per send; the status it polls
-	// does not ask Postmark again.
+	// The whole page asks Postmark about the stream; the status it polls
+	// every few seconds does not.
 	if block == "" {
 		d.Stream = a.checkStream(r.Context(), s)
 	}
