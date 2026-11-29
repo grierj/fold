@@ -111,6 +111,7 @@ the code or the pull request.
 | R88 | **Wrong codes lock code entry**: five in fifteen minutes for fifteen minutes, and twenty in a day for a day. A reset by another admin or from the server lifts the lock, and every admin is told when an account locks for the day. | 2026-11-28. Chose "Keep it, a reset unlocks" over the fifteen-minute lock alone. |
 | R89 | **An admin gives their code once per browser every 30 days.** | 2026-11-28. Chose "Once per browser per 30 days" over once per session and over every 12 hours. |
 | R90 | **The pages call it the "authenticator app"**: "Set up your authenticator app", "Enter the 6-digit code from your authenticator app", "Reset their authenticator app". | 2026-11-28. Chose "Authenticator app" over "second factor" and "sign-in code". |
+| R91 | **The people import takes a CSV file upload that is read in memory and never stored**; only the parsed preview is kept, sealed, for an hour. It is the one upload that is not an image. | 2026-11-28. Chose "File upload, never stored" over pasting the text. |
 
 Standing yardsticks, in Grier's words from the Fold work. They apply to every design choice.
 
