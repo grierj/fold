@@ -16,7 +16,9 @@ An administrator sets both under Admin, Settings. The mailing address goes at th
 email a person can turn off (group updates, event updates, messages from leaders, admin
 notices), as the law in many places asks of such mail; until it is set, that mail goes out
 without it and the settings page says so. "Where replies go" is the address replies to
-announcements reach, such as the church office; left empty, replies go nowhere. Each is one line.
+announcements reach, such as the church office; left empty, replies go nowhere. The privacy
+and terms pages give it as the address for questions, so anyone can read it there; left empty,
+they say "the church office" (R101). Each is one line.
 
 Every email a person can turn off carries a link that turns off just that kind, and the
 one-click unsubscribe headers (RFC 8058). Whether an inbox shows its own Unsubscribe button
@@ -129,8 +131,7 @@ Under Admin, Settings, "Your church". The name leads every page and email; it is
 at most 100 characters. The time zone is the one new events start in: every event already
 scheduled keeps its own zone and its times, so changing it moves nothing. "Office email" is
 the church office's address. Asking to open the audit log needs it set, and tells the office
-at once (R79; see "Asking for the audit log"). The privacy and terms pages name it as the place
-for questions, so anyone can read it there; until it is set they say "the church office".
+at once (R79; see "Asking for the audit log"). It stays private: no page shows it.
 
 ## The privacy and terms pages
 
@@ -139,7 +140,7 @@ Every page and every email links the church's privacy page (`/privacy`) and term
 agree to them.
 
 Until an administrator edits them, each shows a built-in template filled in with the church's
-name, its office email and how long backups are kept. The templates are honest about what the
+name, "Where replies go" as the address for questions (R101), and how long backups are kept. The templates are honest about what the
 site keeps and where, but they are a starting point written for every church, not legal
 advice. **Before the church goes live, someone who knows it should read both pages, change
 anything that isn't true for it, and add what its own laws ask for**, such as a state's privacy
@@ -154,8 +155,12 @@ anything worth keeping first, because the church's own words are not kept anywhe
 
 Once a page is saved it keeps the church's words, even when a newer release of Fold improves
 the template; to see the newer template, copy your words aside and use the template again. A
-page still showing the template follows the church's name and office email when they change,
-and its date moves with them. Each save is in the audit log as the page that changed, never its
+page still showing the template follows the church's name and "Where replies go" when they
+change, and its date moves with them. Saving words the page already has, or using the template
+again while it shows, says nothing changed.
+
+Email sent through Postmark asks Postmark not to track opens or links, whatever the account's
+own settings say, since the privacy template says the site does no tracking. Each save is in the audit log as the page that changed, never its
 words.
 
 ## Changing an email address
