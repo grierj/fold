@@ -16,7 +16,7 @@ import (
 )
 
 // JobChurch builds the church's data after the ask commits; its ref is the
-// admin who asked.
+// asking session's row, never its token.
 const JobChurch = "export.church"
 
 // ErrTooSoon is an ask within policy.ChurchExportEvery of any admin's last.
@@ -38,7 +38,7 @@ func (c AskChurch) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(p.UID)
-	if err := tx.Enqueue(write.NewJob{Kind: JobChurch, Ref: p.ID}); err != nil {
+	if err := tx.Enqueue(write.NewJob{Kind: JobChurch, Ref: tx.Actor.SessionID}); err != nil {
 		return err
 	}
 	if c.Spend == nil || !c.Spend() {
@@ -50,7 +50,8 @@ func (c AskChurch) Apply(tx *write.Tx) error {
 // Pending reports whether the admin's ask waits for its job.
 func Pending(ctx context.Context, q db.Querier, personID int64) (bool, error) {
 	var n bool
-	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs WHERE kind = ? AND ref = ? AND state = 'pending')`, JobChurch, personID).Scan(&n)
+	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs j JOIN sessions s ON s.id = j.ref
+		WHERE j.kind = ? AND j.state = 'pending' AND s.person_id = ?)`, JobChurch, personID).Scan(&n)
 	return n, err
 }
 
@@ -76,6 +77,20 @@ func (c ready) Apply(tx *write.Tx) error {
 		return err
 	}
 	return notices.Add(tx, notices.New{PersonID: c.admin.ID, Kind: notices.ExportReady})
+}
+
+// stopped tells the admin who asked, at the bell, that it was not built.
+type stopped struct{ personID int64 }
+
+func (stopped) Action() string { return "export.church_stopped" }
+
+func (c stopped) Apply(tx *write.Tx) error {
+	var uid string
+	if err := tx.QueryRow(`SELECT uid FROM people WHERE id = ?`, c.personID).Scan(&uid); err != nil {
+		return err
+	}
+	tx.Subject(uid)
+	return notices.Add(tx, notices.New{PersonID: c.personID, Kind: notices.ExportStopped})
 }
 
 // Download is the admin who asked, having given their code just now,
@@ -124,30 +139,39 @@ type Jobs struct {
 
 func (j Jobs) Register(r *write.Runner) { r.Handle(JobChurch, j.church) }
 
-var errStopped = errors.New("export: the admin who asked no longer is one")
+var errStopped = errors.New("export: the asking session no longer may")
 
-// church builds it read as the admin who asked, while they still are one.
-// Run twice, it builds it again in its place.
+// church builds it read as the asking session's admin, while that session
+// is still signed in as one with its code given just now
+// (policy.CanBuildChurchExport); otherwise it tells them. Run twice, it
+// builds it again in its place.
 func (j Jobs) church(ctx context.Context, job write.Job) error {
-	var admin people.Person
+	var s people.Session
+	var personID int64
 	var z Zip
 	now := j.Exec.Clock().Now()
 	err := j.Reader.Read(ctx, func(q *sql.Tx) error {
+		var hash []byte
+		if err := q.QueryRowContext(ctx, `SELECT token_hash, person_id FROM sessions WHERE id = ?`, job.Ref).Scan(&hash, &personID); err != nil {
+			return err
+		}
 		var err error
-		if admin, err = people.ByID(ctx, q, job.Ref); err != nil || !policy.CanExportChurch(admin.Policy()) {
+		if s, err = people.BySession(ctx, q, hash, now); err != nil || !policy.CanBuildChurchExport(s.Person.Policy(), s.CodeAt, now) {
 			return cmp.Or(err, errStopped)
 		}
-		z, err = Church(ctx, q, admin, now)
+		z, err = Church(ctx, q, s.Person, now)
 		return err
 	})
-	if errors.Is(err, errStopped) || errors.Is(err, people.ErrNotFound) {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
 		return nil
-	}
-	if err == nil {
-		err = j.Store.put(admin.UID, now, z)
+	case errors.Is(err, errStopped) || errors.Is(err, people.ErrNotFound):
+		return j.Exec.Run(ctx, write.System(), stopped{personID})
+	case err == nil:
+		err = j.Store.put(s.Person.UID, now, z)
 	}
 	if err != nil {
 		return err
 	}
-	return j.Exec.Run(ctx, write.System(), ready{admin: admin, z: z})
+	return j.Exec.Run(ctx, write.System(), ready{admin: s.Person, z: z})
 }

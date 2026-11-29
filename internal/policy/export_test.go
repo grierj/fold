@@ -65,3 +65,26 @@ func TestCanDownloadExport(t *testing.T) {
 		}
 	}
 }
+
+func TestCanBuildChurchExport(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	admin := &Person{ID: 1, Admin: true}
+	for _, c := range []struct {
+		name string
+		p    *Person
+		code time.Time
+		want bool
+	}{
+		{"code just given", admin, now, true},
+		{"code given a minute inside the window", admin, now.Add(-ExportBuildWithin + time.Minute), true},
+		{"code too old", admin, now.Add(-ExportBuildWithin), false},
+		{"no code given in the session", admin, time.Time{}, false},
+		{"signed out: no admin read from the session", nil, now, false},
+		{"no longer an admin", &Person{ID: 1}, now, false},
+		{"code in the future, a clock set back", admin, now.Add(time.Minute), false},
+	} {
+		if got := CanBuildChurchExport(c.p, c.code, now); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}

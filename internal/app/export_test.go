@@ -92,7 +92,7 @@ func TestMyDataHoldsOnlyTheirRows(t *testing.T) {
 	s.Writer.Exec(`INSERT INTO notices (person_id, kind, actor_id, group_id, created_at)
 		SELECT mia.id, 'member.leader', lee.id, (SELECT id FROM groups WHERE name = 'Supper Club'), 0
 		FROM people mia, people lee WHERE mia.email = 'mia@example.org' AND lee.email = 'lee@example.org'`)
-	s.Writer.Exec(`UPDATE people SET name = '=Mia Member' WHERE email = 'mia@example.org'`)
+	s.Writer.Exec(`UPDATE people SET name = '=Mia Member', zone = 'America/New_York' WHERE email = 'mia@example.org'`)
 	s.Writer.Exec(`INSERT INTO mail_off (person_id, kind) SELECT id, 'leaders' FROM people WHERE email IN ('mia@example.org', 'max@example.org')`)
 	mia := s.sessionFor("mia@example.org")
 	r := mia.post("/profile", "/profile/data", nil)
@@ -114,7 +114,8 @@ func TestMyDataHoldsOnlyTheirRows(t *testing.T) {
 			t.Errorf("holds someone else: %q", who)
 		}
 	}
-	if !strings.Contains(files["attendance.csv"], "Supper,2026-11-25 11:00,'=Mia Member,mia@example.org\r\n") || strings.Count(files["attendance.csv"], "\r\n") != 2 {
+	// On her own clock: 11 in Boise is 1 in New York.
+	if !strings.Contains(files["attendance.csv"], "Supper,2026-11-25 13:00,'=Mia Member,mia@example.org\r\n") || strings.Count(files["attendance.csv"], "\r\n") != 2 {
 		t.Fatalf("attendance: %q", files["attendance.csv"])
 	}
 
@@ -126,6 +127,16 @@ func TestMyDataHoldsOnlyTheirRows(t *testing.T) {
 	all = strings.Join(cells(t, unzip(t, mia.post("/profile", "/profile/data", nil))), "\n")
 	if strings.Contains(all, "Supper") || !strings.Contains(all, "A group you can no longer see") || !strings.Contains(all, "An event you can no longer see") {
 		t.Fatalf("an invite-only group she left: %s", all)
+	}
+
+	// Removed by its leader, Max keeps his rows, named as for leaving.
+	lee.post("/groups/"+group+"/members", "/groups/"+group+"/members/"+s.uidOf("max@example.org")+"/remove", nil)
+	max := unzip(t, s.sessionFor("max@example.org").post("/profile", "/profile/data", nil))
+	if !strings.Contains(max["memberships.csv"], "A group you can no longer see,Max Maybe,max@example.org,Member,Removed,") ||
+		!strings.Contains(max["answers.csv"], "An event you can no longer see,,Max Maybe,max@example.org,") ||
+		!strings.Contains(max["attendance.csv"], "An event you can no longer see,,Max Maybe,max@example.org") ||
+		strings.Contains(strings.Join(cells(t, max), "\n"), "Supper") {
+		t.Fatalf("a removed member's: %v", max)
 	}
 }
 
@@ -171,6 +182,7 @@ func TestChurchExport(t *testing.T) {
 	s.Writer.Exec(`UPDATE people SET email = '+cal@example.org' WHERE email = 'cal@example.org'`)
 	s.Writer.Exec(`UPDATE groups SET name = ? WHERE name = 'Other Club'`, "\rOther Club")
 	s.Writer.Exec(`UPDATE dates SET visitors = 2 WHERE uid = ?`, date)
+	s.Writer.Exec(`UPDATE people SET name = 'Nell "Nan" Newcomer, Jr.' WHERE email = 'nell@example.org'`)
 	s.member("Ann Admin", "ann@example.org")
 	pat.giveCode("pat@cloverdale.example")
 	pat.post("/admin/people/"+personUID(s, "ann@example.org"), "/admin/people/"+personUID(s, "ann@example.org")+"/admin/make", nil)
@@ -200,6 +212,9 @@ func TestChurchExport(t *testing.T) {
 	}
 	if p := pat.get("/admin/export"); !strings.Contains(p.body, "Putting it together") || !strings.Contains(p.body, `hx-trigger="every 3s"`) {
 		t.Fatalf("while it waits: %s", between(p.body, "<main", "</main>"))
+	}
+	if r := pat.post("/admin/export", "/admin/export", nil); r.status != http.StatusSeeOther || r.header.Get("Location") != "/admin/export" {
+		t.Fatalf("a second press while it waits: %d %s", r.status, r.header.Get("Location"))
 	}
 	ann.giveCode("ann@example.org")
 	if r := ann.post("/admin/export", "/admin/export", nil); r.status != http.StatusTooManyRequests || !strings.Contains(r.body, "less than an hour ago") {
@@ -235,6 +250,9 @@ func TestChurchExport(t *testing.T) {
 	if !strings.Contains(p.body, "Ready to download") || !strings.Contains(p.body, `action="/admin/export/download"`) {
 		t.Fatalf("ready: %s", between(p.body, "<main", "</main>"))
 	}
+	if r := pat.postRaw("/admin/export", url.Values{"csrf": {csrfPattern.FindStringSubmatch(p.body)[1]}}, nil); r.status != http.StatusSeeOther {
+		t.Fatalf("a press of the asking page left open, once it's ready: %d", r.status)
+	}
 	if p := ann.get("/admin/export"); strings.Contains(p.body, "Ready to download") {
 		t.Fatal("another admin is offered it")
 	}
@@ -256,7 +274,11 @@ func TestChurchExport(t *testing.T) {
 		t.Fatalf("the zip's name: %q", r.header.Get("Content-Disposition"))
 	}
 	zipped := unzip(t, r)
-	all := strings.Join(cells(t, zipped), "\n")
+	parsed := cells(t, zipped)
+	all := strings.Join(parsed, "\n")
+	if !slices.Contains(parsed, `Nell "Nan" Newcomer, Jr.`) || !strings.Contains(zipped["people.csv"], `"Nell ""Nan"" Newcomer, Jr.",nell@example.org,`) {
+		t.Fatalf("a name with a comma and quotes: %q", zipped["people.csv"])
+	}
 	var rows strings.Builder
 	for _, f := range zipped {
 		rows.WriteString(f)
@@ -343,5 +365,60 @@ func TestChurchExportExpires(t *testing.T) {
 	s.work()
 	if files, _ := os.ReadDir(exports); len(files) != 0 {
 		t.Fatalf("built for someone no longer an admin: %v", files)
+	}
+}
+
+// The job builds only for the session that asked, still signed in as an
+// admin, its code given within policy.ExportBuildWithin; otherwise the
+// asker is told at the bell to ask again.
+func TestChurchExportStops(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	stopped := func() int {
+		return s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'admin.export_stopped'`)
+	}
+	exports := filepath.Join(s.Dir, "exports")
+	pat.post("/admin/export", "/admin/export", nil)
+	pat.post("/profile", "/signout", nil)
+	s.work()
+	if files, _ := os.ReadDir(exports); len(files) != 0 || stopped() != 1 {
+		t.Fatalf("signed out before the job: %v, %d told", files, stopped())
+	}
+
+	s.Clock.Advance(policy.ChurchExportEvery)
+	pat = s.sessionFor("pat@cloverdale.example")
+	pat.giveCode("pat@cloverdale.example")
+	if r := pat.post("/admin/export", "/admin/export", nil); r.status != http.StatusSeeOther {
+		t.Fatalf("ask: %d", r.status)
+	}
+	s.Clock.Advance(policy.ExportBuildWithin)
+	s.work()
+	if files, _ := os.ReadDir(exports); len(files) != 0 || stopped() != 2 {
+		t.Fatalf("a code too old by the job: %v, %d told", files, stopped())
+	}
+	pat.giveCode("pat@cloverdale.example")
+	if p := pat.get("/notices"); !strings.Contains(p.body, "could not be put together") {
+		t.Fatal("the bell does not say so")
+	}
+}
+
+// Removing an admin deletes the church's data waiting for them.
+func TestRemovingAnAdminDeletesTheirExport(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.member("Ann Admin", "ann@example.org")
+	ann := personUID(s, "ann@example.org")
+	pat.post("/admin/people/"+ann, "/admin/people/"+ann+"/admin/make", nil)
+	b := s.sessionFor("ann@example.org")
+	b.setUpSecondFactor("ann@example.org")
+	b.post("/admin/export", "/admin/export", nil)
+	s.work()
+	exports := filepath.Join(s.Dir, "exports")
+	if files, _ := os.ReadDir(exports); len(files) != 1 {
+		t.Fatalf("made %v", files)
+	}
+	pat.post("/admin/people/"+ann, "/admin/people/"+ann+"/admin/remove", nil)
+	if files, _ := os.ReadDir(exports); len(files) != 0 {
+		t.Fatalf("still waiting for a removed admin: %v", files)
 	}
 }

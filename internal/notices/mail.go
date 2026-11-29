@@ -67,9 +67,10 @@ var mailing = map[string]mailRule{
 	RecoveryCodeUsed:   both(policy.Always),
 	AuthenticatorSetUp: both(policy.Always),
 	CodeEntryLocked:    both(policy.Always),
-	// The church's data: ready, at the bell (R80); downloaded, emailed to
-	// every admin whatever their switches (R83).
+	// The church's data: ready or not built, at the bell (R80); downloaded,
+	// emailed to every admin whatever their switches (R83).
 	ExportReady:      both(policy.Bell),
+	ExportStopped:    both(policy.Bell),
 	ExportDownloaded: both(policy.Always),
 }
 

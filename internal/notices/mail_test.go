@@ -49,6 +49,7 @@ var planned = map[string][2]policy.Switch{
 	AuthenticatorSetUp:  {policy.Always, policy.Always}, // R87
 	CodeEntryLocked:     {policy.Always, policy.Always}, // R88
 	ExportReady:         {policy.Bell, policy.Bell},
+	ExportStopped:       {policy.Bell, policy.Bell},
 	ExportDownloaded:    {policy.Always, policy.Always}, // R83
 }
 

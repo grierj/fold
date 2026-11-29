@@ -70,8 +70,10 @@ const (
 	// subject.
 	CodeEntryLocked = "admin.code_locked"
 	// To the admin who asked: the church's data is ready to download
-	// (R80). To every admin: an admin downloaded it (R83); actor.
+	// (R80), or was not built, their session gone or code too old. To
+	// every admin: an admin downloaded it (R83); actor.
 	ExportReady      = "admin.export_ready"
+	ExportStopped    = "admin.export_stopped"
 	ExportDownloaded = "admin.export_downloaded"
 )
 
@@ -339,7 +341,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordAdmin(ctx, q, r, x, n)
 	case SecondFactorReset, RecoveryCodeUsed, AuthenticatorSetUp, CodeEntryLocked:
 		return wordSecondFactor(ctx, q, r, x, n)
-	case ExportReady, ExportDownloaded:
+	case ExportReady, ExportStopped, ExportDownloaded:
 		return wordExport(ctx, q, r, x, n)
 	}
 	return n, false, nil
@@ -474,6 +476,8 @@ func wordExport(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 	switch {
 	case x.kind == ExportReady:
 		n.Subject, n.Text = "The church's data is ready", "The church's data you asked for is ready to download. It's kept for 24 hours, and only you can download it."
+	case x.kind == ExportStopped:
+		n.Subject, n.Text = "The church's data could not be put together", "The church's data you asked for could not be put together: by the time it started, you had signed out or given your code too long ago. Ask for it again whenever you need it."
 	case x.actorID.Int64 == r.ID:
 		n.Text = "You downloaded the church's data. If it wasn't you, tell another administrator at once."
 	default:

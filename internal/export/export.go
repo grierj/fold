@@ -120,13 +120,16 @@ func newBuild(ctx context.Context, q db.Querier, viewer people.Person, only int6
 	return b, nil
 }
 
-// Mine is a person's own data: their profile, memberships, answers,
-// attendance, notices and email choices. No other person's name or
-// address is in it.
+// Mine is a person's own data, on their own clock: their profile,
+// memberships, answers, attendance, notices and email choices. No other
+// person's name or address is in it.
 func Mine(ctx context.Context, q db.Querier, p people.Person, now time.Time) (Zip, error) {
 	b, err := newBuild(ctx, q, p, p.ID)
 	if err != nil {
 		return Zip{}, err
+	}
+	if loc, err := events.LoadZone(p.Zone); err == nil {
+		b.loc = loc
 	}
 	return b.zip(now, b.sheet("people"), b.memberships(), b.sheet("answers"), b.sheet("attendance"), b.sheet("notices"), b.sheet("email"))
 }

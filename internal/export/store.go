@@ -41,8 +41,18 @@ func readyOf(name string) (time.Time, bool) {
 }
 
 func (s Store) owned(owner string) []string {
+	if owner == "" || strings.ContainsAny(owner, `/\*?[-.`) {
+		return nil
+	}
 	paths, _ := filepath.Glob(filepath.Join(s.Dir, owner+"-*.sealed"))
 	return paths
+}
+
+// Remove deletes whatever waits for the admin.
+func (s Store) Remove(owner string) {
+	for _, p := range s.owned(owner) {
+		os.Remove(p)
+	}
 }
 
 // put keeps an admin's export, sealed, in place of any older one. The
@@ -56,9 +66,7 @@ func (s Store) put(owner string, ready time.Time, z Zip) error {
 	if err := os.WriteFile(path+".partial", s.Keys.Seal(keys.Export, append(append(head, '\n'), z.Bytes...)), 0o600); err != nil {
 		return err
 	}
-	for _, old := range s.owned(owner) {
-		os.Remove(old)
-	}
+	s.Remove(owner)
 	return os.Rename(path+".partial", path)
 }
 

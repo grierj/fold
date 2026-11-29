@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"fold/internal/accounts"
 	"fold/internal/export"
@@ -46,7 +47,7 @@ func (a *App) showExport(w http.ResponseWriter, r *http.Request, status int, pro
 		return
 	}
 	v := exportView{Problem: problem, Pending: pending}
-	if at, mine := a.exports.Ready(f.session.Person.UID); policy.CanDownloadExport(f.session.Person.Policy(), mine, at, a.clock.Now()) {
+	if at, ok := a.exportReady(f); ok {
 		v.Ready, v.Pending = "It's kept until "+stamp(at.Add(policy.ExportKept), viewerZone(f))+", or until you download it. Only you can download it.", false
 	}
 	f.Data = v
@@ -57,21 +58,44 @@ func (a *App) showExport(w http.ResponseWriter, r *http.Request, status int, pro
 	a.render(w, r, status, "admin_export", block, f.page)
 }
 
+// exportReady is when the church's data waiting for this admin was ready,
+// if they may download it.
+func (a *App) exportReady(f pageFacts) (time.Time, bool) {
+	at, mine := a.exports.Ready(f.session.Person.UID)
+	return at, policy.CanDownloadExport(f.session.Person.Policy(), mine, at, a.clock.Now())
+}
+
+// postAskExport asks for the church's data. A second press, while the
+// first waits for its job or once it is ready, shows the page.
 func (a *App) postAskExport(w http.ResponseWriter, r *http.Request) {
+	var pending bool
+	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
+		var err error
+		pending, err = export.Pending(r.Context(), q, f.session.Person.ID)
+		return err
+	})
+	if !ok {
+		return
+	}
+	if _, ready := a.exportReady(f); pending || ready {
+		http.Redirect(w, r, exportPath, http.StatusSeeOther)
+		return
+	}
 	c := export.AskChurch{Spend: func() bool { return a.limits.churchExport.Allow("church") }}
-	a.runExport(w, r, c, func() { http.Redirect(w, r, exportPath, http.StatusSeeOther) })
+	a.runExport(w, r, f, c, func() { http.Redirect(w, r, exportPath, http.StatusSeeOther) })
 }
 
 func (a *App) postDownloadExport(w http.ResponseWriter, r *http.Request) {
-	c := &export.Download{Store: a.exports}
-	a.runExport(w, r, c, func() { sendZip(w, export.ChurchName, c.Zip.Bytes) })
+	if f, ok := a.adminPage(w, r, nil); ok {
+		c := &export.Download{Store: a.exports}
+		a.runExport(w, r, f, c, func() { sendZip(w, export.ChurchName, c.Zip.Bytes) })
+	}
 }
 
 // runExport runs an admin's ask or download, once they have given their
 // code just now, and answers with done when it worked.
-func (a *App) runExport(w http.ResponseWriter, r *http.Request, c write.Command, done func()) {
-	f, ok := a.adminPage(w, r, nil)
-	if !ok || !a.needFreshCode(w, r, f, exportPath) {
+func (a *App) runExport(w http.ResponseWriter, r *http.Request, f pageFacts, c write.Command, done func()) {
+	if !a.needFreshCode(w, r, f, exportPath) {
 		return
 	}
 	switch err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c); {
