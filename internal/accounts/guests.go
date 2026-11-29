@@ -30,8 +30,11 @@ const (
 	// JobGuestGoing emails the manage link after a guest's own answer
 	// (notices.SendManage).
 	JobGuestGoing = notices.JobManageMail
-	// JobGuestCleanup deletes confirm links that expired or were cancelled.
-	JobGuestCleanup = "guests.cleanup"
+	// JobLinkCleanup deletes the links that hold personal data sealed, a
+	// guest's confirm link and an email change's, once they no longer
+	// work. Its name is from when only guests' did; jobs already queued
+	// carry it.
+	JobLinkCleanup = "guests.cleanup"
 
 	// MaxGuestPending is how many confirm links one address may have
 	// waiting at once; past it a request does nothing and answers as usual.
@@ -137,7 +140,7 @@ func (c RequestGuest) Apply(tx *write.Tx) error {
 		tx.Detail("replaced", "1")
 	}
 	// The sealed name and email go the moment the link expires (R35).
-	if err := tx.Enqueue(write.NewJob{Kind: JobGuestCleanup, RunAt: tx.Now.Add(LinkLife)}); err != nil {
+	if err := tx.Enqueue(write.NewJob{Kind: JobLinkCleanup, RunAt: tx.Now.Add(LinkLife)}); err != nil {
 		return err
 	}
 	return tx.Enqueue(write.NewJob{Kind: JobGuestConfirm, Ref: id, Secret: []byte(token)})
@@ -386,15 +389,16 @@ func (c GuestCancel) Apply(tx *write.Tx) error {
 	return cancelGuest(tx, p.ID, d.UID, &out)
 }
 
-// cleanupGuests deletes confirm links that expired or were cancelled, with
-// the sealed name and email in them (R35). It is upkeep (R19).
-type cleanupGuests struct{}
+// cleanupLinks deletes the links with something sealed in them that expired,
+// were cancelled or were used: a guest's name and email (R35), an email
+// change's address (R81). It is upkeep (R19).
+type cleanupLinks struct{}
 
-func (cleanupGuests) Action() string { return "guest.cleanup" }
-func (cleanupGuests) Upkeep()        {}
+func (cleanupLinks) Action() string { return "guest.cleanup" }
+func (cleanupLinks) Upkeep()        {}
 
-func (cleanupGuests) Apply(tx *write.Tx) error {
-	res, err := tx.Exec(`DELETE FROM links WHERE purpose = 'guest' AND (expires_at <= ? OR cancelled_at IS NOT NULL)`, tx.Now.Unix())
+func (cleanupLinks) Apply(tx *write.Tx) error {
+	res, err := tx.Exec(`DELETE FROM links WHERE sealed IS NOT NULL AND (expires_at <= ? OR cancelled_at IS NOT NULL OR used_at IS NOT NULL)`, tx.Now.Unix())
 	if err != nil {
 		return err
 	}
@@ -404,7 +408,7 @@ func (cleanupGuests) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// CleanupGuests is the JobGuestCleanup handler.
-func CleanupGuests(e *write.Executor) write.Handler {
-	return func(ctx context.Context, _ write.Job) error { return e.Run(ctx, write.System(), cleanupGuests{}) }
+// CleanupLinks is the JobLinkCleanup handler.
+func CleanupLinks(e *write.Executor) write.Handler {
+	return func(ctx context.Context, _ write.Job) error { return e.Run(ctx, write.System(), cleanupLinks{}) }
 }

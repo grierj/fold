@@ -38,6 +38,9 @@ const (
 	// lasts a day.
 	Guest        Purpose = "guest/v1"
 	GuestAddress Purpose = "guest-address/v1"
+	// EmailChange seals the address an email change's link is about. A
+	// rotation drops a change still waiting, like a guest's confirm link.
+	EmailChange Purpose = "email-change/v1"
 )
 
 // Token is 32 random bytes, URL-safe: every emailed link and session.
