@@ -377,6 +377,7 @@ With Postmark, the site hears about bounces and spam complaints from Postmark's 
    address, as `https://username:password@your-site/hooks/postmark`, if its form has no boxes
    for them.
 3. Add the same webhook to the broadcast stream, which announcements and reminders go on.
+   Postmark keeps webhooks per stream: without this one, their bounces never reach the site.
 4. Use Postmark's Send test on each. It should succeed; its address is nobody's, so nothing
    changes.
 
