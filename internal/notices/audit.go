@@ -90,7 +90,7 @@ func AuditWords(ctx context.Context, q db.Querier, requestID int64, kind string)
 	day := func(at int64) string { return time.Unix(at, 0).In(loc).Format("Mon, Jan 2, 2006") }
 	who, by := sentence(people.Shown(asker)), sentence(people.Shown(decider))
 	when := " on " + time.Unix(asked.Int64, 0).In(loc).Format("Monday, January 2, 2006 at 3:04 pm")
-	what := "everything in it"
+	what := "everything in the log"
 	switch scope {
 	case policy.AuditPerson:
 		what = "the entries about " + people.Shown(about)
@@ -127,7 +127,7 @@ func AuditWords(ctx context.Context, q db.Querier, requestID int64, kind string)
 		n.Text = "The audit log entries you asked for are ready. Only you can download them, once, within 24 hours, from the request's page."
 	case AuditDownloaded:
 		n.Subject = "The audit log was downloaded"
-		n.Text = who + " downloaded " + what + " from the audit log, as they asked" + when + " for " + why + ". The file is no longer on the server."
+		n.Text = who + " downloaded " + what + ", as they asked" + when + ", for " + why + ". The file is no longer on the server."
 	case "audit.expired":
 		n.Text = "It wasn't downloaded within 24 hours, so the file was deleted from the server."
 	}
