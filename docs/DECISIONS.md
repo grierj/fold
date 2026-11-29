@@ -101,6 +101,10 @@ the code or the pull request.
 | R78 | **The church's privacy and terms pages are linked in every page's and email's footer**, edited by admins from a template. Nobody ticks a box to agree. | 2026-11-28. Chose "Footer links only" over agreeing when joining. |
 | R79 | **The office address is its own setting** ("Office email"), required before anyone can request the audit log, so the alert reaches someone who reads it. | 2026-11-28. Chose "Its own setting" over reusing "where replies go". |
 | R80 | **Exports are a zip of spreadsheet files** (CSV: people, groups, memberships, events, dates, answers, attendance), with formula-looking cells made safe. A person's own export is the same shape with only their rows. | 2026-11-28. Chose "A zip of spreadsheets" over one JSON file. |
+| R81 | **Changing your email takes three steps**: a link to the current address proves it is you, a link to the new address confirms it, and the old address is told with a link to cancel. Settles P3's email change. | 2026-11-28. Chose "Yes, prove the old one first" over two steps. |
+| R82 | **An erased person's announcements stay on their group's or event's page**, from "a former member"; their name is removed. | 2026-11-28. Chose "Keep them" over removing them. |
+| R83 | **Every admin is told when an admin downloads the church's data**, at the bell and by email. | 2026-11-28. Chose "Yes, tell every admin" over the audit log only. |
+| R84 | **Another admin can reset an admin's second factor**; the person and every admin are told, the person's sessions end, and they set it up again after signing in. With no other admin, `fold reset-second-factor <email>` on the server does it (as R69). | 2026-11-28. Chose "Another admin, or the server" over the server only. |
 
 Standing yardsticks, in Grier's words from the Fold work. They apply to every design choice.
 

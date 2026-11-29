@@ -18,7 +18,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 4 | First-church readiness. **Pilot goes live.** | Planned below (R73 to R80); milestone 1 next |
+| 4 | First-church readiness. **Pilot goes live.** | Planned below (R73 to R84); milestone 1 next |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
@@ -438,55 +438,99 @@ church goes live, and this slice is done when they are using it.
 
 **Milestones**, one pull request each, in this order:
 
-1. **Admin basics (R77).** An admin makes an active adult member an admin, or removes one, never
-   the last; it is audited and every admin is told. A person changes their own email: a link to
-   the new address confirms it, the old address gets a notice with a link to cancel, and every
-   other session and outstanding link ends (P3, `docs/HAZARDS.md` section 5). Admins edit the
-   church's name and time zone; existing events keep their own zone (R37). The "Office email"
-   setting (R79). Admins never change another person's address.
-2. **The second factor (R73).** Every admin sets up an authenticator app (a QR code from the
-   existing encoder, a standard 6-digit time-based code) and gets ten one-time recovery codes to
-   print. An admin's session reaches admin pages only after the code, and a new admin sets it up
-   before using any admin page. Code entry has its own attempt limit (`docs/HAZARDS.md`
-   section 9). The secret is sealed at rest and recovery codes are stored hashed. Another admin
-   can reset someone's second factor (audited, the person told); `fold reset-second-factor
-   <email>` does it from the server when there is no other admin (as R69).
-3. **Import (R74).** An admin uploads a CSV (any spreadsheet saves as CSV) with name, email, and
-   optionally group names. The preview shows who will be created, who already has an account
-   (skipped), which groups each joins, and every row that cannot be used and why, before anything
-   is written. The admin confirms the people are adults. Then one write per small batch creates
-   active members, adds them to existing active groups as an admin's direct add, and queues one
-   welcome email each that signs them in. Size and row limits come before parsing; nothing in a
-   cell is ever run or fetched; the import is audited with counts.
+1. **Admin basics (R77).**
+   - **Admins.** An admin makes an active adult member an admin, or removes one, never the last.
+     It is audited and every admin is told. A removed admin's second factor is deleted and their
+     open admin pages refuse at once.
+   - **Your own email (R81, P3).** A link to the current address proves it is you; a link to the
+     new address confirms it; the old address is then told, with a cancel link that is a standing
+     link (single use, seven days, reverting the change and ending every session). After the
+     change every other session and sign-in link ends (`docs/HAZARDS.md` section 5). A new address
+     that already has an account gets the same answer and only an email saying so (section 3), and
+     the request is rate-limited. The pending address is personal data. Bounce stops are by
+     address, so a new address starts clean.
+   - **The church.** Admins edit its name and time zone; existing events keep their own zone
+     (R37). The "Office email" setting (R79). Admins never change another person's address.
+2. **The second factor (R73, R84).**
+   - **Setup.** A time-based 6-digit code from an authenticator app, set up from a QR code (the
+     existing encoder). The secret is sealed under its own derived key and only becomes live after
+     a first correct code. Ten one-time recovery codes (ten random characters each, stored hashed)
+     are shown once; using one tells the admin; they can be made again.
+   - **Use.** A session reaches admin pages only once the code has been given in that session, a
+     flag stored on the session. Someone made an admin sets it up before any admin page opens; the
+     first admin of an existing install can reach setup. A code is accepted once (the last step is
+     kept). Five wrong codes in fifteen minutes lock code entry for that account for fifteen
+     minutes, counted in memory (`docs/HAZARDS.md` sections 4 and 9).
+   - **Reset (R84).** Another admin can reset it; the person and every admin are told and the
+     person's sessions end. `fold reset-second-factor <email>` does it from the server, audited
+     (R20). A restore already ends every session.
+3. **Import (R74).**
+   - **The file.** CSV, at most 1 MB and 2,000 rows, checked before parsing. UTF-8 with or without
+     a byte-order mark; commas or semicolons; quoted fields and line breaks inside quotes. Columns
+     are name, email and optionally groups (names separated by `;`). Names are one line of at most
+     100 characters, addresses lower-cased and checked, NUL and control characters refused.
+   - **The preview** is kept on the server, sealed, for an hour, and writes nothing. It lists who
+     will be created, who already has an account, which groups each joins, and every row that
+     cannot be used and why: a bad address, an address twice in the file, a group name that
+     matches no active group or more than one. The admin confirms the people are adults.
+   - **Confirming** rechecks every row against the database as it is then, never a hidden form,
+     and writes in small batches that are safe to repeat after a crash. New addresses become
+     active members. Existing active members are only added to the listed groups. Pending,
+     disabled, guest or bounce-stopped addresses are left alone and listed. Group adds are an
+     admin's direct add (R32): the person is told and can leave.
+   - **The welcome email** is account mail with a sign-in link (a new purpose, 24 hours, a page
+     with a button), saying how to ask for a new link if it has run out. It goes in batches under
+     the per-address caps. An admin may import at most 2,000 people a day. The import is audited
+     with counts.
 4. **Attendance (R75, DEC-63).** Those running an event open "Take attendance" on a date from its
-   start until a week after. The list starts from Going and Maybe; each name is one tap; any
-   member can be added by name search; visitors without an account are a count. Saved as it is
-   tapped (DEC-98). Counts first everywhere; names only to those running the event and admins.
-   Phone first: the whole thing works in under a minute on a 390 px screen.
-5. **Export (R80).** A person downloads a zip of their own data from their profile; an admin
-   downloads the church's from the admin pages. CSV files, one per kind, with any cell that
-   begins with `=`, `+`, `-`, `@`, a tab or a carriage return neutralised (`docs/HAZARDS.md`
-   section 6). Built in a job after commit for the church export, rate-limited, offered once by
-   a link that works for 24 hours, audited.
-6. **Erasure (R76, P10, DEC-144).** "Delete my account" on the profile, confirmed by typing one's
-   name; an admin's "Delete this person". A sole leader names a successor first and the last
-   admin cannot be deleted. Erasing blanks the person's row to a tombstone, deletes their
-   answers, memberships, notices, links, sessions, feed, email choices, stops and reminder rows,
-   and adds their random id to the erased list kept beside the database and outside every
-   backup; on start the app erases anyone on that list, so the built-in restore cannot bring them
-   back. The confirmation says that a whole-disk snapshot restore would. What they sent stays in
-   the sealed log (R30), and announcements they wrote stay on their group's page from "a former
-   member".
-7. **Asking for the audit log (P17, R6, R7, R16, R17, R79).** An admin, signed in with the second
-   factor, asks for it: a purpose from a fixed list (a safeguarding concern, a legal request, a
-   security incident) and a scope (one person, a range of dates, or everything). At once every
-   admin and the office address are emailed who asked, when and why; the request is written to
-   the log; admin pages carry a notice for 30 days. With more than one admin, a second admin must
-   approve before anything is released. With one admin, every leader of an approved, active group
-   is also emailed and there is no hold; with no such leader the request is refused and the page
-   says to add a second admin (R17). What is released is one export file with a report on whether
-   the chain is intact, downloadable once within 24 hours, and the download is logged. Never a
-   link that acts, never a GET that changes anything.
+   start until a week after; admins can correct it at any time. The list starts from Going and
+   Maybe; each name is one tap and saves at once (DEC-98); any member can be added by name;
+   visitors without an account are a count. Counts first everywhere; names only to the event's
+   leaders or hosts and admins. A list of 30 takes under a minute on a 390 px phone.
+5. **Export (R80, R83).**
+   - **A person's own** zip is built when they ask, from their profile, at most three a day. It
+     holds only their rows: no other person's name or address.
+   - **The church's** zip is built in a job after commit, at most one an hour, and every admin is
+     told (R83). It is kept sealed outside the backup folder and deleted after its download or
+     after 24 hours, and downloaded by a POST button on the admin page, never a link in an email.
+   - **Both** are CSV files with fixed names, one per kind, and any cell beginning with `=`, `+`,
+     `-`, `@`, a tab or a carriage return gets a leading `'` (`docs/HAZARDS.md` section 6).
+6. **Erasure (R76, R82, P10, DEC-144).**
+   - **Who.** "Delete my account" on the profile, confirmed by typing one's name, or an admin's
+     "Delete this person", guests included. A sole leader names a successor first; the last admin
+     cannot be deleted.
+   - **What.** The person's row becomes a tombstone with a unique placeholder address, and a
+     table-by-table inventory, held complete by a test over every `person_id` column and every
+     column marked personal or text, clears the rest:
+     - answers, memberships, host rows, attendance, recipient rows, notices they received;
+     - links (including a pending guest link found by its address MAC), sessions, the feed, email
+       choices, unsubscribe links, stops, reminder rows;
+     - invitations to or by them (open ones from them are cancelled);
+     - their pending mail jobs and the secrets in them;
+     - their second-factor secret, recovery codes and any pending new address;
+     - any export zip that holds them.
+     Notices about them show "a former member". Announcements they wrote stay, from "a former
+     member" (R82). Church content they created (events, decision notes) stays.
+   - **The erased list.** Their random id is added to a file beside the database, outside every
+     backup, before the write commits; on start the app erases anyone on it, so the built-in
+     restore cannot bring them back. The confirmation says that a whole-disk snapshot restore
+     would. What they sent stays in the sealed log (R30).
+7. **Asking for the audit log (P17, R6, R7, R16, R17, R79).**
+   - **Asking.** An admin who has just given their code asks for it, by a POST: a purpose from a
+     fixed list (a safeguarding concern, a legal request, a security incident) and a scope (one
+     person, a range of dates, or everything). It is refused while the office email is unset. One
+     open request at a time, and at most one a day per admin.
+   - **At once** every admin and the office address are emailed who asked, when and why; the
+     request is written to the log; admin pages carry a notice for 30 days.
+   - **More than one admin.** A different admin, signed in with their code, approves or refuses.
+     An unanswered request lapses after seven days; the asker can withdraw it.
+   - **One admin (R16, R17).** Every leader of an approved, active group other than the asker is
+     also emailed, and the log is released once those emails have gone; with no such leader the
+     request is refused and the page says to add a second admin.
+   - **Release.** One export file with a report on whether the chain is intact, kept sealed outside
+     the backup folder, downloaded once by the asker with a POST button behind their code within
+     24 hours and then deleted. The download is written to the log. Nothing here is ever a link
+     that acts or a GET that changes anything.
 8. **Privacy and terms (R78).** Two pages from plain-text templates (R54's format) that admins
    edit, linked in every page's and every email's footer. The templates say plainly what Fold
    stores and why, and that they are not legal advice.
@@ -494,31 +538,35 @@ church goes live, and this slice is done when they are using it.
 **Checks.**
 
 - A: the last admin can never be removed or deleted; making or removing an admin tells every
-  admin; a removed admin's open admin pages refuse at once.
-- A: changing an email needs the link from the new address, the old address can cancel it, and
-  afterwards every other session and link is dead; the sign-in form still gives one answer.
-- A: an admin page is unreachable until the code is given; the code has an attempt limit; a
-  recovery code works once; the reset tells the person.
-- A: the import preview writes nothing; the import creates exactly the rows the preview listed;
-  an existing address is never changed; a malformed or huge file is refused before parsing.
-- A: attendance is only for those running the event, only from the start to a week after, and
-  never shows names to anyone else.
+  admin; a removed admin's open admin pages refuse at once and their second factor is gone.
+- A: changing an email needs the link to the current address and then to the new one; the old
+  address can cancel within seven days; afterwards every other session and sign-in link is dead;
+  an address already in use gets the same answer.
+- A: an admin page is unreachable until the code is given in that session; a code works once;
+  the sixth wrong code in fifteen minutes is refused; a recovery code works once and tells the
+  admin; a reset tells the person and every admin and ends their sessions.
+- A: the import preview writes nothing; confirming creates exactly what the preview listed,
+  rechecked; an existing address is never changed; a file over 1 MB or 2,000 rows is refused
+  before parsing.
+- A: attendance is taken only by the event's leaders or hosts (from the start to a week after) and
+  admins, and names show only to them.
 - A: every exported cell that could be a formula is neutralised; a person's export holds only
-  their rows; the church export link works once and for 24 hours.
-- A: after erasure no table but the sealed log holds the person's name or address, the erased
-  list is outside the backup, and restoring a backup taken before the erasure erases them again
-  on start.
-- A: asking for the audit log needs the second factor, emails every admin and the office at once,
-  is itself in the log, waits for a second admin when there is one, follows R16 and R17 when
-  there is not, and releases one download once within 24 hours.
+  their rows; the church export downloads once, within 24 hours, and every admin is told.
+- A: after erasure every `person_id` row and every personal or text column of the person is
+  cleared or tombstoned, the erased list was written before commit and is outside the backup, and
+  restoring a backup taken before the erasure erases them again on start.
+- A: asking for the audit log needs a fresh code and an office email, emails every admin and the
+  office at once, is itself in the log, shows the 30-day notice, waits for a different admin when
+  there is one, follows R16 and R17 (other than the asker) when there is not, and releases one
+  download once within 24 hours, which is logged.
 - A: the accessibility, layout and contrast gates pass on every new page at 390 and 1280 px.
 - P: a real spreadsheet of the pilot church's people imports, and the welcome emails arrive.
-- P: a leader takes attendance on a real phone in under a minute.
+- P: a leader takes attendance for 30 people on a real phone in under a minute.
 - P: an admin sets up the authenticator app on a real phone and signs in with it.
 
 **Size.** About 6,000 lines, leaving room under 35,000 (R53).
 
-**Rests on.** R6, R7, R16, R17, R30, R37, R53, R73 to R80, P3, P10, P11, P17.
+**Rests on.** R6, R7, R16, R17, R20, R30, R37, R53, R69, R73 to R84, P3, P10, P11, P17.
 
 **Not in this slice.** Spreadsheet formats other than CSV. Visitors' names in attendance (R75).
 Admins changing another person's address (R77). Households and teens (slice 5).
