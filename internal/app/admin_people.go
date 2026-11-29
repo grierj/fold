@@ -312,6 +312,9 @@ func (a *App) postAdminRole(grant bool) http.HandlerFunc {
 			c, done = accounts.MakeAdmin{PersonUID: uid}, "made-admin"
 		}
 		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
+		if err == nil && !grant {
+			a.exports.Remove(uid) // the church's data waiting for them goes with the role
+		}
 		switch {
 		case errors.Is(err, write.ErrNotAllowed):
 			a.showAdminPerson(w, r, http.StatusUnprocessableEntity, "That could not be done. The page shows how things stand now.", nil)

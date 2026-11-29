@@ -53,7 +53,7 @@ func newSiteOn(t *testing.T, env *testenv.Env) *site {
 	srv := httptest.NewUnstartedServer(nil)
 	u, _ := url.Parse("http://" + srv.Listener.Addr().String())
 	a, err := app.New(app.Config{SiteURL: u, Dev: true, Proxies: httpx.Proxies{}},
-		app.Deps{Reader: env.Reader, Exec: env.Exec, Queue: queue, Keys: env.Keys, Clock: env.Clock, Log: env.Log, Outbox: outbox})
+		app.Deps{Reader: env.Reader, Exec: env.Exec, Queue: queue, Keys: env.Keys, Clock: env.Clock, Log: env.Log, Outbox: outbox, DataDir: env.Dir})
 	if err != nil {
 		t.Fatal(err)
 	}

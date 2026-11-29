@@ -224,6 +224,45 @@ and for administrators, and its leaders and hosts also find it in the calendar's
 view. Each tap is written to the audit log by the date's
 and the person's ids.
 
+## Downloading data
+
+**Your own.** Anyone signed in downloads their own data from their profile ("Download my
+data"); a guest does it from their Email settings page. It is a zip of spreadsheets, built at
+once: their profile, the groups they belong to or left, their RSVPs, their attendance, their
+notices (as a kind and a time, since a notice's words name other people) and the kinds of email
+they turned off, with times on their own clock (the church's if they have not set one). It
+holds nobody else's name or address. A group or event they can no longer see, having left or
+been removed, is named "A group you can no longer see" or "An event you can no longer see";
+groups and events an administrator deleted are left out. Three a day.
+
+**The church's.** Under Admin, Settings, "Download the church's data" (R80). The administrator
+gives their authenticator app's code again if it was more than a few minutes ago, and the site
+puts the zip together in the background: people (with their status and whether each is an
+administrator), groups, memberships, events, dates (with visitor counts), RSVPs and attendance.
+Deleted groups and events are left out, and so are video links, which can hold a meeting's
+passcode. It never holds sign-in links, sessions, authenticator secrets, mail settings or the
+audit log. Once an hour for the whole church; a second press while it is being put together, or
+once it is ready, just shows the page. It is put together only while the administrator who
+asked is still signed in, in that browser, with their code given within 15 minutes; otherwise
+nothing is made, and the bell says it could not be put together and to ask again.
+
+When it is ready the page shows a Download button, and a notice arrives at the bell. Only the
+administrator who asked can download it, and only within 24 hours; downloading it deletes it
+from the server, and every administrator is emailed who downloaded it (R83), whatever their
+email choices (within the usual five always-sent emails a day to one person). Nothing about it
+is ever a link in an email. A download cut off part way has still used it up: ask for it again,
+after the hour if need be. Removing an administrator deletes any waiting for them.
+
+While it waits, the zip is kept encrypted with the secret key in `exports/` in the data volume,
+beside `backups/` and never inside it, so no backup holds it; the hourly cleanup deletes one
+whose 24 hours are up. Copying the whole data volume elsewhere copies a waiting one too, still
+encrypted. Each spreadsheet is UTF-8 with Excel's byte-order mark, times read like
+`2026-11-29 19:00` (the church's clock for the church's data), and a cell that starts like a
+formula (`=`, `+`, `-`, `@`, a tab or a carriage return) gets a leading `'` so the spreadsheet
+shows it as text. The audit log records each ask that is accepted, each zip made or not made,
+and each download, with counts and never what is in it; a press that is refused (too soon, or
+nothing waiting) writes no row.
+
 ## Bounces and spam complaints
 
 With Postmark, the site hears about bounces and spam complaints from Postmark's webhook
@@ -387,6 +426,9 @@ the change (14 nights on the server, longer for copies kept elsewhere). Restorin
 those backups needs it: set it as `SECRET_KEY_PREVIOUS` first. A restore refuses a backup
 whose mail settings or authenticator app secrets open with neither key, rather than leave the site
 unable to send sign-in links or open its admin pages.
+
+A download of the church's data still waiting when `SECRET_KEY_PREVIOUS` is removed no longer
+opens; its page says it has gone, and the administrator asks for it again.
 
 Anyone in the middle of filling in a form sees "That page was out of date" once. Nobody is
 signed out. Each use of the key (form tokens, saved settings, emails waiting to go, the

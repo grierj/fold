@@ -18,6 +18,7 @@ import (
 	"fold/internal/accounts"
 	"fold/internal/clock"
 	"fold/internal/db"
+	"fold/internal/export"
 	"fold/internal/httpx"
 	"fold/internal/keys"
 	"fold/internal/mail"
@@ -52,6 +53,8 @@ type App struct {
 	setup  setupCode
 	secure bool // cookies are Secure and __Host- prefixed
 	origin string
+
+	exports export.Store // the church's data, waiting for its download
 }
 
 type limits struct {
@@ -89,6 +92,8 @@ type limits struct {
 	codeSetup     *ratelimit.Limiter // second-factor setups one admin starts and confirms
 	importFiles   *ratelimit.Limiter // spreadsheets one admin sends to import
 	imported      *ratelimit.Limiter // people one admin creates by import (R74)
+	churchExport  *ratelimit.Limiter // asks for the church's data, by every admin together
+	ownExports    *ratelimit.Limiter // downloads of one person's own data
 }
 
 type Deps struct {
@@ -99,6 +104,8 @@ type Deps struct {
 	Clock  clock.Clock
 	Log    *slog.Logger
 	Outbox *mail.Outbox
+	// DataDir holds the church's data while it waits for its download.
+	DataDir string
 }
 
 func New(cfg Config, d Deps) (*App, error) {
@@ -108,7 +115,7 @@ func New(cfg Config, d Deps) (*App, error) {
 	}
 	c := d.Clock
 	a := &App{cfg: cfg, reader: d.Reader, exec: d.Exec, queue: d.Queue, keys: d.Keys, clock: c, log: d.Log,
-		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https",
+		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys),
 		origin: cfg.SiteURL.Scheme + "://" + cfg.SiteURL.Host,
 		limits: limits{
 			signinPair:    ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
@@ -148,6 +155,8 @@ func New(cfg Config, d Deps) (*App, error) {
 			codeSetup:    ratelimit.New(c, ratelimit.Rule{N: 30, Per: time.Hour}),
 			importFiles:  ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
 			imported:     ratelimit.New(c, ratelimit.Rule{N: policy.ImportsPerDay, Per: 24 * time.Hour}),
+			churchExport: ratelimit.New(c, ratelimit.Rule{N: 1, Per: policy.ChurchExportEvery}),
+			ownExports:   ratelimit.New(c, ratelimit.Rule{N: policy.OwnExportsPerDay, Per: 24 * time.Hour}),
 		}}
 	return a, nil
 }

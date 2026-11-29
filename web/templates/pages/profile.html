@@ -62,6 +62,7 @@
     <p class="mt-2 text-text-muted">Choose which kinds of email you get, such as group updates and messages from leaders.</p>
     <div class="mt-4">{{template "linkbutton" (linkbutton "secondary" "Email settings" "/email")}}</div>
   </section>
+  {{template "mydata" .}}
   <section class="section mt-10 flex flex-wrap items-center gap-3" aria-label="More">
     {{if .Viewer.IsAdmin}}{{template "linkbutton" (linkbutton "secondary" "Admin" "/admin/requests")}}{{template "linkbutton" (linkbutton "secondary" "Your authenticator app" "/admin/second-factor")}}{{template "linkbutton" (linkbutton "ghost" "Components" "/admin/gallery")}}{{end}}
     <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>

@@ -111,6 +111,9 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /admin/people/{uid}/second-factor/reset", http.HandlerFunc(a.postResetSecondFactor))
 	mux.Handle("GET /admin/second-factor", http.HandlerFunc(a.getManageSecondFactor))
 	mux.Handle("POST /admin/second-factor/recovery", http.HandlerFunc(a.postNewRecoveryCodes))
+	mux.Handle("GET "+exportPath, http.HandlerFunc(a.getExport))
+	mux.Handle("POST "+exportPath, http.HandlerFunc(a.postAskExport))
+	mux.Handle("POST "+exportPath+"/download", http.HandlerFunc(a.postDownloadExport))
 
 	mux.Handle("GET /profile", http.HandlerFunc(a.getProfile))
 	mux.Handle("POST /profile/name", http.HandlerFunc(a.postProfileName))
@@ -120,6 +123,7 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /profile/email/cancel", http.HandlerFunc(a.postProfileEmailCancel))
 	mux.Handle("POST /profile/feed/new", http.HandlerFunc(a.postNewFeed))
 	mux.Handle("POST /profile/feed/off", http.HandlerFunc(a.postEndFeed))
+	mux.Handle("POST /profile/data", http.HandlerFunc(a.postMyData))
 	mux.Handle("GET /feed/{token}/calendar.ics", http.HandlerFunc(a.getFeed))
 	mux.Handle("GET /email", http.HandlerFunc(a.getEmail))
 	mux.Handle("POST /email", http.HandlerFunc(a.postEmail))

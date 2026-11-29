@@ -69,6 +69,12 @@ const (
 	// To every admin: an account's code entry locked for the day (R88);
 	// subject.
 	CodeEntryLocked = "admin.code_locked"
+	// To the admin who asked: the church's data is ready to download
+	// (R80), or was not built, their session gone or code too old. To
+	// every admin: an admin downloaded it (R83); actor.
+	ExportReady      = "admin.export_ready"
+	ExportStopped    = "admin.export_stopped"
+	ExportDownloaded = "admin.export_downloaded"
 )
 
 // New is one notice to add inside a command.
@@ -335,6 +341,8 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordAdmin(ctx, q, r, x, n)
 	case SecondFactorReset, RecoveryCodeUsed, AuthenticatorSetUp, CodeEntryLocked:
 		return wordSecondFactor(ctx, q, r, x, n)
+	case ExportReady, ExportStopped, ExportDownloaded:
+		return wordExport(ctx, q, r, x, n)
 	}
 	return n, false, nil
 }
@@ -458,6 +466,25 @@ func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Noti
 	n.Subject = "An administrator's authenticator app was reset"
 	n.Text += " They were signed out everywhere, and they'll set it up again the next time they open an admin page."
 	return n, true, nil
+}
+
+// wordExport words the church's data being ready, for the admin who asked,
+// and its download, for every admin.
+func wordExport(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
+	n.Href, n.Subject = "/admin/export", "The church's data was downloaded"
+	who := "Someone"
+	switch {
+	case x.kind == ExportReady:
+		n.Subject, n.Text = "The church's data is ready", "The church's data you asked for is ready to download. It's kept for 24 hours, and only you can download it."
+	case x.kind == ExportStopped:
+		n.Subject, n.Text = "The church's data could not be put together", "The church's data you asked for could not be put together: by the time it started, you had signed out or given your code too long ago. Ask for it again whenever you need it."
+	case x.actorID.Int64 == r.ID:
+		n.Text = "You downloaded the church's data. If it wasn't you, tell another administrator at once."
+	default:
+		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
+		n.Text = who + " downloaded the church's data: everyone's names and email addresses, groups, events, RSVPs and attendance. If you didn't expect that, ask them about it."
+	}
+	return n, r.Admin, nil
 }
 
 // wordRefused tells an announcement's author it was not sent, and why.

@@ -27,6 +27,7 @@ import (
 	"fold/internal/clock"
 	"fold/internal/db"
 	"fold/internal/events"
+	"fold/internal/export"
 	"fold/internal/httpx"
 	"fold/internal/keys"
 	"fold/internal/mail"
@@ -203,7 +204,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	}
 	queue := accounts.NewQueue(o.Exec, log)
 	a, err := app.New(app.Config{SiteURL: env.SiteURL, Dev: env.Dev, Proxies: env.Proxies},
-		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox})
+		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir})
 	if err != nil {
 		return err
 	}
@@ -271,7 +272,12 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	r.Handle(notices.JobCleanup, notices.Cleanup(d.Exec))
 	announce.Handlers(d.Exec, r)
 	r.Handle(accounts.JobInvitationCleanup, accounts.CleanupInvitations(d.Exec))
-	r.Handle(accounts.JobLinkCleanup, accounts.CleanupLinks(d.Exec))
+	// The hourly cleanup also deletes the church's data once its day is up.
+	store, links := export.NewStore(d.DataDir, d.Keys), accounts.CleanupLinks(d.Exec)
+	r.Handle(accounts.JobLinkCleanup, func(ctx context.Context, j write.Job) error {
+		return errors.Join(store.Sweep(d.Clock.Now()), links(ctx, j))
+	})
+	export.Jobs{Exec: d.Exec, Reader: d.Reader, Store: store}.Register(r)
 	accounts.ImportHandlers(d.Exec, r)
 	r.Every(write.Recurring{Kind: accounts.JobLinkCleanup, Next: func(now time.Time) time.Time {
 		return now.UTC().Truncate(time.Hour).Add(time.Hour + 20*time.Minute)
