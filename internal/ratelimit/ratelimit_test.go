@@ -29,6 +29,29 @@ func TestHourlyAndDaily(t *testing.T) {
 	}
 }
 
+// AllowN spends all its units or none: the import's daily cap takes a whole
+// file's people at once.
+func TestAllowN(t *testing.T) {
+	c := clock.NewFake(time.Unix(0, 0))
+	l := New(c, Rule{N: 10, Per: 24 * time.Hour})
+	if !l.AllowN("a", 7) {
+		t.Fatal("room for 7 of 10 refused")
+	}
+	if l.AllowN("a", 4) {
+		t.Fatal("4 more fitted into the 3 left")
+	}
+	if !l.AllowN("a", 3) || l.Allow("a") {
+		t.Fatal("a refused request spent units, or the cap was passed")
+	}
+	if !l.AllowN("b", 0) || !l.AllowN("b", 10) {
+		t.Fatal("another key shares the cap")
+	}
+	c.Advance(24 * time.Hour)
+	if !l.AllowN("a", 10) {
+		t.Fatal("a new day")
+	}
+}
+
 func TestCheckAndSpendIsAtomic(t *testing.T) {
 	l := New(clock.NewFake(time.Unix(0, 0)), Rule{N: 5, Per: time.Hour})
 	var ok atomic.Int32

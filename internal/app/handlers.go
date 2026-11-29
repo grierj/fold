@@ -213,6 +213,8 @@ func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
 		lp.Title, lp.Text, lp.Button = "Confirm your new email", "Press the button to make this the address you sign in with at "+f.Church+".", "Confirm my new email"
 	case policy.LinkEmailUndo:
 		lp.Title, lp.Text, lp.Button = "Undo the change to your email?", "Press the button to put this address back as the one you sign in with. Everyone signed in to the account is signed out, on every device.", "Undo the change"
+	case policy.LinkWelcome:
+		lp.Title, lp.Text, lp.Button = "Welcome to "+f.Church, "An administrator made you an account. Press the button to sign in on this device.", "Sign in"
 	default:
 		church := f.Church
 		lp.Title, lp.Text, lp.Button = "Sign in to "+church, "Press the button to sign in on this device.", "Sign in"

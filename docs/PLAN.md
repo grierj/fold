@@ -18,7 +18,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 4 | First-church readiness. **Pilot goes live.** | Milestone 2 in review. Planned below (R73 to R90) |
+| 4 | First-church readiness. **Pilot goes live.** | Milestone 3 in review. Planned below (R73 to R91) |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
@@ -328,6 +328,7 @@ mail, and admins see both on the person.
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting; an admin made or removed (slice 4) |
+   | The bell alone (R92) | added to a group by an import, whose welcome email names the groups (slice 4) |
 
    An always-sent email over the 5-a-day cap is skipped and stays in the bell (R64); optional
    notice email has its own per-person daily cap. A settings page for signed-in people, where
@@ -475,22 +476,25 @@ church goes live, and this slice is done when they are using it.
      person's sessions end. `fold reset-second-factor <email>` does it from the server, audited
      (R20). A restore already ends every session.
 3. **Import (R74).**
-   - **The file.** CSV, at most 1 MB and 2,000 rows, checked before parsing. UTF-8 with or without
-     a byte-order mark; commas or semicolons; quoted fields and line breaks inside quotes. Columns
-     are name, email and optionally groups (names separated by `;`). Names are one line of at most
-     100 characters, addresses lower-cased and checked, NUL and control characters refused.
+   - **The file.** CSV, at most 1 MB, checked before reading, and 2,000 rows, checked as it is
+     parsed so the parse stops there. UTF-8 with or without a byte-order mark; commas or
+     semicolons; quoted fields and line breaks inside quotes. Columns are name, email and
+     optionally groups (names separated by `;`). Names are one line of at most 100 characters,
+     addresses lower-cased and checked, NUL and control characters refused.
    - **The preview** is kept on the server, sealed, for an hour, and writes nothing. It lists who
      will be created, who already has an account, which groups each joins, and every row that
      cannot be used and why: a bad address, an address twice in the file, a group name that
      matches no active group or more than one. The admin confirms the people are adults.
    - **Confirming** rechecks every row against the database as it is then, never a hidden form,
      and writes in small batches that are safe to repeat after a crash. New addresses become
-     active members. Existing active members are only added to the listed groups. Pending,
-     disabled, guest or bounce-stopped addresses are left alone and listed. Group adds are an
-     admin's direct add (R32): the person is told and can leave.
+     active members, waiting requests are approved and guests become members keeping their
+     answers (R93). Existing active members are only added to the listed groups. Disabled or
+     bounce-stopped active accounts are left alone and listed. Group adds are an admin's direct
+     add (R32): the person is told at the bell and can leave.
    - **The welcome email** is account mail with a sign-in link (a new purpose, 24 hours, a page
-     with a button), saying how to ask for a new link if it has run out. It goes in batches under
-     the per-address caps. An admin may import at most 2,000 people a day. The import is audited
+     with a button), naming the groups the import put them in, and their one email from it
+     (R92); it says how to ask for a new link if it has run out. It goes in batches under the
+     per-address caps. An admin may import at most 2,000 people a day. The import is audited
      with counts.
 4. **Attendance (R75, DEC-63).** Those running an event open "Take attendance" on a date from its
    start until a week after; admins can correct it at any time. The list starts from Going and
@@ -516,6 +520,7 @@ church goes live, and this slice is done when they are using it.
      - links (including a pending guest link found by its address MAC), sessions, the feed, email
        choices, unsubscribe links, stops, reminder rows;
      - invitations to or by them (open ones from them are cancelled);
+     - import previews not yet confirmed that hold them (sealed rows, R91);
      - their pending mail jobs and the secrets in them;
      - their second-factor secret, recovery codes and any pending new address;
      - any export zip that holds them.
@@ -556,8 +561,8 @@ church goes live, and this slice is done when they are using it.
   the sixth wrong code in fifteen minutes is refused; a recovery code works once and tells the
   admin; a reset tells the person and every admin and ends their sessions.
 - A: the import preview writes nothing; confirming creates exactly what the preview listed,
-  rechecked; an existing address is never changed; a file over 1 MB or 2,000 rows is refused
-  before parsing.
+  rechecked; an existing address is never changed; a file over 1 MB is refused before it is
+  read, and one over 2,000 rows as soon as the parse reaches the row past it.
 - A: attendance is taken only by the event's leaders or hosts (from the start to a week after) and
   admins, and names show only to them.
 - A: every exported cell that could be a formula is neutralised; a person's export holds only

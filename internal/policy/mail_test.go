@@ -33,6 +33,8 @@ func TestMailOn(t *testing.T) {
 		{"a guest's event updates off", EventUpdates, off(guest, EventUpdates), false},
 		{"a guest's all off", LeaderMessages, off(guest, AllOptional), false},
 		{"no such switch", Switch("other"), member, false},
+		{"the bell alone (R92)", Bell, member, false},
+		{"the bell alone, to an admin", Bell, admin, false},
 	}
 	for _, c := range cases {
 		if got := MailOn(c.s, c.m); got != c.want {
@@ -57,6 +59,7 @@ func TestMayChoose(t *testing.T) {
 		{Mailee{Guest: true}, GroupUpdates, false},
 		{Mailee{}, Always, false},
 		{Mailee{}, Switch(""), false},
+		{Mailee{}, Bell, false},
 	}
 	for _, c := range cases {
 		if got := MayChoose(c.m, c.s); got != c.want {

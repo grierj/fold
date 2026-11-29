@@ -1,0 +1,13 @@
+{{define "title"}}Import people{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Import people</h1></div>
+  {{template "adminnav" "people"}}
+  <p class="mb-2">Bring in the church's people from a spreadsheet saved as a CSV file. Its first row names the columns: <strong>name</strong>, <strong>email</strong>, and <strong>groups</strong> if you like, with group names separated by semicolons.</p>
+  <p class="mb-6 text-text-muted">You'll see what will happen before anything is saved. Each new person gets an account and one welcome email with a link to sign in.</p>
+  <form class="form-stack" method="post" action="/admin/people/import" enctype="multipart/form-data" novalidate>
+    {{template "csrf" .}}
+    {{template "file" .Data.File}}
+    <p><a class="text-link" href="{{asset "people-example.csv"}}" download="people-example.csv">Download an example spreadsheet</a></p>
+    {{template "button" (button "primary" "Check the file")}}
+  </form>
+</div>{{end}}

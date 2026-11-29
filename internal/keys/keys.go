@@ -47,6 +47,9 @@ const (
 	// as long as the admin does, so a rotation reseals it rather than
 	// dropping it.
 	SecondFactor Purpose = "second-factor/v1"
+	// Import seals an import's preview: the rows of a spreadsheet as parsed
+	// (R91). It lasts an hour, so a rotation drops one still waiting.
+	Import Purpose = "import/v1"
 )
 
 // Token is 32 random bytes, URL-safe: every emailed link and session.

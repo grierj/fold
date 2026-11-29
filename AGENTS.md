@@ -104,7 +104,7 @@ event. Grier: "security is of primary concern." Every change is judged against t
 - **Limit every input**: length, count, body size, and how often. Check the limit before doing
   expensive work.
 - **Uploads are images only**: sniffed, re-encoded, size-capped, stored under a name the server
-  made up.
+  made up. The one exception is the admin's CSV import, read in memory and never stored (R91).
 - **The server never fetches a URL a person supplied.** The one exception is the mail server
   named at setup (`docs/DECISIONS.md` R22).
 - **Every change a person makes writes one row to the sealed audit log**, in the same

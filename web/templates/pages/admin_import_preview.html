@@ -1,0 +1,47 @@
+{{define "title"}}Check the import{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Check before you import</h1></div>
+  {{template "adminnav" "people"}}
+  {{with .Data}}
+  {{with .Problem}}<div class="mb-6">{{template "notice" (notice "danger" "That could not be imported" .)}}</div>{{end}}
+  <ul class="list-disc space-y-1 pl-5" aria-label="What importing does">{{range .Counts}}<li>{{.}}</li>{{end}}</ul>
+  {{with .Skipped}}<p class="mt-3 text-sm text-text-muted wrap-anywhere">These columns aren't read: {{.}}.</p>{{end}}
+  {{if .CanImport}}
+  <form class="form-stack mt-6" method="post" action="/admin/people/import/{{.UID}}/confirm" novalidate>
+    {{template "csrf" $}}
+    {{template "choice" .Adult}}
+    <div class="flex flex-wrap gap-3">{{template "button" (button "primary" "Import")}}{{template "linkbutton" .Again}}</div>
+  </form>
+  {{else}}
+  <p class="mt-6">There's nobody here to add or to put in a group, so there's nothing to import.</p>
+  <div class="mt-4">{{template "linkbutton" .Again}}</div>
+  {{end}}
+  <p class="mt-4 text-sm text-text-muted">{{.Kept}}</p>
+  {{with .Refused}}<section class="section mt-8" aria-labelledby="refused-h">
+    <h2 id="refused-h" class="text-xl font-bold">Rows that can't be used</h2>
+    <p class="mt-1 text-text-muted">Fix these in the spreadsheet and import it again. Anyone already imported isn't added twice.</p>
+    <ul class="mt-2 divide-y divide-border">{{range .}}<li class="py-3">
+      <p class="font-semibold wrap-anywhere">Row {{.Row}}{{with .Name}}: {{.}}{{end}}</p>
+      {{with .Email}}<p class="text-sm text-text-muted wrap-anywhere">{{.}}</p>{{end}}
+      <p class="text-sm">{{.Note}}</p>
+    </li>{{end}}</ul>
+  </section>{{end}}
+  {{with .New}}<section class="section mt-8" aria-labelledby="new-h">
+    <h2 id="new-h" class="text-xl font-bold">New people</h2>
+    <ul class="mt-2 divide-y divide-border">{{range .}}<li class="py-3">
+      <p class="font-semibold wrap-anywhere">{{.Name}}</p>
+      <p class="text-sm text-text-muted wrap-anywhere">{{.Email}}</p>
+      {{with .Note}}<p class="text-sm">{{.}}</p>{{end}}
+    </li>{{end}}</ul>
+  </section>{{end}}
+  {{with .Already}}<section class="section mt-8" aria-labelledby="already-h">
+    <h2 id="already-h" class="text-xl font-bold">Already have an account</h2>
+    <p class="mt-1 text-text-muted">Their names and addresses stay as they are. Each joins the groups listed for them, is told at the bell, and can leave.</p>
+    <ul class="mt-2 divide-y divide-border">{{range .}}<li class="py-3">
+      <p class="font-semibold wrap-anywhere">{{.Name}}</p>
+      <p class="text-sm text-text-muted wrap-anywhere">{{.Email}}</p>
+      <p class="text-sm">{{.Note}}</p>
+    </li>{{end}}</ul>
+  </section>{{end}}
+  {{end}}
+</div>{{end}}

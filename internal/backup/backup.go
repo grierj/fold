@@ -265,6 +265,11 @@ func (c restored) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`UPDATE people SET feed_hash = NULL WHERE feed_hash IS NOT NULL`); err != nil {
 		return err
 	}
+	// An import from the backup's day has lost its batches below; its
+	// admin imports the file again, and the people it made are skipped.
+	if _, err := tx.Exec(`DELETE FROM imports`); err != nil {
+		return err
+	}
 	// Mail waiting in the backup would carry expired links. Recurring work
 	// keeps its schedule.
 	if _, err := tx.Exec(`UPDATE jobs SET state = 'cancelled', secret = NULL, finished_at = ? WHERE state = 'pending' AND unique_key IS NULL`, now); err != nil {

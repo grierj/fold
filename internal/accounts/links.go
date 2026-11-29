@@ -38,7 +38,7 @@ const (
 )
 
 // linkJobs are the job kinds that carry a link's token.
-var linkJobs = []string{JobLinkMail, JobApprovedMail}
+var linkJobs = []string{JobLinkMail, JobApprovedMail, JobWelcomeMail}
 
 // NewToken is a new link or session token.
 func NewToken() string { return keys.Token() }
@@ -118,6 +118,12 @@ func issueLink(tx *write.Tx, personID int64, purpose string) (int64, error) {
 // issueLinkAs is issueLink with the email that carries the link: the plain
 // sign-in email, or one saying why (an approval, an invitation).
 func issueLinkAs(tx *write.Tx, personID int64, purpose, jobKind string) (int64, error) {
+	return issueLinkWith(tx, personID, purpose, jobKind, func(token string) []byte { return []byte(token) })
+}
+
+// issueLinkWith is issueLinkAs with what the email's job carries, made from
+// the token: a welcome's carries the groups it names too (R92).
+func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret func(token string) []byte) (int64, error) {
 	rows, err := tx.Query(`SELECT id FROM links WHERE person_id = ? AND purpose = ? AND used_at IS NULL AND cancelled_at IS NULL`, personID, purpose)
 	if err != nil {
 		return 0, err
@@ -146,7 +152,7 @@ func issueLinkAs(tx *write.Tx, personID int64, purpose, jobKind string) (int64, 
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
-	if err := tx.Enqueue(write.NewJob{Kind: jobKind, Ref: id, Secret: []byte(token)}); err != nil {
+	if err := tx.Enqueue(write.NewJob{Kind: jobKind, Ref: id, Secret: secret(token)}); err != nil {
 		return 0, err
 	}
 	tx.Detail("purpose", purpose)

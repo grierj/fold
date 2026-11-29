@@ -74,6 +74,14 @@ func TestSignIn(t *testing.T) {
 		if got := SendSignInLink(c.a); got != c.want {
 			t.Errorf("SendSignInLink(%+v) = %v", c.a, got)
 		}
+		if got := SignIn(c.a, with(l, func(l *Link) { l.Purpose = LinkWelcome }), now); got != c.want {
+			t.Errorf("SignIn(%+v) by a welcome link = %v", c.a, got)
+		}
+	}
+	for _, other := range []string{"setup", "guest", "manage", LinkEmailCurrent, LinkEmailNew, LinkEmailUndo} {
+		if SignIn(Account{Exists: true, Active: true}, with(l, func(l *Link) { l.Purpose = other }), now) {
+			t.Errorf("a %s link signed someone in", other)
+		}
 	}
 }
 
@@ -86,6 +94,10 @@ func TestLinkActsWhenOpened(t *testing.T) {
 	} {
 		if got := LinkActsWhenOpened("signin", c.usable, c.same); got != c.want {
 			t.Errorf("LinkActsWhenOpened(%v, %v) = %v", c.usable, c.same, got)
+		}
+		// Nobody's browser asked for a welcome: it always shows its button.
+		if LinkActsWhenOpened(LinkWelcome, c.usable, c.same) {
+			t.Errorf("a welcome link acted when opened (%v, %v)", c.usable, c.same)
 		}
 	}
 }

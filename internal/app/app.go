@@ -23,6 +23,7 @@ import (
 	"fold/internal/mail"
 	"fold/internal/notices"
 	"fold/internal/people"
+	"fold/internal/policy"
 	"fold/internal/ratelimit"
 	"fold/internal/settings"
 	"fold/internal/write"
@@ -85,6 +86,8 @@ type limits struct {
 	emailStart    *ratelimit.Limiter // email changes one admin starts for others (R85)
 	codeTries     *ratelimit.Lockout // second-factor codes one admin gives (docs/HAZARDS.md section 9)
 	codeSetup     *ratelimit.Limiter // second-factor setups one admin starts and confirms
+	importFiles   *ratelimit.Limiter // spreadsheets one admin sends to import
+	imported      *ratelimit.Limiter // people one admin creates by import (R74)
 }
 
 type Deps struct {
@@ -141,11 +144,14 @@ func New(cfg Config, d Deps) (*App, error) {
 			emailStart:   ratelimit.New(c, ratelimit.Rule{N: 5, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
 			codeTries:    ratelimit.NewLockout(c, codeTries...),
 			codeSetup:    ratelimit.New(c, ratelimit.Rule{N: 30, Per: time.Hour}),
+			importFiles:  ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
+			imported:     ratelimit.New(c, ratelimit.Rule{N: policy.ImportsPerDay, Per: 24 * time.Hour}),
 		}}
 	return a, nil
 }
 
-// maxBody caps every request body. Slice 0 has only short forms.
+// maxBody caps every request body but the import's (importBody): every
+// other form is short.
 const maxBody = 64 << 10
 
 // Handler is the whole server, outermost first: access log, security
@@ -155,7 +161,7 @@ func (a *App) Handler() http.Handler {
 	a.routes(mux)
 	var h http.Handler = mux
 	h = a.guard(h)
-	h = httpx.LimitBody(maxBody, h)
+	h = a.limitBody(h)
 	h = httpx.SecurityHeaders(a.secure, h)
 	return httpx.AccessLog(a.log, a.cfg.Proxies.ClientIP, h)
 }

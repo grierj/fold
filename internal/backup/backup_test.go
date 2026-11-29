@@ -196,3 +196,25 @@ func (sealToken) Action() string { return "settings.save" }
 func (sealToken) Apply(tx *write.Tx) error {
 	return settings.SaveSealed(tx, settings.PostmarkToken, "pm-token")
 }
+
+// An import waiting in a backup does not come back with it: its batches
+// were cancelled with the backup's other jobs, and its rows are personal
+// data with nothing left to finish them (R91).
+func TestRestoreDropsImports(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	env.Writer.Exec(`INSERT INTO people (uid, name, email, status, is_admin, created_at, updated_at) VALUES ('pat', 'Pat', 'pat@example.org', 'active', 1, 0, 0)`)
+	if _, err := env.Writer.Exec(`INSERT INTO imports (uid, person_id, sealed, rows, created_at, expires_at, confirmed_at) VALUES ('imp', 1, x'00', 1, 0, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	m, err := backup.Take(ctx, env.Exec, env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.Restore(ctx, env.Exec, env.Dir, m.Name); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM imports`); n != 0 {
+		t.Fatalf("%d imports came back with a restore", n)
+	}
+}

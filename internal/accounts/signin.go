@@ -34,8 +34,9 @@ func (c RequestSignIn) Apply(tx *write.Tx) error {
 	return err
 }
 
-// UseSignInLink is the sign-in page's button. Remember is the hash of the
-// browser's remembered-browser cookie, if it has one (R89).
+// UseSignInLink is the sign-in page's button, and a welcome's (R74).
+// Remember is the hash of the browser's remembered-browser cookie, if it
+// has one (R89).
 type UseSignInLink struct {
 	Token        string
 	Remember     []byte
@@ -52,7 +53,7 @@ func (c *UseSignInLink) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !l.facts.Found || l.facts.Purpose != "signin" {
+	if !l.facts.Found || (l.facts.Purpose != "signin" && l.facts.Purpose != policy.LinkWelcome) {
 		return write.ErrNotAllowed
 	}
 	p, err := people.ByID(tx.Context(), tx, l.PersonID)
@@ -66,6 +67,9 @@ func (c *UseSignInLink) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(p.UID)
+	if l.facts.Purpose == policy.LinkWelcome {
+		tx.Detail("purpose", l.facts.Purpose)
+	}
 	c.SessionToken, err = startSession(tx, p.ID, c.Remember)
 	return err
 }

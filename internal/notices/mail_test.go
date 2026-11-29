@@ -35,6 +35,7 @@ var planned = map[string][2]policy.Switch{
 	GroupRejected:       {policy.GroupUpdates, policy.GroupUpdates},
 	GroupDeleted:        {policy.Always, policy.GroupUpdates}, // R66
 	MemberAdded:         {policy.GroupUpdates, policy.GroupUpdates},
+	MemberImported:      {policy.Bell, policy.Bell}, // R92
 	MadeLeader:          {policy.GroupUpdates, policy.GroupUpdates},
 	Invited:             {policy.GroupUpdates, policy.GroupUpdates},
 	AccountRequested:    {policy.AdminNotices, policy.AdminNotices},
@@ -160,8 +161,8 @@ func everyKind(person int64) add {
 }
 
 // A switch that is off stops exactly its kinds' email, and nothing else;
-// always-sent mail goes whatever is off (R59, R62). The bell has every
-// notice either way.
+// always-sent mail goes whatever is off (R59, R62), and a kind for the bell
+// alone is never emailed (R92). The bell has every notice either way.
 func TestEachSwitchStopsOnlyItsKinds(t *testing.T) {
 	for _, off := range []policy.Switch{"none", policy.GroupUpdates, policy.EventUpdates, policy.LeaderMessages, policy.AdminNotices, policy.AllOptional} {
 		t.Run(string(off), func(t *testing.T) {
@@ -185,7 +186,7 @@ func TestEachSwitchStopsOnlyItsKinds(t *testing.T) {
 				switch {
 				case s[1] == policy.Always:
 					want = [2]int{1, 0}
-				case s[1] == off || off == policy.AllOptional:
+				case s[1] == policy.Bell || s[1] == off || off == policy.AllOptional:
 					want = [2]int{0, 0}
 				}
 				if got[kind] != want {

@@ -38,14 +38,18 @@ func FinishSetup(s Setup, l Link, now time.Time) bool {
 	return !s.Done && LinkUsable(l, "setup", now)
 }
 
+// LinkWelcome is the sign-in link in an imported person's welcome email
+// (R74).
+const LinkWelcome = "welcome"
+
 // LinkActsWhenOpened: an emailed link acts as soon as it is opened only in the
 // browser that asked for it (R26). Anywhere else, a mail scanner included,
 // it shows a page with a button, so a scanner cannot use it up. A link to a
-// new address, or one that undoes a change, always shows its button: it
-// went to an inbox other than the one the browser asked from.
+// new address, one that undoes a change, or a welcome always shows its
+// button: no browser asked for it from that inbox.
 func LinkActsWhenOpened(purpose string, usable, sameDevice bool) bool {
 	switch purpose {
-	case LinkEmailNew, LinkEmailUndo:
+	case LinkEmailNew, LinkEmailUndo, LinkWelcome:
 		return false
 	}
 	return usable && sameDevice
@@ -61,7 +65,7 @@ type Account struct {
 // answer is the same either way; this decides only whether mail goes.
 func SendSignInLink(a Account) bool { return a.Exists && a.Active }
 
-// SignIn: a sign-in link signs in an active account.
+// SignIn: a sign-in link, or a welcome's, signs in an active account.
 func SignIn(a Account, l Link, now time.Time) bool {
-	return a.Exists && a.Active && LinkUsable(l, "signin", now)
+	return a.Exists && a.Active && (LinkUsable(l, "signin", now) || LinkUsable(l, LinkWelcome, now))
 }

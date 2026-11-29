@@ -36,6 +36,47 @@ keeps their account, the groups they lead and the events they host; from their n
 admin page opens for them, and their authenticator app's secret and remembered browsers are
 deleted, so made an administrator again they set it up again.
 
+## Importing people
+
+To bring the church's people in from a spreadsheet, an administrator opens Admin, People,
+Import people (R74). The file is a CSV file of at most 1 MB and 2,000 people. From Excel,
+choose File, Save As, then "CSV UTF-8"; from Google Sheets, File, Download, then
+"Comma-separated values". The page offers an example to download.
+
+- **The columns.** The first row names them, in any order and any case: `name` (or
+  `first name` and `last name`), `email`, and `groups` if you like, with several group names
+  separated by semicolons. Other columns are skipped and the preview names them. Commas or
+  semicolons between columns both work, and a cell may hold a line break if it is in quotes.
+  A group name must match one active group's name, in any case; a waiting, archived or
+  deleted group, or two groups with the same name, refuse the row.
+- **The preview writes nothing.** It lists, counts first, who will get an account, who
+  already has one, which groups each joins, and every row that can't be used and why: a
+  missing or malformed name or address, an address in the file more than once (every row
+  with it is refused, since only you know which is right), or a group name that matches no
+  active group or more than one. Nobody's name or address is changed. Someone whose account
+  request is waiting is approved, and a guest becomes a member, keeping their RSVPs (R93);
+  an active member only joins the groups listed for them; someone turned off, or an active
+  member whose email bounces, is left as they are. The preview says when someone it changes
+  can't be emailed because their email bounces. The file itself is never stored (R91): what
+  was read is kept sealed for an hour, for you alone, and a newer file replaces it.
+- **Importing.** Tick "Everyone here is 18 or older" and press Import. It needs your
+  authenticator app's code from the last ten minutes, so it may ask for it first. Every row is
+  checked again against the site as it is then: someone who took an address since the
+  preview is skipped, never joined to groups instead. The people are written about fifty at
+  a time in the background, so a large file takes a few seconds to finish; the page that
+  follows says what is under way.
+- **What people get.** Everyone the import makes a member (new, approved, or a guest until
+  now) gets one welcome email from the site, naming the church and the groups it put them in,
+  and no other email (R92). Its button signs them in once, within 24 hours; after that they
+  ask for a new link at `/signin`, as anyone does. A former guest's links to manage their
+  RSVPs stop working; they manage them signed in now. Joining a group is an administrator's
+  direct add (R32): each person is told at the bell, not by email, and can leave.
+- **Limits.** An administrator can make at most 2,000 people members by import a day, counted
+  when they press Import, and check 20 files an hour; a restart of the server forgets both
+  counts. A restore drops any import that was
+  waiting or under way in the backup: import the file again, and the people already in show
+  as having an account.
+
 ## The administrators' authenticator app
 
 Administrators open the admin pages with a 6-digit code from an authenticator app on their
