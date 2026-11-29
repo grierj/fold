@@ -311,8 +311,9 @@ arrives From "*leader* via *church*", replies go to the address the church set, 
 the group's or event's page for the people it was for. Before each date, the people Going and
 Maybe get a reminder, and the waitlist gets a "still waiting" note. Every bell notice also emails,
 and every optional email can be turned off by its kind, from a settings page or the inbox's own
-unsubscribe button. A hard bounce stops mail to that address and a spam complaint stops optional
-mail, and admins see both on the person.
+unsubscribe button; on announcements and reminders through Postmark, the inbox's button is
+Postmark's and stops both, until the person turns them back on (R103). A hard bounce stops mail
+to that address and a spam complaint stops optional mail, and admins see both on the person.
 
 **Milestones**, one pull request each, in this order:
 
@@ -409,8 +410,10 @@ mail, and admins see both on the person.
   refuses a request without its secret and changes nothing; a bounced address still gets the
   sign-in form's usual single answer.
 - A: the accessibility, layout and contrast gates pass on every new page at 390 and 1280 px.
-- P: an announcement and a reminder arrive in a Gmail and an Outlook inbox, and the inbox's own
-  unsubscribe button turns off just that kind.
+- P: an announcement and a reminder arrive in a Gmail and an Outlook inbox. On a real Postmark
+  account, the inbox's own unsubscribe button on an announcement stops announcements and
+  reminders (R103): the person's Email settings page shows it, Turn them back on lifts it, and
+  the next announcement arrives.
 - P: a bounce from a made-up address on the real Postmark account shows on the person.
 
 **Size.** About 4,000 lines, leaving room under the 35,000 ceiling (R53) for slice 4. Measured

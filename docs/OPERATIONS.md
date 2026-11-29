@@ -23,7 +23,8 @@ they say "the church office" (R101). Each is one line.
 Every email a person can turn off carries a link that turns off just that kind, and the
 one-click unsubscribe headers (RFC 8058). Whether an inbox shows its own Unsubscribe button
 is the inbox's choice; Gmail and Outlook look for those headers on mail sent over https from
-a domain that signs it. Turning a
+a domain that signs it. On announcements and reminders sent through Postmark, the inbox's
+button is Postmark's instead; see "Announcements". Turning a
 kind back on needs signing in, on the Email settings page. Sign-in links, account email and
 news that changes whether someone should show up are always sent.
 
@@ -217,15 +218,35 @@ With Postmark, announcements go on the server's broadcast stream, which Postmark
 from sign-in links so a complaint about one cannot slow the other. In Postmark, open the
 server, choose Message Streams, and create a Broadcasts stream if there is none; its id is
 usually `broadcast`. If you gave it another id, enter it under Admin, Settings, "Postmark
-broadcast stream". Each announcement carries its own unsubscribe link and headers. A church
-on SMTP sends announcements like every other email.
+broadcast stream". A church on SMTP sends announcements like every other email.
 
-Then, in Postmark, open the broadcast stream's Settings, and set Unsubscribe handling to None,
-so the site's own unsubscribe link is used (`docs/DECISIONS.md` R102). Postmark's own handling,
-its default, puts its link and headers in place of the site's, and one press of it stops every
-announcement and reminder to that person; with None, each email's own link turns off just its
-kind. Setup and Admin, Settings ask Postmark how the stream is set and say so if it is not
-None, or if they could not tell.
+**Postmark's own unsubscribe** (`docs/DECISIONS.md` R103). On the broadcast stream, Postmark
+adds its own "Unsubscribe" line at the foot of every announcement and reminder, and puts its
+own address in place of the site's for the inbox's Unsubscribe button; a broadcast stream
+cannot use the site's instead. Pressing either one stops both announcements and reminders to
+that person at once.
+
+The site mirrors it. Postmark tells the site through the webhook on the broadcast stream (see
+"Bounces and spam complaints"; without that webhook the site never hears of it). From then on:
+
+- No announcement or reminder is sent to them. Notices, sign-in links and other account email
+  still come, since they go on the transactional stream.
+- In the announcement composer they count among those who "won't get this email"; an
+  administrator also sees why: "unsubscribed from announcements and reminders through their
+  email app".
+- Their page under Admin, People says "Unsubscribed from announcements and reminders through
+  their email app since" and the day. There is no Clear: it is their choice.
+
+The site's own link at the foot of each email ("Turn off messages from leaders", "Turn off event
+updates") still turns off just that one kind.
+
+To get them back, the person opens Email settings, which says "Announcements and reminders are
+stopped, because you unsubscribed from one in your email app", and presses **Turn them back
+on**. The site stops holding them back at once, and asks Postmark to lift its own stop too. If
+Postmark will not, their notices say so, and the page offers the button again; an
+administrator can also reactivate the address in Postmark, under the broadcast stream's
+Suppressions, which the site hears of and follows. Nobody can turn them back on for them on the
+site.
 
 A scheduled announcement still goes after a restore. One that was going out at the moment the
 backup was taken shows as failed for the people it had not reached; its author or an admin can
@@ -402,20 +423,23 @@ Then:
   announcements and reminders. Sign-in links, account email and news that changes whether
   someone should show up still go. The person's page says "Marked our email as spam on" and the
   day, and the person's own Email settings page says their optional email is paused.
-- **An unsubscribe through Postmark's own link**, which it adds on the broadcast stream until
-  that stream's Unsubscribe handling is None (see "Announcements"), turns off on the site the
-  kind of email it was on; when Postmark does not say which, messages from leaders. Postmark
-  itself then stops all broadcast mail to that address. Only the person's own unsubscribe
-  turns a switch off; a suppression made by the church in Postmark is a bounce.
-- In the announcement composer, a person whose email bounces or who marked it as spam counts
-  among those who "won't get this email", and the send and Try again leave them out. Leaders
-  see only the count; administrators also see why.
+- **An unsubscribe through Postmark's own link**, or the inbox's button on an announcement or
+  a reminder, stops both for that person until they turn them back on (see "Announcements").
+  It is not a bounce, and turns no switch off. Only the person's own unsubscribe counts this
+  way; a suppression made by the church in Postmark is a bounce.
+- In the announcement composer, a person whose email bounces, who marked it as spam, or who
+  unsubscribed through their email app counts among those who "won't get this email", and the
+  send and Try again leave them out. Leaders see only the count; administrators also see why.
 
 **Clearing.** Postmark keeps its own list of addresses it will not send to (under each stream,
 Suppressions), and an address that bounced or complained is on it too. Reactivating an address
 there tells the site, which clears its own stop at once (R70), so that is the one place to do
-it. Clear on the person's page, beside each one, clears only the site's; if Postmark still lists
-the address, reactivate it there as well, or Postmark goes on refusing it.
+it. Postmark keeps one list per stream, and so does the site: reactivating an address on one
+stream clears only the stops that came from that stream, so an address that bounced on both
+is reactivated on both. Clear on the person's page, beside each one, clears only the site's; if Postmark still lists
+the address, reactivate it there as well, or Postmark goes on refusing it. A person's own
+unsubscribe from announcements and reminders is lifted only by reactivating the address on the
+broadcast stream, or by the person.
 
 If no administrator can sign in, because the only one's address is the one bouncing, clear it
 from the server (R69):
@@ -424,8 +448,8 @@ from the server (R69):
 docker compose exec app /fold clear-bounce pat@example.org
 ```
 
-It clears the bounce and any spam complaint on that address, says whether there was one, and
-writes the address nowhere. The audit log records it as done from the server.
+It clears the bounce and any spam complaint on that address, but not the person's own
+unsubscribe, says whether there was one, and writes the address nowhere. The audit log records it as done from the server.
 
 **A new secret.** If the secret was lost, or seen by someone it should not have been, choose
 Make a new secret and paste it into both of Postmark's webhooks. The old one stops working at
@@ -490,7 +514,9 @@ it again; and administrators set up since the backup set theirs up again. Everyo
 afresh and every remembered browser is forgotten, so every administrator gives a code again; no
 session from the backup counts as having given one. A restore also
 brings back bounces and spam complaints that were cleared after the backup was taken; clear them
-again. Nothing
+again. An unsubscribe from announcements and reminders made since is lost on the site, but Postmark
+keeps its own stop, so those emails still don't reach them; one turned back on since comes back,
+and they press Turn them back on again. Nothing
 keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
 when it finishes. If you know who turned email off in that time, let them know.
 
@@ -515,9 +541,14 @@ docker compose up -d
 
 ## Upgrading, and going back
 
-Change `VERSION` in `.env` and run `docker compose up -d`. Before a new version changes the
-database it keeps a copy as an ordinary backup, listed by `fold backups` as "before upgrading
-from schema N". Changes to the database only ever go forward. To go back:
+Paste step 2 of `docs/INSTALL.md` again with the new release's number on the `VERSION` line,
+then run `docker compose up -d`. Everyone stays signed in. Step 2 replaces `docker-compose.yml`
+and the `Caddyfile` with the release's own, so changes made to them by hand are lost, and leaves
+a new `.env.example` beside `.env`, which it keeps, changing only its `VERSION`.
+
+Only a release that changes the database takes a copy first, as an ordinary backup, listed by
+`fold backups` as "before upgrading from schema N". Changes to the database only ever go
+forward. To go back:
 
 ```sh
 # set VERSION back to the old release in .env, then:

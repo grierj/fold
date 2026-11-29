@@ -13,7 +13,7 @@
     <h2 id="email-h" class="mb-2 text-xl font-bold">Email</h2>
     {{range .}}<div class="mb-4">
       {{template "notice" (notice "warning" .Title .Text)}}
-      <div class="mt-3">{{template "dialog" .Clear}}</div>
+      {{with .Clear}}<div class="mt-3">{{template "dialog" .}}</div>{{end}}
     </div>{{end}}
   </section>{{end}}
   <section aria-labelledby="groups-h">

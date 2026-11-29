@@ -225,7 +225,7 @@ func TestEveryCommandRefusesATombstone(t *testing.T) {
 	s := newSite(t)
 	pat, mel, _, group := studyGroup(t, s)
 	ann := personUID(s, "ann@example.org")
-	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE uid = ?`, ann)
+	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) SELECT id, 'bounce', 'transactional', email, 0 FROM people WHERE uid = ?`, ann)
 	pat.post("/admin/people/"+ann, "/admin/people/"+ann+"/delete", nil)
 	if !s.erased(ann) {
 		t.Fatal("not erased")

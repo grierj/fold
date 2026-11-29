@@ -36,9 +36,6 @@ type Config struct {
 	SiteURL *url.URL // https://church.example.org, or http://localhost:8080 in dev
 	Dev     bool
 	Proxies httpx.Proxies
-	// PostmarkAPI is Postmark's root for the broadcast stream check (R102);
-	// "" is Postmark's own. Tests point it at a fake.
-	PostmarkAPI string
 }
 
 // App is the server's state. It caches nothing read from the database: a

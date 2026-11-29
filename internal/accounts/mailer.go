@@ -33,6 +33,9 @@ type Mailer struct {
 	Outbox  *mail.Outbox
 	Dev     bool
 	Clock   interface{ Now() time.Time }
+	// PostmarkAPI is Postmark's root for its API beyond sending; "" is
+	// Postmark's own. Tests point it at a fake.
+	PostmarkAPI string
 }
 
 // Register adds the mailer's job handlers to the runner.
@@ -57,6 +60,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobEmailTaken, m.toPerson(takenEmail))
 	r.Handle(JobErasedMail, m.SendErased)
 	r.Handle(notices.JobAuditMail, m.SendAuditMail)
+	r.Handle(notices.JobBroadcastOn, m.LiftBroadcastStop)
 }
 
 // guestWhen words a date for a guest's email in the event's own zone:
@@ -162,10 +166,12 @@ func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 }
 
 // send writes one email through the church's mail settings, when Fold may
-// email its address now under the email's own kind (notices.MayEmail): a
-// hard bounce stops everything to it and a spam complaint everything
-// optional (DEC-112, DEC-113). Every email goes through here, so none can
-// skip the question. It reports whether the email went.
+// email its address now under the email's own kind, on the stream it goes
+// on (notices.MayEmail): a hard bounce stops everything to it, a spam
+// complaint everything optional (DEC-112, DEC-113), and the person's own
+// unsubscribe from the broadcast stream everything on it (R103). Every
+// email goes through here, so none can skip the question. It reports
+// whether the email went.
 func (m *Mailer) send(ctx context.Context, s settings.Settings, to string, e mail.Email) (bool, error) {
 	kind := policy.Always
 	if e.Optional != nil {
@@ -174,7 +180,7 @@ func (m *Mailer) send(ctx context.Context, s settings.Settings, to string, e mai
 	var may bool
 	if err := m.Reader.Read(ctx, func(q *sql.Tx) error {
 		var err error
-		may, err = notices.MayEmail(ctx, q, to, kind)
+		may, err = notices.MayEmail(ctx, q, to, kind, policy.Stream(e.Broadcast))
 		return err
 	}); err != nil || !may {
 		return false, err
@@ -337,7 +343,7 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 		}
 		if optional {
 			var on bool
-			if sw, on, err = notices.OptionalFor(ctx, q, string(j.Secret)); err != nil || !on {
+			if sw, on, err = notices.OptionalFor(ctx, q, string(j.Secret), policy.Transactional); err != nil || !on {
 				return cmp.Or(err, notices.ErrGone)
 			}
 		}
@@ -445,7 +451,7 @@ func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
 		if a, err = announce.ForMail(ctx, q, j.Ref); err != nil {
 			return err
 		}
-		if sw, on, err = notices.OptionalFor(ctx, q, token); err != nil || !on {
+		if sw, on, err = notices.OptionalFor(ctx, q, token, policy.Broadcast); err != nil || !on {
 			return err
 		}
 		// Still one of its people, who may read it now (docs/HAZARDS.md

@@ -15,9 +15,11 @@ import (
 )
 
 // R69: fold clear-bounce reaches the running server over the control
-// socket and clears every stop on an address, as the system, audited with
-// the person's id and "from the server" alone. It answers plainly whether
-// or not there was one, and the address reaches no log.
+// socket and clears the bounce and complaint on an address, as the
+// system, audited with the person's id and "from the server" alone; their
+// own unsubscribe from announcements and reminders stays theirs (R103). It
+// answers plainly whether or not there was one, and the address reaches no
+// log.
 func TestClearBounceFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
@@ -29,7 +31,9 @@ func TestClearBounceFromTheServer(t *testing.T) {
 	defer ln.Close()
 	go c.serve(ln)
 	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES (1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0)`)
-	env.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (1, 'bounce', 'pat@cloverdale.example', 0), (1, 'complaint', 'pat@cloverdale.example', 0)`)
+	env.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'bounce', 'transactional', 'pat@cloverdale.example', 0),
+		(1, 'bounce', 'broadcast', 'pat@cloverdale.example', 0), (1, 'complaint', 'transactional', 'pat@cloverdale.example', 0),
+		(1, 'broadcast', 'broadcast', 'pat@cloverdale.example', 0)`)
 	clear := func(email string) bool {
 		t.Helper()
 		var out Cleared
@@ -39,7 +43,7 @@ func TestClearBounceFromTheServer(t *testing.T) {
 		}
 		return out.Cleared
 	}
-	if !clear("pat@cloverdale.example") || env.Count(t, `SELECT count(*) FROM mail_stops`) != 0 {
+	if !clear("pat@cloverdale.example") || env.Count(t, `SELECT count(*) FROM mail_stops WHERE kind <> 'broadcast'`) != 0 || env.Count(t, `SELECT count(*) FROM mail_stops`) != 1 {
 		t.Fatal("the stops weren't cleared")
 	}
 	var actor, subjects, details string

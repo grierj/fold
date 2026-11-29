@@ -41,9 +41,8 @@ type Message struct {
 	// Broadcast is mail to many people at once, an announcement or a
 	// reminder, which Postmark sends on its broadcast stream (R67).
 	Broadcast bool
-	// Tag names an optional email's kind to the mail service, which hands
-	// it back in its webhook when someone unsubscribes there; "" for
-	// required mail.
+	// Tag names an optional email's kind to the mail service, which shows
+	// it beside the email in its activity; "" for required mail.
 	Tag string
 }
 

@@ -19,7 +19,6 @@
   <section class="section mt-10" aria-labelledby="email-h">
     <h2 id="email-h" class="text-xl font-bold">Email</h2>
     {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
-    {{with .Data.Stream}}<div class="mt-4">{{template "notice" (notice "warning" .Title .Text)}}</div>{{end}}
     {{if and (not .Data.Address.Value) (not .Data.Errors)}}<div class="mt-4">{{template "notice" (notice "info" "Add your mailing address" "Until you do, email people can turn off goes out without it.")}}</div>{{end}}
     <form class="form-stack mt-4" method="post" action="/admin/settings" novalidate>
       {{template "csrf" .}}

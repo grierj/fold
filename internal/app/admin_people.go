@@ -167,7 +167,7 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 		Person       people.Person
 		Groups       []groupItem
 		Succession   []successorChoice
-		Stops        []stopView // a bounce or a spam complaint (DEC-112, DEC-113)
+		Stops        []stopView // a bounce or a spam complaint (DEC-112, DEC-113), or their own unsubscribe (R103)
 		Admin        adminRole
 		SecondFactor *secondFactorRole // another admin's (R84)
 		EmailStart   *Field            // an admin starting their change of email (R85)

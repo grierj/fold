@@ -50,6 +50,9 @@ const (
 	// To an announcement's author, when its send found they may no longer
 	// write to those people or had sent R61's five that day; message.
 	AnnouncementRefused = "announcement.refused"
+	// To a person who turned announcements and reminders back on, when
+	// Postmark would not lift its own stop (R103).
+	BroadcastNotOn = "email.broadcast_not_on"
 
 	// To every admin and to the person it is about, who may no longer be
 	// one (R77); actor; subject.
@@ -379,6 +382,10 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		a.ID, a.At, a.Read = n.ID, n.At, n.Read
 		return a, err == nil && r.Admin, err
 
+	case BroadcastNotOn:
+		n.Href = "/email"
+		n.Text = "Announcements and reminders could not be turned back on. Try again on your Email settings page, or ask an admin."
+		return n, true, nil
 	case ExportCleanupFailed:
 		n.Href, n.Subject = "/admin/export", "An old file of the church's data could not be deleted"
 		n.Text = "After an account was deleted, an old file of the church's data could not be deleted from the server. It can't be downloaded, and the server tries again every hour. Whoever looks after the server can check its log."

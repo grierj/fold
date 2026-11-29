@@ -17,11 +17,8 @@ In Postmark, make a server for the site. Then:
 - Under Sender Signatures, add the address the site will send from, such as
   `office@yourchurch.org`, and press the link in the email Postmark sends to it; or verify
   the address's whole domain there. Postmark sends only from an address it has confirmed.
-- Under the server's Message Streams, open the broadcast stream (create a Broadcasts stream if
-  there is none; its id is usually `broadcast`). In its Settings, set Unsubscribe handling to
-  None, so the site's own unsubscribe link is used: Postmark's own would stop every
-  announcement and reminder at once (`docs/DECISIONS.md` R102). Setup checks it and says so
-  if it is not None.
+- Under the server's Message Streams, check there is a Broadcasts stream, and create one if
+  there is none; its id is usually `broadcast`. Announcements and reminders go on it.
 
 ## 1. Point the domain at the server
 
@@ -120,5 +117,9 @@ once a month in each browser you use.
   the site hears about bounces. See `docs/OPERATIONS.md`.
 - A backup is taken every night at 3 am, church time. See `docs/OPERATIONS.md` for
   restoring one and for keeping copies off the server.
-- To upgrade, change `VERSION` in `.env` and run `docker compose up -d` again. The site
-  copies its database before changing it.
+- To upgrade, paste step 2 again with the new release's number on the `VERSION` line, then run
+  `docker compose up -d`. Everyone stays signed in. Pasting step 2 again replaces
+  `docker-compose.yml` and the `Caddyfile` with the release's own, so any changes you made to
+  them by hand are lost, and leaves a new `.env.example` beside your `.env`, which it keeps.
+  Only when a release changes the database does the site copy the database first; see
+  `docs/OPERATIONS.md`, "Upgrading, and going back".

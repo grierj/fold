@@ -108,6 +108,7 @@ var erasedJobs = func() map[string]string {
 		notices.JobReminder:     `SELECT id FROM reminders WHERE person_id = ?1`,
 		announce.JobSend:        `SELECT id FROM messages WHERE author_id = ?1 AND state = 'scheduled'`,
 		JobChurchExport:         `SELECT id FROM sessions WHERE person_id = ?1`,
+		notices.JobBroadcastOn:  `SELECT ?1`,
 	}
 	for _, k := range []string{JobLinkMail, JobApprovedMail, JobWelcomeMail, JobEmailCurrent, JobEmailNew, JobEmailChanged, JobEmailChangedFeedOff, JobGuestConfirm, JobGuestGoing} {
 		out[k] = links

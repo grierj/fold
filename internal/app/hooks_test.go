@@ -64,9 +64,15 @@ func spamComplaint(id int, email string) string {
 	return fmt.Sprintf(`{"RecordType":"SpamComplaint","ID":%d,"Type":"SpamComplaint","MessageID":"m-%d","Email":%q,"BouncedAt":"2026-11-25T16:33:54Z"}`, id, id, email)
 }
 
-func subscriptionChange(n int, email, tag, reason, origin string, suppress bool) string {
-	return fmt.Sprintf(`{"RecordType":"SubscriptionChange","MessageID":"s-%d","ChangedAt":"2026-11-25T10:53:%02dZ","Recipient":%q,"Tag":%q,"SuppressSending":%v,"SuppressionReason":%q,"Origin":%q}`,
-		n, n, email, tag, suppress, reason, origin)
+func subscriptionChange(n int, email, stream, reason, origin string, suppress bool) string {
+	return fmt.Sprintf(`{"RecordType":"SubscriptionChange","MessageID":"s-%d","MessageStream":%q,"ChangedAt":"2026-11-25T10:53:%02dZ","Recipient":%q,"SuppressSending":%v,"SuppressionReason":%q,"Origin":%q}`,
+		n, stream, n, email, suppress, reason, origin)
+}
+
+// unsubscribed is the person's own unsubscribe on the broadcast stream,
+// through Postmark's link or their inbox's button (R103).
+func unsubscribed(n int, email string) string {
+	return subscriptionChange(n, email, "broadcast", "ManualSuppression", "Recipient", true)
 }
 
 // pageChange is a change made in Postmark's own pages: no message, no id.
@@ -75,7 +81,8 @@ func pageChange(email string, suppress bool) string {
 		email, suppress)
 }
 
-// stops is a person's stops in force, as "bounce" and "complaint".
+// stops is a person's stops in force, as "bounce", "complaint" and
+// "broadcast".
 func (s *site) stops(email string) []string {
 	s.t.Helper()
 	rows, err := s.Writer.Query(`SELECT st.kind FROM live_mail_stops st JOIN people p ON p.id = st.person_id WHERE p.email = ? ORDER BY st.kind`, email)
@@ -428,35 +435,68 @@ func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
 	}
 }
 
-// A SubscriptionChange from the recipient's use of Postmark's own
-// unsubscribe link turns off the kind its email carried as a tag, or else
-// messages from leaders; one that follows Postmark's own hard bounce is a
-// bounce; sending again to someone with no stop changes nothing.
+// R103: the person's own unsubscribe on the broadcast stream records a
+// broadcast stop, audited as the system, and turns no switch off; the same
+// record again changes nothing. Only the broadcast stream sending again
+// lifts it. On either stream a hard bounce or complaint is still one, and a
+// suppression the church made is a bounce (R72); an unsubscribe on a
+// stream the site does not send on changes nothing.
 func TestSubscriptionChanges(t *testing.T) {
+	s := newSite(t)
+	admin, mel, _, _ := studyGroup(t, s)
+	user, password, _ := s.hookSecret(admin, "")
+	audit := s.Count(t, `SELECT count(*) FROM audit_log`)
+	s.hook(user, password, unsubscribed(1, "Ann@Example.org"))
+	if got := s.stops("ann@example.org"); len(got) != 1 || got[0] != "broadcast" || len(s.off("ann@example.org")) != 0 {
+		t.Fatalf("an unsubscribe on the broadcast stream: stops %v, off %v", got, s.off("ann@example.org"))
+	}
+	var actor, subjects, details string
+	s.Writer.QueryRow(`SELECT actor, subjects, details FROM audit_log WHERE action = 'email.report' ORDER BY seq DESC LIMIT 1`).Scan(&actor, &subjects, &details)
+	if actor != "system" || !strings.Contains(subjects, personUID(s, "ann@example.org")) || !strings.Contains(details, `"report":"broadcast"`) || strings.Contains(subjects+details, "@") {
+		t.Fatalf("the audit row: %s %s %s", actor, subjects, details)
+	}
+	s.hook(user, password, unsubscribed(1, "ann@example.org"))
+	s.hook(user, password, unsubscribed(2, "ann@example.org"))
+	if s.Count(t, `SELECT count(*) FROM audit_log`) != audit+1 || len(s.stops("ann@example.org")) != 1 {
+		t.Fatal("the same unsubscribe again wrote")
+	}
+	s.hook(user, password, subscriptionChange(3, "ann@example.org", "outbound", "", "Customer", false))
+	if got := s.stops("ann@example.org"); len(got) != 1 || s.Count(t, `SELECT count(*) FROM audit_log`) != audit+1 {
+		t.Fatalf("the transactional stream sending again lifted it: %v", got)
+	}
+	s.hook(user, password, subscriptionChange(4, "ann@example.org", "broadcast", "", "Customer", false))
+	if got := s.stops("ann@example.org"); len(got) != 0 {
+		t.Fatalf("the broadcast stream sending again didn't lift it: %v", got)
+	}
+	s.hook(user, password, subscriptionChange(5, "mel@example.org", "broadcast", "HardBounce", "Recipient", true))
+	s.hook(user, password, subscriptionChange(6, "mel@example.org", "broadcast", "SpamComplaint", "Recipient", true))
+	if got := s.stops("mel@example.org"); strings.Join(got, " ") != "bounce complaint" {
+		t.Fatalf("Postmark's own suppressions on the broadcast stream: %v", got)
+	}
+	s.hook(user, password, subscriptionChange(7, "pat@cloverdale.example", "broadcast", "ManualSuppression", "Customer", true))
+	if got := s.stops("pat@cloverdale.example"); len(got) != 1 || got[0] != "bounce" {
+		t.Fatalf("the church's own suppression on the broadcast stream: %v", got)
+	}
+	audit = s.Count(t, `SELECT count(*) FROM audit_log`)
+	s.hook(user, password, subscriptionChange(8, "ann@example.org", "old-news", "ManualSuppression", "Recipient", true))
+	if len(s.stops("ann@example.org"))+len(s.off("ann@example.org")) != 0 || s.Count(t, `SELECT count(*) FROM audit_log`) != audit {
+		t.Fatal("an unsubscribe on another stream changed something")
+	}
+	_ = mel
+}
+
+// A church whose broadcast stream has another id: an unsubscribe there is
+// the one that stops announcements and reminders.
+func TestABroadcastStreamOfAnotherID(t *testing.T) {
 	s := newSite(t)
 	admin, _, _, _ := studyGroup(t, s)
 	user, password, _ := s.hookSecret(admin, "")
-	s.hook(user, password, subscriptionChange(1, "ann@example.org", "event", "ManualSuppression", "Recipient", true))
-	if got := s.off("ann@example.org"); len(got) != 1 || got[0] != "event" {
-		t.Fatalf("a tagged unsubscribe: %v", got)
-	}
-	s.hook(user, password, subscriptionChange(2, "mel@example.org", "", "ManualSuppression", "Recipient", true))
-	if got := s.off("mel@example.org"); len(got) != 1 || got[0] != "leaders" {
-		t.Fatalf("an untagged unsubscribe: %v", got)
-	}
-	audit := s.Count(t, `SELECT count(*) FROM audit_log`)
-	s.hook(user, password, subscriptionChange(3, "mel@example.org", "", "", "Customer", false))
-	if got := s.off("mel@example.org"); len(got) != 1 || s.Count(t, `SELECT count(*) FROM audit_log`) != audit {
-		t.Fatalf("sending again changed something: %v", got)
-	}
-	s.hook(user, password, subscriptionChange(4, "mel@example.org", "leaders", "HardBounce", "Recipient", true))
-	if got := s.stops("mel@example.org"); len(got) != 1 || got[0] != "bounce" || len(s.off("mel@example.org")) != 1 {
-		t.Fatalf("Postmark's own suppression: %v %v", got, s.off("mel@example.org"))
-	}
-	var details string
-	s.Writer.QueryRow(`SELECT details FROM audit_log WHERE action = 'email.report' ORDER BY seq LIMIT 1`).Scan(&details)
-	if !strings.Contains(details, `"switch":"event"`) || strings.Contains(details, "@") {
-		t.Fatalf("the audit row: %s", details)
+	s.Writer.Exec(`INSERT INTO settings (key, value, updated_at) VALUES ('mail.postmark.broadcast', 'church-news', 0)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
+	s.hook(user, password, unsubscribed(1, "ann@example.org"))
+	s.hook(user, password, subscriptionChange(2, "mel@example.org", "church-news", "ManualSuppression", "Recipient", true))
+	if len(s.stops("ann@example.org")) != 0 || strings.Join(s.stops("mel@example.org"), "") != "broadcast" {
+		t.Fatalf("stops %v %v", s.stops("ann@example.org"), s.stops("mel@example.org"))
 	}
 }
 
@@ -469,7 +509,7 @@ func TestReactivatingInPostmarkClears(t *testing.T) {
 	user, password, _ := s.hookSecret(admin, "")
 	s.hook(user, password, hardBounce(1, "ann@example.org"))
 	s.hook(user, password, spamComplaint(2, "ann@example.org"))
-	s.hook(user, password, subscriptionChange(3, "ann@example.org", "", "", "Customer", false))
+	s.hook(user, password, subscriptionChange(3, "ann@example.org", "outbound", "", "Customer", false))
 	if got := s.stops("ann@example.org"); len(got) != 0 {
 		t.Fatalf("still stopped: %v", got)
 	}

@@ -79,6 +79,10 @@ type Job struct {
 	Attempts int
 }
 
+// Last is whether this run is the job's last: if it fails, it is not
+// tried again.
+func (j Job) Last() bool { return j.Attempts+1 >= maxAttempts }
+
 // Handler does one job. Returning Permanent(err) stops retries.
 type Handler func(ctx context.Context, j Job) error
 

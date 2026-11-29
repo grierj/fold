@@ -140,6 +140,7 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /feed/{token}/calendar.ics", http.HandlerFunc(a.getFeed))
 	mux.Handle("GET /email", http.HandlerFunc(a.getEmail))
 	mux.Handle("POST /email", http.HandlerFunc(a.postEmail))
+	mux.Handle("POST /email/broadcast", http.HandlerFunc(a.postBroadcastOn))
 	mux.Handle("GET /u/{token}", http.HandlerFunc(a.getUnsubscribe))
 	mux.Handle("POST /u/{token}", httpx.LimitBody(unsubscribeBody, http.HandlerFunc(a.postUnsubscribe)))
 

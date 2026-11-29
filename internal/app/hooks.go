@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"io"
@@ -42,9 +43,11 @@ func (a *App) postPostmarkHook(w http.ResponseWriter, r *http.Request) {
 	}
 	user, password, ok := r.BasicAuth()
 	var allowed bool
+	var broadcast string
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		s, err := settings.Load(r.Context(), q)
 		allowed = ok && s.Webhook() && s.HookAllows(user, password)
+		broadcast = cmp.Or(s[settings.PostmarkBroadcast], mail.DefaultBroadcast)
 		return err
 	})
 	if err != nil {
@@ -63,7 +66,7 @@ func (a *App) postPostmarkHook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "That was too large to send.", http.StatusRequestEntityTooLarge)
 		return
 	}
-	if report, ok := mail.ParsePostmark(body); ok {
+	if report, ok := mail.ParsePostmark(body, broadcast); ok {
 		if err := a.exec.Run(r.Context(), write.System(), notices.Report{Report: report}); err != nil {
 			a.log.Error("postmark webhook: save", "err", err)
 			http.Error(w, "Something went wrong on our side.", http.StatusInternalServerError)
@@ -139,16 +142,17 @@ func (a *App) postWebhookSecret(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, status, "admin_settings", "", f.page)
 }
 
-// stopView is one bounce or complaint on the admin person page, with Clear.
+// stopView is one stop on the admin person page: a bounce or complaint,
+// with Clear, or their own unsubscribe, which only they turn back on.
 type stopView struct {
 	Title, Text string
-	Clear       Dialog
+	Clear       *Dialog
 }
 
 func (a *App) stopViews(r *http.Request, f pageFacts, uid string, s notices.Stops) []stopView {
 	day := func(t time.Time) string { return t.In(viewerZone(f)).Format("Mon, Jan 2, 2006") }
-	clear := func(kind, title, text string) Dialog {
-		return Dialog{ID: "clear-" + kind, OpenLabel: "Clear", OpenKind: "secondary", OpenName: strings.TrimSuffix(title, "?"), Title: title, Text: text,
+	clear := func(kind, title, text string) *Dialog {
+		return &Dialog{ID: "clear-" + kind, OpenLabel: "Clear", OpenKind: "secondary", OpenName: strings.TrimSuffix(title, "?"), Title: title, Text: text,
 			CancelLabel: "Keep it", ConfirmLabel: "Clear", ConfirmKind: "primary", Action: "/admin/people/" + uid + "/email/clear?kind=" + kind, CSRF: a.csrfToken(r)}
 	}
 	var out []stopView
@@ -163,6 +167,10 @@ func (a *App) stopViews(r *http.Request, f pageFacts, uid string, s notices.Stop
 			Text: "So the site sends them only the email they need, such as sign-in links and news about dates they're going to. If they ask for the rest back, clear this.",
 			Clear: clear(notices.StopComplaint, "Clear the spam mark?",
 				"They get notices, announcements and reminders again, as their email settings allow.")})
+	}
+	if !s.BroadcastStopped.IsZero() {
+		out = append(out, stopView{Title: "Unsubscribed from announcements and reminders through their email app since " + day(s.BroadcastStopped),
+			Text: "It's their choice, so only they can turn them back on, from their own Email settings page."})
 	}
 	return out
 }

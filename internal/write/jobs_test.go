@@ -45,9 +45,12 @@ func TestJobRetriesThenFails(t *testing.T) {
 	env := testenv.New(t)
 	queue(t, env, write.NewJob{Kind: "flaky"})
 	r := write.NewRunner(env.Exec, env.Log)
-	calls := 0
-	r.Handle("flaky", func(context.Context, write.Job) error {
+	calls, last := 0, 0
+	r.Handle("flaky", func(_ context.Context, j write.Job) error {
 		calls++
+		if j.Last() {
+			last = calls
+		}
 		return errors.New("timeout to smtp for pat@example.org")
 	})
 	ctx := context.Background()
@@ -55,13 +58,13 @@ func TestJobRetriesThenFails(t *testing.T) {
 		r.RunDue(ctx)
 		env.Clock.Advance(time.Hour)
 	}
-	if calls != 6 {
-		t.Fatalf("%d attempts, want 6", calls)
+	if calls != 6 || last != 6 {
+		t.Fatalf("%d attempts, want 6, the last %d", calls, last)
 	}
-	var state, last string
-	env.Writer.QueryRow(`SELECT state, last_error FROM jobs`).Scan(&state, &last)
-	if state != "failed" || bytes.Contains([]byte(last), []byte("@")) {
-		t.Fatalf("state %q, last_error %q", state, last)
+	var state, lastError string
+	env.Writer.QueryRow(`SELECT state, last_error FROM jobs`).Scan(&state, &lastError)
+	if state != "failed" || bytes.Contains([]byte(lastError), []byte("@")) {
+		t.Fatalf("state %q, last_error %q", state, lastError)
 	}
 }
 

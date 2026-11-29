@@ -111,12 +111,12 @@ func importChurch(t *testing.T) (*site, *browser) {
 	s.Writer.Exec(`INSERT INTO memberships (group_id, person_id, role, state, created_at, updated_at)
 		SELECT g.id, p.id, 'member', 'active', 0, 0 FROM groups g, people p WHERE g.name = 'Choir' AND p.email = 'mia@example.org'`)
 	s.person("Bea Bounce", "bea@example.org", "active")
-	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE email = 'bea@example.org'`)
+	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) SELECT id, 'bounce', 'transactional', email, 0 FROM people WHERE email = 'bea@example.org'`)
 	s.person("Pete Pending", "pete@example.org", "pending")
 	s.person("Dee Disabled", "dee@example.org", "disabled")
 	s.person("Gus Guest", "gus@example.org", "guest")
 	s.person("Pam Pending", "pam@example.org", "pending")
-	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE email = 'pam@example.org'`)
+	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) SELECT id, 'bounce', 'transactional', email, 0 FROM people WHERE email = 'pam@example.org'`)
 	return s, pat
 }
 
@@ -521,7 +521,7 @@ func TestImportWelcomeUnderMailStops(t *testing.T) {
 	s, pat := importChurch(t)
 	m := &accounts.Mailer{Exec: s.Exec, Reader: s.Reader, Keys: s.Keys, SiteURL: s.srv.URL, Outbox: s.outbox, Dev: true, Clock: s.Clock}
 	s.runner.Handle(accounts.JobWelcomeMail, func(ctx context.Context, j write.Job) error {
-		s.Writer.Exec(`INSERT OR IGNORE INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE email = 'ann@example.org'`)
+		s.Writer.Exec(`INSERT OR IGNORE INTO mail_stops (person_id, kind, stream, address, since) SELECT id, 'bounce', 'transactional', email, 0 FROM people WHERE email = 'ann@example.org'`)
 		return m.SendWelcome(ctx, j)
 	})
 	_, uid := pat.preview("name,email\nAnn New,ann@example.org\n")

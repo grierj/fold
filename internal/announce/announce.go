@@ -244,7 +244,7 @@ func Reach(ctx context.Context, q db.Querier, a Audience, now time.Time) ([]Reac
 	for i := range out {
 		m := mailees[out[i].ID]
 		m.Guest = out[i].Guest
-		out[i].Why = policy.WhyNoMail(policy.LeaderMessages, m)
+		out[i].Why = policy.WhyNoMail(policy.LeaderMessages, policy.Broadcast, m)
 		out[i].Gets = out[i].Why == policy.Sends
 	}
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
@@ -274,6 +274,8 @@ func mailees(ctx context.Context, q db.Querier) (map[int64]policy.Mailee, error)
 			m.Bouncing = true
 		case notices.StopComplaint:
 			m.Complained = true
+		case notices.StopBroadcast:
+			m.BroadcastStopped = true
 		default:
 			if m.Off == nil {
 				m.Off = map[policy.Switch]bool{}

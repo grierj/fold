@@ -288,7 +288,7 @@ func (c batch) Apply(tx *write.Tx) error {
 			return err
 		}
 		state := "off"
-		if policy.MailOn(policy.LeaderMessages, m) {
+		if policy.MailOn(policy.LeaderMessages, policy.Broadcast, m) {
 			state = "queued"
 			token, err := notices.UnsubscribeLink(tx, w.person, policy.LeaderMessages)
 			if err != nil {

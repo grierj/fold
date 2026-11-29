@@ -1,16 +1,13 @@
 package app
 
 import (
-	"context"
 	"database/sql"
 	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"fold/internal/accounts"
-	"fold/internal/brand"
 	"fold/internal/httpx"
 	"fold/internal/keys"
 	"fold/internal/mail"
@@ -46,7 +43,10 @@ type choicesView struct {
 	Status   string
 	Error    string
 	Stopped  string // why their email is stopped, if it is (R71)
-	MyData   string // a guest's own data's download, from here
+	// BroadcastStopped is their own unsubscribe in their email app, which
+	// only they can turn back on (R103).
+	BroadcastStopped bool
+	MyData           string // a guest's own data's download, from here
 }
 
 // stoppedLines say to a person why their email is stopped, and what to do.
@@ -56,8 +56,8 @@ var stoppedLines = map[policy.NoMail]string{
 }
 
 func choicesOf(m policy.Mailee, status, problem string) choicesView {
-	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem,
-		Stopped: stoppedLines[policy.WhyNoMail(policy.LeaderMessages, m)]}
+	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem, BroadcastStopped: m.BroadcastStopped,
+		Stopped: stoppedLines[policy.WhyNoMail(policy.EventUpdates, policy.Transactional, m)]}
 	for _, s := range m.Switches() {
 		on := !m.Off[s]
 		name := policy.SwitchName[s]
@@ -85,7 +85,11 @@ func (a *App) getEmail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := choicesOf(m, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")], "")
+	v := choicesOf(m, map[string]string{"saved": "Saved.",
+		"broadcast-on":        "Turned back on. Announcements and reminders come to you again.",
+		"broadcast-choices":   "Turned back on. Your email choices below still decide what comes.",
+		"broadcast-unchanged": "Nothing changed: announcements and reminders weren't stopped.",
+	}[r.URL.Query().Get("done")], "")
 	v.MyData = myDataProblem(r)
 	f.Data = v
 	a.render(w, r, http.StatusOK, "email", "", f.page)
@@ -135,6 +139,46 @@ func (a *App) postEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	m.Off[c.Switch] = c.Off
 	answer(http.StatusOK, choicesOf(m, "Saved.", ""))
+}
+
+// postBroadcastOn is "Turn them back on", for whoever is signed in, a
+// member or a guest (R103): their own choice, which nobody makes for them.
+// The page after it promises announcements and reminders only when their
+// switches, read again after the write, let both come.
+func (a *App) postBroadcastOn(w http.ResponseWriter, r *http.Request) {
+	f, m, ok := a.loadChoices(w, r)
+	if !ok {
+		return
+	}
+	if !a.limits.profile.Allow(f.someone().Person.UID) {
+		f.Data = choicesOf(m, "", tooMany)
+		a.render(w, r, http.StatusUnprocessableEntity, "email", "", f.page)
+		return
+	}
+	c := &notices.TurnBroadcastOn{}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
+	if err == nil && c.On {
+		err = a.reader.Read(r.Context(), func(q *sql.Tx) error {
+			m, err = notices.MaileeOf(r.Context(), q, f.someone().Person.ID)
+			return err
+		})
+	}
+	done := "broadcast-unchanged"
+	switch {
+	case !c.On:
+	case policy.MailOn(policy.LeaderMessages, policy.Broadcast, m) && policy.MailOn(policy.EventUpdates, policy.Broadcast, m):
+		done = "broadcast-on"
+	default:
+		done = "broadcast-choices"
+	}
+	switch {
+	case errors.Is(err, write.ErrSignedOut):
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+	case err != nil:
+		a.serverError(w, r, err)
+	default:
+		http.Redirect(w, r, "/email?done="+done, http.StatusSeeOther)
+	}
 }
 
 // unsubscribeBody caps the one-click POST, which is never read: RFC 8058's
@@ -222,47 +266,9 @@ type emailSettings struct {
 	Church                      churchSettings
 	Address, ReplyTo, Broadcast Field
 	Postmark                    bool
-	Stream                      *streamWarning
 	Errors                      []FieldError
 	Status                      string
 	Hook                        hookView
-}
-
-// streamWarning says Postmark's broadcast stream is not set as R102 asks.
-type streamWarning struct{ Title, Text string }
-
-const fixStream = "In Postmark, open the broadcast stream's Settings, and set Unsubscribe handling to None, so " + brand.Name + "'s own unsubscribe link is used."
-
-// checkStream asks Postmark how the broadcast stream handles unsubscribes
-// (R102), for setup's sent page and the admin's settings. It talks only to
-// the mail service setup named (R22), only reads, runs outside any
-// transaction, and never stops anything: it warns, or gives nil for a
-// stream set as it should be and for a church on another mail service.
-func (a *App) checkStream(ctx context.Context, s settings.Settings) *streamWarning {
-	if s[settings.MailProvider] != "postmark" {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	token, err := s.Open(a.keys, settings.PostmarkToken)
-	handling := ""
-	if err == nil {
-		p := mail.NewPostmark(token, s[settings.MailFrom], s[settings.PostmarkBroadcast])
-		if a.cfg.PostmarkAPI != "" {
-			p.API = a.cfg.PostmarkAPI
-		}
-		handling, err = p.BroadcastUnsubscribes(ctx)
-	}
-	switch {
-	case err != nil:
-		a.log.Warn("postmark: could not check the broadcast stream", "err", err)
-		return &streamWarning{Title: "The broadcast stream could not be checked",
-			Text: "Postmark did not say how the broadcast stream handles unsubscribes. Check that its id is right. " + fixStream}
-	case handling != mail.UnsubscribesByFold:
-		return &streamWarning{Title: "Postmark's own unsubscribe link is on",
-			Text: fixStream + " Postmark's own link stops every announcement and reminder at once."}
-	}
-	return nil
 }
 
 func emailSettingsForm(address, replyTo, broadcast string, postmark bool, errs map[string]string, status string) emailSettings {
@@ -289,7 +295,6 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 		nil, map[string]string{"saved": "Saved."}[done])
 	v.Hook = a.hookSection(r, s)
 	v.Church = churchSaved(s, map[string]string{"church-saved": "Saved."}[done])
-	v.Stream = a.checkStream(r.Context(), s)
 	f.Data = v
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }

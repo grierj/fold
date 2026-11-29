@@ -37,7 +37,7 @@ func TestMailOn(t *testing.T) {
 		{"the bell alone, to an admin", Bell, admin, false},
 	}
 	for _, c := range cases {
-		if got := MailOn(c.s, c.m); got != c.want {
+		if got := MailOn(c.s, Transactional, c.m); got != c.want {
 			t.Errorf("%s: got %v", c.name, got)
 		}
 	}
@@ -93,64 +93,51 @@ func TestUnsubscribeWorks(t *testing.T) {
 }
 
 // DEC-112, DEC-113: a hard bounce stops every email, sign-in links
-// included; a spam complaint stops optional email only; each says why.
+// included; a spam complaint stops optional email only; R103: the
+// person's own unsubscribe from the broadcast stream stops what goes on it,
+// announcements and reminders, and nothing on the transactional stream.
+// Each says why.
 func TestWhyNoMail(t *testing.T) {
 	bouncing, complained := Mailee{Bouncing: true}, Mailee{Complained: true}
 	both := Mailee{Bouncing: true, Complained: true}
 	off := Mailee{Off: map[Switch]bool{LeaderMessages: true}}
+	stopped := Mailee{BroadcastStopped: true}
 	cases := []struct {
 		name string
 		s    Switch
+		on   Stream
 		m    Mailee
 		want NoMail
 	}{
-		{"always sent", Always, Mailee{}, Sends},
-		{"a switch that is on", LeaderMessages, Mailee{}, Sends},
-		{"a switch that is off", LeaderMessages, off, SwitchedOff},
-		{"not their switch", AdminNotices, Mailee{}, SwitchedOff},
-		{"bouncing: account mail", Always, bouncing, Bouncing},
-		{"bouncing: optional mail", EventUpdates, bouncing, Bouncing},
-		{"bouncing a guest", LeaderMessages, Mailee{Guest: true, Bouncing: true}, Bouncing},
-		{"complained: account mail still goes", Always, complained, Sends},
-		{"complained: announcements stop", LeaderMessages, complained, Complained},
-		{"complained: reminders stop", EventUpdates, complained, Complained},
-		{"complained: admin notices stop", AdminNotices, Mailee{Admin: true, Complained: true}, Complained},
-		{"complained with a switch off", LeaderMessages, Mailee{Complained: true, Off: off.Off}, Complained},
-		{"both: the bounce is the reason", Always, both, Bouncing},
-		{"bouncing with a switch off", LeaderMessages, Mailee{Bouncing: true, Off: off.Off}, Bouncing},
+		{"always sent", Always, Transactional, Mailee{}, Sends},
+		{"a switch that is on", LeaderMessages, Transactional, Mailee{}, Sends},
+		{"a switch that is off", LeaderMessages, Transactional, off, SwitchedOff},
+		{"not their switch", AdminNotices, Transactional, Mailee{}, SwitchedOff},
+		{"bouncing: account mail", Always, Transactional, bouncing, Bouncing},
+		{"bouncing: optional mail", EventUpdates, Transactional, bouncing, Bouncing},
+		{"bouncing a guest", LeaderMessages, Broadcast, Mailee{Guest: true, Bouncing: true}, Bouncing},
+		{"complained: account mail still goes", Always, Transactional, complained, Sends},
+		{"complained: announcements stop", LeaderMessages, Broadcast, complained, Complained},
+		{"complained: reminders stop", EventUpdates, Broadcast, complained, Complained},
+		{"complained: admin notices stop", AdminNotices, Transactional, Mailee{Admin: true, Complained: true}, Complained},
+		{"complained with a switch off", LeaderMessages, Broadcast, Mailee{Complained: true, Off: off.Off}, Complained},
+		{"both: the bounce is the reason", Always, Transactional, both, Bouncing},
+		{"bouncing with a switch off", LeaderMessages, Broadcast, Mailee{Bouncing: true, Off: off.Off}, Bouncing},
+		{"an announcement to someone on the broadcast stream", LeaderMessages, Broadcast, Mailee{}, Sends},
+		{"a reminder to someone on the broadcast stream", EventUpdates, Broadcast, Mailee{}, Sends},
+		{"unsubscribed from the broadcast stream: announcements stop", LeaderMessages, Broadcast, stopped, BroadcastStopped},
+		{"unsubscribed from the broadcast stream: reminders stop", EventUpdates, Broadcast, stopped, BroadcastStopped},
+		{"unsubscribed from the broadcast stream, a guest", EventUpdates, Broadcast, Mailee{Guest: true, BroadcastStopped: true}, BroadcastStopped},
+		{"unsubscribed from the broadcast stream: notices still go", EventUpdates, Transactional, stopped, Sends},
+		{"unsubscribed from the broadcast stream: account mail still goes", Always, Transactional, stopped, Sends},
+		{"unsubscribed from the broadcast stream and complained", LeaderMessages, Broadcast, Mailee{BroadcastStopped: true, Complained: true}, BroadcastStopped},
+		{"unsubscribed from the broadcast stream with the switch off", LeaderMessages, Broadcast, Mailee{BroadcastStopped: true, Off: off.Off}, BroadcastStopped},
+		{"unsubscribed from the broadcast stream and bouncing", LeaderMessages, Broadcast, Mailee{BroadcastStopped: true, Bouncing: true}, Bouncing},
 	}
 	for _, c := range cases {
-		got := WhyNoMail(c.s, c.m)
-		if got != c.want || MailOn(c.s, c.m) != (c.want == Sends) {
+		got := WhyNoMail(c.s, c.on, c.m)
+		if got != c.want || MailOn(c.s, c.on, c.m) != (c.want == Sends) {
 			t.Errorf("%s: got %q", c.name, got)
-		}
-	}
-}
-
-// An unsubscribe through the mail service's own link turns off the kind of
-// the email it came on, when Fold tagged it with one of theirs, and
-// otherwise messages from leaders.
-func TestProviderUnsubscribe(t *testing.T) {
-	cases := []struct {
-		m    Mailee
-		kind Switch
-		want Switch
-	}{
-		{Mailee{}, EventUpdates, EventUpdates},
-		{Mailee{}, LeaderMessages, LeaderMessages},
-		{Mailee{}, GroupUpdates, GroupUpdates},
-		{Mailee{}, Switch(""), LeaderMessages},
-		{Mailee{}, Switch("nonsense"), LeaderMessages},
-		{Mailee{}, Always, LeaderMessages},
-		{Mailee{}, AllOptional, LeaderMessages},
-		{Mailee{}, AdminNotices, LeaderMessages},
-		{Mailee{Admin: true}, AdminNotices, AdminNotices},
-		{Mailee{Guest: true}, GroupUpdates, LeaderMessages},
-		{Mailee{Guest: true}, EventUpdates, EventUpdates},
-	}
-	for _, c := range cases {
-		if got := ProviderUnsubscribe(c.m, c.kind); got != c.want {
-			t.Errorf("%+v %q: got %q", c.m, c.kind, got)
 		}
 	}
 }

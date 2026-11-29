@@ -654,7 +654,7 @@ func TestAuditGETsChangeNothing(t *testing.T) {
 
 func (s *site) bounce(email string) {
 	s.t.Helper()
-	if _, err := s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE email = ?`, email); err != nil {
+	if _, err := s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) SELECT id, 'bounce', 'transactional', email, 0 FROM people WHERE email = ?`, email); err != nil {
 		s.t.Fatal(err)
 	}
 }
