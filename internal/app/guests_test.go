@@ -366,6 +366,11 @@ func TestManageLink(t *testing.T) {
 	}
 	dead := func(path string) resp { return s.browser().get(path) }
 	unknown := dead("/g/" + strings.Repeat("A", 43))
+	// Its words are true however the link died, a restore included, and
+	// whether or not the RSVP still stands.
+	if !strings.Contains(unknown.body, "Ask for a new one from the date&#39;s page") || strings.Contains(unknown.body, "cancelled or the date is over") {
+		t.Errorf("a dead link says %q", between(unknown.body, "<main", "</main>"))
+	}
 	s.browser().rsvp(date, "Zed", "zed@example.org")
 	s.work()
 	for name, got := range map[string]resp{"short": dead("/g/abc"), "a confirm token": dead("/g/" + s.confirmLink("zed@example.org"))} {
