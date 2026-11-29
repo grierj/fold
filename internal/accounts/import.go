@@ -32,14 +32,22 @@ const (
 	// JobImportBatch writes a confirmed import, ImportBatch rows a write;
 	// its ref is the import.
 	JobImportBatch = "import.batch"
+	// JobWelcomeMail emails an imported person their welcome (R92). Its
+	// ref is the link; its secret the token and the groups they joined.
+	JobWelcomeMail = "mail.welcome"
 	// importStuck is how long a confirmed import whose batches never
 	// finished keeps its rows.
 	importStuck = 24 * time.Hour
 )
 
-// ErrNotAdult is a confirm without the admin saying everyone in the file is
-// 18 or older. Nothing is changed.
-var ErrNotAdult = errors.New("accounts: the import was not said to be of adults")
+var (
+	// ErrNotAdult is a confirm without the admin saying everyone in the
+	// file is 18 or older. Nothing is changed.
+	ErrNotAdult = errors.New("accounts: the import was not said to be of adults")
+	// ErrImportCap is a confirm that would take its admin past
+	// policy.ImportsPerDay. Nothing is changed or spent.
+	ErrImportCap = errors.New("accounts: past the day's imports")
+)
 
 // PlannedRow is one row of a preview: as read, and what confirming does
 // with it.
@@ -48,8 +56,8 @@ type PlannedRow struct {
 	Name  string `json:"a"`
 	Email string `json:"e"`
 	Do    string `json:"o"` // a policy.Import outcome
-	// Why is a refused row's problem, or the status of an account left as
-	// it is ("bouncing" for an active one whose email bounces).
+	// Why is a refused row's problem, the status of an account left as it
+	// is, or "bouncing" for an account whose email bounces.
 	Why string `json:"w,omitempty"`
 	// Groups are the groups it joins.
 	Groups []PlannedGroup `json:"g,omitempty"`
@@ -151,8 +159,15 @@ func accountFor(ctx context.Context, q db.Querier, open map[int64]bool, email st
 	if err != nil {
 		return a, err
 	}
-	a.facts.Exists, a.facts.Active = true, a.status == string(people.StatusActive)
-	if !a.facts.Active {
+	a.facts.Exists = true
+	switch people.Status(a.status) {
+	case people.StatusActive:
+		a.facts.Active = true
+	case people.StatusPending:
+		a.facts.Waiting = true
+	case people.StatusGuest:
+		a.facts.Guest = true
+	default:
 		a.groups = nil
 		return a, nil
 	}
@@ -211,14 +226,14 @@ func plan(ctx context.Context, q db.Querier, byName map[string][]PlannedGroup, o
 		return p, err
 	}
 	p.Do, p.Why = policy.ImportOutcome(a.facts), ""
-	switch p.Do {
-	case policy.ImportCreate, policy.ImportJoin:
-		p.Groups = a.groups
-	case policy.ImportLeave:
+	switch {
+	case p.Do == policy.ImportLeave && !a.facts.Bouncing:
 		p.Why = a.status
-		if a.facts.Active {
-			p.Why = "bouncing"
-		}
+	case a.facts.Bouncing:
+		p.Why = "bouncing"
+	}
+	if policy.ImportWelcomes(p.Do) || p.Do == policy.ImportJoin {
+		p.Groups = a.groups
 	}
 	return p, nil
 }
@@ -226,7 +241,7 @@ func plan(ctx context.Context, q db.Querier, byName map[string][]PlannedGroup, o
 // recheck is what a previewed row still does now (ImportSame when it is
 // skipped), and its account as it stands.
 func recheck(ctx context.Context, q db.Querier, open map[int64]bool, r PlannedRow) (string, account, error) {
-	if r.Do != policy.ImportCreate && r.Do != policy.ImportJoin {
+	if !policy.ImportWelcomes(r.Do) && r.Do != policy.ImportJoin {
 		return r.Do, account{}, nil
 	}
 	a, err := accountFor(ctx, q, open, r.Email, r.Groups)
@@ -320,12 +335,15 @@ func ImportPreviewFor(ctx context.Context, q db.Querier, k *keys.Keys, uid strin
 // ConfirmImport is the admin who made a preview, having given their code
 // just now and said everyone in it is 18 or older, importing it. Every row
 // is rechecked against the database as it is now, for the counts the audit
-// keeps; the batches write them.
+// keeps; the batches write them. Spend takes the day's allowance for the
+// people it makes members (policy.ImportsPerDay), last, so a confirm that
+// fails for any other reason spends nothing.
 type ConfirmImport struct {
 	UID   string
 	Adult bool
+	Spend func(n int) bool
 	// Set on success: what the recheck found to do.
-	Created, Joined, Skipped, Refused int
+	Created, Approved, Admitted, Joined, Skipped, Refused int
 }
 
 func (*ConfirmImport) Action() string { return "people.import" }
@@ -361,6 +379,10 @@ func (c *ConfirmImport) Apply(tx *write.Tx) error {
 		switch do {
 		case policy.ImportCreate:
 			c.Created++
+		case policy.ImportApprove:
+			c.Approved++
+		case policy.ImportAdmit:
+			c.Admitted++
 		case policy.ImportJoin:
 			c.Joined++
 		case policy.ImportRefuse:
@@ -374,11 +396,16 @@ func (c *ConfirmImport) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(im.UID)
 	tx.Detail("adults", "yes")
-	tx.Detail("created", strconv.Itoa(c.Created))
-	tx.Detail("joined", strconv.Itoa(c.Joined))
-	tx.Detail("skipped", strconv.Itoa(c.Skipped))
-	tx.Detail("refused", strconv.Itoa(c.Refused))
-	return tx.Enqueue(write.NewJob{Kind: JobImportBatch, Ref: im.ID})
+	for k, n := range map[string]int{"created": c.Created, "approved": c.Approved, "admitted": c.Admitted, "joined": c.Joined, "skipped": c.Skipped, "refused": c.Refused} {
+		tx.Detail(k, strconv.Itoa(n))
+	}
+	if err := tx.Enqueue(write.NewJob{Kind: JobImportBatch, Ref: im.ID}); err != nil {
+		return err
+	}
+	if c.Spend == nil || !c.Spend(c.Created+c.Approved+c.Admitted) {
+		return ErrImportCap
+	}
+	return nil
 }
 
 // importBatch writes a confirmed import's next ImportBatch rows, each
@@ -420,7 +447,7 @@ func (c *importBatch) Apply(tx *write.Tx) error {
 		return err
 	}
 	end := min(im.Done+ImportBatch, len(s.Rows))
-	created, joined, skipped := 0, 0, 0
+	done := map[string]int{}
 	for _, r := range s.Rows[im.Done:end] {
 		do, a, err := recheck(ctx, tx, open, r)
 		if err != nil {
@@ -428,27 +455,27 @@ func (c *importBatch) Apply(tx *write.Tx) error {
 		}
 		switch do {
 		case policy.ImportCreate:
-			err = createImported(tx, admin.ID, r, a.groups)
-			created++
+			a.id, err = createImported(tx, r)
+		case policy.ImportApprove, policy.ImportAdmit:
+			tx.Subject(a.uid)
+			err = makeMember(tx, a.id)
 		case policy.ImportJoin:
 			tx.Subject(a.uid)
-			for _, g := range a.groups {
-				if err = groups.AddDirect(tx, admin.ID, g.ID, a.id); err != nil {
-					break
-				}
-			}
-			joined++
 		default:
-			skipped++
+			do = policy.ImportSame
+		}
+		if err == nil && do != policy.ImportSame {
+			err = joinImported(tx, admin.ID, a.id, a.groups, policy.ImportWelcomes(do))
 		}
 		if err != nil {
 			return err
 		}
+		done[do]++
 	}
 	tx.Detail("rows", fmt.Sprintf("%d-%d", im.Done+1, end))
-	tx.Detail("created", strconv.Itoa(created))
-	tx.Detail("joined", strconv.Itoa(joined))
-	tx.Detail("skipped", strconv.Itoa(skipped))
+	for k, do := range map[string]string{"created": policy.ImportCreate, "approved": policy.ImportApprove, "admitted": policy.ImportAdmit, "joined": policy.ImportJoin, "skipped": policy.ImportSame} {
+		tx.Detail(k, strconv.Itoa(done[do]))
+	}
 	if end == len(s.Rows) {
 		c.Finished = true
 		_, err := tx.Exec(`DELETE FROM imports WHERE id = ?`, im.ID)
@@ -458,26 +485,58 @@ func (c *importBatch) Apply(tx *write.Tx) error {
 	return err
 }
 
-// createImported makes a row's person an active member with a welcome
-// link, and puts them in its groups.
-func createImported(tx *write.Tx, adminID int64, r PlannedRow, into []PlannedGroup) error {
+// createImported makes a row's person an active member.
+func createImported(tx *write.Tx, r PlannedRow) (int64, error) {
 	uid := people.NewUID()
 	res, err := tx.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)`,
 		uid, r.Name, r.Email, tx.Now.Unix(), tx.Now.Unix())
 	if err != nil {
-		return err
+		return 0, err
 	}
-	id, _ := res.LastInsertId()
 	tx.Subject(uid)
-	if _, err := issueLink(tx, id, policy.LinkWelcome); err != nil {
-		return err
-	}
-	for _, g := range into {
-		if err := groups.AddDirect(tx, adminID, g.ID, id); err != nil {
+	return res.LastInsertId()
+}
+
+// makeMember approves a waiting request, or makes a guest a member with
+// their answers (R93). A guest's manage links end: a member manages their
+// answers signed in.
+func makeMember(tx *write.Tx, personID int64) error {
+	for _, q := range []string{
+		`UPDATE people SET status = 'active', requested_at = NULL, updated_at = ?1, version = version + 1 WHERE id = ?2`,
+		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND purpose = 'manage' AND used_at IS NULL AND cancelled_at IS NULL`,
+	} {
+		if _, err := tx.Exec(q, tx.Now.Unix(), personID); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// welcomeJob is what a welcome's job carries.
+type welcomeJob struct {
+	Token  string  `json:"t"`
+	Groups []int64 `json:"g,omitempty"`
+}
+
+// joinImported adds a person to the groups an import found for them, each
+// told at the bell alone, and for someone it made a member queues the one
+// welcome that names those groups (R92).
+func joinImported(tx *write.Tx, adminID, personID int64, into []PlannedGroup, welcome bool) error {
+	var joined []int64
+	for _, g := range into {
+		if err := groups.AddDirect(tx, adminID, g.ID, personID, true); err != nil {
+			return err
+		}
+		joined = append(joined, g.ID)
+	}
+	if !welcome {
+		return nil
+	}
+	_, err := issueLinkWith(tx, personID, policy.LinkWelcome, JobWelcomeMail, func(token string) []byte {
+		b, _ := json.Marshal(welcomeJob{Token: token, Groups: joined})
+		return b
+	})
+	return err
 }
 
 // ImportHandlers are the import's jobs. One job runs every batch, each its

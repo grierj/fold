@@ -35,6 +35,8 @@ var mailing = map[string]mailRule{
 	GroupRejected:    both(policy.GroupUpdates),
 	GroupDeleted:     {going: policy.Always, other: policy.GroupUpdates},
 	MemberAdded:      both(policy.GroupUpdates),
+	// An import's welcome names the groups (R92).
+	MemberImported:   both(policy.Bell),
 	MadeLeader:       both(policy.GroupUpdates),
 	Invited:          both(policy.GroupUpdates),
 	EventOpened:      both(policy.EventUpdates),
@@ -103,6 +105,9 @@ const (
 // queueMail queues a notice's email under switch s, unless the person turned
 // it off or a day's cap is spent; the bell has the notice either way.
 func queueMail(tx *write.Tx, id, person int64, kind string, s policy.Switch) error {
+	if s == policy.Bell {
+		return nil
+	}
 	day := tx.Now.Add(-24 * time.Hour).Unix()
 	var today int
 	if err := tx.QueryRow(`SELECT count(*) FROM notices WHERE person_id = ? AND kind = ? AND created_at > ? AND id <= ?`,

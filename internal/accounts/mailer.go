@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"fold/internal/announce"
@@ -38,6 +39,7 @@ type Mailer struct {
 func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobLinkMail, m.SendLink)
 	r.Handle(JobApprovedMail, m.SendLink)
+	r.Handle(JobWelcomeMail, m.SendWelcome)
 	r.Handle(JobInvitationMail, m.SendInvitation)
 	r.Handle(JobAccountExists, m.toPerson(existsEmail))
 	r.Handle(JobRequestReceived, m.toPerson(receivedEmail))
@@ -203,42 +205,89 @@ func footer(church string) string {
 	return fmt.Sprintf("Sent by %s, powered by %s.", church, brand.Name)
 }
 
+// sentLink is what a link's email needs, read when it is sent.
+type sentLink struct {
+	purpose, to string
+	personID    int64
+	s           settings.Settings
+}
+
+// liveLink reads a link's email inside q; ok is false for one replaced,
+// used, expired or gone, which sends nothing.
+func (m *Mailer) liveLink(ctx context.Context, q *sql.Tx, id int64) (sentLink, bool, error) {
+	var l sentLink
+	var expires int64
+	var used, cancelled sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT l.purpose, l.expires_at, l.used_at, l.cancelled_at, p.email, p.id
+		FROM links l JOIN people p ON p.id = l.person_id WHERE l.id = ?`, id).
+		Scan(&l.purpose, &expires, &used, &cancelled, &l.to, &l.personID)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && (used.Valid || cancelled.Valid || !m.Clock.Now().Before(time.Unix(expires, 0)))) {
+		return l, false, nil
+	}
+	if err != nil {
+		return l, false, err
+	}
+	l.s, err = settings.Load(ctx, q)
+	return l, err == nil, err
+}
+
 // SendLink emails a link (JobLinkMail, JobApprovedMail).
 func (m *Mailer) SendLink(ctx context.Context, j write.Job) error {
 	if j.Secret == nil {
 		return write.Permanent(errors.New("the link's token is gone"))
 	}
-	var purpose, to string
-	var usable bool
-	var s settings.Settings
+	var l sentLink
+	var ok bool
 	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
-		var expires int64
-		var used, cancelled sql.NullInt64
-		err := q.QueryRowContext(ctx, `SELECT l.purpose, l.expires_at, l.used_at, l.cancelled_at, p.email
-			FROM links l JOIN people p ON p.id = l.person_id WHERE l.id = ?`, j.Ref).
-			Scan(&purpose, &expires, &used, &cancelled, &to)
-		if err != nil {
-			return err
-		}
-		usable = !used.Valid && !cancelled.Valid && m.Clock.Now().Before(time.Unix(expires, 0))
-		s, err = settings.Load(ctx, q)
+		var err error
+		l, ok, err = m.liveLink(ctx, q, j.Ref)
 		return err
 	})
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !usable) {
-		return nil // replaced, used or expired: nothing to send
-	}
-	if err != nil {
+	if err != nil || !ok {
 		return err
 	}
-	church, url := s[settings.ChurchName], m.SiteURL+"/l/"+string(j.Secret)
-	e := linkEmail(purpose, church, url)
-	switch {
-	case j.Kind == JobApprovedMail:
+	church, url := l.s[settings.ChurchName], m.SiteURL+"/l/"+string(j.Secret)
+	e := linkEmail(l.purpose, church, url)
+	if j.Kind == JobApprovedMail {
 		e = approvedEmail(church, url, m.SiteURL)
-	case purpose == policy.LinkWelcome:
-		e = welcomeEmail(church, url, m.SiteURL)
 	}
-	return m.sendRequired(ctx, s, to, e)
+	return m.sendRequired(ctx, l.s, l.to, e)
+}
+
+// SendWelcome emails an imported person their one welcome (JobWelcomeMail,
+// R92), naming the groups the import put them in that they are still in.
+func (m *Mailer) SendWelcome(ctx context.Context, j write.Job) error {
+	var w welcomeJob
+	if err := json.Unmarshal(j.Secret, &w); err != nil || !ValidTokenShape(w.Token) {
+		return write.Permanent(errors.New("the welcome's token is gone"))
+	}
+	var l sentLink
+	var ok bool
+	var names []string
+	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
+		var err error
+		if l, ok, err = m.liveLink(ctx, q, j.Ref); err != nil || !ok {
+			return err
+		}
+		for _, id := range w.Groups {
+			var name string
+			err := q.QueryRowContext(ctx, `SELECT g.name FROM groups g JOIN memberships m ON m.group_id = g.id
+				WHERE g.id = ? AND g.status = 'active' AND m.person_id = ? AND m.state = 'active'`, id, l.personID).Scan(&name)
+			if errors.Is(err, sql.ErrNoRows) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			names = append(names, name)
+		}
+		return nil
+	})
+	if err != nil || !ok {
+		return err
+	}
+	church := l.s[settings.ChurchName]
+	return m.sendRequired(ctx, l.s, l.to, welcomeEmail(church, m.SiteURL+"/l/"+w.Token, m.SiteURL, names))
 }
 
 // toPerson is a handler for an email to a person, by id, whatever their
@@ -447,14 +496,24 @@ func approvedEmail(church, url, site string) mail.Email {
 		}}
 }
 
-// welcomeEmail is an imported person's one welcome (R74). It names nobody,
-// so no name typed into a spreadsheet reaches its headers or its words.
-func welcomeEmail(church, url, site string) mail.Email {
+// welcomeEmail is an imported person's one welcome (R74, R92), naming their
+// groups. It names no person, so no name typed into a spreadsheet reaches
+// its headers or its words.
+func welcomeEmail(church, url, site string, groups []string) mail.Email {
+	before := []string{"An administrator at " + church + " made you a member of the site " + church + " uses for its small groups and what's coming up."}
+	if len(groups) > 0 {
+		quoted := make([]string, len(groups))
+		for i, g := range groups {
+			quoted[i] = "\u201c" + g + "\u201d"
+		}
+		list := quoted[len(quoted)-1]
+		if len(quoted) > 1 {
+			list = strings.Join(quoted[:len(quoted)-1], ", ") + " and " + list
+		}
+		before = append(before, "You're in "+list+". If a group isn't for you, you can leave it from its page.")
+	}
 	return mail.Email{Church: church, Subject: "Welcome to " + church, Footer: footer(church),
-		Before: []string{
-			"An administrator at " + church + " made you an account on the site " + church + " uses for its small groups and what's coming up.",
-			"Press the button to sign in.",
-		},
+		Before: append(before, "Press the button to sign in."),
 		Button: &mail.Button{Label: "Sign in", URL: url},
 		After: []string{
 			"The button works once, within 24 hours. After that, ask for a new sign-in link at " + site + "/signin.",

@@ -68,14 +68,15 @@ func (c Add) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(g.UID)
 	tx.Subject(p.UID)
-	return AddDirect(tx, tx.Actor.Person.ID, g.ID, p.ID)
+	return AddDirect(tx, tx.Actor.Person.ID, g.ID, p.ID, false)
 }
 
 // AddDirect is the change an admin's direct add makes, once policy has said
 // yes: the person is an active member, any invitation waiting for them to
 // the group is answered by it, and they are told and can leave (R32). The
-// import makes it too, for the admin who confirmed it.
-func AddDirect(tx *write.Tx, adminID, groupID, personID int64) error {
+// import makes it too, for the admin who confirmed it; then the bell alone
+// tells them, since the welcome email names their groups (R92).
+func AddDirect(tx *write.Tx, adminID, groupID, personID int64, imported bool) error {
 	if err := addMembership(tx, groupID, personID); err != nil {
 		return err
 	}
@@ -83,7 +84,11 @@ func AddDirect(tx *write.Tx, adminID, groupID, personID int64) error {
 		tx.Now.Unix(), groupID, personID); err != nil {
 		return err
 	}
-	return notices.Add(tx, notices.New{PersonID: personID, Kind: notices.MemberAdded, ActorID: adminID, GroupID: groupID})
+	kind := notices.MemberAdded
+	if imported {
+		kind = notices.MemberImported
+	}
+	return notices.Add(tx, notices.New{PersonID: personID, Kind: kind, ActorID: adminID, GroupID: groupID})
 }
 
 // AddMembership makes a person an active member, whatever row they had.

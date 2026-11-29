@@ -15,6 +15,8 @@ const (
 	// AllOptional is "Turn off all optional email". Each switch keeps its
 	// own choice under it.
 	AllOptional Switch = "all"
+	// Bell is a notice the bell alone shows: it is never emailed (R92).
+	Bell Switch = "bell"
 )
 
 // SwitchName is what email and the settings page call each switch.

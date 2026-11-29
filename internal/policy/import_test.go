@@ -14,8 +14,12 @@ func TestImportOutcome(t *testing.T) {
 		{"a new address", ImportAccount{}, ImportCreate},
 		{"an active member with a group to join", ImportAccount{Exists: true, Active: true, NewGroups: 2}, ImportJoin},
 		{"an active member in every group listed", ImportAccount{Exists: true, Active: true}, ImportSame},
-		{"waiting, turned off or a guest", ImportAccount{Exists: true, NewGroups: 1}, ImportLeave},
+		{"turned off", ImportAccount{Exists: true, NewGroups: 1}, ImportLeave},
 		{"an active member whose email bounces", ImportAccount{Exists: true, Active: true, Bouncing: true, NewGroups: 1}, ImportLeave},
+		{"a waiting request", ImportAccount{Exists: true, Waiting: true}, ImportApprove},
+		{"a waiting request whose email bounces", ImportAccount{Exists: true, Waiting: true, Bouncing: true, NewGroups: 1}, ImportApprove},
+		{"a guest", ImportAccount{Exists: true, Guest: true, NewGroups: 1}, ImportAdmit},
+		{"a guest whose email bounces", ImportAccount{Exists: true, Guest: true, Bouncing: true}, ImportAdmit},
 	} {
 		if got := ImportOutcome(c.a); got != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
@@ -40,12 +44,26 @@ func TestImportStillDoes(t *testing.T) {
 		{"turned off since", ImportJoin, ImportAccount{Exists: true, NewGroups: 1}, false},
 		{"started bouncing since", ImportJoin, ImportAccount{Exists: true, Active: true, Bouncing: true, NewGroups: 1}, false},
 		{"gone since", ImportJoin, free, false},
+		{"still waiting", ImportApprove, ImportAccount{Exists: true, Waiting: true}, true},
+		{"approved by hand since: not joined to groups instead", ImportApprove, member, false},
+		{"declined since, and the address free", ImportApprove, free, false},
+		{"still a guest", ImportAdmit, ImportAccount{Exists: true, Guest: true}, true},
+		{"a member by invitation since", ImportAdmit, member, false},
+		{"turned off since", ImportAdmit, ImportAccount{Exists: true}, false},
 		{"left alone stays alone", ImportLeave, ImportAccount{Exists: true, Active: true, NewGroups: 1}, false},
 		{"nothing to change stays so", ImportSame, member, false},
 		{"a refused row never acts", ImportRefuse, free, false},
 	} {
 		if got := ImportStillDoes(c.previewed, c.now); got != c.want {
 			t.Errorf("%s: %v", c.name, got)
+		}
+	}
+}
+
+func TestImportWelcomes(t *testing.T) {
+	for do, want := range map[string]bool{ImportCreate: true, ImportApprove: true, ImportAdmit: true, ImportJoin: false, ImportSame: false, ImportLeave: false, ImportRefuse: false} {
+		if ImportWelcomes(do) != want {
+			t.Errorf("%s: %v", do, !want)
 		}
 	}
 }

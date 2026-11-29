@@ -25,6 +25,7 @@ const (
 	GroupRejected    = "group.rejected"    // to the group's leaders
 	GroupDeleted     = "group.deleted"     // to the group's members
 	MemberAdded      = "member.added"      // to the person a leader added (P6)
+	MemberImported   = "member.imported"   // to the person an import added to a group: the bell alone (R92)
 	MadeLeader       = "member.leader"     // to the person made a leader
 	Invited          = "member.invited"    // to the person invited; actor: who invited; group, if any
 	EventOpened      = "event.opened"      // to a group's other leaders and the admins; actor; event, and date if one date
@@ -322,7 +323,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return n, true, nil
 	case GroupRequested, GroupApproved, GroupRejected, GroupDeleted:
 		return wordGroup(ctx, q, r, x, n)
-	case MemberAdded, MadeLeader, Invited:
+	case MemberAdded, MemberImported, MadeLeader, Invited:
 		return wordMember(ctx, q, r, x, n)
 	case EventOpened, HostNamed:
 		return wordEvent(ctx, q, r, x, n)
@@ -720,7 +721,7 @@ func wordMember(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 	}
 	n.Href = "/groups/" + uid
 	switch x.kind {
-	case MemberAdded:
+	case MemberAdded, MemberImported:
 		n.Text, n.Subject = who+" added you to "+quoted+". If it isn't for you, you can leave it from its page.", "You were added to a group"
 	case MadeLeader:
 		n.Text, n.Subject = who+" made you a leader of "+quoted+".", "You're a group leader"
