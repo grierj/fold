@@ -353,9 +353,9 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 	return n, false, nil
 }
 
-// subject reads the person a notice is about: their admin page, and their
-// name, which is "a former member" once they are erased (R82), and their
-// page then the list of people.
+// subject reads the person a notice is about: the way to their admin page
+// and their name, or once they are erased the list of people and "a former
+// member" (R82).
 func subject(ctx context.Context, q db.Querier, x row) (page, name string, err error) {
 	var uid string
 	err = q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
@@ -393,9 +393,9 @@ func wordErased(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 	n.Href, n.Subject = "/admin/people", "A person's account was deleted"
 	switch {
 	case x.actorID == x.subjectID:
-		n.Subject, n.Text = "An administrator deleted their account", "An administrator deleted their own account, and everything the site had about them with it."
+		n.Subject, n.Text = "An administrator deleted their account", "An administrator deleted their own account. Their name, email, groups and RSVPs are gone from the site."
 	default:
-		n.Text = actor(ctx, q, r, x) + " deleted a person's account, and everything the site had about them with it: their name, email, groups and RSVPs."
+		n.Text = actor(ctx, q, r, x) + " deleted a person's account. Their name, email, groups and RSVPs are gone from the site."
 	}
 	return n, r.Admin, nil
 }
