@@ -17,6 +17,7 @@ import (
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/settings"
 	"fold/internal/write"
 )
 
@@ -28,6 +29,12 @@ import (
 // ErrStaleSignIn is a member deleting their own account from a session
 // signed in longer ago than policy.FreshCodeFor. Nothing is changed.
 var ErrStaleSignIn = errors.New("accounts: sign in again to delete the account")
+
+// JobErasedMail is the one last email to someone an admin deleted (R95).
+// The erasure queues it after cancelling their other mail, with the address
+// sealed in its secret, which goes when the job ends; its ref is the
+// tombstone.
+const JobErasedMail = "mail.erased"
 
 // step is one statement of an erasure: the audit row's name for what it
 // counts (a few steps share one, since a row holds few details), the
@@ -61,6 +68,8 @@ var inventory = []step{
 	// Every preview not yet confirmed: any may hold them, and each lasts an
 	// hour. A confirmed one deletes itself as its batches finish.
 	{"imports", "imports.person_id imports.sealed", `DELETE FROM imports WHERE confirmed_at IS NULL`},
+	// The church's own addresses, where one was theirs; admins are told.
+	{"settings", "", `UPDATE settings SET value = '', updated_at = ?2 WHERE key IN ('` + settings.ReplyTo + `', '` + settings.OfficeEmail + `') AND lower(value) = ?3`},
 }
 
 // tombstone is the person's own row as erasure leaves it, which the
@@ -79,7 +88,7 @@ var kept = map[string]string{
 	"dates.open_reason":  "about the date, not a person (DEC-28, R31)",
 	"dates.cancelled_by": "who cancelled it as a kind, series or person, never an id",
 	"jobs.last_error":    "addresses are scrubbed before it is stored",
-	"settings":           "the church's, not a person's",
+	"settings":           "the church's; Reply-To or the office email, when it was their address, is cleared above",
 	"mail_reports":       "the mail service's record ids, never an address",
 }
 
@@ -162,6 +171,10 @@ func (c Erase) Apply(tx *write.Tx) error {
 			return err
 		}
 	}
+	var bouncing bool // read while the stop still matches their address
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = ? AND kind = 'bounce')`, target.ID).Scan(&bouncing); err != nil {
+		return err
+	}
 	counts, err := erase(tx, target)
 	if err != nil {
 		return err
@@ -172,9 +185,21 @@ func (c Erase) Apply(tx *write.Tx) error {
 			tx.Detail(k, strconv.FormatInt(n, 10))
 		}
 	}
+	if counts["settings"] > 0 {
+		if err := notices.ToAdmins(tx, notices.New{Kind: notices.SettingCleared}); err != nil {
+			return err
+		}
+	}
 	if c.again {
 		return nil
 	}
+	if !self && !bouncing {
+		if err := tx.Enqueue(write.NewJob{Kind: JobErasedMail, Ref: target.ID, Secret: []byte(target.Email)}); err != nil {
+			return err
+		}
+	}
+	// Nobody is told of a member deleting their own account (R96); an
+	// admin leaving is an admin removed.
 	if !self || target.IsAdmin {
 		n := notices.New{Kind: notices.PersonErased, ActorID: tx.Actor.Person.ID, SubjectID: target.ID}
 		if err := notices.ToAdmins(tx, n); err != nil {

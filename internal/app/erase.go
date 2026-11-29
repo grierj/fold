@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"fold/internal/accounts"
+	"fold/internal/backup"
 	"fold/internal/groups"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -19,11 +21,12 @@ import (
 const deletePath = "/profile/delete"
 
 type deleteView struct {
-	Done    bool
-	Blocked *Notice     // what must happen first
-	Code    *LinkButton // an admin gives their code again first
-	SignIn  string      // a member signs in again first, by a link to this address
-	Name    Field
+	Done     bool
+	KeptDays int         // how long a nightly backup still holds them (R97)
+	Blocked  *Notice     // what must happen first
+	Code     *LinkButton // an admin gives their code again first
+	SignIn   string      // a member signs in again first, by a link to this address
+	Name     Field
 }
 
 func (a *App) getDeleteAccount(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +49,7 @@ func (a *App) showDeleteAccount(w http.ResponseWriter, r *http.Request, status i
 		return
 	}
 	s, now := f.session, a.clock.Now()
-	v := deleteView{Name: Field{ID: "confirm-name", Name: "name", Label: "Type your name to confirm", Value: typed, Error: problem,
+	v := deleteView{KeptDays: backup.Keep, Name: Field{ID: "confirm-name", Name: "name", Label: "Type your name to confirm", Value: typed, Error: problem,
 		Hint: "As it shows on your profile: " + s.Person.Name + ".", MaxLength: maxName, Autocomplete: "off", Autofocus: problem != ""}}
 	switch {
 	case len(sole) > 0:
@@ -112,7 +115,7 @@ func (a *App) eraseRole(r *http.Request, f pageFacts, p people.Person, soleLeade
 	text := "Deleting them erases their name, email, groups, RSVPs, attendance and sign-ins from the site, and can't be undone."
 	switch {
 	case p.IsAdmin:
-		return eraseRole{Text: "They're an administrator. Remove them as one first, which tells them; then they can be deleted."}
+		return eraseRole{Text: "They're an administrator. Remove them as one first, which tells them; then they can be deleted."} // R94
 	case soleLeader:
 		return eraseRole{Text: "They're the only leader of a group, so they can't be deleted yet. Choose who leads it next as you turn their account off, or make someone else a leader on the group's members page."}
 	case !policy.FreshCode(f.session.CodeAt, a.clock.Now()):
@@ -120,7 +123,8 @@ func (a *App) eraseRole(r *http.Request, f pageFacts, p people.Person, soleLeade
 	}
 	return eraseRole{Text: text, Dialog: &Dialog{ID: "erase", OpenLabel: label, OpenKind: "danger-outline", Title: "Delete " + p.Name + "?",
 		Text: "Their name, email, groups, RSVPs, attendance and sign-ins are erased, and this can't be undone. Announcements they wrote stay, from “a former member”, " +
-			"and what they sent stays in the church's sealed record. Every administrator is told. Putting the whole server back from a copy of its disk made before now would bring them back; the site's own backups would not.",
+			"and what they sent stays in the church's sealed record. They get one last email saying so, and every administrator is told. Copies kept for recovery hold their details for up to " +
+			strconv.Itoa(backup.Keep) + " days, and are never used to bring their account back. Only putting the whole server back from a copy of its disk made before now would.",
 		CancelLabel: "Keep them", ConfirmLabel: label, ConfirmKind: "danger", Action: "/admin/people/" + p.UID + "/delete", CSRF: a.csrfToken(r)}}
 }
 
@@ -160,4 +164,3 @@ func (a *App) afterSignIn(w http.ResponseWriter, r *http.Request) string {
 	a.setCookie(w, "next", "", -1)
 	return deletePath
 }
-

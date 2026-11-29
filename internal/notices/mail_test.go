@@ -52,6 +52,8 @@ var planned = map[string][2]policy.Switch{
 	ExportStopped:       {policy.Bell, policy.Bell},
 	ExportDownloaded:    {policy.Always, policy.Always}, // R83
 	PersonErased:        {policy.Always, policy.Always}, // slice 4, milestone 6: every admin is told
+	AdminMadeFromServer: {policy.Always, policy.Always}, // fold make-admin
+	SettingCleared:      {policy.Bell, policy.Bell},
 }
 
 // selfAlways are the kinds always sent to the person they are about.

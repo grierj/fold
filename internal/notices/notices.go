@@ -79,6 +79,12 @@ const (
 	// To every admin: an admin deleted someone's account, or an admin
 	// their own (R76, DEC-144); actor; subject, now a tombstone.
 	PersonErased = "admin.person_erased"
+	// To every admin: the church's office email or where replies go was the
+	// address of someone erased, and was cleared.
+	SettingCleared = "admin.setting_cleared"
+	// To every admin, the person it is about among them: made an admin
+	// from the server (fold make-admin); subject.
+	AdminMadeFromServer = "admin.made_server"
 )
 
 // New is one notice to add inside a command.
@@ -341,7 +347,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordSignedUp(ctx, q, r, x, n)
 	case AnnouncementRefused:
 		return wordRefused(ctx, q, r, x, n)
-	case AdminMade, AdminRemoved, EmailChangeStarted:
+	case AdminMade, AdminRemoved, EmailChangeStarted, AdminMadeFromServer:
 		return wordAdmin(ctx, q, r, x, n)
 	case SecondFactorReset, RecoveryCodeUsed, AuthenticatorSetUp, CodeEntryLocked:
 		return wordSecondFactor(ctx, q, r, x, n)
@@ -349,6 +355,10 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordExport(ctx, q, r, x, n)
 	case PersonErased:
 		return wordErased(ctx, q, r, x, n)
+	case SettingCleared:
+		n.Href, n.Subject = "/admin/settings", "An address in the church's settings was cleared"
+		n.Text = "The office email, or where replies go, was the address of someone whose account was deleted, so it was cleared. Give it a new address under Admin, Settings."
+		return n, r.Admin, nil
 	}
 	return n, false, nil
 }
@@ -434,6 +444,10 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 		return n, true, nil
 	}
 	switch {
+	case self && x.kind == AdminMadeFromServer:
+		n.Text, n.Subject, n.Href = "You were made an administrator from the server.", "You're an administrator now", "/admin/requests"
+	case x.kind == AdminMadeFromServer:
+		n.Text, n.Subject, n.Href = sentence(name)+" was made an administrator from the server.", "A new administrator", page
 	case self && made:
 		n.Text, n.Subject, n.Href = who+" made you an administrator.", "You're an administrator now", "/admin/requests"
 	case self && who == "You":

@@ -74,6 +74,9 @@ var mailing = map[string]mailRule{
 	ExportDownloaded: both(policy.Always),
 	// Every admin hears of an account deleted, whatever their switches.
 	PersonErased: both(policy.Always),
+	// An admin made from the server: every admin, whatever their switches.
+	AdminMadeFromServer: both(policy.Always),
+	SettingCleared:      both(policy.Bell),
 }
 
 // MailSwitch is the switch a notice's email follows.

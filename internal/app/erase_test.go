@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"fold/internal/backup"
 	"fold/internal/events"
 	"fold/internal/groups"
+	"fold/internal/settings"
 	"fold/internal/write"
 )
 
@@ -40,7 +42,8 @@ func TestDeleteYourOwnAccount(t *testing.T) {
 		t.Fatal("the profile has no way to delete the account")
 	}
 	r := sam.get("/profile/delete")
-	for _, want := range []string{"What goes", "What stays", "a former member", "sealed record", "copy of its disk", `action="/profile/delete"`} {
+	kept := "for up to " + strconv.Itoa(backup.Keep) + " days, and are never used to bring your account back" // R97
+	for _, want := range []string{"What goes", "What stays", "a former member", "sealed record", kept, "copy of its disk", `action="/profile/delete"`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("the delete page lacks %q", want)
 		}
@@ -99,7 +102,10 @@ func TestDeleteYourOwnAccount(t *testing.T) {
 		t.Errorf("their admin page: %d", r.status)
 	}
 	if n := s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'admin.person_erased'`); n != 0 {
-		t.Error("a member deleting their own account told the admins")
+		t.Error("a member deleting their own account told the admins") // R96
+	}
+	if s.mailsTo("sam@example.org", "was deleted") != 0 || s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ?`, accounts.JobErasedMail) != 0 {
+		t.Error("deleting your own account sent an email") // R95: the page is enough
 	}
 }
 
@@ -122,12 +128,15 @@ func TestAnAdminDeletesSomeone(t *testing.T) {
 	s.Writer.Exec(`UPDATE memberships SET role = 'leader' WHERE person_id = (SELECT id FROM people WHERE uid = ?)`, ann)
 	s.Writer.Exec(`INSERT INTO messages (uid, author_id, audience, group_id, subject, body, state, send_at, sent_at, created_at, updated_at)
 		SELECT 'annsnote', p.id, 'group', g.id, 'Snacks', 'Bring cookies.', 'sent', 0, 0, 0, 0 FROM people p, groups g WHERE p.uid = ? AND g.uid = ?`, ann, group)
+	for _, key := range []string{settings.ReplyTo, settings.OfficeEmail} {
+		s.Writer.Exec(`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, 'Ann@example.org', 0)`, key)
+	}
 	exports := filepath.Join(s.Dir, "exports")
 	os.MkdirAll(exports, 0o700)
 	os.WriteFile(filepath.Join(exports, "someone-123.sealed"), []byte("x"), 0o600)
 
 	page := "/admin/people/" + ann
-	if r := admin.get(page); !strings.Contains(r.body, `id="erase"`) || !strings.Contains(r.body, "own backups would not") {
+	if r := admin.get(page); !strings.Contains(r.body, `id="erase"`) || !strings.Contains(r.body, "for up to "+strconv.Itoa(backup.Keep)+" days") {
 		t.Fatal("no delete dialog")
 	}
 	s.Clock.Advance(11 * time.Minute)
@@ -153,7 +162,22 @@ func TestAnAdminDeletesSomeone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(exports, "someone-123.sealed")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("the church's data waiting was kept")
 	}
+	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ? AND secret IS NOT NULL AND instr(secret, 'ann@') = 0`, accounts.JobErasedMail) != 1 {
+		t.Fatal("no last email queued, its address sealed")
+	}
 	s.work()
+	if m, ok := s.outbox.LatestTo("ann@example.org"); !ok || !strings.Contains(m.Text, "Your account at Cloverdale Church of God was deleted by an admin.") {
+		t.Errorf("the last email (R95): %+v", m)
+	}
+	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ? AND state = 'done' AND secret IS NULL`, accounts.JobErasedMail) != 1 {
+		t.Error("the address stayed in the job after it was sent")
+	}
+	if s.setting(settings.ReplyTo) != "" || s.setting(settings.OfficeEmail) != "" {
+		t.Error("the church's settings kept their address")
+	}
+	if r := admin.get("/notices"); !strings.Contains(r.body, "Give it a new address under Admin, Settings") {
+		t.Error("the admins weren't told the settings need a new address")
+	}
 	if s.mailsTo(ivy, "A person's account was deleted") != 1 {
 		t.Error("Ivy, with admin email off, was not emailed")
 	}
@@ -201,9 +225,13 @@ func TestEveryCommandRefusesATombstone(t *testing.T) {
 	s := newSite(t)
 	pat, mel, _, group := studyGroup(t, s)
 	ann := personUID(s, "ann@example.org")
+	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE uid = ?`, ann)
 	pat.post("/admin/people/"+ann, "/admin/people/"+ann+"/delete", nil)
 	if !s.erased(ann) {
 		t.Fatal("not erased")
+	}
+	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ?`, accounts.JobErasedMail) != 0 {
+		t.Error("a last email was queued to a bouncing address") // R95
 	}
 	s.Writer.Exec(`INSERT INTO events (uid, title, visibility, zone, starts_local, minutes, repeat, created_at, updated_at)
 		VALUES ('churchwide', 'Picnic', 'church', 'America/Boise', '2026-12-05T12:00', 60, 'once', 0, 0)`)

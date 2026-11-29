@@ -17,6 +17,8 @@ import (
 var notAboutOnePerson = map[string]bool{
 	"backup.nightly": true, "audit.check": true, "audit.monthly": true, "notices.cleanup": true, "invitations.cleanup": true,
 	"guests.cleanup": true, "announce.batch": true, "import.batch": true, "remind.sweep": true, "remind.batch": true, "events.extend": true,
+	// R95: the erasure itself queues this one, after cancelling the rest.
+	accounts.JobErasedMail: true,
 }
 
 // Every kind of job is either cancelled when the person it is for is

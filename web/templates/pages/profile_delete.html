@@ -15,7 +15,7 @@
     <li>Groups and events you started stay, for the church.</li>
     <li>What you sent through the site stays in the church's sealed record. It's opened only by a formal request, and every administrator is told when one is made.</li>
   </ul>
-  <p class="mt-4 text-text-muted">If the church ever put its whole server back from a copy of its disk made before today, your account would come back with it. Putting back the site's own backups doesn't bring it back.</p>
+  <p class="mt-4 text-text-muted">Copies kept for recovery hold your details for up to {{.Data.KeptDays}} days, and are never used to bring your account back. Only if the church put its whole server back from a copy of its disk made before today would your account come back with it.</p>
   <div class="mt-6">
   {{with .Data.Blocked}}{{template "notice" .}}
   {{else}}{{with .Data.Code}}
