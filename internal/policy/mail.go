@@ -24,6 +24,16 @@ var SwitchName = map[Switch]string{
 	GroupUpdates: "group updates", EventUpdates: "event updates", LeaderMessages: "messages from leaders", AdminNotices: "admin notices",
 }
 
+// Stream is the mail service's stream an email goes on (R67):
+// announcements and reminders on the broadcast stream, the rest on the
+// transactional one.
+type Stream bool
+
+const (
+	Transactional Stream = false
+	Broadcast     Stream = true
+)
+
 // Mailee is a person as the email choices see them.
 type Mailee struct {
 	Guest, Admin bool
@@ -31,6 +41,9 @@ type Mailee struct {
 	// Bouncing and Complained are a hard bounce and a spam complaint about
 	// the address they have now (DEC-112, DEC-113), until an admin clears it.
 	Bouncing, Complained bool
+	// BroadcastStopped is their own unsubscribe from the broadcast stream,
+	// in their email app (R103), until they turn it back on.
+	BroadcastStopped bool
 }
 
 // Switches are the kinds a person can turn off, in the settings page's
@@ -54,17 +67,24 @@ const (
 	SwitchedOff NoMail = "off" // their switch, or all optional email, is off; or s is not theirs
 	Bouncing    NoMail = "bouncing"
 	Complained  NoMail = "complained"
+	// BroadcastStopped: they unsubscribed from announcements and reminders
+	// in their email app (R103).
+	BroadcastStopped NoMail = "broadcast"
 )
 
-// WhyNoMail decides whether Fold may email m under s now, and says why
-// not: nothing goes to an address that hard bounced, not even a sign-in
-// link (DEC-112); only always-sent email goes to one that marked our email
-// as spam (DEC-113); and optional email goes only under a switch of theirs
-// that is on. Every sender asks it, through MailOn, when the email goes.
-func WhyNoMail(s Switch, m Mailee) NoMail {
+// WhyNoMail decides whether Fold may email m under s, on the stream on,
+// now, and says why not: nothing goes to an address that hard bounced, not
+// even a sign-in link (DEC-112); nothing goes on the broadcast stream to
+// someone who unsubscribed from it (R103); only always-sent email goes to
+// one that marked our email as spam (DEC-113); and optional email goes only
+// under a switch of theirs that is on. Every sender asks it, through
+// MailOn, when the email goes.
+func WhyNoMail(s Switch, on Stream, m Mailee) NoMail {
 	switch {
 	case m.Bouncing:
 		return Bouncing
+	case on == Broadcast && m.BroadcastStopped:
+		return BroadcastStopped
 	case s == Always:
 		return Sends
 	case m.Complained:
@@ -75,8 +95,8 @@ func WhyNoMail(s Switch, m Mailee) NoMail {
 	return Sends
 }
 
-// MailOn: an email under s goes to m now (WhyNoMail).
-func MailOn(s Switch, m Mailee) bool { return WhyNoMail(s, m) == Sends }
+// MailOn: an email under s, on the stream on, goes to m now (WhyNoMail).
+func MailOn(s Switch, on Stream, m Mailee) bool { return WhyNoMail(s, on, m) == Sends }
 
 // MayChoose: a person sets one of their own switches, or all optional
 // email, on or off.

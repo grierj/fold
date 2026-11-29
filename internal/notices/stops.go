@@ -30,21 +30,21 @@ const (
 // the mail service goes on sending one again.
 const ReportLife = 30 * 24 * time.Hour
 
-// MayEmail asks policy whether Fold may email an address now, under s: as
-// the person whose address it is, their choices and stops; or, for an
-// address that is nobody's, as anyone new. Every sender asks it as the
-// email goes.
-func MayEmail(ctx context.Context, q db.Querier, address string, s policy.Switch) (bool, error) {
+// MayEmail asks policy whether Fold may email an address now, under s on
+// the stream on: as the person whose address it is, their choices and
+// stops; or, for an address that is nobody's, as anyone new. Every sender
+// asks it as the email goes.
+func MayEmail(ctx context.Context, q db.Querier, address string, s policy.Switch, on policy.Stream) (bool, error) {
 	var id int64
 	err := q.QueryRowContext(ctx, `SELECT id FROM people WHERE email = ?`, strings.ToLower(address)).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
-		return policy.MailOn(s, policy.Mailee{}), nil
+		return policy.MailOn(s, on, policy.Mailee{}), nil
 	}
 	if err != nil {
 		return false, err
 	}
 	m, err := MaileeOf(ctx, q, id)
-	return err == nil && policy.MailOn(s, m), err
+	return err == nil && policy.MailOn(s, on, m), err
 }
 
 // Stops is when each stop in force on a person began; zero is none.

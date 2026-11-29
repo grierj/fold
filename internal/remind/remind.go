@@ -237,7 +237,7 @@ func (c batch) Apply(tx *write.Tx) error {
 // updates off or spent the day's optional email, and says the row's state.
 func queue(tx *write.Tx, dateID, id, person int64) (string, error) {
 	m, err := notices.MaileeOf(tx.Context(), tx, person)
-	if err != nil || !policy.MailOn(policy.EventUpdates, m) {
+	if err != nil || !policy.MailOn(policy.EventUpdates, policy.Broadcast, m) {
 		return "off", err
 	}
 	if n, err := notices.OptionalToday(tx, person); err != nil || n >= notices.OptionalPerDay {

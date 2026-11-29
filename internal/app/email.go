@@ -54,7 +54,7 @@ var stoppedLines = map[policy.NoMail]string{
 
 func choicesOf(m policy.Mailee, status, problem string) choicesView {
 	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem,
-		Stopped: stoppedLines[policy.WhyNoMail(policy.LeaderMessages, m)]}
+		Stopped: stoppedLines[policy.WhyNoMail(policy.EventUpdates, policy.Transactional, m)]}
 	for _, s := range m.Switches() {
 		on := !m.Off[s]
 		name := policy.SwitchName[s]

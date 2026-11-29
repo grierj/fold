@@ -139,7 +139,7 @@ func queueMail(tx *write.Tx, id, person int64, kind string, s policy.Switch) err
 		return nil
 	}
 	m, err := MaileeOf(tx.Context(), tx, person)
-	if err != nil || !policy.MailOn(s, m) {
+	if err != nil || !policy.MailOn(s, policy.Transactional, m) {
 		return err
 	}
 	job, limit := write.NewJob{Kind: JobOptionalMail, Ref: id}, OptionalPerDay
@@ -193,8 +193,9 @@ func MaileeOf(ctx context.Context, q db.Querier, personID int64) (policy.Mailee,
 	var off string
 	err := q.QueryRowContext(ctx, `SELECT p.status = 'guest', p.is_admin, coalesce((SELECT group_concat(kind) FROM mail_off WHERE person_id = p.id), ''),
 		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'bounce'),
-		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'complaint')
-		FROM people p WHERE p.id = ?`, personID).Scan(&m.Guest, &m.Admin, &off, &m.Bouncing, &m.Complained)
+		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'complaint'),
+		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'broadcast')
+		FROM people p WHERE p.id = ?`, personID).Scan(&m.Guest, &m.Admin, &off, &m.Bouncing, &m.Complained, &m.BroadcastStopped)
 	if err != nil {
 		return m, err
 	}
@@ -252,9 +253,10 @@ func LookUpOptOut(ctx context.Context, q db.Querier, token string, now time.Time
 }
 
 // OptionalFor is the switch an optional email's link turns off, read when
-// the email is sent, and whether it should still go: not once its person
-// turned that switch off since, or the link is gone with their account.
-func OptionalFor(ctx context.Context, q db.Querier, token string) (policy.Switch, bool, error) {
+// the email is sent, and whether it should still go on the stream on: not
+// once its person turned that switch off since, or the link is gone with
+// their account.
+func OptionalFor(ctx context.Context, q db.Querier, token string, on policy.Stream) (policy.Switch, bool, error) {
 	var s policy.Switch
 	var person int64
 	err := q.QueryRowContext(ctx, `SELECT kind, person_id FROM unsubscribes WHERE token_hash = ?`, keys.TokenHash(token)).Scan(&s, &person)
@@ -265,7 +267,7 @@ func OptionalFor(ctx context.Context, q db.Querier, token string) (policy.Switch
 		return s, false, err
 	}
 	m, err := MaileeOf(ctx, q, person)
-	return s, err == nil && policy.MailOn(s, m), err
+	return s, err == nil && policy.MailOn(s, on, m), err
 }
 
 // ForgetUnsubscribe deletes the link of an optional email that will not

@@ -36,7 +36,7 @@ func (m *Mailer) SendReminder(ctx context.Context, j write.Job) error {
 		if r, goes, err = remind.ForMail(ctx, q, j.Ref, now); err != nil || !goes {
 			return err
 		}
-		if sw, goes, err = notices.OptionalFor(ctx, q, sec.Unsubscribe); err != nil || !goes {
+		if sw, goes, err = notices.OptionalFor(ctx, q, sec.Unsubscribe, policy.Broadcast); err != nil || !goes {
 			return err
 		}
 		s, err = settings.Load(ctx, q)

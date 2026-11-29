@@ -193,7 +193,7 @@ func (j *Jobs) tellAdmins(ctx context.Context, subject string, paras []string) e
 		}
 		// Not to an address that hard bounced (DEC-112).
 		for _, e := range all {
-			may, err := notices.MayEmail(ctx, q, e, policy.Always)
+			may, err := notices.MayEmail(ctx, q, e, policy.Always, policy.Transactional)
 			if err != nil {
 				return err
 			}

@@ -486,6 +486,8 @@ func offReasons(off int, why map[policy.NoMail]int) string {
 		{policy.SwitchedOff, "They turned off messages from leaders.", "turned off messages from leaders", "turned off messages from leaders"},
 		{policy.Bouncing, "Their email bounces.", "has an address that bounces", "have addresses that bounce"},
 		{policy.Complained, "They marked our email as spam.", "marked our email as spam", "marked our email as spam"},
+		{policy.BroadcastStopped, "They unsubscribed from announcements and reminders through their email app.",
+			"unsubscribed from announcements and reminders through their email app", "unsubscribed from announcements and reminders through their email app"},
 	} {
 		switch n := why[r.why]; {
 		case n == off:
