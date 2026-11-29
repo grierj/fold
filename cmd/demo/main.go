@@ -134,9 +134,8 @@ func (s *seeder) build() {
 		s.run("", r)
 		s.signedIn(e, r.SessionToken)
 	}
-	if s.err == nil {
-		s.err = s.o.Exec.Run(s.ctx, write.System(), makeAdmin{email(secondAdmin)})
-	}
+	s.run(adminEmail, accounts.MakeAdmin{PersonUID: s.person(email(secondAdmin)).UID})
+	s.run(adminEmail, settings.SaveChurch{Name: church, Zone: churchZone, Office: "office@example.org"})
 	for _, name := range requestedPeople {
 		e := email(name)
 		s.run("", accounts.RequestAccount{Name: name, Email: e})
@@ -385,22 +384,6 @@ func email(name string) string {
 		return -1
 	}, strings.ToLower(name))
 	return local + "@example.org"
-}
-
-// makeAdmin makes a second admin. Fold has no command for that yet, so the
-// demo brings its own, through the same door and into the audit log.
-type makeAdmin struct{ email string }
-
-func (makeAdmin) Action() string { return "demo.make_admin" }
-
-func (c makeAdmin) Apply(tx *write.Tx) error {
-	p, err := people.ByEmail(tx.Context(), tx, c.email)
-	if err != nil {
-		return err
-	}
-	tx.Subject(p.UID)
-	_, err = tx.Exec(`UPDATE people SET is_admin = 1, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), p.ID)
-	return err
 }
 
 func groupNamed(name string) group {

@@ -92,6 +92,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /admin/people/{uid}", http.HandlerFunc(a.getAdminPerson))
 	mux.Handle("POST /admin/people/{uid}/disable", http.HandlerFunc(a.postDisable))
 	mux.Handle("POST /admin/people/{uid}/enable", http.HandlerFunc(a.postEnable))
+	mux.Handle("POST /admin/people/{uid}/admin/make", a.postAdminRole(true))
+	mux.Handle("POST /admin/people/{uid}/admin/remove", a.postAdminRole(false))
 
 	mux.Handle("GET /profile", http.HandlerFunc(a.getProfile))
 	mux.Handle("POST /profile/name", http.HandlerFunc(a.postProfileName))

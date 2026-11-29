@@ -14,7 +14,13 @@ import (
 // their email (P5).
 
 func (a *App) profileData(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool) any {
-	return a.profileDataWith(r, f, name, version, nameErr, conflict, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")])
+	return a.profileDataWith(r, f, name, version, nameErr, conflict, profileStatuses[r.URL.Query().Get("done")])
+}
+
+// profileStatuses are the profile's status lines, by its done= value.
+var profileStatuses = map[string]string{
+	"saved":     "Saved.",
+	"not-admin": "Saved. You're no longer an administrator.",
 }
 
 func (a *App) profileDataWith(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool, status string) any {
@@ -69,7 +75,7 @@ func (a *App) getProfile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	d := a.profileView(r, f, f.session.Person.Name, f.session.Person.Version, "", false, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")], "", "")
+	d := a.profileView(r, f, f.session.Person.Name, f.session.Person.Version, "", false, profileStatuses[r.URL.Query().Get("done")], "", "")
 	d.Feed.Status = feedStatuses[r.URL.Query().Get("done")]
 	f.Data = d
 	a.render(w, r, http.StatusOK, "profile", "", f.page)

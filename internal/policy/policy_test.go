@@ -90,7 +90,7 @@ func TestLinkActsWhenOpened(t *testing.T) {
 		{false, true, false}, // used or expired
 		{false, false, false},
 	} {
-		if got := LinkActsWhenOpened(c.usable, c.same); got != c.want {
+		if got := LinkActsWhenOpened("signin", c.usable, c.same); got != c.want {
 			t.Errorf("LinkActsWhenOpened(%v, %v) = %v", c.usable, c.same, got)
 		}
 	}

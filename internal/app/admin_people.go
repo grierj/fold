@@ -12,6 +12,7 @@ import (
 	"fold/internal/groups"
 	"fold/internal/notices"
 	"fold/internal/people"
+	"fold/internal/policy"
 	"fold/internal/write"
 )
 
@@ -86,6 +87,7 @@ func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int
 	var mine []groups.Listed
 	var succession []successorChoice
 	var stops notices.Stops
+	var otherAdmins int
 	found, guest := false, false
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var id int64
@@ -105,6 +107,9 @@ func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int
 			return err
 		}
 		if stops, err = notices.StopsOf(r.Context(), q, p.ID); err != nil {
+			return err
+		}
+		if err := q.QueryRowContext(r.Context(), `SELECT count(*) FROM people WHERE is_admin = 1 AND status = 'active' AND id <> ?`, p.ID).Scan(&otherAdmins); err != nil {
 			return err
 		}
 		sole, err := accounts.SoleLed(r.Context(), q, p.ID)
@@ -151,15 +156,18 @@ func (a *App) showAdminPerson(w http.ResponseWriter, r *http.Request, status int
 		Groups     []groupItem
 		Succession []successorChoice
 		Stops      []stopView // a bounce or a spam complaint (DEC-112, DEC-113)
+		Admin      adminRole
 		Self       bool
 		Guest      bool // a guest, or one turned off (R48)
 		Message    string
 		Status     string
-	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), self, guest, msg, map[string]string{
+	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), self, guest, msg, map[string]string{
 		"disabled":                         "Disabled. They've been signed out and can't sign in until you turn their account on again. Any seats they held went to the next people waiting.",
 		"enabled":                          "Turned on again. Their groups are back as they were, and their answers too where there's room. If a date they said Going to is full now, they've been told to ask a leader.",
 		"cleared-" + notices.StopBounce:    "Cleared. The site emails them again.",
 		"cleared-" + notices.StopComplaint: "Cleared. They get the email their settings allow again.",
+		"made-admin":                       "Saved. They're an administrator now, and every administrator has been told.",
+		"removed-admin":                    "Saved. They're no longer an administrator, and every administrator has been told.",
 	}[r.URL.Query().Get("done")]}
 	a.render(w, r, status, "admin_person", "", f.page)
 }
@@ -234,4 +242,74 @@ func (a *App) postEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/people/"+uid+done, http.StatusSeeOther)
+}
+
+// adminRole is the person page's Administrator section (R77): Make an
+// admin, or Remove as admin, each behind a dialog, as policy allows.
+type adminRole struct {
+	Show         bool
+	Text         string
+	Make, Remove *Dialog
+}
+
+func (a *App) adminRole(r *http.Request, f pageFacts, p people.Person, guest bool, otherAdmins int) adminRole {
+	viewer, self := f.session.Person.Policy(), f.session.Person.ID == p.ID
+	action := "/admin/people/" + p.UID + "/admin/"
+	switch {
+	case guest:
+		return adminRole{}
+	case policy.CanMakeAdmin(viewer, p.Policy()):
+		return adminRole{Show: true, Text: "Administrators approve accounts and groups, see everyone's email and every group, and change the site's settings.",
+			Make: &Dialog{ID: "admin-make", OpenLabel: "Make an admin", OpenKind: "secondary", Title: "Make " + p.Name + " an administrator?",
+				Text:        "They'll approve accounts and groups, see everyone's email and every group, and change the site's settings. Every administrator is told, and so are they.",
+				CancelLabel: "Not now", ConfirmLabel: "Make an admin", ConfirmKind: "primary", Action: action + "make", CSRF: a.csrfToken(r)}}
+	case policy.CanRemoveAdmin(viewer, &policy.Person{ID: p.ID, Admin: p.IsAdmin}, otherAdmins):
+		d := &Dialog{ID: "admin-remove", OpenLabel: "Remove as admin", OpenKind: "danger-outline", Title: "Remove " + p.Name + " as an administrator?",
+			Text:        "They keep their account and their groups, and can no longer open the admin pages. Every administrator is told, and so are they.",
+			CancelLabel: "Keep them", ConfirmLabel: "Remove as admin", ConfirmKind: "danger", Action: action + "remove", CSRF: a.csrfToken(r)}
+		text := "They're an administrator."
+		if self {
+			d.Title, d.CancelLabel = "Stop being an administrator?", "Stay one"
+			d.Text = "You keep your account and your groups, and can no longer open the admin pages. Every administrator is told."
+			text = "You're an administrator."
+		}
+		return adminRole{Show: true, Text: text, Remove: d}
+	case self && p.IsAdmin:
+		return adminRole{Show: true, Text: "You're the only administrator, so you can't stop being one. Make someone else an administrator first."}
+	}
+	return adminRole{}
+}
+
+// postAdminRole makes someone an admin, or removes one (R77).
+func (a *App) postAdminRole(grant bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		f, ok := a.adminPage(w, r, nil)
+		if !ok {
+			return
+		}
+		uid := r.PathValue("uid")
+		if !a.limits.admins.Allow(f.session.Person.UID) {
+			a.showAdminPerson(w, r, http.StatusUnprocessableEntity, tooMany, nil)
+			return
+		}
+		var c write.Command = accounts.RemoveAdmin{PersonUID: uid}
+		done := "removed-admin"
+		if grant {
+			c, done = accounts.MakeAdmin{PersonUID: uid}, "made-admin"
+		}
+		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
+		switch {
+		case errors.Is(err, write.ErrNotAllowed):
+			a.showAdminPerson(w, r, http.StatusUnprocessableEntity, "That could not be done. The page shows how things stand now.", nil)
+		case errors.Is(err, write.ErrSignedOut):
+			http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		case err != nil:
+			a.serverError(w, r, err)
+		case !grant && uid == f.session.Person.UID:
+			// The admin pages are closed to them now.
+			http.Redirect(w, r, "/profile?done=not-admin", http.StatusSeeOther)
+		default:
+			http.Redirect(w, r, "/admin/people/"+uid+"?done="+done, http.StatusSeeOther)
+		}
+	}
 }

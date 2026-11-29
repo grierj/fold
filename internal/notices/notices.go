@@ -48,6 +48,11 @@ const (
 	// To an announcement's author, when its send found they may no longer
 	// write to those people or had sent R61's five that day; message.
 	AnnouncementRefused = "announcement.refused"
+
+	// To every admin and to the person it is about, who may no longer be
+	// one (R77); actor; subject.
+	AdminMade    = "admin.made"
+	AdminRemoved = "admin.removed"
 )
 
 // New is one notice to add inside a command.
@@ -310,8 +315,50 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordSignedUp(ctx, q, r, x, n)
 	case AnnouncementRefused:
 		return wordRefused(ctx, q, r, x, n)
+	case AdminMade, AdminRemoved:
+		return wordAdmin(ctx, q, r, x, n)
 	}
 	return n, false, nil
+}
+
+// wordAdmin words an admin made or removed for every admin, and for the
+// person it is about, whether or not they are one now.
+func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
+	if !x.subjectID.Valid {
+		return n, false, nil
+	}
+	self := x.subjectID.Int64 == r.ID
+	if !self && !r.Admin {
+		return n, false, nil
+	}
+	var uid, name string
+	err := q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return n, false, nil
+	}
+	if err != nil {
+		return n, false, err
+	}
+	who := "Someone"
+	if x.actorID.Valid && x.actorID.Int64 == r.ID {
+		who = "You"
+	} else if x.actorID.Valid {
+		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
+	}
+	made := x.kind == AdminMade
+	switch {
+	case self && made:
+		n.Text, n.Subject, n.Href = who+" made you an administrator.", "You're an administrator now", "/admin/requests"
+	case self && who == "You":
+		n.Text, n.Subject, n.Href = "You removed yourself as an administrator. You can still use the site as a member.", "You're no longer an administrator", "/"
+	case self:
+		n.Text, n.Subject, n.Href = who+" removed you as an administrator. You can still use the site as a member.", "You're no longer an administrator", "/"
+	case made:
+		n.Text, n.Subject, n.Href = who+" made "+name+" an administrator.", "A new administrator", "/admin/people/"+uid
+	default:
+		n.Text, n.Subject, n.Href = who+" removed "+name+" as an administrator.", "An administrator was removed", "/admin/people/"+uid
+	}
+	return n, true, nil
 }
 
 // wordRefused tells an announcement's author it was not sent, and why.

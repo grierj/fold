@@ -21,6 +21,12 @@
     {{if .Data.Groups}}<ul class="divide-y divide-border border-y border-border">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
     {{else}}<p class="text-text-muted">Not in any groups.</p>{{end}}
   </section>
+  {{with .Data.Admin}}{{if .Show}}<section class="section mt-10" aria-labelledby="admin-h">
+    <h2 id="admin-h" class="mb-2 text-xl font-bold">Administrator</h2>
+    <p class="mb-4 text-text-muted">{{.Text}}</p>
+    {{with .Make}}{{template "dialog" .}}{{end}}
+    {{with .Remove}}{{template "dialog" .}}{{end}}
+  </section>{{end}}{{end}}
   {{if not .Data.Self}}
   <section class="section mt-10" aria-labelledby="account-h">
     <h2 id="account-h" class="mb-2 text-xl font-bold">Account</h2>
