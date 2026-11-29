@@ -25,6 +25,41 @@ a domain that signs it. Turning a
 kind back on needs signing in, on the Email settings page. Sign-in links, account email and
 news that changes whether someone should show up are always sent.
 
+## Administrators
+
+An administrator makes another from that person's page under Admin, People: Make an admin, for
+an active member who isn't a guest. Remove as admin is on every administrator's page, your own
+included, but never for the last one, so a site always has an administrator. Each asks first,
+and every administrator, the person it is about included, is told at the bell and by email. A
+removed administrator keeps their account and groups; from their next click, no admin page
+opens for them.
+
+## The church's name, time zone and office email
+
+Under Admin, Settings, "Your church". The name leads every page and email; it is one line of
+at most 100 characters. The time zone is the one new events start in: every event already
+scheduled keeps its own zone and its times, so changing it moves nothing. "Office email" is
+the church office's address. For now it is only kept; asking to open the audit log, which
+comes later in this slice, needs it set, and tells the office at once (R79).
+
+## Changing an email address
+
+People change their own address from their profile; administrators cannot change anyone's
+(R77). It takes three emailed links: one to the address they have now, proving it is them;
+one to the new address, confirming it; and then the old address is told, with a link that
+puts it back for seven days. Once the change is made, every other device signed in to the
+account is signed out, and every sign-in link still out stops working. Putting it back signs
+everyone out.
+
+- If the new address already belongs to someone at the church, nothing changes. The person
+  sees what they would for any address, and the email to that address says someone tried to
+  use it, so the site never tells a member whose address is whose.
+- A bounce or spam mark belongs to the address it was about: a new address starts clean, and
+  putting the old one back brings its mark back with it.
+- If someone's old mailbox no longer works, the first link cannot reach them, and nobody can
+  change the address for them. They can ask for an account with the new address, and an
+  administrator can turn the old one off.
+
 ## Announcements
 
 Group leaders, the hosts of church-wide events and admins write announcements from a group's,
