@@ -219,7 +219,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		Outbox: outbox, Dev: env.Dev, Clock: c, DataDir: env.DataDir, Log: log})
 
 	ctrl := &control{env: env, exec: o.Exec, reader: o.Reader, app: a, log: log, unlock: a.ClearCodeLock}
-	if err := ctrl.announceSetup(ctx); err != nil {
+	if err := errors.Join(ctrl.announceSetup(ctx), ctrl.warnNoAdmin(ctx)); err != nil {
 		return err
 	}
 

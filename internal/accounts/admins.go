@@ -1,7 +1,10 @@
 package accounts
 
 import (
+	"errors"
+
 	"fold/internal/notices"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
 )
@@ -25,26 +28,58 @@ func (c MakeAdmin) Apply(tx *write.Tx) error {
 	if !policy.CanMakeAdmin(tx.Actor.Person.Policy(), target.Policy()) {
 		return write.ErrNotAllowed
 	}
-	// Every session and sign-in link they had ends, so setting up the
-	// authenticator app needs a fresh sign-in by email: an old or copied
-	// session cannot race them to it.
-	for _, q := range []string{
-		`UPDATE people SET is_admin = 1, updated_at = ?1, version = version + 1 WHERE id = ?2`,
-		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
-		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND purpose IN ('signin', 'welcome') AND used_at IS NULL AND cancelled_at IS NULL`,
-	} {
-		if _, err := tx.Exec(q, tx.Now.Unix(), target.ID); err != nil {
-			return err
-		}
-	}
-	// A change of email waiting for them may be one an admin started (R85),
-	// which must not finish on an admin account (R86). They can ask again.
-	if _, err := dropPending(tx, target.ID); err != nil {
+	if err := makeAdmin(tx, target.ID); err != nil {
 		return err
 	}
 	tx.Subject(target.UID)
 	// After the change, so the new admin is one of those told.
 	return notices.ToAdmins(tx, notices.New{Kind: notices.AdminMade, ActorID: tx.Actor.Person.ID, SubjectID: target.ID})
+}
+
+// ServerMakeAdmin is fold make-admin, for a church left with no admin
+// (a restore that erased the last one again). It makes an active adult
+// member an admin as MakeAdmin does, and changes nothing for an address
+// nobody such has, which the server's answer does not reveal.
+type ServerMakeAdmin struct{ Email string }
+
+func (ServerMakeAdmin) Action() string { return "admin.make" }
+
+func (c ServerMakeAdmin) Apply(tx *write.Tx) error {
+	if !tx.Actor.IsSystem() {
+		return write.ErrNotAllowed
+	}
+	p, err := people.ByEmail(tx.Context(), tx, people.NormalizeEmail(c.Email))
+	if t := p.Policy(); errors.Is(err, people.ErrNotFound) || (err == nil && (t == nil || t.Inactive || t.Teen || t.Admin)) {
+		return write.ErrNothing
+	}
+	if err != nil {
+		return err
+	}
+	if err := makeAdmin(tx, p.ID); err != nil {
+		return err
+	}
+	tx.Subject(p.UID)
+	tx.Detail("from", "server")
+	return notices.ToAdmins(tx, notices.New{Kind: notices.AdminMadeFromServer, SubjectID: p.ID})
+}
+
+// makeAdmin gives the role. Every session and sign-in link they had ends,
+// so setting up the authenticator app needs a fresh sign-in by email: an
+// old or copied session cannot race them to it.
+func makeAdmin(tx *write.Tx, personID int64) error {
+	for _, q := range []string{
+		`UPDATE people SET is_admin = 1, updated_at = ?1, version = version + 1 WHERE id = ?2`,
+		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
+		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND purpose IN ('signin', 'welcome') AND used_at IS NULL AND cancelled_at IS NULL`,
+	} {
+		if _, err := tx.Exec(q, tx.Now.Unix(), personID); err != nil {
+			return err
+		}
+	}
+	// A change of email waiting for them may be one an admin started (R85),
+	// which must not finish on an admin account (R86). They can ask again.
+	_, err := dropPending(tx, personID)
+	return err
 }
 
 // RemoveAdmin takes an admin's role away, never from the last one. They
