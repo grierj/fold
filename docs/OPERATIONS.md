@@ -81,25 +81,40 @@ With Postmark, the site hears about bounces and spam complaints from Postmark's 
 Then:
 
 - **A hard bounce** (the address does not exist, or its server refuses it for good) stops all
-  email to that address, sign-in links included, until an administrator clears it. The person's
-  page under Admin, People says "Email bouncing since" and the day. A soft bounce, such as a full
-  mailbox, changes nothing. The sign-in form still answers as it does for every address; the
-  link just isn't sent.
+  email to that address, sign-in links included, until it is cleared. So do Postmark's other
+  stops: an address it found badly formed, or one deactivated or suppressed by hand in
+  Postmark's own pages (R72). The person's page under Admin, People says "Email bouncing since"
+  and the day, and so does the person's own Email settings page, in its own words (R71); a
+  waiting account request says so beside it, since the approval email won't reach them. A soft
+  bounce, such as a full mailbox, changes nothing. The sign-in form still answers as it does for
+  every address; the link just isn't sent.
 - **A spam complaint** stops the email a person can turn off: notices under a switch,
   announcements and reminders. Sign-in links, account email and news that changes whether
   someone should show up still go. The person's page says "Marked our email as spam on" and the
-  day.
+  day, and the person's own Email settings page says their optional email is paused.
 - **An unsubscribe through Postmark's own link**, if Postmark adds one on the broadcast stream,
   turns off the kind of email it was on, as the site's own unsubscribe link would; when Postmark
-  does not say which, it turns off messages from leaders.
+  does not say which, it turns off messages from leaders. Only the person's own unsubscribe
+  turns a switch off; a suppression made by the church in Postmark is a bounce.
 - In the announcement composer, a person whose email bounces or who marked it as spam counts
   among those who "won't get this email", and the send and Try again leave them out. Leaders
   see only the count; administrators also see why.
 
-**Clearing.** Clear is on the person's page, beside each one, and asks first. Postmark keeps its
-own list of addresses it will not send to (under each stream, Suppressions), and an address
-that bounced or complained is on it too. When you clear one on the site, reactivate the address
-in Postmark as well, or Postmark goes on refusing it.
+**Clearing.** Postmark keeps its own list of addresses it will not send to (under each stream,
+Suppressions), and an address that bounced or complained is on it too. Reactivating an address
+there tells the site, which clears its own stop at once (R70), so that is the one place to do
+it. Clear on the person's page, beside each one, clears only the site's; if Postmark still lists
+the address, reactivate it there as well, or Postmark goes on refusing it.
+
+If no administrator can sign in, because the only one's address is the one bouncing, clear it
+from the server (R69):
+
+```sh
+docker compose exec app /fold clear-bounce pat@example.org
+```
+
+It clears the bounce and any spam complaint on that address, says whether there was one, and
+writes the address nowhere. The audit log records it as done from the server.
 
 **A new secret.** If the secret was lost, or seen by someone it should not have been, choose
 Make a new secret and paste it into both of Postmark's webhooks. The old one stops working at
@@ -151,7 +166,9 @@ The restore:
 5. writes "restored from the backup of *date*" in the audit log.
 
 Anything changed since the backup was taken is gone. That includes email choices: email
-choices made since this backup are lost; people may need to turn them off again. Nothing
+choices made since this backup are lost; people may need to turn them off again. A restore also
+brings back bounces and spam complaints that were cleared after the backup was taken; clear them
+again. Nothing
 keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
 when it finishes. If you know who turned email off in that time, let them know.
 

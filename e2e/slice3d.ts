@@ -39,4 +39,21 @@ export async function slice3m4(page: Page) {
   await expect(page.getByText("Cleared. The site emails them again.")).toBeVisible();
   await expect(page.getByText(/^Email bouncing since /)).toHaveCount(0);
   await gate(page, "admin person cleared");
+
+  // Pat's own address is marked as spam: Pat's Email settings page says so
+  // (R71), and Pat clears it from Pat's own person page.
+  const complaint = { RecordType: "SpamComplaint", ID: 2, Type: "SpamComplaint", MessageID: "e2e-2", Email: "pat@cloverdale.example", BouncedAt: new Date().toISOString() };
+  expect((await page.request.post("/hooks/postmark", { data: complaint, headers: { Authorization: auth } })).status()).toBe(200);
+  await page.goto("/email");
+  await expect(page.getByText("Optional email to you is paused")).toBeVisible();
+  await gate(page, "email settings paused");
+  await page.goto("/admin/people?q=pat%40cloverdale.example");
+  await page.locator("#main").getByRole("link", { name: "Pat Admin" }).click();
+  await expect(page.getByText(/^Marked our email as spam on /)).toBeVisible();
+  await gate(page, "admin person complaint");
+  await page.getByRole("button", { name: "Clear the spam mark" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(page.getByText("Cleared. They get the email their settings allow again.")).toBeVisible();
+  await page.goto("/email");
+  await expect(page.getByText("Optional email to you is paused")).toHaveCount(0);
 }
