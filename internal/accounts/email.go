@@ -30,7 +30,8 @@ import (
 //     (UndoEmailChange).
 //
 // When the old inbox is gone, an admin who has checked who the person is
-// starts at step 2 for them (StartEmailChange, R85).
+// starts at step 2 for them (StartEmailChange, R85), unless they are an
+// admin, whose change starts from the server (ServerEmailChange, R86).
 //
 // Each link keeps the one address it is about sealed in its row. The row is
 // deleted when it is used or the change is cancelled, and within the hour
@@ -240,6 +241,8 @@ func (c StartEmailChange) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
+	// Asked here with the target as the write reads them: one made an
+	// admin since the page was drawn is refused (R86).
 	if !policy.CanStartEmailChange(tx.Actor.Person.Policy(), target.Policy()) {
 		return write.ErrNotAllowed
 	}
@@ -258,6 +261,48 @@ func (c StartEmailChange) Apply(tx *write.Tx) error {
 		return err
 	}
 	return notices.ToAdmins(tx, notices.New{Kind: notices.EmailChangeStarted, ActorID: tx.Actor.Person.ID, SubjectID: target.ID})
+}
+
+// ServerEmailChange is fold change-email (R86): the operator at the server
+// starting a change of email for any active account, admins included,
+// whose old inbox is gone. It is R85's flow: the link goes to the new
+// address alone, the person opens it there, and every admin is told. An
+// address with no active account changes nothing, and the server's answer
+// says the same either way.
+type ServerEmailChange struct{ Old, New string }
+
+func (ServerEmailChange) Action() string { return "email.change_started" }
+
+func (c ServerEmailChange) Apply(tx *write.Tx) error {
+	if !tx.Actor.IsSystem() {
+		return write.ErrNotAllowed
+	}
+	if c.New != people.NormalizeEmail(c.New) || !mail.ValidAddress(c.New) || c.New == c.Old {
+		return write.ErrNothing
+	}
+	p, err := people.ByEmail(tx.Context(), tx, people.NormalizeEmail(c.Old))
+	if errors.Is(err, people.ErrNotFound) {
+		return write.ErrNothing
+	}
+	if err != nil {
+		return err
+	}
+	if !policy.CanChangeEmail(p.Policy()) {
+		return write.ErrNothing
+	}
+	replaced, err := dropPending(tx, p.ID)
+	if err != nil {
+		return err
+	}
+	tx.Subject(p.UID)
+	tx.Detail("from", "server")
+	if replaced {
+		tx.Detail("replaced", "1")
+	}
+	if err := newAddressLink(tx, p.ID, c.New); err != nil {
+		return err
+	}
+	return notices.ToAdmins(tx, notices.New{Kind: notices.EmailChangeStarted, SubjectID: p.ID})
 }
 
 // UseEmailNewLink is step 3: the new address's link makes the change. Every

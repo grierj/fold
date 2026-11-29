@@ -42,7 +42,7 @@ var planned = map[string][2]policy.Switch{
 	AnnouncementRefused: {policy.Always, policy.Always},
 	AdminMade:           {policy.AdminNotices, policy.AdminNotices}, // the person it is about: always (selfAlways)
 	AdminRemoved:        {policy.AdminNotices, policy.AdminNotices},
-	EmailChangeStarted:  {policy.AdminNotices, policy.AdminNotices},
+	EmailChangeStarted:  {policy.Always, policy.Always}, // R86
 }
 
 // selfAlways are the kinds always sent to the person they are about.

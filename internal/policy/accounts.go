@@ -24,9 +24,11 @@ func EmailStep(p *Person, l Link, purpose string, now time.Time) bool {
 
 // CanStartEmailChange: when someone's old inbox is gone, an admin who has
 // checked who they are starts their change of email (R85): for an active
-// member, never their own, which needs proof from their own inbox.
+// member who is not an admin (R86). An admin's own, or another admin's,
+// would let one admin take over an admin account; those go through the
+// server (fold change-email).
 func CanStartEmailChange(p, target *Person) bool {
-	return IsAdmin(p) && CanChangeEmail(target) && target.ID != p.ID
+	return IsAdmin(p) && CanChangeEmail(target) && !target.Admin && target.ID != p.ID
 }
 
 // CanMakeAdmin: an admin makes an active adult member an admin (R77). A

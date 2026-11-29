@@ -53,8 +53,8 @@ const (
 	// one (R77); actor; subject.
 	AdminMade    = "admin.made"
 	AdminRemoved = "admin.removed"
-	// To every admin: an admin started someone's change of email (R85);
-	// actor; subject.
+	// To every admin: an admin, or the server, started someone's change of
+	// email (R85, R86); actor, none for the server; subject.
 	EmailChangeStarted = "admin.email_change"
 )
 
@@ -355,7 +355,11 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 		if self {
 			whose = "your"
 		}
-		n.Text = who + " started a change of " + whose + " email. Nothing changes until the link sent to the new address is opened."
+		n.Text = who + " started a change of " + whose + " email."
+		if !x.actorID.Valid {
+			n.Text = "A change of " + whose + " email was started from the server."
+		}
+		n.Text += " Nothing changes until the link sent to the new address is opened."
 		n.Subject, n.Href = "An administrator started a change of email", "/admin/people/"+uid
 		return n, true, nil
 	}

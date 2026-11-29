@@ -1,11 +1,15 @@
 package app_test
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
+
+	"fold/internal/accounts"
+	"fold/internal/write"
 )
 
 // R85: when someone's old inbox is gone, an admin starts their change of
@@ -129,5 +133,75 @@ func TestAdminStartedEmailChangeRules(t *testing.T) {
 	}
 	if s.emailOf(miaUID) != "mia@example.org" {
 		t.Fatal("the email changed without the link")
+	}
+}
+
+// R86: an admin cannot start a change of another admin's email, and making
+// someone an admin cancels a change waiting for them, which an admin may
+// have started.
+func TestAdminsEmailIsNotStartedByAnotherAdmin(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.member("Ann Admin", "ann@example.org")
+	annUID := personUID(s, "ann@example.org")
+	pat.post("/admin/people/"+annUID, "/admin/people/"+annUID+"/admin/make", nil)
+	if r := pat.get("/admin/people/" + annUID); strings.Contains(r.body, "Change their email") {
+		t.Fatal("offered for another admin")
+	}
+	if r := pat.post("/admin/people/"+annUID, "/admin/people/"+annUID+"/email", url.Values{"email": {"pat.owns@example.org"}}); r.status != http.StatusUnprocessableEntity {
+		t.Fatalf("started for another admin: %d", r.status)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM links WHERE sealed IS NOT NULL`); n != 0 {
+		t.Fatal("a link was made")
+	}
+
+	s.member("Mia Member", "mia@example.org")
+	miaUID := personUID(s, "mia@example.org")
+	pat.post("/admin/people/"+miaUID, "/admin/people/"+miaUID+"/email", url.Values{"email": {"pat.owns@example.org"}})
+	s.work()
+	confirm := s.linkIn("pat.owns@example.org")
+	pat.post("/admin/people/"+miaUID, "/admin/people/"+miaUID+"/admin/make", nil)
+	if r := s.browser().get("/l/" + confirm); !strings.Contains(r.body, deadLink) || s.emailOf(miaUID) != "mia@example.org" {
+		t.Fatal("a change an admin started finished on an admin account")
+	}
+}
+
+// R86: the "email change started" notice is emailed to every admin
+// whatever their switches, whether an admin or the server started it.
+func TestEmailChangeStartedIsAlwaysEmailed(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	ann := s.member("Ann Admin", "ann@example.org")
+	annUID := personUID(s, "ann@example.org")
+	pat.post("/admin/people/"+annUID, "/admin/people/"+annUID+"/admin/make", nil)
+	for _, b := range []*browser{pat, ann} {
+		b.post("/email", "/email", url.Values{"set": {"admin.off"}})
+		b.post("/email", "/email", url.Values{"set": {"all.off"}})
+	}
+	if n := s.Count(t, `SELECT count(*) FROM mail_off WHERE kind IN ('admin', 'all')`); n != 4 {
+		t.Fatalf("%d switches off", n)
+	}
+	s.member("Mia Member", "mia@example.org")
+	miaUID := personUID(s, "mia@example.org")
+	pat.post("/admin/people/"+miaUID, "/admin/people/"+miaUID+"/email", url.Values{"email": {"mia.new@example.org"}})
+	s.work()
+	const subject = "An administrator started a change of email"
+	if s.mailsTo("pat@cloverdale.example", subject) != 1 || s.mailsTo("ann@example.org", subject) != 1 {
+		t.Fatal("an admin with admin notices off isn't emailed")
+	}
+	// From the server, for Ann herself.
+	if err := s.Exec.Run(context.Background(), write.System(), accounts.ServerEmailChange{Old: "ann@example.org", New: "ann.new@example.org"}); err != nil {
+		t.Fatal(err)
+	}
+	s.work()
+	if s.mailsTo("pat@cloverdale.example", subject) != 2 || s.mailsTo("ann@example.org", subject) != 2 {
+		t.Fatal("a change from the server isn't emailed to every admin")
+	}
+	if r := ann.get("/notices"); !strings.Contains(r.body, "A change of your email was started from the server.") {
+		t.Fatal("the notice doesn't say it came from the server")
+	}
+	confirm := s.linkIn("ann.new@example.org")
+	if r := s.browser().post("/l/"+confirm, "/l/"+confirm, nil); !strings.Contains(r.body, "Your email is changed") || s.emailOf(annUID) != "ann.new@example.org" {
+		t.Fatal("an admin's change from the server didn't finish")
 	}
 }

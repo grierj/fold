@@ -64,10 +64,24 @@ working, since each can only turn one kind of email off.
   "Change their email". Check who they are in person first, because whoever opens the link
   signs in as them from then on. Type the new address; the site emails a link to it alone, and
   nothing changes until the person opens it there. Then it works as their own change does: the
-  old address is still sent its link to put things back. Every administrator is told, and the
-  audit log records which administrator started it. The administrator never sees the link and
-  is never signed in as the person. An administrator can start five of these an hour, and
-  cannot start one for their own account.
+  old address is still sent its link to put things back. Every administrator is told by email,
+  whatever their email settings, and the audit log records which administrator started it. The
+  administrator never sees the link and is never signed in as the person. An administrator can
+  start five of these an hour. Making someone an administrator cancels a change waiting for
+  them; they can start their own again.
+- **Not for an administrator** (R86). No administrator can start a change for another
+  administrator, or for themselves, since that would let one take over another's account. For
+  an administrator whose old mailbox is gone, the person at the server runs:
+
+  ```sh
+  docker compose exec app /fold change-email old@example.org new@example.org
+  ```
+
+  It works for any active account, administrators included, and runs the same way: a link goes
+  to the new address alone, nothing changes until the person opens it there, and every
+  administrator is told by email. It prints the same answer whether or not an account has the
+  old address, never prints either address, and writes them nowhere; the audit log records it as
+  done from the server. An address that already belongs to someone gets no link, as above.
 
 ## Announcements
 

@@ -28,6 +28,11 @@ func (c MakeAdmin) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`UPDATE people SET is_admin = 1, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), target.ID); err != nil {
 		return err
 	}
+	// A change of email waiting for them may be one an admin started (R85),
+	// which must not finish on an admin account (R86). They can ask again.
+	if _, err := dropPending(tx, target.ID); err != nil {
+		return err
+	}
 	tx.Subject(target.UID)
 	// After the change, so the new admin is one of those told.
 	return notices.ToAdmins(tx, notices.New{Kind: notices.AdminMade, ActorID: tx.Actor.Person.ID, SubjectID: target.ID})
