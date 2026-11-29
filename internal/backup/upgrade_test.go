@@ -222,3 +222,51 @@ func TestUpgradeToGuests(t *testing.T) {
 		t.Fatal("foreign keys are not enforced after the rebuild")
 	}
 }
+
+// Migration 21 rebuilds people for the erased status: every column of an
+// existing row comes through, keys and the views still hold, and only a
+// blank row may be erased.
+func TestUpgradeToErasure(t *testing.T) {
+	ctx := context.Background()
+	w, err := db.OpenWriter(filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := db.MigrateTo(ctx, w, 20); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO people (id, uid, name, email, status, is_admin, zone, contact_hidden, disabled_from, feed_hash, version, created_at, updated_at)
+			VALUES (1, 'a', 'A', 'a@x.org', 'disabled', 1, 'UTC', 1, 'guest', x'0f', 3, 4, 5)`,
+		`INSERT INTO people (id, uid, name, email, status, requested_at, created_at, updated_at) VALUES (2, 'b', 'B', 'b@x.org', 'guest', 7, 0, 0)`,
+		`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at) VALUES (x'01', 2, 0, 0, 9)`,
+		`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (2, 'bounce', 'b@x.org', 0)`,
+	} {
+		if _, err := w.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := db.Migrate(ctx, w); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var got string
+	w.QueryRow(`SELECT concat_ws(',', uid, name, email, status, is_admin, zone, contact_hidden, disabled_from, hex(feed_hash), version, created_at, updated_at) FROM people WHERE id = 1`).Scan(&got)
+	if got != "a,A,a@x.org,disabled,1,UTC,1,guest,0F,3,4,5" {
+		t.Fatalf("the row came through as %q", got)
+	}
+	var n int
+	w.QueryRow(`SELECT count(*) FROM people p JOIN sessions s ON s.person_id = p.id JOIN live_mail_stops l ON l.person_id = p.id WHERE p.requested_at = 7`).Scan(&n)
+	if n != 1 {
+		t.Fatal("rows lost in the rebuild")
+	}
+	if _, err := w.Exec(`UPDATE people SET status = 'erased' WHERE id = 2`); err == nil {
+		t.Fatal("a row with a name was erased")
+	}
+	if _, err := w.Exec(`UPDATE people SET status = 'erased', name = '', email = 'erased-b@erased.invalid', zone = '', requested_at = NULL WHERE id = 2`); err != nil {
+		t.Fatalf("a blank row: %v", err)
+	}
+	if _, err := w.Exec(`UPDATE people SET name = 'B' WHERE id = 2`); err == nil {
+		t.Fatal("a tombstone was changed")
+	}
+}
