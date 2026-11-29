@@ -28,6 +28,9 @@ func setup(t *testing.T) *testenv.Env {
 		exec(t, env, `INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at) VALUES (?, ?, 0, 0, ?)`,
 			[]byte{byte(id)}, id, testenv.Start.Add(1000*24*time.Hour).Unix())
 	}
+	// The admin's session has given its second factor's code (R73).
+	exec(t, env, `INSERT INTO second_factors (person_id, sealed, live_at, recovery, created_at) VALUES (1, x'00', 0, zeroblob(320), 0)`)
+	exec(t, env, `UPDATE sessions SET code_at = 0 WHERE person_id = 1`)
 	return env
 }
 

@@ -56,6 +56,12 @@ const (
 	// To every admin: an admin, or the server, started someone's change of
 	// email (R85, R86); actor, none for the server; subject.
 	EmailChangeStarted = "admin.email_change"
+	// To every admin, the person it is about among them: their second
+	// factor was reset by an admin or from the server (R84); actor, none
+	// for the server; subject.
+	SecondFactorReset = "admin.second_factor_reset"
+	// To an admin who used one of their recovery codes; subject: them.
+	RecoveryCodeUsed = "admin.recovery_code"
 )
 
 // New is one notice to add inside a command.
@@ -320,6 +326,8 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordRefused(ctx, q, r, x, n)
 	case AdminMade, AdminRemoved, EmailChangeStarted:
 		return wordAdmin(ctx, q, r, x, n)
+	case SecondFactorReset, RecoveryCodeUsed:
+		return wordSecondFactor(ctx, q, r, x, n)
 	}
 	return n, false, nil
 }
@@ -375,6 +383,56 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 	default:
 		n.Text, n.Subject, n.Href = who+" removed "+name+" as an administrator.", "An administrator was removed", "/admin/people/"+uid
 	}
+	return n, true, nil
+}
+
+// wordSecondFactor words a second factor's reset and a recovery code's
+// use. The person it is about reads theirs whether or not they have given
+// a code since: after a reset they have none.
+func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
+	if !x.subjectID.Valid {
+		return n, false, nil
+	}
+	self := x.subjectID.Int64 == r.ID
+	if !self && (!r.Admin || x.kind == RecoveryCodeUsed) {
+		return n, false, nil
+	}
+	var uid, name string
+	err := q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return n, false, nil
+	}
+	if err != nil {
+		return n, false, err
+	}
+	if x.kind == RecoveryCodeUsed {
+		n.Subject, n.Href = "A recovery code was used", "/admin/second-factor"
+		n.Text = "One of your recovery codes was used to open the admin pages as you. If it wasn't you, tell another administrator at once."
+		return n, true, nil
+	}
+	who := "Someone"
+	if x.actorID.Valid && x.actorID.Int64 == r.ID {
+		who = "You"
+	} else if x.actorID.Valid {
+		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
+	}
+	switch {
+	case self && !x.actorID.Valid:
+		n.Text = "Your second factor was reset from the server."
+	case self:
+		n.Text = who + " reset your second factor."
+	case !x.actorID.Valid:
+		n.Text = name + "'s second factor was reset from the server."
+	default:
+		n.Text = who + " reset " + name + "'s second factor."
+	}
+	if self {
+		n.Subject, n.Href = "Your second factor was reset", "/admin/requests"
+		n.Text += " Your authenticator app's codes and your recovery codes no longer work, and you were signed out everywhere. The next time you open an admin page, you'll set it up again."
+		return n, true, nil
+	}
+	n.Subject, n.Href = "An administrator's second factor was reset", "/admin/people/"+uid
+	n.Text += " They were signed out everywhere, and they'll set it up again the next time they open an admin page."
 	return n, true, nil
 }
 

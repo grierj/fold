@@ -21,6 +21,7 @@ func TestAdminStartsAnEmailChange(t *testing.T) {
 	pat := s.finishSetup()
 	ann := s.member("Ann Admin", "ann@example.org")
 	pat.post("/admin/people/"+personUID(s, "ann@example.org"), "/admin/people/"+personUID(s, "ann@example.org")+"/admin/make", nil)
+	ann.setUpSecondFactor("ann@example.org")
 	mia := s.member("Mia Member", "mia@example.org")
 	miaUID, patUID := personUID(s, "mia@example.org"), personUID(s, "pat@cloverdale.example")
 	s.work()

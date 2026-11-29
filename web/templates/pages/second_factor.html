@@ -1,0 +1,18 @@
+{{define "title"}}{{if .Data.Again}}Enter your code again{{else}}Enter your code{{end}}{{end}}
+{{define "content"}}<div class="page-form">
+  <h1 class="text-2xl font-bold sm:text-3xl">{{if .Data.Again}}Enter your code again{{else}}Enter your code{{end}}</h1>
+  {{if .Data.Again}}<p class="mt-2 text-text-muted">For a change like this one, we ask for a code you gave in the last 10 minutes.</p>
+  {{else}}<p class="mt-2 text-text-muted">The admin pages need a code from your authenticator app as well as the emailed link. You give it once each time you sign in.</p>{{end}}
+  {{with .Data.Locked}}<div class="mt-6">{{template "notice" (notice "warning" "Code entry is paused" .)}}</div>
+  {{else}}
+  <form class="form-stack mt-6" method="post" action="/second-factor" novalidate>
+    {{template "csrf" .}}
+    {{template "hidden" (hidden "next" .Data.Next)}}
+    {{if .Data.Recovery}}{{template "hidden" (hidden "recovery" "1")}}{{end}}
+    {{template "field" .Data.Code}}
+    {{template "button" (wide (button "primary" "Continue"))}}
+  </form>
+  <div class="mt-4">{{template "linkbutton" .Data.Switch}}</div>
+  {{end}}
+  <p class="mt-6 text-sm text-text-muted">Lost your phone and your recovery codes? Another administrator can reset your second factor, and then you set it up again.</p>
+</div>{{end}}

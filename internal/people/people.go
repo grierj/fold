@@ -44,7 +44,7 @@ type Person struct {
 	Name          string
 	Email         string
 	Status        Status
-	IsAdmin       bool
+	IsAdmin       bool // the role; through a session, only once its code is given there (BySession)
 	Zone          string
 	ContactHidden bool // P5: leaders of their groups do not see the address
 	Version       int64
@@ -79,29 +79,50 @@ func notFound(err error) error {
 	return err
 }
 
-// Session is a signed-in visit: the person and the session row.
+// Session is a signed-in visit: the person and the session row. Its
+// person is an admin (IsAdmin) only once the second factor's code is given
+// in this session (policy.AdminPowers); Admin is the role itself, for
+// sending an admin to give it.
 type Session struct {
 	ID        int64
 	Person    Person
+	Admin     bool
+	Live      bool      // the person has a second factor set up
+	CodeAt    time.Time // when its code was last given here; zero if not since it was set up
 	RenewedAt time.Time
 	ExpiresAt time.Time
 }
 
+// SecondFactor is the session in policy's terms.
+func (s Session) SecondFactor() policy.SecondFactor {
+	return policy.SecondFactor{Admin: s.Admin, Live: s.Live, Given: !s.CodeAt.IsZero()}
+}
+
 // BySession loads the person behind a live session. An ended or expired
 // session, or a person who is neither active nor a guest, is ErrNotFound.
+// A code given before the second factor went live counts for nothing, so
+// one set up again needs its code in every session.
 func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Time) (Session, error) {
-	row := q.QueryRowContext(ctx, `SELECT s.id, s.renewed_at, s.expires_at, `+columns+`
+	row := q.QueryRowContext(ctx, `SELECT s.id, s.renewed_at, s.expires_at, f.live_at IS NOT NULL,
+		CASE WHEN s.code_at >= f.live_at THEN s.code_at END, `+columns+`
 		FROM sessions s JOIN people p ON p.id = s.person_id
+		LEFT JOIN second_factors f ON f.person_id = p.id AND f.live_at IS NOT NULL
 		WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ? AND p.status IN ('active', 'guest')`,
 		tokenHash, now.Unix())
 	var s Session
 	var renewed, expires int64
-	err := row.Scan(&s.ID, &renewed, &expires, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
+	var codeAt sql.NullInt64
+	err := row.Scan(&s.ID, &renewed, &expires, &s.Live, &codeAt, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
 		&s.Person.Status, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint)
 	if err != nil {
 		return Session{}, notFound(err)
 	}
 	s.RenewedAt, s.ExpiresAt = time.Unix(renewed, 0), time.Unix(expires, 0)
+	if codeAt.Valid {
+		s.CodeAt = time.Unix(codeAt.Int64, 0)
+	}
+	s.Admin = s.Person.IsAdmin
+	s.Person.IsAdmin = policy.AdminPowers(s.SecondFactor())
 	return s, nil
 }
 

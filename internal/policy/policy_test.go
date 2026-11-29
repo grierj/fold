@@ -77,12 +77,6 @@ func TestSignIn(t *testing.T) {
 	}
 }
 
-func TestViewGallery(t *testing.T) {
-	if !ViewGallery(admin) || ViewGallery(adult) || ViewGallery(guest) {
-		t.Error("the gallery is for admins")
-	}
-}
-
 func TestLinkActsWhenOpened(t *testing.T) {
 	for _, c := range []struct{ usable, same, want bool }{
 		{true, true, true},

@@ -65,6 +65,3 @@ func SendSignInLink(a Account) bool { return a.Exists && a.Active }
 func SignIn(a Account, l Link, now time.Time) bool {
 	return a.Exists && a.Active && LinkUsable(l, "signin", now)
 }
-
-// ViewGallery: the component gallery is for admins.
-func ViewGallery(p *Person) bool { return IsAdmin(p) }

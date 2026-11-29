@@ -95,7 +95,7 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 	var succession []successorChoice
 	var stops notices.Stops
 	var otherAdmins int
-	found, guest := false, false
+	found, guest, live := false, false, false
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var id int64
 		err := q.QueryRowContext(r.Context(), `SELECT id, 'guest' IN (status, coalesce(disabled_from, '')) FROM people WHERE uid = ? AND status IN ('active', 'disabled', 'guest')`,
@@ -117,6 +117,9 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 			return err
 		}
 		if err := q.QueryRowContext(r.Context(), `SELECT count(*) FROM people WHERE is_admin = 1 AND status = 'active' AND id <> ?`, p.ID).Scan(&otherAdmins); err != nil {
+			return err
+		}
+		if live, err = accounts.HasSecondFactor(r.Context(), q, p.ID); err != nil {
 			return err
 		}
 		sole, err := accounts.SoleLed(r.Context(), q, p.ID)
@@ -159,17 +162,18 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 	}
 	self := f.session.Person.ID == p.ID
 	f.Data = struct {
-		Person     people.Person
-		Groups     []groupItem
-		Succession []successorChoice
-		Stops      []stopView // a bounce or a spam complaint (DEC-112, DEC-113)
-		Admin      adminRole
-		EmailStart *Field // an admin starting their change of email (R85)
-		Self       bool
-		Guest      bool // a guest, or one turned off (R48)
-		Message    string
-		Status     string
-	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), emailStartField(f, p, newEmail, emailErr), self, guest, msg, map[string]string{
+		Person       people.Person
+		Groups       []groupItem
+		Succession   []successorChoice
+		Stops        []stopView // a bounce or a spam complaint (DEC-112, DEC-113)
+		Admin        adminRole
+		SecondFactor *secondFactorRole // another admin's (R84)
+		EmailStart   *Field            // an admin starting their change of email (R85)
+		Self         bool
+		Guest        bool // a guest, or one turned off (R48)
+		Message      string
+		Status       string
+	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), a.secondFactorRole(r, f, p, live), emailStartField(f, p, newEmail, emailErr), self, guest, msg, map[string]string{
 		"disabled":                         "Disabled. They've been signed out and can't sign in until you turn their account on again. Any seats they held went to the next people waiting.",
 		"enabled":                          "Turned on again. Their groups are back as they were, and their answers too where there's room. If a date they said Going to is full now, they've been told to ask a leader.",
 		"cleared-" + notices.StopBounce:    "Cleared. The site emails them again.",
@@ -177,6 +181,7 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 		"made-admin":                       "Saved. They're an administrator now, and every administrator has been told.",
 		"removed-admin":                    "Saved. They're no longer an administrator, and every administrator has been told.",
 		"email-started":                    "Sent. Nothing changes until they open the link we emailed to the new address. Every administrator has been told.",
+		"second-factor-reset":              "Reset. They've been signed out everywhere and set it up again the next time they open an admin page. They and every administrator have been told.",
 	}[r.URL.Query().Get("done")]}
 	a.render(w, r, status, "admin_person", "", f.page)
 }

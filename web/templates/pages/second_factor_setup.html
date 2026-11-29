@@ -1,0 +1,36 @@
+{{define "title"}}Set up your authenticator app{{end}}
+{{define "content"}}<div class="page-form">
+  <h1 class="text-2xl font-bold sm:text-3xl">Set up your authenticator app</h1>
+  {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "danger" "That could not be done yet" .)}}</div>{{end}}
+  {{if not .Data.Started}}
+  <p class="mt-2 text-text-muted">Admins open the admin pages with a code from an authenticator app on their phone, as well as the emailed link, so nobody who gets into your email can use them.</p>
+  <p class="mt-4">You'll need an authenticator app, such as Google Authenticator, Microsoft Authenticator or 1Password. It takes about two minutes.</p>
+  <form class="mt-6" method="post" action="/second-factor/setup">
+    {{template "csrf" .}}
+    {{template "hidden" (hidden "next" .Data.Next)}}
+    {{template "button" (wide (button "primary" "Set it up"))}}
+  </form>
+  {{else}}
+  <ol class="mt-4 list-decimal space-y-2 pl-5">
+    <li>Open your authenticator app and choose to add an account.</li>
+    <li>Scan this QR code with it.</li>
+  </ol>
+  {{with .Data.QR}}{{if .Size}}<figure class="mt-4">
+    <svg class="h-48 w-48 bg-white" role="img" aria-label="QR code to scan with your authenticator app" viewBox="0 0 {{.Size}} {{.Size}}" shape-rendering="crispEdges">{{range .Runs}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="1"/>{{end}}</svg>
+  </figure>{{end}}{{end}}
+  <p class="mt-4 text-sm text-text-muted">Can't scan it? Choose to enter a setup key in the app, and type this:</p>
+  <p class="mt-1 font-mono text-lg font-semibold tracking-wide wrap-anywhere" id="secret">{{.Data.Secret}}</p>
+  <p class="mt-1 text-sm text-text-muted">It's shown only while you set this up. Keep it to yourself.</p>
+  <form class="form-stack mt-6" method="post" action="/second-factor/setup/confirm" novalidate>
+    {{template "csrf" .}}
+    {{template "hidden" (hidden "next" .Data.Next)}}
+    {{template "field" .Data.Code}}
+    {{template "button" (wide (button "primary" "Turn it on"))}}
+  </form>
+  <form class="mt-4" method="post" action="/second-factor/setup">
+    {{template "csrf" .}}
+    {{template "hidden" (hidden "next" .Data.Next)}}
+    {{template "button" (button "ghost" "Start again with a new code")}}
+  </form>
+  {{end}}
+</div>{{end}}

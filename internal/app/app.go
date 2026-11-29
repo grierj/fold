@@ -83,6 +83,8 @@ type limits struct {
 	emailPerson   *ratelimit.Limiter // email changes one person asks for
 	emailAddress  *ratelimit.Limiter // email changes to one new inbox, from anyone
 	emailStart    *ratelimit.Limiter // email changes one admin starts for others (R85)
+	codeTries     *ratelimit.Lockout // second-factor codes one admin gives (docs/HAZARDS.md section 9)
+	codeSetup     *ratelimit.Limiter // second-factor setups one admin starts and confirms
 }
 
 type Deps struct {
@@ -137,6 +139,8 @@ func New(cfg Config, d Deps) (*App, error) {
 			emailPerson:  ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
 			emailAddress: ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 5, Per: 24 * time.Hour}),
 			emailStart:   ratelimit.New(c, ratelimit.Rule{N: 5, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
+			codeTries:    ratelimit.NewLockout(c, codeTries, codeLock),
+			codeSetup:    ratelimit.New(c, ratelimit.Rule{N: 30, Per: time.Hour}),
 		}}
 	return a, nil
 }
@@ -300,7 +304,9 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 				f.Viewer = &viewerInfo{Name: sess.Person.Name, Guest: true}
 			} else {
 				f.session = &sess
-				f.Viewer = &viewerInfo{Name: sess.Person.Name, IsAdmin: sess.Person.IsAdmin, ZoneUnset: sess.Person.Zone == ""}
+				// The role, so an admin who has not given the code yet has
+				// the way to the admin pages, which asks for it.
+				f.Viewer = &viewerInfo{Name: sess.Person.Name, IsAdmin: sess.Admin, ZoneUnset: sess.Person.Zone == ""}
 			}
 			if f.Unread, err = notices.Unread(ctx, q, a.noticeReader(sess.Person)); err != nil {
 				return pageFacts{}, err

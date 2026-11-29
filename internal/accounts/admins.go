@@ -75,10 +75,13 @@ func (c RemoveAdmin) Apply(tx *write.Tx) error {
 	return notices.Add(tx, n)
 }
 
-// endAdmin is everything that ends with being an admin: the role, and with
-// milestone 2 the second factor's secret and recovery codes, which belong
-// to no one else.
+// endAdmin is everything that ends with being an admin: the role, and the
+// second factor's secret and recovery codes. Made an admin again, they set
+// it up again, and no session's earlier code counts for the new one.
 func endAdmin(tx *write.Tx, personID int64) error {
-	_, err := tx.Exec(`UPDATE people SET is_admin = 0, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID)
+	if _, err := tx.Exec(`UPDATE people SET is_admin = 0, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`DELETE FROM second_factors WHERE person_id = ?`, personID)
 	return err
 }

@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"encoding/base32"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -17,6 +18,7 @@ import (
 	"fold/internal/mail"
 	"fold/internal/server"
 	"fold/internal/testenv"
+	"fold/internal/totp"
 	"fold/internal/write"
 )
 
@@ -30,6 +32,10 @@ type site struct {
 	runner *write.Runner
 	queue  *accounts.Queue
 	outbox *mail.Outbox
+	// Each admin's authenticator secret, read from the setup page, and the
+	// newest step a code was made for, so no code is made twice.
+	secrets map[string][]byte
+	steps   map[string]int64
 }
 
 func newSite(t *testing.T) *site {
@@ -55,7 +61,8 @@ func newSiteOn(t *testing.T, env *testenv.Env) *site {
 	runner := write.NewRunner(env.Exec, env.Log)
 	server.RegisterJobs(runner, server.JobDeps{Exec: env.Exec, Reader: env.Reader, Keys: env.Keys, SiteURL: u.String(),
 		Outbox: outbox, Dev: true, Clock: env.Clock, DataDir: env.Dir, Log: env.Log})
-	return &site{Env: env, t: t, app: a, srv: srv, runner: runner, queue: queue, outbox: outbox}
+	return &site{Env: env, t: t, app: a, srv: srv, runner: runner, queue: queue, outbox: outbox,
+		secrets: map[string][]byte{}, steps: map[string]int64{}}
 }
 
 // work runs everything queued: sign-in requests, then due jobs.
@@ -186,7 +193,58 @@ func (s *site) finishSetup() *browser {
 	if r := b.post("/signin", "/l/"+tok, nil); r.status != http.StatusSeeOther {
 		s.t.Fatalf("finish: %d %s", r.status, r.body)
 	}
+	b.setUpSecondFactor("pat@cloverdale.example")
 	return b
+}
+
+var secretPattern = regexp.MustCompile(`id="secret">([A-Z2-7 ]+)<`)
+
+// setUpSecondFactor sets up the second factor for the admin signed in to
+// b, as they would from the setup page, and keeps its secret.
+func (b *browser) setUpSecondFactor(email string) {
+	b.s.t.Helper()
+	if r := b.post("/second-factor/setup", "/second-factor/setup", nil); r.status != http.StatusSeeOther {
+		b.s.t.Fatalf("start setup: %d %s", r.status, r.body)
+	}
+	page := b.get("/second-factor/setup")
+	m := secretPattern.FindStringSubmatch(page.body)
+	if m == nil {
+		b.s.t.Fatalf("no secret on the setup page: %d %s", page.status, page.body)
+	}
+	secret, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ReplaceAll(m[1], " ", ""))
+	if err != nil {
+		b.s.t.Fatal(err)
+	}
+	b.s.secrets[email], b.s.steps[email] = secret, 0
+	if r := b.post("/second-factor/setup", "/second-factor/setup/confirm", url.Values{"code": {b.s.code(email)}}); r.status != http.StatusOK || !strings.Contains(r.body, "Your recovery codes") {
+		b.s.t.Fatalf("confirm setup: %d %s", r.status, r.body)
+	}
+}
+
+// code is the admin's next code: the one for now, or for the step after
+// the newest made, which the app's clock drift allows; past that the clock
+// moves on a step.
+func (s *site) code(email string) string {
+	s.t.Helper()
+	secret, ok := s.secrets[email]
+	if !ok {
+		s.t.Fatalf("no second factor for %s", email)
+	}
+	at := totp.StepAt(s.Clock.Now())
+	step := max(at, s.steps[email]+1)
+	if step > at+1 {
+		s.Clock.Advance(totp.Period)
+	}
+	s.steps[email] = step
+	return totp.Code(secret, step)
+}
+
+// giveCode gives the admin's code in b, as the code's page would.
+func (b *browser) giveCode(email string) {
+	b.s.t.Helper()
+	if r := b.post("/second-factor", "/second-factor", url.Values{"code": {b.s.code(email)}}); r.status != http.StatusSeeOther {
+		b.s.t.Fatalf("give code: %d %s", r.status, r.body)
+	}
 }
 
 // greeted reports whether a home page greets someone by name (DEC-94),

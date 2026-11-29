@@ -1,0 +1,15 @@
+{{define "title"}}Your recovery codes{{end}}
+{{define "scripts"}}<script src="{{asset "print.js"}}" defer></script>{{end}}
+{{define "content"}}<div class="page-form">
+  {{if .Data.SetUp}}<div class="mb-4">{{template "status" "Your authenticator app is set up."}}</div>{{end}}
+  <h1 class="text-2xl font-bold sm:text-3xl">Your recovery codes</h1>
+  <div class="mt-4">{{template "notice" (notice "warning" "Print or save these now" "This is the only time they're shown. Keep them somewhere safe, away from your phone.")}}</div>
+  <p class="mt-4">If you lose your phone, enter one of these in place of a code from the app. Each works once{{if not .Data.SetUp}}, and the ones you had before no longer work{{end}}.</p>
+  <ul class="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 font-mono text-lg font-semibold" aria-label="Recovery codes">
+    {{range .Data.Codes}}<li>{{.}}</li>{{end}}
+  </ul>
+  <div class="mt-6 flex flex-wrap items-center gap-3">
+    <span id="print-row" hidden>{{template "button" .Data.Print}}</span>
+    {{template "linkbutton" (linkbutton "primary" "I've saved them, continue" .Data.Next)}}
+  </div>
+</div>{{end}}

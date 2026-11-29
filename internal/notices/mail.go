@@ -58,6 +58,10 @@ var mailing = map[string]mailRule{
 	// Someone's change of email started by an admin or the server (R85):
 	// every admin hears, whatever their switches (R86).
 	EmailChangeStarted: both(policy.Always),
+	// A second factor reset, and a recovery code used: news about an
+	// admin's own way in, so always sent (R84).
+	SecondFactorReset: both(policy.Always),
+	RecoveryCodeUsed:  both(policy.Always),
 }
 
 // MailSwitch is the switch a notice's email follows.

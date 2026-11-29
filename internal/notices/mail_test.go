@@ -43,6 +43,8 @@ var planned = map[string][2]policy.Switch{
 	AdminMade:           {policy.AdminNotices, policy.AdminNotices}, // the person it is about: always (selfAlways)
 	AdminRemoved:        {policy.AdminNotices, policy.AdminNotices},
 	EmailChangeStarted:  {policy.Always, policy.Always}, // R86
+	SecondFactorReset:   {policy.Always, policy.Always}, // R84
+	RecoveryCodeUsed:    {policy.Always, policy.Always},
 }
 
 // selfAlways are the kinds always sent to the person they are about.
@@ -168,8 +170,12 @@ func TestEachSwitchStopsOnlyItsKinds(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := env.Exec.Run(context.Background(), write.System(), everyKind(1)); err != nil {
-				t.Fatal(err)
+			// A day apart, so the always-sent cap (UrgentPerDay) holds none back.
+			for _, n := range everyKind(1) {
+				env.Clock.Advance(25 * time.Hour)
+				if err := env.Exec.Run(context.Background(), write.System(), add{n}); err != nil {
+					t.Fatal(err)
+				}
 			}
 			got := jobs(t, env, 1)
 			for kind, s := range planned {

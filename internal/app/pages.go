@@ -55,8 +55,10 @@ func (a *App) anyone(w http.ResponseWriter, r *http.Request, extra func(q *sql.T
 	return f, true
 }
 
-// adminPage loads a page only an admin may see; anyone else gets the
-// not-found page.
+// adminPage loads a page only an admin may see, once their second factor's
+// code is given in this session (people.BySession). An admin who has not
+// given it is sent to give it, or to set it up, and back here; anyone else
+// gets the not-found page.
 func (a *App) adminPage(w http.ResponseWriter, r *http.Request, extra func(q *sql.Tx, f *pageFacts) error) (pageFacts, bool) {
 	var f pageFacts
 	var admin bool
@@ -76,7 +78,9 @@ func (a *App) adminPage(w http.ResponseWriter, r *http.Request, extra func(q *sq
 		return f, false
 	}
 	if !admin {
-		a.notFound(w, r)
+		if f.session == nil || !a.askSecondFactor(w, r, *f.session) {
+			a.notFound(w, r)
+		}
 		return f, false
 	}
 	return f, true

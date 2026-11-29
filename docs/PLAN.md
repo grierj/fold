@@ -324,7 +324,7 @@ mail, and admins see both on the person.
 
    | Switch | Notice kinds |
    |---|---|
-   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list; your own announcement not sent (milestone 2); being made an admin or removed as one yourself; a change of someone's email started by an admin or from the server, to every admin (slice 4, R86) |
+   | Always sent (R59, R62, R66) | moved up off the waitlist; a date you said Going or Maybe to cancelled, dropped or moved; its event deleted; your group deleted while you had a Going or Maybe on one of its dates still to come; taken off a date or an event's list; your own announcement not sent (milestone 2); being made an admin or removed as one yourself; a change of someone's email started by an admin or from the server, to every admin (slice 4, R86); an admin's second factor reset, to them and every admin (R84); one of your recovery codes used (slice 4) |
    | Event updates | no room when your account came back; dates restored; dates retimed; an event opened wider (to its group's leaders and admins); made a host |
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting; an admin made or removed (slice 4) |
