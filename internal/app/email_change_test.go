@@ -137,6 +137,9 @@ func TestEmailChangeInThreeSteps(t *testing.T) {
 	if s.emailOf(miaUID) != "mia.new@example.org" {
 		t.Fatal("the email didn't change")
 	}
+	if r := mia.get("/profile?done=email-changed"); strings.Count(r.body, "You sign in with this address now") != 1 || !strings.Contains(r.body, "mia.new@example.org") {
+		t.Fatal("the profile doesn't say it once")
+	}
 	if r := mia.get("/"); !greeted(r.body, "Mia") {
 		t.Fatal("the browser that confirmed it was signed out")
 	}

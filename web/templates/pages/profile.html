@@ -68,7 +68,7 @@
   </section>
 </div>{{end}}
 {{define "contact"}}<form id="contact" class="flex flex-wrap items-center gap-3" method="post" action="/profile/contact" hx-post="/profile/contact" hx-target="this" hx-swap="outerHTML">
-  {{template "csrf" .}}{{template "chip" .Data.Contact}}{{template "status" .Data.Status}}
+  {{template "csrf" .}}{{template "chip" .Data.Contact}}{{template "status" .Data.ContactDone}}
   {{with .Data.ContactErr}}<p class="field-error w-full" role="alert"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </form>{{end}}
 

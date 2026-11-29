@@ -18,7 +18,7 @@ import (
 // their email (P5).
 
 func (a *App) profileData(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool) any {
-	return a.profileDataWith(r, f, name, version, nameErr, conflict, profileStatuses[r.URL.Query().Get("done")])
+	return a.profileView(r, f, name, version, nameErr, conflict, profileStatuses[r.URL.Query().Get("done")], "", "")
 }
 
 // profileStatuses are the profile's status lines, by its done= value.
@@ -38,10 +38,6 @@ func (a *App) profileFacts(w http.ResponseWriter, r *http.Request) (pageFacts, b
 		f.pending, err = accounts.PendingEmailOf(r.Context(), q, a.keys, f.session.Person.ID, a.clock.Now())
 		return err
 	})
-}
-
-func (a *App) profileDataWith(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool, status string) any {
-	return a.profileView(r, f, name, version, nameErr, conflict, status, "", "")
 }
 
 var feedStatuses = map[string]string{"feed-off": "Your calendar feed is off. Its link no longer works."}
@@ -68,6 +64,7 @@ type profilePage struct {
 	EmailChange emailChange
 	Contact     Chip
 	ContactErr  string
+	ContactDone string // the switch's own "Saved", beside it
 	Status      string
 	Conflict    bool
 	Zone        Select
@@ -165,7 +162,9 @@ func (a *App) postProfileContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.session.Person.ContactHidden = hidden
-	f.Data = a.profileDataWith(r, f, f.session.Person.Name, f.session.Person.Version, "", false, "Saved.")
+	d := a.profileView(r, f, f.session.Person.Name, f.session.Person.Version, "", false, "", "", "")
+	d.ContactDone = "Saved."
+	f.Data = d
 	a.render(w, r, http.StatusOK, "profile", "contact", f.page)
 }
 
