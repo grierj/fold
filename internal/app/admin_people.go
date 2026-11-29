@@ -69,7 +69,9 @@ func (a *App) getAdminPeople(w http.ResponseWriter, r *http.Request) {
 		People []personRow
 		Search Field
 		Query  string
-	}{list, Field{ID: "q", Name: "q", Label: "Find a person", Hint: "By name or email.", Type: "search", Value: search, MaxLength: 100}, search}
+		Status string
+	}{list, Field{ID: "q", Name: "q", Label: "Find a person", Hint: "By name or email.", Type: "search", Value: search, MaxLength: 100}, search,
+		map[string]string{"erased": "Deleted. They're erased from the site, and every administrator has been told."}[r.URL.Query().Get("done")]}
 	a.render(w, r, http.StatusOK, "admin_people", "", f.page)
 }
 
@@ -169,11 +171,12 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 		Admin        adminRole
 		SecondFactor *secondFactorRole // another admin's (R84)
 		EmailStart   *Field            // an admin starting their change of email (R85)
+		Erase        eraseRole
 		Self         bool
 		Guest        bool // a guest, or one turned off (R48)
 		Message      string
 		Status       string
-	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), a.secondFactorRole(r, f, p, live), emailStartField(f, p, newEmail, emailErr), self, guest, msg, map[string]string{
+	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), a.secondFactorRole(r, f, p, live), emailStartField(f, p, newEmail, emailErr), a.eraseRole(r, f, p, len(succession) > 0), self, guest, msg, map[string]string{
 		"disabled":                         "Disabled. They've been signed out and can't sign in until you turn their account on again. Any seats they held went to the next people waiting.",
 		"enabled":                          "Turned on again. Their groups are back as they were, and their answers too where there's room. If a date they said Going to is full now, they've been told to ask a leader.",
 		"cleared-" + notices.StopBounce:    "Cleared. The site emails them again.",

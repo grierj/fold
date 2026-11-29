@@ -55,6 +55,15 @@ func (s Store) Remove(owner string) {
 	}
 }
 
+// Clear deletes every export waiting: erasing a person, since any may hold
+// them.
+func (s Store) Clear() {
+	entries, _ := os.ReadDir(s.Dir)
+	for _, e := range entries {
+		os.Remove(filepath.Join(s.Dir, e.Name()))
+	}
+}
+
 // put keeps an admin's export, sealed, in place of any older one. The
 // sealed bytes are its counts as JSON, a newline, then the zip.
 func (s Store) put(owner string, ready time.Time, z Zip) error {

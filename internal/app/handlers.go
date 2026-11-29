@@ -152,6 +152,9 @@ func (a *App) postSignin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.markDevice(w, email)
+	if r.PostFormValue("next") == "delete" {
+		a.setCookie(w, "next", "delete", time.Hour) // the link brings them back to the delete page
+	}
 	if a.allowStrangerMail(r, email) {
 		a.queue.Add(accounts.RequestSignIn{Email: email})
 	}
@@ -278,7 +281,7 @@ func (a *App) useLink(w http.ResponseWriter, r *http.Request, token, purpose str
 	}
 	a.setCookie(w, "device", "", -1)
 	a.setCookie(w, "session", session, accounts.SessionLife)
-	http.Redirect(w, r, "/?welcome=1", http.StatusSeeOther)
+	http.Redirect(w, r, a.afterSignIn(w, r), http.StatusSeeOther)
 }
 
 func (a *App) postSignout(w http.ResponseWriter, r *http.Request) {
