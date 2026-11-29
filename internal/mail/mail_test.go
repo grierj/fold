@@ -1,9 +1,11 @@
 package mail
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -45,9 +47,11 @@ func TestLayoutEscapes(t *testing.T) {
 func TestPostmark(t *testing.T) {
 	var got postmarkEmail
 	var token string
+	var raw []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token = r.Header.Get("X-Postmark-Server-Token")
-		json.NewDecoder(r.Body).Decode(&got)
+		raw, _ = io.ReadAll(r.Body)
+		json.Unmarshal(raw, &got)
 		if got.To == "bad@example.org" {
 			w.WriteHeader(422)
 			w.Write([]byte(`{"ErrorCode":406,"Message":"Inactive recipient"}`))
@@ -61,6 +65,10 @@ func TestPostmark(t *testing.T) {
 	id, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "Hi\nthere", Text: "x", FromName: "Cloverdale"})
 	if err != nil || id != "pm-1" || token != "tok" || got.Subject != "Hi there" || got.From != `"Cloverdale" <office@example.org>` {
 		t.Fatalf("send: %v %q %q %+v", err, id, token, got)
+	}
+	// No tracking, whatever the account's defaults.
+	if !bytes.Contains(raw, []byte(`"TrackOpens":false`)) || !bytes.Contains(raw, []byte(`"TrackLinks":"None"`)) {
+		t.Fatalf("the request asks for tracking: %s", raw)
 	}
 	_, err = p.Send(context.Background(), Message{To: "bad@example.org", Subject: "s", Text: "x"})
 	if !IsPermanent(err) {

@@ -45,6 +45,11 @@ type postmarkEmail struct {
 	Headers       []postmarkHeader `json:"Headers,omitempty"`
 	MessageStream string           `json:"MessageStream"`
 	Tag           string           `json:"Tag,omitempty"`
+	// Set on every message, whatever the account's defaults, so no email
+	// carries a tracking pixel or rewritten links (the privacy page says
+	// there is no tracking).
+	TrackOpens bool   `json:"TrackOpens"`
+	TrackLinks string `json:"TrackLinks"`
 }
 
 type postmarkHeader struct {
@@ -69,7 +74,7 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 		return "", refused{errors.New("mail: the From address is not one plain address")}
 	}
 	e := postmarkEmail{From: fromHeader(p.From, m.FromName), To: m.To, ReplyTo: m.ReplyTo, Subject: oneLine(m.Subject),
-		TextBody: m.Text, HtmlBody: m.HTML, MessageStream: "outbound", Tag: m.Tag}
+		TextBody: m.Text, HtmlBody: m.HTML, MessageStream: "outbound", Tag: m.Tag, TrackLinks: "None"}
 	if m.Broadcast {
 		e.MessageStream = p.Broadcast
 	}
