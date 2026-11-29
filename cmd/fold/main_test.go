@@ -31,3 +31,16 @@ func TestClearBounceSaysWhatHappened(t *testing.T) {
 		t.Errorf("nothing: %q", m)
 	}
 }
+
+// R86: fold change-email wants the old address and a different new one,
+// and its answer names neither.
+func TestChangeEmailArguments(t *testing.T) {
+	for _, args := range [][]string{nil, {"a@example.org"}, {"a@example.org", "not an address"}, {"a@example.org", "A@example.org"}, {"a@example.org", "b@example.org", "c@example.org"}} {
+		if err := changeEmail(args); err == nil || !strings.Contains(err.Error(), "fold change-email pat@old.example pat@new.example") {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+	if strings.Contains(changeEmailMessage, "@") {
+		t.Errorf("the answer: %q", changeEmailMessage)
+	}
+}

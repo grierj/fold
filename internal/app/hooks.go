@@ -102,6 +102,7 @@ func (a *App) postWebhookSecret(w http.ResponseWriter, r *http.Request) {
 	s := f.setup
 	v := emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark", nil, "")
 	v.Hook = a.hookSection(r, s)
+	v.Church = churchSaved(s, "")
 	status := http.StatusOK
 	c := &settings.NewHook{Replaces: r.URL.Query().Get("replaces")}
 	var err error

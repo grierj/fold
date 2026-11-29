@@ -79,6 +79,10 @@ type limits struct {
 	hookClient    *ratelimit.Limiter // webhook records from one client, Postmark's senders included
 	webhook       *ratelimit.Limiter // webhook secrets one admin makes
 	clearStop     *ratelimit.Limiter // bounces and complaints one admin clears
+	admins        *ratelimit.Limiter // admins one admin makes or removes
+	emailPerson   *ratelimit.Limiter // email changes one person asks for
+	emailAddress  *ratelimit.Limiter // email changes to one new inbox, from anyone
+	emailStart    *ratelimit.Limiter // email changes one admin starts for others (R85)
 }
 
 type Deps struct {
@@ -128,6 +132,11 @@ func New(cfg Config, d Deps) (*App, error) {
 			hookClient: ratelimit.New(c, ratelimit.Rule{N: 600, Per: time.Hour}),
 			webhook:    ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}),
 			clearStop:  ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
+			admins:     ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}),
+			// Each change's second step emails its new address once.
+			emailPerson:  ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
+			emailAddress: ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 5, Per: 24 * time.Hour}),
+			emailStart:   ratelimit.New(c, ratelimit.Rule{N: 5, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
 		}}
 	return a, nil
 }
@@ -264,6 +273,7 @@ type pageFacts struct {
 	session *people.Session
 	guest   *people.Session
 	setup   settings.Settings
+	pending accounts.PendingEmail // the profile's: a change of email waiting
 }
 
 // someone is whoever is signed in, a member or a guest.

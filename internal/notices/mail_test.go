@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,7 +40,13 @@ var planned = map[string][2]policy.Switch{
 	AccountRequested:    {policy.AdminNotices, policy.AdminNotices},
 	GroupRequested:      {policy.AdminNotices, policy.AdminNotices},
 	AnnouncementRefused: {policy.Always, policy.Always},
+	AdminMade:           {policy.AdminNotices, policy.AdminNotices}, // the person it is about: always (selfAlways)
+	AdminRemoved:        {policy.AdminNotices, policy.AdminNotices},
+	EmailChangeStarted:  {policy.Always, policy.Always}, // R86
 }
+
+// selfAlways are the kinds always sent to the person they are about.
+var selfAlways = []string{AdminMade, AdminRemoved}
 
 // declaredKinds reads the kinds declared in notices.go's "Kinds." block,
 // so a kind added there and nowhere else is still seen.
@@ -85,6 +92,16 @@ func TestEveryKindHasItsSwitch(t *testing.T) {
 	}
 	if len(mailing) != len(planned) {
 		t.Errorf("the table has %d kinds, PLAN %d", len(mailing), len(planned))
+	}
+	for kind := range mailing {
+		got, _ := MailSwitch(New{Kind: kind, PersonID: 7, SubjectID: 7})
+		want, _ := MailSwitch(New{Kind: kind})
+		if slices.Contains(selfAlways, kind) {
+			want = policy.Always
+		}
+		if got != want {
+			t.Errorf("%s to the person it is about: %q, want %q", kind, got, want)
+		}
 	}
 	env := testenv.New(t)
 	person(t, env, 1, "active", false)

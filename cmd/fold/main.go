@@ -8,6 +8,9 @@
 //	fold setup-code         print the setup code while setup is unfinished
 //	fold clear-bounce EMAIL let the site email an address again after a
 //	                        bounce or a spam complaint (R69)
+//	fold change-email OLD NEW
+//	                        start a change of email for someone whose old
+//	                        inbox is gone, admins included (R86)
 //	fold verify             check the audit log's chain
 //	fold healthcheck        exit 0 if the site answers (for Docker)
 package main
@@ -109,10 +112,12 @@ func run(cmd string, args []string) error {
 		return nil
 	case "clear-bounce":
 		return clearBounce(args)
+	case "change-email":
+		return changeEmail(args)
 	case "verify":
 		return verify()
 	}
-	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, verify)", cmd)
+	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, change-email, verify)", cmd)
 }
 
 func dataDir() string {
@@ -176,6 +181,28 @@ func clearBounce(args []string) error {
 	fmt.Print(clearedMessage(c.Cleared))
 	return nil
 }
+
+// changeEmail asks the running server to start a change of email (R86):
+// a link goes to the new address, and the person opens it there. Like
+// clearBounce it never prints an address, and it says the same whether or
+// not an account has the old one.
+func changeEmail(args []string) error {
+	var from, to string
+	if len(args) == 2 {
+		from, to = strings.ToLower(strings.TrimSpace(args[0])), strings.ToLower(strings.TrimSpace(args[1]))
+	}
+	if !mail.ValidAddress(from) || !mail.ValidAddress(to) || from == to {
+		return errors.New("name the address they have and the new one, for example: fold change-email pat@old.example pat@new.example")
+	}
+	if err := callServerWith("POST", "/change-email", server.ChangeEmail{Old: from, New: to}, &struct{}{}); err != nil {
+		return err
+	}
+	fmt.Print(changeEmailMessage)
+	return nil
+}
+
+const changeEmailMessage = "If an active account has the first address, a link to confirm the new one is on its way there, and every administrator has been told.\n" +
+	"Nothing changes until the person opens it. It works once, within 24 hours; then they sign in with the new address.\n"
 
 func clearedMessage(cleared bool) string {
 	if cleared {

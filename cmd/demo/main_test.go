@@ -54,6 +54,14 @@ func TestSeed(t *testing.T) {
 		if n := count(q, `SELECT count(*) FROM people WHERE is_admin = 1 AND status = 'active'`); n != 2 {
 			t.Errorf("%d admins, want 2", n)
 		}
+		// The second admin is made by the first, through the real command.
+		if n := count(q, `SELECT count(*) FROM audit_log WHERE action = 'admin.make' AND actor = (SELECT uid FROM people WHERE email = ?)
+			AND subjects = json_array((SELECT uid FROM people WHERE email = ?))`, adminEmail, email(secondAdmin)); n != 1 {
+			t.Error("the second admin was not made by the first")
+		}
+		if n := count(q, `SELECT count(*) FROM settings WHERE key = 'church.office_email' AND value <> ''`); n != 1 {
+			t.Error("the demo has no office email")
+		}
 		wantGroups := map[string]int{}
 		for _, g := range groupList {
 			wantGroups[g.status]++

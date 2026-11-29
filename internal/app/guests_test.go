@@ -200,7 +200,7 @@ func TestConfirmLink(t *testing.T) {
 	if r := s.browser().post("/signin", "/l/"+late, nil); !strings.Contains(r.body, "This link no longer works") {
 		t.Fatal("an expired link worked")
 	}
-	if err := accounts.CleanupGuests(s.Exec)(context.Background(), write.Job{}); err != nil {
+	if err := accounts.CleanupLinks(s.Exec)(context.Background(), write.Job{}); err != nil {
 		t.Fatal(err)
 	}
 	if s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'guest'`) != 0 {

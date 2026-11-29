@@ -49,3 +49,63 @@ func TestClearBounceFromTheServer(t *testing.T) {
 		t.Fatalf("an address in the log:\n%s", buf.String())
 	}
 }
+
+// R86: fold change-email reaches the running server over the control
+// socket and starts R85's flow for any active account, admins included:
+// the link goes to the new address alone and nothing changes until it is
+// opened. It is audited as the system, from the server, with the person's
+// id alone, tells every admin, answers alike for any old address, sends no
+// confirming link to an address in use, and no address reaches the log.
+func TestChangeEmailFromTheServer(t *testing.T) {
+	env := testenv.New(t)
+	var buf bytes.Buffer
+	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
+	ln, err := c.listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go c.serve(ln)
+	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES
+		(1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0),
+		(2, 'u2', 'Ann Admin', 'ann@cloverdale.example', 'active', 1, 0, 0),
+		(3, 'u3', 'Gina Guest', 'gina@example.org', 'guest', 0, 0, 0)`)
+	change := func(from, to string) {
+		t.Helper()
+		var out struct{}
+		if ok, err := Call(c.env.DataDir, "POST", "/change-email", ChangeEmail{Old: from, New: to}, &out); !ok || err != nil {
+			t.Fatalf("call: %v %v", ok, err)
+		}
+	}
+	change("ann@cloverdale.example", "ann.new@example.org")
+	if env.Count(t, `SELECT count(*) FROM links WHERE person_id = 2 AND purpose = 'email_new'`) != 1 ||
+		env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.email_new'`) != 1 ||
+		env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.email_current'`) != 0 {
+		t.Fatal("the link isn't on its way to the new address alone")
+	}
+	if env.Count(t, `SELECT count(*) FROM people WHERE email = 'ann@cloverdale.example'`) != 1 {
+		t.Fatal("the email changed before the link was opened")
+	}
+	if n := env.Count(t, `SELECT count(*) FROM notices WHERE kind = 'admin.email_change' AND subject_id = 2 AND actor_id IS NULL`); n != 2 {
+		t.Fatalf("%d admins told", n)
+	}
+	var actor, subjects, details string
+	env.Writer.QueryRow(`SELECT actor, subjects, details FROM audit_log WHERE action = 'email.change_started'`).Scan(&actor, &subjects, &details)
+	if actor != "system" || subjects != `["u2"]` || !strings.Contains(details, `"from":"server"`) || strings.Contains(details, "@") {
+		t.Fatalf("the audit row: %s %s %s", actor, subjects, details)
+	}
+	// Nobody, a guest, and an address in use answer alike; only the last
+	// writes, and sends no confirming link.
+	change("nobody@example.org", "x@example.org")
+	change("gina@example.org", "x@example.org")
+	if env.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'email.change_started'`) != 1 {
+		t.Fatal("an address with no active account changed something")
+	}
+	change("pat@cloverdale.example", "gina@example.org")
+	if env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.email_new'`) != 1 || env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.email_taken' AND ref = 3`) != 1 {
+		t.Fatal("an address in use was sent a confirming link")
+	}
+	if strings.Contains(buf.String(), "@") {
+		t.Fatalf("an address in the log:\n%s", buf.String())
+	}
+}

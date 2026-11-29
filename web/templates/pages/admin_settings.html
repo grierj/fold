@@ -2,9 +2,23 @@
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Settings</h1></div>
   {{template "adminnav" "settings"}}
-  {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
-  <section aria-labelledby="email-h">
+  <section aria-labelledby="church-h">
+    <h2 id="church-h" class="text-xl font-bold">Your church</h2>
+    {{with .Data.Church}}
+    {{with .Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
+    <form class="form-stack mt-4" method="post" action="/admin/settings/church" novalidate>
+      {{template "csrf" $}}
+      {{template "errorsummary" .Errors}}
+      {{template "field" .Name}}
+      {{template "select" .Zone}}
+      {{template "field" .Office}}
+      {{template "button" (button "primary" "Save")}}
+    </form>
+    {{end}}
+  </section>
+  <section class="section mt-10" aria-labelledby="email-h">
     <h2 id="email-h" class="text-xl font-bold">Email</h2>
+    {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
     {{if and (not .Data.Address.Value) (not .Data.Errors)}}<div class="mt-4">{{template "notice" (notice "info" "Add your mailing address" "Until you do, email people can turn off goes out without it.")}}</div>{{end}}
     <form class="form-stack mt-4" method="post" action="/admin/settings" novalidate>
       {{template "csrf" .}}

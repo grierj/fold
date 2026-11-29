@@ -19,10 +19,11 @@ import (
 
 // mailRule is the switch a kind's email follows: going to someone with a
 // Going or Maybe still to come on what it is about (New.Answer), which
-// makes losing it always sent (R59, R66), and other to anyone else.
-type mailRule struct{ going, other policy.Switch }
+// makes losing it always sent (R59, R66), and other to anyone else. self,
+// when set, is the switch for the person the notice is about (SubjectID).
+type mailRule struct{ going, other, self policy.Switch }
 
-func both(s policy.Switch) mailRule { return mailRule{s, s} }
+func both(s policy.Switch) mailRule { return mailRule{going: s, other: s} }
 
 // mailing is every notice kind and the switch its email follows
 // (docs/PLAN.md, slice 3). Add refuses a kind that is not here, so no kind
@@ -32,7 +33,7 @@ var mailing = map[string]mailRule{
 	GroupRequested:   both(policy.AdminNotices),
 	GroupApproved:    both(policy.GroupUpdates),
 	GroupRejected:    both(policy.GroupUpdates),
-	GroupDeleted:     {policy.Always, policy.GroupUpdates},
+	GroupDeleted:     {going: policy.Always, other: policy.GroupUpdates},
 	MemberAdded:      both(policy.GroupUpdates),
 	MadeLeader:       both(policy.GroupUpdates),
 	Invited:          both(policy.GroupUpdates),
@@ -44,12 +45,19 @@ var mailing = map[string]mailRule{
 	Promoted:         both(policy.Always),
 	AnswerRemoved:    both(policy.Always), // R62
 	AnswerRemovedAll: both(policy.Always),
-	DateCancelled:    {policy.Always, policy.EventUpdates},
-	EventDeleted:     {policy.Always, policy.EventUpdates},
-	DatesDropped:     {policy.Always, policy.EventUpdates},
-	DatesMoved:       {policy.Always, policy.EventUpdates},
+	DateCancelled:    {going: policy.Always, other: policy.EventUpdates},
+	EventDeleted:     {going: policy.Always, other: policy.EventUpdates},
+	DatesDropped:     {going: policy.Always, other: policy.EventUpdates},
+	DatesMoved:       {going: policy.Always, other: policy.EventUpdates},
 	// The author's own announcement not going is news only they can act on.
 	AnnouncementRefused: both(policy.Always),
+	// Admin notices are an admin's switch, which a removed admin no longer
+	// has: the person it is about is always told.
+	AdminMade:    {going: policy.AdminNotices, other: policy.AdminNotices, self: policy.Always},
+	AdminRemoved: {going: policy.AdminNotices, other: policy.AdminNotices, self: policy.Always},
+	// Someone's change of email started by an admin or the server (R85):
+	// every admin hears, whatever their switches (R86).
+	EmailChangeStarted: both(policy.Always),
 }
 
 // MailSwitch is the switch a notice's email follows.
@@ -58,6 +66,8 @@ func MailSwitch(n New) (policy.Switch, error) {
 	switch {
 	case !ok:
 		return "", fmt.Errorf("notices: %q has no email switch", n.Kind)
+	case r.self != "" && n.SubjectID != 0 && n.SubjectID == n.PersonID:
+		return r.self, nil
 	case policy.Urgent(n.Answer):
 		return r.going, nil
 	}

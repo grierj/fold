@@ -213,6 +213,7 @@ func isOneClick(r *http.Request) bool {
 // emailSettings is the admin's form for the church's mailing address and
 // where replies go.
 type emailSettings struct {
+	Church                      churchSettings
 	Address, ReplyTo, Broadcast Field
 	Postmark                    bool
 	Errors                      []FieldError
@@ -239,9 +240,11 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := f.setup
+	done := r.URL.Query().Get("done")
 	v := emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark",
-		nil, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")])
+		nil, map[string]string{"saved": "Saved."}[done])
 	v.Hook = a.hookSection(r, s)
+	v.Church = churchSaved(s, map[string]string{"church-saved": "Saved."}[done])
 	f.Data = v
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }
@@ -289,6 +292,7 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	v := emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
 	v.Hook = a.hookSection(r, f.setup)
+	v.Church = churchSaved(f.setup, "")
 	f.Data = v
 	a.render(w, r, http.StatusUnprocessableEntity, "admin_settings", "", f.page)
 }

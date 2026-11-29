@@ -189,7 +189,7 @@ func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
 		a.serverError(w, r, err)
 		return
 	}
-	if mayAct && r.Method == http.MethodGet && personOpened(r) && policy.LinkActsWhenOpened(info.Usable, a.sameDevice(r, info.Email)) {
+	if mayAct && r.Method == http.MethodGet && personOpened(r) && policy.LinkActsWhenOpened(info.Purpose, info.Usable, a.sameDevice(r, info.Email)) {
 		a.useLink(w, r, token, info.Purpose)
 		return
 	}
@@ -207,6 +207,12 @@ func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
 	case "guest":
 		lp.Title, lp.Text, lp.Button = "Confirm your RSVP", "Press the button to say you're going. Until you do, nothing is saved.", "Confirm my RSVP"
 		lp.Next = &LinkButton{Kind: "primary", Label: "See what's coming up", Href: "/groups"}
+	case policy.LinkEmailCurrent:
+		lp.Title, lp.Text, lp.Button = "Confirm you want to change your email", "Press the button to go on. Then we'll email a link to your new address, to make sure it's yours.", "Yes, change my email"
+	case policy.LinkEmailNew:
+		lp.Title, lp.Text, lp.Button = "Confirm your new email", "Press the button to make this the address you sign in with at "+f.Church+".", "Confirm my new email"
+	case policy.LinkEmailUndo:
+		lp.Title, lp.Text, lp.Button = "Undo the change to your email?", "Press the button to put this address back as the one you sign in with. Everyone signed in to the account is signed out, on every device.", "Undo the change"
 	default:
 		church := f.Church
 		lp.Title, lp.Text, lp.Button = "Sign in to "+church, "Press the button to sign in on this device.", "Sign in"
@@ -249,6 +255,9 @@ func (a *App) useLink(w http.ResponseWriter, r *http.Request, token, purpose str
 		}
 	case "guest":
 		a.useGuestLink(w, r, token)
+		return
+	case policy.LinkEmailCurrent, policy.LinkEmailNew, policy.LinkEmailUndo:
+		a.useEmailLink(w, r, token, purpose)
 		return
 	default:
 		c := &accounts.UseSignInLink{Token: token}

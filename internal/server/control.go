@@ -25,7 +25,8 @@ import (
 )
 
 // The control socket lets the operator's commands (fold backup, fold
-// restore, fold setup-code, fold clear-bounce) reach the running server,
+// restore, fold setup-code, fold clear-bounce, fold change-email) reach the
+// running server,
 // so a restore happens inside the one writer. It is a Unix socket in the data folder, readable
 // only by the server's own user: reaching it already means being on the
 // server with the data folder's owner's rights.
@@ -88,6 +89,17 @@ func (c *control) serve(ln net.Listener) {
 		err := c.exec.Run(r.Context(), write.System(), cmd)
 		reply(w, Cleared{Cleared: cmd.Cleared}, err)
 	})
+	// As clear-bounce, the addresses come in the body. The answer is the
+	// same whether or not an account has the old one (R86).
+	mux.HandleFunc("POST /change-email", func(w http.ResponseWriter, r *http.Request) {
+		var in ChangeEmail
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
+			reply(w, nil, errors.New("the request could not be read"))
+			return
+		}
+		err := c.exec.Run(r.Context(), write.System(), accounts.ServerEmailChange{Old: in.Old, New: in.New})
+		reply(w, struct{}{}, err)
+	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	srv.Serve(ln)
 }
@@ -129,6 +141,10 @@ func (c *control) setupCode(ctx context.Context) (string, error) {
 // ClearBounce is fold clear-bounce's request, and Cleared its answer.
 type ClearBounce struct{ Email string }
 type Cleared struct{ Cleared bool }
+
+// ChangeEmail is fold change-email's request: the address the account has
+// and the new one.
+type ChangeEmail struct{ Old, New string }
 
 // Call sends one command to the running server, with in as its JSON body
 // when it is not nil. ok is false when no server is listening.

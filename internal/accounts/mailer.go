@@ -48,6 +48,11 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(announce.JobMail, m.SendAnnouncement)
 	r.Handle(announce.JobTest, m.SendAnnouncementTest)
 	r.Handle(remind.JobMail, m.SendReminder)
+	r.Handle(JobEmailCurrent, m.SendEmailChange)
+	r.Handle(JobEmailNew, m.SendEmailChange)
+	r.Handle(JobEmailChanged, m.SendEmailChange)
+	r.Handle(JobEmailChangedFeedOff, m.SendEmailChange)
+	r.Handle(JobEmailTaken, m.toPerson(takenEmail))
 }
 
 // guestWhen words a date for a guest's email in the event's own zone:
