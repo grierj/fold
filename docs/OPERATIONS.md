@@ -505,26 +505,35 @@ another request is unfinished (the church has one at a time), and within a day o
 administrator's last request. The request is written to the audit log.
 
 **Who is told, at once.** Every administrator and the office address are emailed who asked,
-when, why and for what (the person's name, if one was chosen), whatever their email choices
-and outside the usual five always-sent emails a day, so nobody can be kept from hearing by
-being sent other mail first. Every administrator also gets it at the bell, and for 30 days
-every admin page says who asked, on which day and why, with a link to the request. Each later step (approved, refused, withdrawn, lapsed, downloaded) is written to the
-log and emailed the same way to every administrator and the office. Each email to the office
-goes to the address set when it was queued, so changing the setting afterwards doesn't
-redirect it.
+when, why and for what (the person's name, if one was chosen), whatever their email choices.
+These are security notices that must not be suppressible, so they also go outside the usual
+five always-sent emails a day (this amends R64 for them alone): nobody can be kept from
+hearing by being sent other mail first. Every administrator also gets it at the bell, and for
+30 days every admin page says who asked, on which day and why, with a link to the request.
+Each later step (approved, refused, withdrawn, lapsed, downloaded) is written to the log and
+emailed the same way to every administrator and the office. Each email to the office goes to
+the address set when it was queued, so changing the setting afterwards doesn't redirect it.
 
-**With more than one administrator.** A different administrator, with their code given in
-the last ten minutes, approves or refuses on the request's page; approving is confirmed in a
-dialog. The asker can withdraw it until it is decided. A request nobody decides lapses after 7 days, and nothing is released.
+**Who can approve (R99).** Another administrator who has been one for 30 days or more, with
+their code given in the last ten minutes, approves or refuses on the request's page;
+approving is confirmed in a dialog. An administrator made in the last 30 days can't approve,
+and doesn't count as another administrator, so a second account made to approve one's own
+request is no help. An administrator a request about one person is about may still approve
+or refuse it, as ruled; every other administrator and the office hear what they chose. The
+asker can withdraw it until it is decided. A request nobody decides lapses after 7 days, and
+nothing is released. The date someone became an administrator is kept on their account; for
+administrators from before this release it was taken from their latest promotion in the
+audit log.
 
-**With one administrator (R16, R17).** Every leader of an approved, active group other than
-the asker is emailed too; a leader whose address has bounced isn't counted, since the site
-can't reach them. There is no approval and no hold: the file is put together once every one
-of those emails has gone. If one of them still can't be sent after its retries, nothing is
-released (the request's page says so), and the request lapses after 7 days unless the asker
-withdraws it first. If nobody
-but the asker leads an active group, the request is refused, office email or not, and the
-page says to make a second administrator.
+**With nobody to approve it (R16, R17, R99).** When no administrator but the asker has been
+one for 30 days or more, every leader of an approved, active group other than the asker is
+emailed too, and the request's page and the emails say why. A leader whose address has
+bounced isn't counted as another leader under R17, since the site can't reach them. There is
+no approval and no hold: the file is put together once every one of those emails has gone.
+If one of them still can't be sent after its retries, nothing is released (it fails closed,
+and the request's page says so), and the request lapses after 7 days unless the asker
+withdraws it first. If nobody but the asker leads an active group, the request is refused,
+office email or not, and the page says what is needed first.
 
 **The release.** One file, `fold-audit-log.jsonl`, of JSON lines. The first line is a report:
 the request, when the file was made, whether the whole chain was intact at that moment (the

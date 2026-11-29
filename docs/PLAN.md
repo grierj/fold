@@ -329,7 +329,7 @@ mail, and admins see both on the person.
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting; an admin made or removed (slice 4) |
    | The bell alone (R92) | added to a group by an import, whose welcome email names the groups (slice 4) |
-   | Its own email, always sent and outside the daily cap (P17) | each step of a request to open the audit log, to every admin and the church office; its asking, also to every leader of an active group when the asker is the only admin (slice 4, R16) |
+   | Its own email, always sent and outside the daily cap, amending R64 for these kinds alone (P17) | each step of a request to open the audit log, to every admin and the church office; its asking, also to every leader of an active group when no other admin has been one for 30 days (slice 4, R16, R99) |
 
    An always-sent email over the 5-a-day cap is skipped and stays in the bell (R64); optional
    notice email has its own per-person daily cap. A settings page for signed-in people, where
