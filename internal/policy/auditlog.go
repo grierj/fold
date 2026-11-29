@@ -35,6 +35,7 @@ const (
 	AuditRefused    = "refused"
 	AuditWithdrawn  = "withdrawn"
 	AuditLapsed     = "lapsed"
+	AuditStopped    = "stopped" // by a restore, which may have lost its emails
 )
 
 const (
@@ -143,7 +144,8 @@ func CanDownloadAudit(p *Person, r AuditRequest, now time.Time) bool {
 	return IsAdmin(p) && r.State == AuditReleased && p.ID == r.AskerID && !now.Before(r.ReadyAt) && now.Before(r.ReadyAt.Add(AuditKept))
 }
 
-// AuditMails is how the emails telling of a lone admin's request stand.
+// AuditMails is how the emails telling of a request stand. Failed counts
+// any that did not go: refused, given up on, or cancelled.
 type AuditMails struct{ Pending, Failed int }
 
 // What a request's job does next.
@@ -155,19 +157,26 @@ const (
 )
 
 // AuditNext is what is due for a request, or "" for nothing. An approved
-// one is released. A lone admin's is released once every email telling of
-// it has gone (R17): one still trying waits, and one that failed holds it
+// one, or a lone admin's (R17), is released only once every email telling
+// of it has gone: one still trying waits, and one that did not go holds it
 // until it lapses, so it fails closed. A release nobody downloaded expires.
 func AuditNext(r AuditRequest, m AuditMails, now time.Time) string {
+	due := r.State == AuditApproved || (r.State == AuditOpen && r.Lone)
 	switch {
 	case r.lapses(now):
 		return AuditLapses
-	case r.State == AuditApproved, r.State == AuditOpen && r.Lone && m.Pending == 0 && m.Failed == 0:
-		return AuditRelease
-	case r.State == AuditOpen && r.Lone && m.Pending > 0:
+	case due && m.Pending > 0:
 		return AuditWait
+	case due && m.Failed == 0:
+		return AuditRelease
 	case r.State == AuditReleased && !now.Before(r.ReadyAt.Add(AuditKept)):
 		return AuditExpires
 	}
 	return ""
+}
+
+// AuditHeld: a request an email telling of it did not go holds until it
+// lapses.
+func AuditHeld(r AuditRequest, m AuditMails) bool {
+	return (r.State == AuditApproved || (r.State == AuditOpen && r.Lone)) && m.Failed > 0
 }

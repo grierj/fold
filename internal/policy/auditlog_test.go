@@ -109,6 +109,11 @@ func TestAuditNext(t *testing.T) {
 		{"waiting for another admin", AuditRequest{State: AuditOpen, AskedAt: asked}, AuditMails{}, ""},
 		{"undecided for 7 days", AuditRequest{State: AuditOpen, AskedAt: now.Add(-AuditLapse)}, AuditMails{}, AuditLapses},
 		{"approved", AuditRequest{State: AuditApproved, AskedAt: asked, DecidedAt: now}, AuditMails{}, AuditRelease},
+		{"approved, an email still trying", AuditRequest{State: AuditApproved, AskedAt: asked, DecidedAt: now}, AuditMails{Pending: 1}, AuditWait},
+		{"approved, an email failed", AuditRequest{State: AuditApproved, AskedAt: asked, DecidedAt: now}, AuditMails{Failed: 1}, ""},
+		{"approved, an email failed, held 7 days", AuditRequest{State: AuditApproved, AskedAt: asked, DecidedAt: now.Add(-AuditLapse)}, AuditMails{Failed: 1}, AuditLapses},
+		{"waiting for another admin, an email still trying", AuditRequest{State: AuditOpen, AskedAt: asked}, AuditMails{Pending: 1}, ""},
+		{"stopped by a restore", AuditRequest{State: AuditStopped, Lone: true, AskedAt: asked}, AuditMails{}, ""},
 		{"approved 7 days ago and still not released", AuditRequest{State: AuditApproved, AskedAt: now.Add(-8 * AuditLapse), DecidedAt: now.Add(-AuditLapse)}, AuditMails{}, AuditLapses},
 		{"approved on its last day", AuditRequest{State: AuditApproved, AskedAt: now.Add(-AuditLapse), DecidedAt: now.Add(-time.Minute)}, AuditMails{}, AuditRelease},
 		{"a lone admin's, its emails gone (R17)", AuditRequest{State: AuditOpen, Lone: true, AskedAt: asked}, AuditMails{}, AuditRelease},
@@ -130,7 +135,7 @@ func TestAuditNext(t *testing.T) {
 
 func TestAuditUnfinished(t *testing.T) {
 	for state, want := range map[string]bool{AuditOpen: true, AuditApproved: true, AuditReleased: true,
-		AuditDownloaded: false, AuditExpired: false, AuditRefused: false, AuditWithdrawn: false, AuditLapsed: false} {
+		AuditDownloaded: false, AuditExpired: false, AuditRefused: false, AuditWithdrawn: false, AuditLapsed: false, AuditStopped: false} {
 		if AuditUnfinished(state) != want {
 			t.Errorf("%s: %v", state, !want)
 		}
@@ -158,6 +163,25 @@ func TestAuditApprovers(t *testing.T) {
 	} {
 		if got := AuditApprovers(c.admins, 1, now); got != c.want {
 			t.Errorf("%s: %d, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestAuditHeld(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		r    AuditRequest
+		m    AuditMails
+		want bool
+	}{
+		{"approved, an email failed", AuditRequest{State: AuditApproved}, AuditMails{Failed: 1}, true},
+		{"a lone admin's, an email failed", AuditRequest{State: AuditOpen, Lone: true}, AuditMails{Failed: 1, Pending: 1}, true},
+		{"approved, every email gone", AuditRequest{State: AuditApproved}, AuditMails{}, false},
+		{"waiting for another admin, an email failed", AuditRequest{State: AuditOpen}, AuditMails{Failed: 1}, false},
+		{"released", AuditRequest{State: AuditReleased}, AuditMails{Failed: 1}, false},
+	} {
+		if got := AuditHeld(c.r, c.m); got != c.want {
+			t.Errorf("%s: %v", c.name, got)
 		}
 	}
 }

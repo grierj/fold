@@ -63,6 +63,7 @@ var planned = map[string][2]policy.Switch{
 	AuditLapsed:     {policy.Bell, policy.Bell},
 	AuditReady:      {policy.Bell, policy.Bell},
 	AuditDownloaded: {policy.Bell, policy.Bell},
+	AuditStopped:    {policy.Bell, policy.Bell},
 }
 
 // selfAlways are the kinds always sent to the person they are about.

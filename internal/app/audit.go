@@ -24,8 +24,9 @@ import (
 const auditPath = "/admin/audit"
 
 const (
-	auditMoved = "That could not be done: the request has moved on since the page was opened. Here's where it stands now."
-	auditLimit = "Someone with access to the server itself could read or destroy the file. The sealed record shows whether it was changed; it can't make changing it impossible."
+	auditMoved    = "That could not be done: the request has moved on since the page was opened. Here's where it stands now."
+	auditUnopened = "The file could not be opened, because the site's secret key was changed since it was made, so it was deleted. Ask for the audit log again."
+	auditLimit    = "Someone with access to the server itself could read or destroy the file. The sealed record shows whether it was changed; it can't make changing it impossible."
 )
 
 var auditChoices = map[string][][2]string{
@@ -110,21 +111,20 @@ func (a *App) postAudit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.ParseForm()
-	c := &auditreq.Ask{Purpose: r.PostForm.Get("purpose"), Scope: r.PostForm.Get("scope"), PersonUID: r.PostForm.Get("person")}
+	c := &auditreq.Ask{Purpose: r.PostForm.Get("purpose"), Scope: r.PostForm.Get("scope"), PersonUID: r.PostForm.Get("person"),
+		FromDay: r.PostForm.Get("from"), ToDay: r.PostForm.Get("to")}
 	errs := map[string]string{}
 	if _, ok := policy.AuditPurposes[c.Purpose]; !ok {
 		errs["purpose"] = "Choose why you're asking."
 	}
-	loc := churchZone(f)
-	from, ferr := time.ParseInLocation(events.DayLayout, r.PostForm.Get("from"), loc)
-	to, terr := time.ParseInLocation(events.DayLayout, r.PostForm.Get("to"), loc)
+	from, ferr := time.Parse(events.DayLayout, c.FromDay)
+	to, terr := time.Parse(events.DayLayout, c.ToDay)
 	switch c.Scope {
 	case policy.AuditPerson:
 		if c.PersonUID == "" {
 			errs["person"] = "Choose the person."
 		}
 	case policy.AuditDates:
-		c.From, c.To = from, to.AddDate(0, 0, 1)
 		if ferr != nil {
 			errs["from"] = "Enter the first day."
 		}
@@ -230,8 +230,12 @@ func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status in
 	}
 	until := stamp(req.ReadyAt.Add(policy.AuditKept), loc)
 	switch {
-	case req.State == policy.AuditOpen && req.Lone && mails.Failed > 0:
-		v.Waiting = "An email telling of it could not be sent, so nothing will be released. It lapses on " + stamp(req.AskedAt.Add(policy.AuditLapse), loc) + " unless it's withdrawn first."
+	case policy.AuditHeld(req.AuditRequest, mails):
+		lapses := req.AskedAt
+		if req.State == policy.AuditApproved {
+			lapses = req.DecidedAt
+		}
+		v.Waiting = "An email telling of it could not be sent, so nothing will be released. It lapses on " + stamp(lapses.Add(policy.AuditLapse), loc) + "."
 	case req.State == policy.AuditOpen && req.Lone:
 		v.Waiting, v.Poll = "No other administrator has been one for 30 days or more to approve it, so every group leader is being emailed, with every administrator and the church office. The file is put together once those emails have gone.", true
 	case req.State == policy.AuditOpen:
@@ -272,7 +276,14 @@ func (a *App) postAuditDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := &auditreq.Download{Store: a.audits, UID: r.PathValue("uid")}
-	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
+	as := write.Session(accounts.Hash(a.sessionToken(r)))
+	err := a.exec.Run(r.Context(), as, c)
+	if errors.Is(err, auditreq.ErrUnopened) {
+		if err = a.exec.Run(r.Context(), as, auditreq.Unopened{Store: a.audits, UID: c.UID}); err == nil {
+			a.showAuditRequest(w, r, http.StatusConflict, auditUnopened)
+			return
+		}
+	}
 	a.auditDone(w, r, err, back, func() {
 		w.Header().Set("Content-Type", "application/x-ndjson")
 		w.Header().Set("Content-Disposition", `attachment; filename="`+auditreq.FileName+`"`)

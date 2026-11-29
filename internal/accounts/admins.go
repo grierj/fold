@@ -3,6 +3,7 @@ package accounts
 import (
 	"errors"
 
+	"fold/internal/auditreq"
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -124,6 +125,9 @@ func (c RemoveAdmin) Apply(tx *write.Tx) error {
 // remembered for its code. Made an admin again, they set it up again, and
 // no earlier code counts for the new one.
 func endAdmin(tx *write.Tx, personID int64) error {
+	if err := auditreq.AskerGone(tx, personID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`UPDATE people SET is_admin = 0, admin_since = NULL, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID); err != nil {
 		return err
 	}

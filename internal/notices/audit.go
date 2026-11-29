@@ -57,8 +57,13 @@ func AuditTold(tx *write.Tx, kind string, requestID, actorID int64, leaders []in
 	if office == "" {
 		mails = nil
 	}
+	// Once each: a leader who is also an admin gets the admin's email.
+	told := map[int64]bool{}
 	for _, id := range append(admins, leaders...) {
-		mails = append(mails, AuditMail{What: kind, Person: id})
+		if !told[id] {
+			told[id] = true
+			mails = append(mails, AuditMail{What: kind, Person: id})
+		}
 	}
 	for _, m := range mails {
 		secret, _ := json.Marshal(m)
@@ -71,17 +76,17 @@ func AuditTold(tx *write.Tx, kind string, requestID, actorID int64, leaders []in
 
 // AuditWords words one step of a request, for the bell, its emails and its
 // page alike: who asked, when, why and for what, and what then happened.
-// Times are on the church's clock. kind may also be "audit.expired", which
-// tells nobody but is shown on the page.
+// Times are on the church's clock as it was when it was asked. kind may
+// also be "audit.expired", which tells nobody but is shown on the page.
 func AuditWords(ctx context.Context, q db.Querier, requestID int64, kind string) (Notice, error) {
 	var n Notice
 	var uid, purpose, scope, asker, about, decider, zone string
 	var from, to, asked sql.NullInt64
 	var lone bool
 	err := q.QueryRowContext(ctx, `SELECT r.uid, r.purpose, r.scope, r.from_at, r.to_at, r.created_at, r.lone, a.name,
-		coalesce(s.name, ''), coalesce(d.name, ''), coalesce((SELECT value FROM settings WHERE key = ?), '')
+		coalesce(s.name, ''), coalesce(d.name, ''), r.zone
 		FROM audit_requests r JOIN people a ON a.id = r.asker_id LEFT JOIN people s ON s.id = r.person_id LEFT JOIN people d ON d.id = r.decider_id
-		WHERE r.id = ?`, settings.ChurchZone, requestID).Scan(&uid, &purpose, &scope, &from, &to, &asked, &lone, &asker, &about, &decider, &zone)
+		WHERE r.id = ?`, requestID).Scan(&uid, &purpose, &scope, &from, &to, &asked, &lone, &asker, &about, &decider, &zone)
 	if err != nil {
 		return n, err
 	}
@@ -121,6 +126,12 @@ func AuditWords(ctx context.Context, q db.Querier, requestID int64, kind string)
 	case AuditWithdrawn:
 		n.Subject = "The request to open the audit log was withdrawn"
 		n.Text = who + " withdrew their request to open the audit log, made" + when + ". Nothing was released."
+		if decider != "" { // their role ended: whoever removed them is its decider
+			n.Text = who + " is no longer an administrator, so their request to open the audit log, made" + when + ", was withdrawn. Nothing was released."
+		}
+	case AuditStopped:
+		n.Subject = "The request to open the audit log was stopped"
+		n.Text = "The site was restored from a backup, so " + theirs + ", was stopped: the emails telling of it may not have gone. Nothing was released. It can be asked for again."
 	case AuditLapsed:
 		n.Subject = "The request to open the audit log lapsed"
 		n.Text = theirs + ", lapsed after 7 days. Nothing was released."
@@ -131,7 +142,7 @@ func AuditWords(ctx context.Context, q db.Querier, requestID int64, kind string)
 		n.Subject = "The audit log was downloaded"
 		n.Text = who + " downloaded " + what + ", as they asked" + when + ", for " + why + ". The file is no longer on the server."
 	case "audit.expired":
-		n.Text = "It wasn't downloaded within 24 hours, so the file was deleted from the server."
+		n.Text = "The file is no longer on the server: it wasn't downloaded within 24 hours, or it could no longer be opened."
 	}
 	return n, nil
 }

@@ -33,6 +33,9 @@ var (
 	// ErrChoice is an ask without a purpose or scope the page offers.
 	ErrChoice = errors.New("auditreq: choose why and what")
 	ErrGone   = errors.New("auditreq: no such request")
+	// ErrUnopened is a release sealed under a key the server no longer
+	// has; Unopened then ends it.
+	ErrUnopened = errors.New("auditreq: the release does not open")
 )
 
 // Request is one request, as its page and its steps read it.
@@ -40,7 +43,7 @@ type Request struct {
 	policy.AuditRequest
 	ID                              int64
 	UID, AskerUID, PersonUID, Scope string
-	DeciderUID, Purpose             string
+	DeciderUID, Purpose, Zone       string
 	From, To                        time.Time
 }
 
@@ -55,10 +58,10 @@ func load(ctx context.Context, q db.Querier, where string, arg any) (Request, er
 	var r Request
 	var from, to, asked, decided, ready int64
 	err := q.QueryRowContext(ctx, `SELECT r.id, r.uid, r.state, r.lone, r.asker_id, a.uid, coalesce(s.uid, ''),
-		coalesce(d.uid, ''), r.purpose, r.scope, coalesce(r.from_at, 0), coalesce(r.to_at, 0), r.created_at, coalesce(r.decided_at, 0), coalesce(r.ready_at, 0)
+		coalesce(d.uid, ''), r.purpose, r.zone, r.scope, coalesce(r.from_at, 0), coalesce(r.to_at, 0), r.created_at, coalesce(r.decided_at, 0), coalesce(r.ready_at, 0)
 		FROM audit_requests r JOIN people a ON a.id = r.asker_id LEFT JOIN people s ON s.id = r.person_id LEFT JOIN people d ON d.id = r.decider_id
 		WHERE r.`+where+` = ?`, arg).Scan(&r.ID, &r.UID, &r.State, &r.Lone, &r.AskerID, &r.AskerUID, &r.PersonUID,
-		&r.DeciderUID, &r.Purpose, &r.Scope, &from, &to, &asked, &decided, &ready)
+		&r.DeciderUID, &r.Purpose, &r.Zone, &r.Scope, &from, &to, &asked, &decided, &ready)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrGone
 	}
@@ -123,11 +126,11 @@ func Facts(ctx context.Context, q db.Querier, personID int64, now time.Time) (As
 }
 
 // Ask is an admin, their code given just now, asking to open the log. For
-// one person it names them; for dates, From is the first day's start and
-// To the start of the day after the last.
+// one person it names them; for dates, the first and last days, as
+// YYYY-MM-DD on the church's clock, which the request keeps.
 type Ask struct {
 	Purpose, Scope, PersonUID string
-	From, To                  time.Time
+	FromDay, ToDay            string
 	UID                       string // the request, once made
 }
 
@@ -143,6 +146,14 @@ func (c *Ask) Apply(tx *write.Tx) error {
 	}
 	var person sql.NullInt64
 	var from, to any
+	var zone string
+	tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settings.ChurchZone).Scan(&zone)
+	loc, err := time.LoadLocation(zone)
+	if err != nil || zone == "" || zone == "Local" {
+		zone, loc = "UTC", time.UTC
+	}
+	first, ferr := time.ParseInLocation("2006-01-02", c.FromDay, loc)
+	last, lerr := time.ParseInLocation("2006-01-02", c.ToDay, loc)
 	switch _, known := policy.AuditPurposes[c.Purpose]; {
 	case !known:
 		return ErrChoice
@@ -151,10 +162,10 @@ func (c *Ask) Apply(tx *write.Tx) error {
 			return errors.Join(ErrChoice, err)
 		}
 		tx.Subject(c.PersonUID)
-	case c.Scope == policy.AuditDates && c.From.Before(c.To):
-		from, to = c.From.Unix(), c.To.Unix()
-		tx.Detail("from", strconv.FormatInt(c.From.Unix(), 10))
-		tx.Detail("to", strconv.FormatInt(c.To.Unix(), 10))
+	case c.Scope == policy.AuditDates && ferr == nil && lerr == nil && !last.Before(first):
+		from, to = first.Unix(), last.AddDate(0, 0, 1).Unix()
+		tx.Detail("from", c.FromDay)
+		tx.Detail("to", c.ToDay)
 	case c.Scope != policy.AuditAll:
 		return ErrChoice
 	}
@@ -170,8 +181,8 @@ func (c *Ask) Apply(tx *write.Tx) error {
 		leaders = nil
 	}
 	c.UID = people.NewUID()
-	res, err := tx.Exec(`INSERT INTO audit_requests (uid, asker_id, purpose, scope, person_id, from_at, to_at, lone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.UID, p.ID, c.Purpose, c.Scope, person, from, to, lone, tx.Now.Unix())
+	res, err := tx.Exec(`INSERT INTO audit_requests (uid, asker_id, purpose, scope, person_id, from_at, to_at, zone, lone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.UID, p.ID, c.Purpose, c.Scope, person, from, to, zone, lone, tx.Now.Unix())
 	if err != nil {
 		return err
 	}
@@ -280,11 +291,79 @@ func (c *Download) Apply(tx *write.Tx) error {
 	if err := notices.AuditTold(tx, notices.AuditDownloaded, r.ID, p.ID, nil); err != nil {
 		return err
 	}
-	if c.File, err = c.Store.take(r.UID, r.ReadyAt); err != nil {
-		return write.ErrNotAllowed // deleted, or sealed under a key since replaced
+	if c.File, err = c.Store.take(r.UID, r.ReadyAt); errors.Is(err, ErrUnopened) {
+		return err
+	} else if err != nil {
+		return write.ErrNotAllowed // deleted already
 	}
 	tx.Detail("bytes", strconv.Itoa(len(c.File)))
 	return nil
+}
+
+// Unopened ends a release its asker went to download that no longer
+// opens, a secret key having been replaced since it was made: it expires,
+// and is deleted.
+type Unopened struct {
+	Store Store
+	UID   string
+}
+
+func (Unopened) Action() string { return "audit.expired" }
+
+func (c Unopened) Apply(tx *write.Tx) error {
+	r, _, err := act(tx, c.UID, policy.CanDownloadAudit)
+	if err != nil {
+		return err
+	}
+	tx.Detail("why", "unopened")
+	c.Store.Remove(r.UID)
+	return r.move(tx, policy.AuditExpired, 0)
+}
+
+// StopForRestore ends the request open or approved in a database being
+// restored: the restore cancelled the emails telling of it, which may
+// never have gone, so it fails closed. Every admin and the office are
+// told afresh. It runs on the staged copy, before it goes live.
+type StopForRestore struct{}
+
+func (StopForRestore) Action() string { return "audit.stopped" }
+
+func (StopForRestore) Apply(tx *write.Tx) error {
+	var uid string
+	err := tx.QueryRow(`SELECT uid FROM audit_requests WHERE state IN (?, ?)`, policy.AuditOpen, policy.AuditApproved).Scan(&uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return write.ErrNothing
+	}
+	r, err := load(tx.Context(), tx, "uid", uid)
+	if err != nil {
+		return err
+	}
+	tx.Subject(r.UID)
+	if err := r.move(tx, policy.AuditStopped, 0); err != nil {
+		return err
+	}
+	return notices.AuditTold(tx, notices.AuditStopped, r.ID, 0, nil)
+}
+
+// AskerGone withdraws the open or approved request of an admin whose role
+// ends, inside the write that ends it, and tells every admin, the office
+// and them. Whoever ended it is the request's decider.
+func AskerGone(tx *write.Tx, personID int64) error {
+	var uid string
+	err := tx.QueryRow(`SELECT uid FROM audit_requests WHERE asker_id = ? AND state IN (?, ?)`, personID, policy.AuditOpen, policy.AuditApproved).Scan(&uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	r, err := load(tx.Context(), tx, "uid", uid)
+	if err != nil {
+		return err
+	}
+	tx.Subject(r.UID)
+	tx.Detail("audit_request", policy.AuditWithdrawn)
+	if err := r.move(tx, policy.AuditWithdrawn, tx.Actor.Person.ID); err != nil {
+		return err
+	}
+	return notices.AuditTold(tx, notices.AuditWithdrawn, r.ID, tx.Actor.Person.ID, nil)
 }
 
 // wait checks again in a minute for a lone admin's request whose emails
@@ -354,7 +433,7 @@ func facts(ctx context.Context, q db.Querier, id int64) (Request, policy.AuditMa
 // Mails is how the emails telling of a request stand.
 func Mails(ctx context.Context, q db.Querier, id int64) (policy.AuditMails, error) {
 	var m policy.AuditMails
-	err := q.QueryRowContext(ctx, `SELECT coalesce(sum(state = 'pending'), 0), coalesce(sum(state = 'failed'), 0) FROM jobs WHERE kind = ? AND ref = ?`,
+	err := q.QueryRowContext(ctx, `SELECT coalesce(sum(state = 'pending'), 0), coalesce(sum(state IN ('failed', 'cancelled')), 0) FROM jobs WHERE kind = ? AND ref = ?`,
 		notices.JobAuditMail, id).Scan(&m.Pending, &m.Failed)
 	return m, err
 }

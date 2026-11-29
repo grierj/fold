@@ -98,6 +98,7 @@ const (
 	AuditLapsed     = "audit.lapsed"
 	AuditReady      = "audit.ready"
 	AuditDownloaded = "audit.downloaded"
+	AuditStopped    = "audit.stopped"
 )
 
 // New is one notice to add inside a command.
@@ -370,7 +371,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordExport(ctx, q, r, x, n)
 	case PersonErased:
 		return wordErased(ctx, q, r, x, n)
-	case AuditAsked, AuditApproved, AuditRefused, AuditWithdrawn, AuditLapsed, AuditReady, AuditDownloaded:
+	case AuditAsked, AuditApproved, AuditRefused, AuditWithdrawn, AuditLapsed, AuditReady, AuditDownloaded, AuditStopped:
 		a, err := AuditWords(ctx, q, x.request.Int64, x.kind)
 		if errors.Is(err, sql.ErrNoRows) {
 			return n, false, nil

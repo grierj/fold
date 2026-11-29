@@ -70,18 +70,18 @@ func (s Store) put(uid string, ready time.Time, b []byte) error {
 	return os.Rename(path+".partial", path)
 }
 
-// take deletes the release and gives what it held.
+// take gives what the release holds, and deletes it once it has opened.
 func (s Store) take(uid string, ready time.Time) ([]byte, error) {
 	path := s.path(uid, ready)
 	sealed, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	if err := os.Remove(path); err != nil {
-		return nil, err
-	}
 	plain, _, err := s.Keys.Open(keys.AuditRelease, sealed)
-	return plain, err
+	if err != nil {
+		return nil, ErrUnopened
+	}
+	return plain, os.Remove(path)
 }
 
 // Sweep deletes every release whose day is up, and anything else in the
@@ -265,7 +265,7 @@ func build(ctx context.Context, q *sql.Tx, r Request, now time.Time) ([]byte, au
 	if !rep.Intact() {
 		chain["broken_at"], chain["problem"] = rep.BrokenAt, rep.Problem
 	}
-	head := map[string]any{"church": church, "request": r.UID, "purpose": r.Purpose, "scope": r.Scope, "person": r.PersonUID,
+	head := map[string]any{"church": church, "request": r.UID, "purpose": r.Purpose, "scope": r.Scope, "person": r.PersonUID, "zone": r.Zone,
 		"from": stamp(r.From), "to": stamp(r.To), "asked_by": r.AskerUID, "asked_at": stamp(r.AskedAt), "approved_by": r.DeciderUID,
 		"released_at": stamp(now), "rows": n, "chain": chain, "hashing": hashing}
 	var out bytes.Buffer

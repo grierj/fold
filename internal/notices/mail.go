@@ -87,6 +87,7 @@ var mailing = map[string]mailRule{
 	AuditLapsed:     both(policy.Bell),
 	AuditReady:      both(policy.Bell),
 	AuditDownloaded: both(policy.Bell),
+	AuditStopped:    both(policy.Bell),
 }
 
 // MailSwitch is the switch a notice's email follows.

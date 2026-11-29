@@ -13,11 +13,14 @@ CREATE TABLE audit_requests (
   person_id  INTEGER REFERENCES people(id),
   from_at    INTEGER,
   to_at      INTEGER,
+  -- The church's time zone when it was asked, so its dates read the same
+  -- if the zone changes later.
+  zone       TEXT    NOT NULL,
   -- Asked as the only admin: no approval, released once the leaders are
   -- told (R16, R17).
   lone       INTEGER NOT NULL CHECK (lone IN (0, 1)),
   state      TEXT    NOT NULL DEFAULT 'open'
-    CHECK (state IN ('open', 'approved', 'released', 'downloaded', 'expired', 'refused', 'withdrawn', 'lapsed')),
+    CHECK (state IN ('open', 'approved', 'released', 'downloaded', 'expired', 'refused', 'withdrawn', 'lapsed', 'stopped')),
   decider_id INTEGER REFERENCES people(id),
   decided_at INTEGER,
   ready_at   INTEGER,

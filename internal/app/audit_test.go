@@ -730,8 +730,9 @@ func TestHourlyAdvancesAndTheCapDoesNotHold(t *testing.T) {
 
 // R99: an admin made yesterday neither approves a request nor counts as
 // another admin, so it follows the one-admin rules: the leaders are told,
-// and it is released once they have been. An admin of 31 days approves as
-// usual, and the leaders are not told.
+// and it is released once they have been; one who leads a group too gets
+// one email. An admin of 31 days approves as usual, and the leaders are
+// not told.
 func TestANewAdminDoesNotCount(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -739,6 +740,7 @@ func TestANewAdminDoesNotCount(t *testing.T) {
 	s.approvedGroup(pat, s.member("Lee Leader", "lee@example.org"), "Supper Club")
 	pup := s.admin(pat, "Pup Puppet", "pup@example.org")
 	pup.setUpSecondFactor("pup@example.org")
+	s.approvedGroup(pat, pup, "Pup's Group") // an admin and a leader: emailed once, as an admin
 	s.adminFor("pat@cloverdale.example", 365*24*time.Hour)
 	s.adminFor("pup@example.org", 24*time.Hour)
 	s.work()
@@ -786,5 +788,173 @@ func TestANewAdminDoesNotCount(t *testing.T) {
 	s.work()
 	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.mailed("Someone asked")) != 7 || s.mailsTo("lee@example.org", "Someone asked") != 1 {
 		t.Fatalf("approved: %s, %v", state, s.mailed("Someone asked"))
+	}
+}
+
+// A request is released only once every email telling of it has gone, on
+// the two-admin path too: the asking's or the approval's, one still trying
+// waits, and one that failed holds it until it lapses.
+func TestTwoAdminsReleaseWaitsForEveryEmail(t *testing.T) {
+	newest := `(SELECT max(id) FROM jobs WHERE kind = 'mail.audit' AND state = 'pending')`
+	for _, c := range []struct {
+		name     string
+		approval bool   // the approval's email, not the asking's
+		change   string // what happens to it
+	}{
+		{"an asking email still trying", false, `UPDATE jobs SET run_at = run_at + 3600 WHERE id = ` + newest},
+		{"an asking email that failed", false, `UPDATE jobs SET state = 'failed' WHERE id = ` + newest},
+		{"an approval email still trying", true, `UPDATE jobs SET run_at = run_at + 3600 WHERE id = ` + newest},
+		{"an approval email that failed", true, `UPDATE jobs SET state = 'failed' WHERE id = ` + newest},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s, pat, ann := twoAdmins(t)
+			pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
+			uid, _ := s.newestRequest()
+			page := auditPage + "/" + uid
+			if !c.approval {
+				s.Writer.Exec(c.change)
+			} else {
+				s.work()
+			}
+			if r := ann.post(page, page+"/approve", nil); r.status != http.StatusSeeOther {
+				t.Fatalf("approve: %d", r.status)
+			}
+			if c.approval {
+				s.Writer.Exec(c.change)
+			}
+			s.work()
+			if _, state := s.newestRequest(); state != policy.AuditApproved || len(s.releases()) != 0 {
+				t.Fatalf("released before every email went: %s %v", state, s.releases())
+			}
+			if strings.Contains(c.change, "failed") {
+				if p := pat.get(page); !strings.Contains(p.body, "could not be sent, so nothing will be released") {
+					t.Fatalf("a held request: %s", between(p.body, "<main", "</main>"))
+				}
+				decided := time.Unix(int64(s.Count(t, `SELECT decided_at FROM audit_requests WHERE uid = ?`, uid)), 0)
+				s.Clock.Set(decided.Add(policy.AuditLapse))
+				s.work()
+				if _, state := s.newestRequest(); state != policy.AuditLapsed || len(s.releases()) != 0 {
+					t.Fatalf("held, then: %s", state)
+				}
+				return
+			}
+			s.Clock.Advance(time.Hour)
+			s.work()
+			s.Clock.Advance(time.Minute)
+			s.work()
+			if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.releases()) != 1 {
+				t.Fatalf("not released once its emails went: %s", state)
+			}
+		})
+	}
+}
+
+// A restore cancels the emails waiting in the backup, so a request open
+// in it is stopped, never released, and every admin and the office are
+// told afresh. A cancelled email counts as one that did not go.
+func TestARestoreStopsARequest(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.office("office@cloverdale.example")
+	s.approvedGroup(pat, s.member("Lee Leader", "lee@example.org"), "Supper Club")
+	s.work()
+	form := url.Values{"purpose": {policy.AuditSecurity}, "scope": {policy.AuditAll}}
+	pat.post(auditPage, auditPage, form)
+	m, err := backup.Take(context.Background(), s.Exec, s.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.Restore(context.Background(), s.Exec, s.Dir, m.Name); err != nil {
+		t.Fatal(err)
+	}
+	uid, state := s.newestRequest()
+	if state != policy.AuditStopped || s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'audit.stopped' AND subjects LIKE '%' || ? || '%'`, uid) != 1 {
+		t.Fatalf("after a restore: %s", state)
+	}
+	s.work()
+	s.Clock.Advance(time.Hour)
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditStopped || len(s.releases()) != 0 ||
+		!slices.Equal(s.mailed("was stopped"), []string{"office@cloverdale.example", "pat@cloverdale.example"}) {
+		t.Fatalf("stopped, then: %s %v", state, s.mailed("was stopped"))
+	}
+	pat = s.sessionFor("pat@cloverdale.example")
+	pat.giveCode("pat@cloverdale.example")
+	if p := pat.get(auditPage + "/" + uid); !strings.Contains(p.body, "The site was restored from a backup, so Pat Admin&#39;s request") {
+		t.Fatal("the page does not say it was stopped")
+	}
+
+	s.Clock.Advance(policy.AuditAskEvery)
+	pat = s.sessionFor("pat@cloverdale.example")
+	pat.giveCode("pat@cloverdale.example")
+	pat.post(auditPage, auditPage, form)
+	s.Writer.Exec(`UPDATE jobs SET state = 'cancelled' WHERE id = (SELECT max(id) FROM jobs WHERE kind = 'mail.audit' AND state = 'pending')`)
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditOpen || len(s.releases()) != 0 {
+		t.Fatalf("released past a cancelled email: %s", state)
+	}
+}
+
+// A release sealed under a key since replaced is not deleted by trying to
+// download it: it is ended, deleted, and the page says to ask again.
+func TestAnUnopenableReleaseExpires(t *testing.T) {
+	s, pat, ann := twoAdmins(t)
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
+	uid, _ := s.newestRequest()
+	page := auditPage + "/" + uid
+	ann.post(page, page+"/approve", nil)
+	s.work()
+	files := s.releases()
+	if len(files) != 1 {
+		t.Fatalf("not released: %v", files)
+	}
+	os.WriteFile(filepath.Join(s.Dir, "audit-releases", files[0]), []byte("sealed under another key"), 0o600)
+	r := pat.post(page, page+"/download", nil)
+	if r.status != http.StatusConflict || !strings.Contains(r.body, "could not be opened") {
+		t.Fatalf("an unopenable release: %d", r.status)
+	}
+	if _, state := s.newestRequest(); state != policy.AuditExpired || len(s.releases()) != 0 ||
+		s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'audit.expired' AND details LIKE '%"why":"unopened"%'`) != 1 {
+		t.Fatalf("after: %s %v", state, s.releases())
+	}
+}
+
+// An asker removed as an admin while their request is open has it
+// withdrawn, in the same write, and every admin, the office and they are
+// told.
+func TestRemovingTheAskerWithdrawsTheirRequest(t *testing.T) {
+	s, pat, ann := twoAdmins(t)
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
+	uid, _ := s.newestRequest()
+	p := personUID(s, "pat@cloverdale.example")
+	if r := ann.post("/admin/people/"+p, "/admin/people/"+p+"/admin/remove", nil); r.status != http.StatusSeeOther {
+		t.Fatalf("remove: %d", r.status)
+	}
+	if _, state := s.newestRequest(); state != policy.AuditWithdrawn ||
+		s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'admin.remove' AND subjects LIKE '%' || ? || '%' AND details LIKE '%"audit_request":"withdrawn"%'`, uid) != 1 {
+		t.Fatalf("after removing the asker: %s %s", state, s.dump("audit_log"))
+	}
+	s.work()
+	if got := s.mailed("was withdrawn"); !slices.Equal(got, []string{"ann@example.org", "office@cloverdale.example", "pat@cloverdale.example"}) {
+		t.Fatalf("emailed %v", got)
+	}
+	if pg := ann.get(auditPage + "/" + uid); !strings.Contains(pg.body, "Pat Admin is no longer an administrator, so their request") {
+		t.Fatal("the page does not say why it was withdrawn")
+	}
+}
+
+// A request's dates are on the church's clock as it was when it was
+// asked, which the request keeps.
+func TestARequestKeepsItsZone(t *testing.T) {
+	s, pat, _ := twoAdmins(t)
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditDates}, "from": {"2026-11-01"}, "to": {"2026-11-03"}})
+	uid, _ := s.newestRequest()
+	words := regexp.MustCompile(`the entries from [^.]*`)
+	before := words.FindString(pat.get(auditPage + "/" + uid).body)
+	s.Writer.Exec(`UPDATE settings SET value = 'Asia/Tokyo' WHERE key = 'church.zone'`)
+	after := words.FindString(pat.get(auditPage + "/" + uid).body)
+	if before != "the entries from Sun, Nov 1, 2026 to Tue, Nov 3, 2026" || after != before ||
+		s.Count(t, `SELECT count(*) FROM audit_requests WHERE zone = 'America/Boise'`) != 1 {
+		t.Fatalf("before %q, after %q", before, after)
 	}
 }
