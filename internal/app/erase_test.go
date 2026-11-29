@@ -338,3 +338,26 @@ func TestAnAdminDeletesTheirOwnAccount(t *testing.T) {
 		t.Error("Pat was not told")
 	}
 }
+
+// No rate limiter holds an address: each counts an inbox by its MAC, so
+// the process never keeps the addresses strangers type.
+func TestLimitersHoldNoAddress(t *testing.T) {
+	s, admin, _, date := publicDate(t, "")
+	sam := s.member("Sam Member", "sam@example.org")
+	sam.post("/profile", "/profile/email", url.Values{"email": {"sam.new+church@example.org"}})
+	uid := personUID(s, "sam@example.org")
+	admin.post("/admin/people/"+uid, "/admin/people/"+uid+"/email", url.Values{"email": {"sam.phone@example.org"}})
+	visitor := s.browser()
+	visitor.post("/signin", "/signin", url.Values{"email": {"pat+x@cloverdale.example"}})
+	visitor.post("/request", "/request", requestForm("New Person", "new@example.org"))
+	visitor.rsvp(date, "Gail Guest", "gail@example.org")
+	keys := s.app.LimiterKeys()
+	if len(keys) < 10 {
+		t.Fatalf("only %d keys counted: %q", len(keys), keys)
+	}
+	for _, k := range keys {
+		if strings.Contains(k, "@") || strings.Contains(k, "example") {
+			t.Errorf("a limiter holds %q", k)
+		}
+	}
+}

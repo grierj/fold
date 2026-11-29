@@ -276,7 +276,7 @@ func (a *App) postProfileEmail(w http.ResponseWriter, r *http.Request) {
 		problem = "Enter an email address like name@example.org."
 	case email == f.session.Person.Email:
 		problem = "That's the address you have now."
-	case !a.limits.emailPerson.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(inboxKey(email)):
+	case !a.limits.emailPerson.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(a.inboxKey(email)):
 		problem = tooMany
 	}
 	if problem == "" {

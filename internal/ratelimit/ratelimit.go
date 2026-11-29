@@ -9,6 +9,8 @@
 package ratelimit
 
 import (
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -42,6 +44,13 @@ type Limiter struct {
 
 func New(c clock.Clock, rules ...Rule) *Limiter {
 	return &Limiter{clock: c, rules: rules, seen: map[string][]window{}, maxKeys: 100_000}
+}
+
+// Keys is every key the limiter is counting.
+func (l *Limiter) Keys() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Collect(maps.Keys(l.seen))
 }
 
 // Allow spends one unit for key if every rule has room, and reports whether

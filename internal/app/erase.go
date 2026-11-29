@@ -123,7 +123,7 @@ func (a *App) eraseRole(r *http.Request, f pageFacts, p people.Person, soleLeade
 	}
 	return eraseRole{Text: text, Dialog: &Dialog{ID: "erase", OpenLabel: label, OpenKind: "danger-outline", Title: "Delete " + p.Name + "?",
 		Text: "Their name, email, groups, RSVPs, attendance and sign-ins are erased, and this can't be undone. Announcements they wrote stay, from “a former member”, " +
-			"and what they sent stays in the church's sealed record. They get one last email saying so, and every administrator is told. Copies kept for recovery hold their details for up to " +
+			"and what they sent stays in the church's sealed record. They get one last email saying so, unless their address can't receive mail, and every administrator is told. Copies kept for recovery hold their details for up to " +
 			strconv.Itoa(backup.Keep) + " days, and are never used to bring their account back. Only putting the whole server back from a copy of its disk made before now would.",
 		CancelLabel: "Keep them", ConfirmLabel: label, ConfirmKind: "danger", Action: "/admin/people/" + p.UID + "/delete", CSRF: a.csrfToken(r)}}
 }

@@ -359,7 +359,7 @@ func (a *App) postStartEmailChange(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case !okText || !mail.ValidAddress(email):
 		problem = "Enter an email address like name@example.org."
-	case !a.limits.emailStart.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(inboxKey(email)):
+	case !a.limits.emailStart.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(a.inboxKey(email)):
 		problem = tooMany
 	}
 	if problem == "" {
