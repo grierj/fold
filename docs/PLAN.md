@@ -18,7 +18,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 4 | First-church readiness. **Pilot goes live.** | Milestone 7 in review. Planned below (R73 to R91) |
+| 4 | First-church readiness. **Pilot goes live.** | Milestone 8 in review. Planned below (R73 to R91) |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
@@ -575,10 +575,14 @@ church goes live, and this slice is done when they are using it.
   office at once, is itself in the log, shows the 30-day notice, waits for a different admin when
   there is one, follows R16 and R17 (other than the asker) when there is not, and releases one
   download once within 24 hours, which is logged.
+- A: the privacy and terms pages open for anyone, show the template until an admin edits them,
+  escape everything and link only http and https addresses; every page's and email's foot links
+  both; the audit row of an edit holds none of its words.
 - A: the accessibility, layout and contrast gates pass on every new page at 390 and 1280 px.
 - P: a real spreadsheet of the pilot church's people imports, and the welcome emails arrive.
 - P: a leader takes attendance for 30 people on a real phone in under a minute.
 - P: an admin sets up the authenticator app on a real phone and signs in with it.
+- P: the pilot church reads both legal pages and makes them true for itself before going live.
 
 **Size.** About 6,000 lines, leaving room under 35,000 (R53).
 

@@ -129,7 +129,34 @@ Under Admin, Settings, "Your church". The name leads every page and email; it is
 at most 100 characters. The time zone is the one new events start in: every event already
 scheduled keeps its own zone and its times, so changing it moves nothing. "Office email" is
 the church office's address. Asking to open the audit log needs it set, and tells the office
-at once (R79; see "Asking for the audit log").
+at once (R79; see "Asking for the audit log"). The privacy and terms pages name it as the place
+for questions, so anyone can read it there; until it is set they say "the church office".
+
+## The privacy and terms pages
+
+Every page and every email links the church's privacy page (`/privacy`) and terms page
+(`/terms`) at its foot, and anyone can read them, signed in or not (R78). Nobody ticks a box to
+agree to them.
+
+Until an administrator edits them, each shows a built-in template filled in with the church's
+name, its office email and how long backups are kept. The templates are honest about what the
+site keeps and where, but they are a starting point written for every church, not legal
+advice. **Before the church goes live, someone who knows it should read both pages, change
+anything that isn't true for it, and add what its own laws ask for**, such as a state's privacy
+rules, a minimum age, or the name of the person responsible for its data.
+
+Under Admin, Settings, "Privacy and terms", "Edit the privacy page" and "Edit the terms page"
+each open a form with the page's words. Write in plain text: a blank line starts a new paragraph,
+and web addresses beginning `http://` or `https://` become links; nothing else is formatting.
+A page holds at most 20,000 characters. Save shows the words at once, with "Last updated" and
+that day's date at the top. "Use the template again" puts the template back, after asking: copy
+anything worth keeping first, because the church's own words are not kept anywhere else.
+
+Once a page is saved it keeps the church's words, even when a newer release of Fold improves
+the template; to see the newer template, copy your words aside and use the template again. A
+page still showing the template follows the church's name and office email when they change,
+and its date moves with them. Each save is in the audit log as the page that changed, never its
+words.
 
 ## Changing an email address
 
