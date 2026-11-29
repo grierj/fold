@@ -122,9 +122,9 @@ that would cross a ceiling says what it removes, or asks Grier to raise it.
 
 | Budget | Ceiling | How to measure |
 |---|---|---|
-| Go and templates, not tests | 35,000 lines (R53) | `find . \( -name '*.go' -o -name '*.html' \) ! -name '*_test.go' \| xargs cat \| wc -l` |
-| Tables | 35 | `grep -ci 'create table' migrations/*.sql` |
-| Routes | 200 | `grep -c 'mux.Handle' internal/app/routes.go` (every route is registered in that one file) |
+| Go and templates: code lines only, not blank or comment lines, not tests, e2e or the demo builder `cmd/demo` (R98) | 35,000 lines (R53) | `make budgets`, which runs `scripts/budgets.sh` |
+| Tables | 35 | `make budgets` (distinct names; a `_new` copy made to rebuild a table is not a table) |
+| Routes | 200 | `make budgets` (every route is registered in `internal/app/routes.go`) |
 | Whole test suite | 3 minutes, no containers | `time go test ./...` |
 | Containers a church runs | 2 (the app and Caddy) | the compose file |
 | Blank VPS to first invited member | 15 minutes | timed by hand at each release |
