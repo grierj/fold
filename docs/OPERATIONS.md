@@ -268,20 +268,24 @@ nothing waiting) writes no row.
 **Your own account.** "Delete my account" on the profile opens a page that says what goes and
 what stays; the person types their name to confirm (R76). It needs a sign-in made in the last
 ten minutes: an older one gets a button that emails a fresh link, which brings them back to the
-page in that browser. An administrator gives their authenticator app's code again instead. A
-guest has no profile; an administrator deletes a guest.
+page in that browser. An administrator gives their authenticator app's code again instead. No
+email follows: the page they see is enough. Guests have no profile, so a guest who wants to be
+deleted asks an administrator, who deletes them.
 
 **Someone else's.** An administrator deletes a member or a guest, turned off or not, from their
 page under Admin, People: "Delete this person", behind a dialog, after giving their code again
 if it was more than a few minutes ago (DEC-144). Another administrator is removed as one first,
-which tells them, so nobody's account disappears without a word to them. Every administrator
-is told at the bell and by email, whatever their email choices; so they are when an
-administrator deletes their own account. A member deleting their own account tells nobody.
+which tells them (R94). The person gets one last email, "Your account at *church* was deleted
+by an admin", unless their address is stopped by a bounce (R95); the address waits encrypted in
+that email's job and is gone once it is sent. Every administrator is told at the bell and by
+email, whatever their email choices; so they are when an administrator deletes their own
+account. A member deleting their own account tells nobody (R96).
 
 **First.** Nobody is deleted while they are the only leader of an active group: make another
 member a leader from the group's members page, or archive the group, or (for an administrator
 doing it) choose who leads it next while turning their account off, then delete. The last
-administrator cannot be deleted; make another first.
+administrator cannot be deleted; make another first. A waiting or archived group they lead is
+not counted, so it can lose its only leader; administrators still manage it from Admin, Groups.
 
 **What goes.** The person is erased at once. Their row stays, blank, because the audit log and
 other records point at it: no name, a placeholder address that can never receive mail, no
@@ -292,14 +296,37 @@ remembered browsers, calendar feed, email choices, unsubscribe links, bounce rec
 reminders, invitations to them, a change of email waiting, and mail waiting to go to them.
 Open invitations they sent are cancelled, and so are announcements they scheduled. Every
 import preview not yet confirmed, and every download of the church's data waiting, is deleted
-too, since any of them may hold the person.
+too, since any of them may hold the person. If the office email or where replies go (Admin,
+Settings) was their address, it is cleared, and every administrator is told at the bell to give
+it a new one.
 
 **What stays.** Announcements they sent, on their group's or event's page, from "a former
 member" (R82); groups and events they started; notices to other people about them, which name
 "a former member"; and the sealed audit log, which keeps what they sent through the site (R30)
 and is opened only by the announced request (R6). The audit log records each deletion with
 counts of what went, never a name or an address. Their address is free afterwards: a new
-account, an invitation or a later import with it is a new person.
+account, an invitation or a later import with it is a new person. Importing an old spreadsheet
+that still lists them makes them a new account and sends its welcome, so take them out of it
+first.
+
+**Backups.** The nightly backups, kept for up to 14 days, still hold their details until they
+age out, and the delete page and dialog say so (R97); restoring one never brings them back
+(below).
+
+## When no administrator is left
+
+A restore erases again everyone deleted since the backup was taken. If the only administrator
+in that backup has deleted their own account since, the restored site has none, and its log
+says so at the restore and at every start. Make an active member one from the server:
+
+```sh
+docker compose exec app /fold make-admin mia@example.org
+```
+
+It answers the same whether or not an active member has that address, and never prints or
+logs it. The person is signed out everywhere, signs in again by email, and sets up their
+authenticator app before any admin page opens. It is in the audit log as done from the server,
+and every administrator, them included, is emailed.
 
 ## Bounces and spam complaints
 
