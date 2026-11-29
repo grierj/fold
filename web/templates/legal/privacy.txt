@@ -8,13 +8,13 @@ What the site keeps
 - If you RSVP to a public event without an account, the name and email address you give.
 
 How it's used
-Only to run {church}'s groups and events: to show you what's coming up, to let leaders see who's coming, and to email you about what you're part of.
-Leaders of your groups see your name, and your email address unless you turn that off on your profile. The church's administrators can see everything on the site.
+Only to run {church}'s groups and events: to show you what's coming up, to show who's coming, and to email you about what you're part of.
+People in your groups see your name on the group's member list, and anyone signed in who can see an event sees the names of the people coming; visitors who aren't signed in see only how many. Leaders of your groups also see your email address, unless you turn that off on your profile. The church's administrators can see everything on the site.
 
 Where it stays
 Everything is kept on {church}'s own server, with its nightly backups.
 Email goes out through the mail service {church} chose, which sees each email it delivers.
-There's no tracking and no advertising, and nothing is sold or shared. The site loads nothing from other websites, and its cookies only keep you signed in and protect its forms. The server's log notes the internet address each visit comes from, to spot and stop attacks on the site.
+There's no tracking and no advertising. Nothing is sold, and nothing is shared beyond what this page says. The site loads nothing from other websites, and its cookies are only for signing in and protecting its forms. The server's log notes the internet address each visit comes from, to spot and stop attacks on the site.
 
 The sealed record
 The site keeps a sealed record of what people do on it, including the words of announcements and messages sent through it. Nobody can read it on the site. It's opened only by a formal request, for a safeguarding concern, a legal request or a security incident, and asking for it tells every administrator and the church office at once.
