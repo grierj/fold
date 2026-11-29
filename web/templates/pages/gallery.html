@@ -21,6 +21,7 @@
     </section>
     <section class="section" aria-labelledby="g-chips"><h2 id="g-chips" class="mb-4 text-xl font-bold">Chips</h2>
       <div class="flex flex-wrap gap-2">{{range .Data.Chips}}{{template "chip" .}}{{end}}</div>
+      <ul class="mt-4 max-w-md space-y-2">{{range .Data.RowChips}}<li class="flex">{{template "chip" .}}</li>{{end}}</ul>
     </section>
     <section class="section" aria-labelledby="g-segment"><h2 id="g-segment" class="mb-4 text-xl font-bold">Segment control</h2>
       <form class="max-w-md" action="/admin/gallery" method="get">{{template "segment" .Data.Segment}}</form>

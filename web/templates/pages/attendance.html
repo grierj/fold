@@ -1,0 +1,48 @@
+{{define "title"}}Take attendance, {{.Data.Event.Title}}{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header">
+    <div class="min-w-0">
+      <p class="text-sm"><a class="text-link wrap-anywhere" href="/dates/{{.Data.UID}}">{{.Data.Event.Title}}, {{.Data.Day}}</a></p>
+      <h1 class="text-2xl font-bold sm:text-3xl">Take attendance</h1>
+    </div>
+  </div>
+  {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
+  {{if .Data.Rows}}<p class="mb-4 text-text-muted">Tap each person who came. Each tap saves.</p>
+  <ul class="space-y-2">{{range .Data.Rows}}<li>{{template "present" .}}</li>{{end}}</ul>
+  {{else}}{{template "empty" (empty "not-found.svg" "No one said they were coming" "Find the people who came by name, below." nil)}}{{end}}
+  <section class="section mt-10" aria-labelledby="add-h">
+    <h2 id="add-h" class="mb-2 text-xl font-bold">Add someone who came</h2>
+    <form class="flex flex-wrap items-end gap-3" method="get" action="/dates/{{.Data.UID}}/attendance" role="search">
+      <div class="min-w-0 flex-1">{{template "field" .Data.Find}}</div>
+      {{template "button" (button "secondary" "Find")}}
+    </form>
+    {{if .Data.Searched}}{{if .Data.Found}}
+    <ul class="mt-4 divide-y divide-border border-y border-border">
+      {{range .Data.Found}}<li class="flex flex-wrap items-center justify-between gap-3 py-3">
+        <span class="font-semibold wrap-anywhere">{{.Name}}</span>
+        <form method="post" action="/dates/{{$.Data.UID}}/attendance">{{template "csrf" $}}{{template "hidden" (hidden "person" .UID)}}{{template "hidden" (hidden "present" "1")}}{{template "button" (button "secondary" "Add")}}</form>
+      </li>{{end}}
+    </ul>
+    {{else}}<p class="mt-4 text-text-muted">Nobody by that name who isn't on the list already.</p>{{end}}{{end}}
+  </section>
+  {{template "visitors" .}}
+</div>{{end}}
+
+{{/* present: one person, as one switch that saves when pressed (DEC-98). */}}
+{{define "present"}}<form class="flex items-center gap-2" method="post" action="/dates/{{.DateUID}}/attendance" hx-post="/dates/{{.DateUID}}/attendance" hx-target="this" hx-swap="outerHTML">
+  {{template "csrf" .}}{{template "hidden" (hidden "person" .UID)}}{{template "chip" .Chip}}{{template "status" .Status}}
+</form>{{end}}
+{{define "marked"}}{{template "present" .Data.Row}}{{end}}
+
+{{/* visitors: a count, and nothing else about them (R75). The −, the
+     number and the + are three forms, so each sends only its own value. */}}
+{{define "visitors"}}{{with .Data.Visitors}}<section id="visitors" class="section mt-10" aria-labelledby="visitors-h">
+  <h2 id="visitors-h" class="text-xl font-bold">Visitors without an account</h2>
+  <p class="mt-2 text-text-muted">Count anyone who came without an account. Nothing else about them is kept.</p>
+  <div class="mt-3 flex flex-wrap items-end gap-2">
+    <form method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "hidden" (hidden "visitors" .Less)}}{{template "button" .Minus}}</form>
+    <form class="w-24" method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-trigger="change, submit" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "field" .Count}}<noscript>{{template "button" (button "secondary" "Save")}}</noscript></form>
+    <form method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "hidden" (hidden "visitors" .More)}}{{template "button" .Plus}}</form>
+    {{template "status" .Status}}
+  </div>
+</section>{{end}}{{end}}

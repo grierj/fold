@@ -60,7 +60,7 @@ func (a *App) getHosts(w http.ResponseWriter, r *http.Request) {
 		}
 		if len([]rune(find)) >= 2 {
 			// Searching names is limited per person, before the query runs.
-			if busy = !a.limits.hostSearch.Allow(f.session.Person.UID); !busy {
+			if busy = !a.limits.nameSearch.Allow(f.session.Person.UID); !busy {
 				searched = true
 				found, err = events.FindHosts(r.Context(), q, f.event.ID, find, 20)
 			}

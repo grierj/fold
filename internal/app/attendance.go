@@ -1,0 +1,206 @@
+package app
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"fold/internal/accounts"
+	"fold/internal/events"
+	"fold/internal/policy"
+	"fold/internal/write"
+)
+
+// Taking attendance on a date (R75, DEC-63): the people running its event,
+// and admins, tick who came one tap at a time and count visitors without an
+// account. Names show only here; anyone else gets the not-found page.
+
+// takesAttendance: the viewer may take this date's attendance now.
+func (f eventFacts) takesAttendance(now time.Time) bool {
+	return policy.CanTakeAttendance(f.viewer(), f.ev(), f.group.Policy(), f.rel, f.date.State(now), f.date.EndsAt, now)
+}
+
+// attendRow is one person on the list: a whole-row switch that saves when
+// pressed (DEC-98), with its own "Saved" beside it.
+type attendRow struct {
+	UID, DateUID, CSRF string
+	Chip               Chip
+	Status             string
+}
+
+type visitorsBlock struct {
+	Action      string
+	Less, More  int
+	Minus, Plus Button
+	Count       Field
+	Status      string
+}
+
+type attendanceData struct {
+	Event    events.Event
+	Day, UID string
+	Rows     []attendRow
+	Find     Field
+	Searched bool
+	Found    []events.Person
+	Visitors visitorsBlock
+	Status   string
+	Row      attendRow // the one a press swaps
+}
+
+var attendanceStatuses = map[string]string{
+	"saved":   "Saved.",
+	"refused": "That could not be done. The list shows how things stand now.",
+	"number":  "Enter how many visitors came, from 0 to 500.",
+	"many":    tooMany,
+}
+
+func (a *App) attendRow(r *http.Request, dateUID string, p events.Attendee) attendRow {
+	// Pressing the switch posts the state it changes to.
+	c := Chip{ID: "present-" + p.UID, Label: p.Name, Name: "present", Value: map[bool]string{true: "0", false: "1"}[p.Present], Type: "submit",
+		Pressed: p.Present, Row: true, Tag: map[bool]string{true: "Guest"}[p.Guest]}
+	return attendRow{UID: p.UID, DateUID: dateUID, CSRF: a.csrfToken(r), Chip: c}
+}
+
+func visitorsView(dateUID string, n int, status string) visitorsBlock {
+	return visitorsBlock{Action: "/dates/" + dateUID + "/attendance/visitors", Less: max(n-1, 0), More: min(n+1, policy.MaxVisitors), Status: status,
+		Minus: Button{Kind: "secondary", Label: "−", ID: "visitors-less", AriaLabel: "One fewer visitor", Disabled: n == 0},
+		Plus:  Button{Kind: "secondary", Label: "+", ID: "visitors-more", AriaLabel: "One more visitor", Disabled: n >= policy.MaxVisitors},
+		Count: Field{ID: "visitors", Name: "visitors", Label: "Visitors", Type: "number", Inputmode: "numeric", Value: strconv.Itoa(n), MaxLength: 3}}
+}
+
+func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
+	find := strings.TrimSpace(r.URL.Query().Get("find"))
+	if len(find) > 100 {
+		find = find[:100]
+	}
+	var list []events.Attendee
+	var found []events.Person
+	var visitors int
+	allowed, searched, busy := false, false, false
+	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
+		if allowed = f.takesAttendance(a.clock.Now()); !allowed {
+			return nil
+		}
+		var err error
+		if list, err = events.Attendees(r.Context(), q, f.date.ID); err != nil {
+			return err
+		}
+		if _, visitors, err = events.Attended(r.Context(), q, f.date.ID); err != nil {
+			return err
+		}
+		if len([]rune(find)) >= 2 {
+			// Searching names is limited per person, before the query runs.
+			if busy = !a.limits.nameSearch.Allow(f.session.Person.UID); !busy {
+				searched = true
+				found, err = events.FindAttendees(r.Context(), q, f.date.ID, find, 20)
+			}
+		}
+		return err
+	})
+	if !ok {
+		return
+	}
+	if !allowed {
+		a.hidden(w, r, f.pageFacts)
+		return
+	}
+	d := attendanceData{Event: f.event, Day: longDay(f.date.StartsAt.In(viewerZone(f.pageFacts))), UID: f.date.UID,
+		Find:     Field{ID: "find", Name: "find", Label: "Find someone by name", Hint: "Type at least two letters of their name.", Type: "search", Value: find, MaxLength: 100},
+		Searched: searched, Found: found, Visitors: visitorsView(f.date.UID, visitors, ""), Status: attendanceStatuses[r.URL.Query().Get("done")]}
+	if busy {
+		d.Status = "That's a lot of searches in a short time. Try again in a little while."
+	}
+	for _, p := range list {
+		d.Rows = append(d.Rows, a.attendRow(r, f.date.UID, p))
+	}
+	f.Data = d
+	a.render(w, r, http.StatusOK, "attendance", "", f.page)
+}
+
+// runAttendance runs an attendance change, c, for someone who may take it,
+// or nil for a value that can't be saved. With htmx it answers with block,
+// built by view; without, and whenever it could not save, it goes back to
+// the page, which reads again and says why.
+func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Command, block string, view func() attendanceData) {
+	f, ok := a.loadEvent(w, r, true, nil)
+	if !ok {
+		return
+	}
+	htmx := r.Header.Get("HX-Request") == "true"
+	if !f.takesAttendance(a.clock.Now()) {
+		if htmx {
+			w.Header().Set("HX-Refresh", "true") // a page left open reads again (docs/HAZARDS.md section 2)
+		}
+		a.hidden(w, r, f.pageFacts)
+		return
+	}
+	back := func(done string) {
+		to := "/dates/" + f.date.UID + "/attendance?done=" + done
+		if htmx {
+			w.Header().Set("HX-Redirect", to)
+			return
+		}
+		http.Redirect(w, r, to, http.StatusSeeOther)
+	}
+	if !a.limits.attendance.Allow(f.session.Person.UID) {
+		back("many")
+		return
+	}
+	if c == nil {
+		back("number")
+		return
+	}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
+	switch {
+	case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
+		back("refused")
+		return
+	case err != nil:
+		a.serverError(w, r, err)
+		return
+	}
+	if !htmx {
+		back("saved")
+		return
+	}
+	f.Data = view()
+	a.render(w, r, http.StatusOK, "attendance", block, f.page)
+}
+
+func (a *App) postPresent(w http.ResponseWriter, r *http.Request) {
+	c := &events.MarkPresent{DateUID: r.PathValue("uid"), PersonUID: r.PostFormValue("person"), Present: r.PostFormValue("present") == "1"}
+	a.runAttendance(w, r, c, "marked", func() attendanceData {
+		row := a.attendRow(r, c.DateUID, events.Attendee{UID: c.PersonUID, Name: c.Name, Guest: c.Guest, Present: c.Present})
+		row.Status = "Saved."
+		return attendanceData{Row: row}
+	})
+}
+
+// postVisitors saves the number of visitors, kept from 0 to 500.
+func (a *App) postVisitors(w http.ResponseWriter, r *http.Request) {
+	var c write.Command
+	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("visitors")))
+	if err == nil {
+		n = min(max(n, 0), policy.MaxVisitors)
+		c = events.SetVisitors{DateUID: r.PathValue("uid"), Count: n}
+	}
+	a.runAttendance(w, r, c, "visitors", func() attendanceData {
+		return attendanceData{Visitors: visitorsView(r.PathValue("uid"), n, "Saved.")}
+	})
+}
+
+// attendedLine is how many came, as the date page shows it to those
+// policy.CanSeeAttendance allows (DEC-63).
+func attendedLine(came, visitors int) string {
+	switch {
+	case came == 0 && visitors == 0:
+		return "Attendance hasn't been taken yet."
+	case visitors == 0:
+		return strconv.Itoa(came) + " came"
+	}
+	return strconv.Itoa(came) + " came · " + plural(visitors, "visitor", "visitors")
+}

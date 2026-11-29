@@ -16,6 +16,7 @@ type galleryData struct {
 	Choices      []Choice
 	Selects      []Select
 	Chips        []Chip
+	RowChips     []Chip
 	Segment      Segment
 	Menu         Menu
 	Dialog       Dialog
@@ -79,9 +80,10 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 			{ID: "g-s1", Name: "g-s1", Label: "Your time zone", Hint: "Times are shown in it.", Options: []Option{{Value: "America/Boise", Label: "America/Boise", Selected: true}, {Value: "America/Chicago", Label: "America/Chicago"}}},
 			{ID: "g-s2", Name: "g-s2", Label: "With an error", Options: []Option{{Value: "", Label: "Choose one"}}, Error: "Choose a time zone from the list."},
 		},
-		Chips:   []Chip{{Label: "Women"}, {Label: "Men", Pressed: true}, {Label: "Youth", Disabled: true}},
-		Segment: Segment{Label: "Your answer", Name: "g-seg", Options: []SegmentOption{{Label: "Going", Value: "going", Pressed: true}, {Label: "Maybe", Value: "maybe"}, {Label: "Can't go", Value: "no"}}},
-		Menu:    Menu{ID: "g-menu", Label: "More", Items: []MenuItem{{Label: "Edit", Href: "#menu"}, {Label: "Share", Href: "#menu"}}},
+		Chips:    []Chip{{Label: "Women"}, {Label: "Men", Pressed: true}, {Label: "Youth", Disabled: true}},
+		RowChips: []Chip{{Label: "Mia Member", Row: true, Pressed: true}, {Label: "Gina Guest", Row: true, Tag: "Guest"}},
+		Segment:  Segment{Label: "Your answer", Name: "g-seg", Options: []SegmentOption{{Label: "Going", Value: "going", Pressed: true}, {Label: "Maybe", Value: "maybe"}, {Label: "Can't go", Value: "no"}}},
+		Menu:     Menu{ID: "g-menu", Label: "More", Items: []MenuItem{{Label: "Edit", Href: "#menu"}, {Label: "Share", Href: "#menu"}}},
 		Dialog: Dialog{ID: "g-dialog", OpenLabel: "Delete this", OpenKind: "danger-outline", Title: "Delete this group?",
 			Text: "Its 12 members will be told. This cannot be undone.", CancelLabel: "Keep it", ConfirmLabel: "Delete",
 			ConfirmKind: "danger", Action: "/admin/gallery/toggle", CSRF: a.csrfToken(r)},
