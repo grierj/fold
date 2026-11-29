@@ -97,25 +97,29 @@ func (l *Limiter) sweep(now time.Time) {
 }
 
 // Lockout guards a comparison an attacker would repeat, such as an admin's
-// second-factor code: N tries within Per lock the key for Per from the
-// N-th. A try is spent before the comparison, in the same step as the
-// check, and given back only when it was right, so parallel guesses each
-// count (docs/HAZARDS.md section 4).
+// second-factor code: reaching any rule's N tries within its Per locks the
+// key for that Per from the try that reached it. A try is spent before the
+// comparison, in the same step as the check, and given back only when it
+// was right, so parallel guesses each count (docs/HAZARDS.md section 4).
 type Lockout struct {
 	mu    sync.Mutex
 	clock clock.Clock
-	n     int
-	per   time.Duration
+	rules []Rule
+	keep  time.Duration // the longest rule's Per
 	seen  map[string]*tries
 }
 
 type tries struct {
-	at    []time.Time // tries still counting
+	at    []time.Time // tries still counting, oldest first
 	until time.Time   // locked until
 }
 
-func NewLockout(c clock.Clock, n int, per time.Duration) *Lockout {
-	return &Lockout{clock: c, n: n, per: per, seen: map[string]*tries{}}
+func NewLockout(c clock.Clock, rules ...Rule) *Lockout {
+	l := &Lockout{clock: c, rules: rules, seen: map[string]*tries{}}
+	for _, r := range rules {
+		l.keep = max(l.keep, r.Per)
+	}
+	return l
 }
 
 // Spend takes one try for key and reports whether it may go ahead; while
@@ -134,19 +138,34 @@ func (l *Lockout) Spend(key string) (ok bool, until time.Time) {
 	}
 	kept := t.at[:0]
 	for _, at := range t.at {
-		if now.Sub(at) < l.per {
+		if now.Sub(at) < l.keep {
 			kept = append(kept, at)
 		}
 	}
 	t.at = append(kept, now)
-	t.until = time.Time{}
-	if len(t.at) >= l.n {
-		t.until = now.Add(l.per)
-	}
+	t.until = l.lockedUntil(t.at, now)
 	return true, time.Time{}
 }
 
-// Refund gives back a try that turned out right.
+// lockedUntil is when a lock the tries reach lifts, or zero for none.
+func (l *Lockout) lockedUntil(at []time.Time, now time.Time) time.Time {
+	var until time.Time
+	for _, r := range l.rules {
+		n := 0
+		for _, a := range at {
+			if now.Sub(a) < r.Per {
+				n++
+			}
+		}
+		if n >= r.N && now.Add(r.Per).After(until) {
+			until = now.Add(r.Per)
+		}
+	}
+	return until
+}
+
+// Refund gives back a try that turned out right. The try it gives back was
+// let through, so no rule had locked the key before it.
 func (l *Lockout) Refund(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -155,9 +174,7 @@ func (l *Lockout) Refund(key string) {
 		return
 	}
 	t.at = t.at[:len(t.at)-1]
-	if len(t.at) < l.n {
-		t.until = time.Time{}
-	}
+	t.until = time.Time{}
 	if len(t.at) == 0 {
 		delete(l.seen, key)
 	}

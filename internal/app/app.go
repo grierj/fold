@@ -139,7 +139,7 @@ func New(cfg Config, d Deps) (*App, error) {
 			emailPerson:  ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
 			emailAddress: ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 5, Per: 24 * time.Hour}),
 			emailStart:   ratelimit.New(c, ratelimit.Rule{N: 5, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
-			codeTries:    ratelimit.NewLockout(c, codeTries, codeLock),
+			codeTries:    ratelimit.NewLockout(c, codeTries...),
 			codeSetup:    ratelimit.New(c, ratelimit.Rule{N: 30, Per: time.Hour}),
 		}}
 	return a, nil

@@ -2,12 +2,15 @@
 
 -- One row per person who has begun setting it up. The secret is sealed
 -- (keys.SecondFactor) and counts only from live_at, set by a first correct
--- code. last_step is the 30-second step of the newest code accepted, so a
--- code works once. recovery is ten 32-byte keyed hashes of one-time codes,
--- a used one zeroed. Removing an admin, a reset and erasure delete the row.
+-- code. Until then only the session that started it (session_id) is shown
+-- the secret or may confirm it. last_step is the 30-second step of the
+-- newest code accepted, so a code works once. recovery is ten 32-byte keyed
+-- hashes of one-time codes, a used one zeroed. Removing an admin, a reset
+-- and erasure delete the row.
 CREATE TABLE second_factors (
   person_id  INTEGER PRIMARY KEY REFERENCES people(id),
   sealed     BLOB    NOT NULL,
+  session_id INTEGER NOT NULL,
   live_at    INTEGER,
   last_step  INTEGER NOT NULL DEFAULT 0,
   recovery   BLOB,

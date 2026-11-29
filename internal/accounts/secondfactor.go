@@ -40,6 +40,7 @@ var ErrWrongCode = errors.New("accounts: that code does not work")
 type factor struct {
 	found, live bool
 	secret      []byte
+	session     int64 // the session that started it
 	lastStep    int64
 	recovery    []byte
 }
@@ -48,8 +49,8 @@ func loadFactor(ctx context.Context, q db.Querier, k opener, personID int64) (fa
 	var f factor
 	var sealed []byte
 	var live sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT sealed, live_at, last_step, recovery FROM second_factors WHERE person_id = ?`, personID).
-		Scan(&sealed, &live, &f.lastStep, &f.recovery)
+	err := q.QueryRowContext(ctx, `SELECT sealed, session_id, live_at, last_step, recovery FROM second_factors WHERE person_id = ?`, personID).
+		Scan(&sealed, &f.session, &live, &f.lastStep, &f.recovery)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, nil
 	}
@@ -145,7 +146,9 @@ func RecoveryLeft(stored []byte) int {
 }
 
 // StartSecondFactor begins setup with a secret not yet live, replacing one
-// from an earlier start never confirmed. Secret is new and random from the
+// from an earlier start never confirmed. Only this session is shown it or
+// may confirm it, so another session of the same inbox cannot read the
+// secret over the admin's shoulder. Secret is new and random from the
 // pages; only cmd/demo passes its own.
 type StartSecondFactor struct{ Secret []byte }
 
@@ -159,9 +162,9 @@ func (c StartSecondFactor) Apply(tx *write.Tx) error {
 	if !policy.SetUpSecondFactor(sf) || len(c.Secret) != totp.SecretBytes {
 		return write.ErrNotAllowed
 	}
-	if _, err := tx.Exec(`INSERT INTO second_factors (person_id, sealed, created_at) VALUES (?, ?, ?)
-		ON CONFLICT (person_id) DO UPDATE SET sealed = excluded.sealed, last_step = 0, created_at = excluded.created_at`,
-		tx.Actor.Person.ID, tx.Seal(keys.SecondFactor, c.Secret), tx.Now.Unix()); err != nil {
+	if _, err := tx.Exec(`INSERT INTO second_factors (person_id, sealed, session_id, created_at) VALUES (?, ?, ?, ?)
+		ON CONFLICT (person_id) DO UPDATE SET sealed = excluded.sealed, session_id = excluded.session_id, last_step = 0, created_at = excluded.created_at`,
+		tx.Actor.Person.ID, tx.Seal(keys.SecondFactor, c.Secret), tx.Actor.SessionID, tx.Now.Unix()); err != nil {
 		return err
 	}
 	tx.Subject(tx.Actor.Person.UID)
@@ -183,7 +186,7 @@ func (c *ConfirmSecondFactor) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !policy.SetUpSecondFactor(sf) || !f.found {
+	if !policy.SetUpSecondFactor(sf) || !f.found || f.session != tx.Actor.SessionID {
 		return write.ErrNotAllowed
 	}
 	code, ok := totp.Normalize(c.Code)
@@ -385,8 +388,9 @@ func ResealSecondFactors(tx *write.Tx) (int, error) {
 }
 
 // SecondFactorView is what a person's own second-factor pages show: during
-// setup, the secret (Pending); once live, how many recovery codes are
-// left. The secret is never read for a live one.
+// setup, to the session that started it, the secret (Pending); once live,
+// how many recovery codes are left. The secret is never read for a live
+// one.
 type SecondFactorView struct {
 	Pending []byte
 	Live    bool
@@ -394,12 +398,14 @@ type SecondFactorView struct {
 	LiveAt  time.Time
 }
 
-// SecondFactorOf reads a person's second factor for their own pages.
-func SecondFactorOf(ctx context.Context, q db.Querier, k *keys.Keys, personID int64) (SecondFactorView, error) {
+// SecondFactorOf reads a person's second factor for their own pages, in
+// one of their sessions.
+func SecondFactorOf(ctx context.Context, q db.Querier, k *keys.Keys, personID, sessionID int64) (SecondFactorView, error) {
 	var v SecondFactorView
 	var sealed, recovery []byte
 	var live sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT sealed, live_at, recovery FROM second_factors WHERE person_id = ?`, personID).Scan(&sealed, &live, &recovery)
+	var session int64
+	err := q.QueryRowContext(ctx, `SELECT sealed, session_id, live_at, recovery FROM second_factors WHERE person_id = ?`, personID).Scan(&sealed, &session, &live, &recovery)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, nil
 	}
@@ -408,6 +414,9 @@ func SecondFactorOf(ctx context.Context, q db.Querier, k *keys.Keys, personID in
 	}
 	if live.Valid {
 		v.Live, v.Left, v.LiveAt = true, RecoveryLeft(recovery), time.Unix(live.Int64, 0)
+		return v, nil
+	}
+	if session != sessionID {
 		return v, nil
 	}
 	v.Pending, _, err = k.Open(keys.SecondFactor, sealed)

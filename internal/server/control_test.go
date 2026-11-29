@@ -131,7 +131,7 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 			(1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0),
 			(2, 'u2', 'Ann Admin', 'ann@cloverdale.example', 'active', 1, 0, 0),
 			(3, 'u3', 'Mia Member', 'mia@example.org', 'active', 0, 0, 0)`,
-		`INSERT INTO second_factors (person_id, sealed, live_at, recovery, created_at) VALUES (1, x'00', 1, zeroblob(320), 0), (2, x'00', 1, zeroblob(320), 0)`,
+		`INSERT INTO second_factors (person_id, sealed, session_id, live_at, recovery, created_at) VALUES (1, x'00', 0, 1, zeroblob(320), 0), (2, x'00', 0, 1, zeroblob(320), 0)`,
 		`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at, code_at) VALUES (x'01', 1, 0, 0, 9999999999, 1), (x'02', 1, 0, 0, 9999999999, NULL), (x'03', 2, 0, 0, 9999999999, 1)`,
 	} {
 		if _, err := env.Writer.Exec(q); err != nil {

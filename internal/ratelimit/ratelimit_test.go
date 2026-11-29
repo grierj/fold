@@ -68,7 +68,7 @@ func TestFullLimiterMakesRoom(t *testing.T) {
 // the fifth; a right one is given back and never counts.
 func TestLockout(t *testing.T) {
 	c := clock.NewFake(time.Unix(0, 0))
-	l := NewLockout(c, 5, 15*time.Minute)
+	l := NewLockout(c, Rule{N: 5, Per: 15 * time.Minute})
 	if ok, _ := l.Spend("pat"); !ok {
 		t.Fatal("the first try")
 	}
@@ -109,7 +109,7 @@ func TestLockout(t *testing.T) {
 
 // A right fifth try is given back, so it does not lock.
 func TestLockoutRightFifth(t *testing.T) {
-	l := NewLockout(clock.NewFake(time.Unix(0, 0)), 5, 15*time.Minute)
+	l := NewLockout(clock.NewFake(time.Unix(0, 0)), Rule{N: 5, Per: 15 * time.Minute})
 	for range 5 {
 		l.Spend("pat")
 	}
@@ -120,7 +120,7 @@ func TestLockoutRightFifth(t *testing.T) {
 }
 
 func TestLockoutParallel(t *testing.T) {
-	l := NewLockout(clock.NewFake(time.Unix(0, 0)), 5, 15*time.Minute)
+	l := NewLockout(clock.NewFake(time.Unix(0, 0)), Rule{N: 5, Per: 15 * time.Minute})
 	var ok atomic.Int32
 	var wg sync.WaitGroup
 	for range 50 {
@@ -135,5 +135,26 @@ func TestLockoutParallel(t *testing.T) {
 	wg.Wait()
 	if ok.Load() != 5 {
 		t.Fatalf("%d parallel tries went ahead", ok.Load())
+	}
+}
+
+// A second, longer rule bounds steady guessing: twenty tries in a day lock
+// the key for a day, however they are spaced.
+func TestLockoutDaily(t *testing.T) {
+	c := clock.NewFake(time.Unix(0, 0))
+	l := NewLockout(c, Rule{N: 5, Per: 15 * time.Minute}, Rule{N: 20, Per: 24 * time.Hour})
+	for i := range 20 {
+		if ok, _ := l.Spend("pat"); !ok {
+			t.Fatalf("try %d refused", i+1)
+		}
+		c.Advance(4 * time.Minute) // never five in fifteen minutes
+	}
+	ok, until := l.Spend("pat")
+	if ok || !until.Equal(time.Unix(0, 0).Add(19*4*time.Minute+24*time.Hour)) {
+		t.Fatalf("the twenty-first: %v until %v", ok, until)
+	}
+	c.Advance(24 * time.Hour)
+	if ok, _ := l.Spend("pat"); !ok {
+		t.Fatal("the daily lock did not lift")
 	}
 }

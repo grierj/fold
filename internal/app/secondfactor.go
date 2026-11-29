@@ -11,6 +11,7 @@ import (
 	"fold/internal/accounts"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/ratelimit"
 	"fold/internal/totp"
 	"fold/internal/write"
 )
@@ -19,13 +20,13 @@ import (
 // and the recovery codes. Setup and the code's page need only the sign-in
 // link; every admin page sends an admin here until the code is given.
 
-const (
-	// codeTries wrong codes in codeLock lock code entry for the account for
-	// codeLock (docs/HAZARDS.md section 9).
-	codeTries = 5
-	codeLock  = 15 * time.Minute
-	maxCode   = 40
-)
+// codeTries lock code entry for an account (docs/HAZARDS.md section 9):
+// five wrong codes in fifteen minutes for fifteen minutes, and twenty in a
+// day for a day, so someone holding an admin's inbox cannot guess steadily
+// at five every quarter hour.
+var codeTries = []ratelimit.Rule{{N: 5, Per: 15 * time.Minute}, {N: 20, Per: 24 * time.Hour}}
+
+const maxCode = 40
 
 // askSecondFactor sends an admin whose session has not given the code to
 // set it up or give it, and back to where they were going.
@@ -115,9 +116,12 @@ func (a *App) showCode(w http.ResponseWriter, r *http.Request, f pageFacts, stat
 }
 
 // lockedText is the calm answer while code entry is locked.
-func lockedText(until time.Time, loc *time.Location) string {
-	return "That's too many codes that didn't work, so code entry is paused for 15 minutes to keep the account safe. You can try again after " +
-		until.In(loc).Format("3:04 pm") + "."
+func lockedText(until, now time.Time, loc *time.Location) string {
+	at := until.In(loc).Format("3:04 pm")
+	if y, m, d := until.In(loc).Date(); y != now.In(loc).Year() || m != now.In(loc).Month() || d != now.In(loc).Day() {
+		at = until.In(loc).Format("Monday at 3:04 pm")
+	}
+	return "That's too many codes that didn't work, so code entry is paused to keep the account safe. You can try again after " + at + "."
 }
 
 func (a *App) getCode(w http.ResponseWriter, r *http.Request) {
@@ -140,7 +144,7 @@ func (a *App) getCode(w http.ResponseWriter, r *http.Request) {
 	}
 	v := a.codeView(f, next, r.URL.Query().Get("recovery") == "1", "")
 	if locked, until := a.limits.codeTries.Locked(f.session.Person.UID); locked {
-		v.Locked = lockedText(until, viewerZone(f))
+		v.Locked = lockedText(until, a.clock.Now(), viewerZone(f))
 	}
 	a.showCode(w, r, f, http.StatusOK, v)
 }
@@ -175,7 +179,7 @@ func (a *App) postCode(w http.ResponseWriter, r *http.Request) {
 	who := f.session.Person.UID
 	if ok, until := a.limits.codeTries.Spend(who); !ok {
 		v := a.codeView(f, next, recovery, "")
-		v.Locked = lockedText(until, viewerZone(f))
+		v.Locked = lockedText(until, a.clock.Now(), viewerZone(f))
 		a.showCode(w, r, f, http.StatusTooManyRequests, v)
 		return
 	}
@@ -187,8 +191,8 @@ func (a *App) postCode(w http.ResponseWriter, r *http.Request) {
 			v.Code.Error = "That recovery code didn't work. Check it against the list you saved; each one works once."
 		}
 		if locked, until := a.limits.codeTries.Locked(who); locked {
-			a.log.Warn("second factor: code entry locked for an account after five codes that didn't work")
-			v.Code.Error, v.Locked = "", lockedText(until, viewerZone(f))
+			a.log.Warn("second factor: code entry locked for an account after codes that didn't work")
+			v.Code.Error, v.Locked = "", lockedText(until, a.clock.Now(), viewerZone(f))
 		}
 		a.showCode(w, r, f, http.StatusUnprocessableEntity, v)
 		return
@@ -221,7 +225,7 @@ func (a *App) setupFacts(w http.ResponseWriter, r *http.Request) (pageFacts, acc
 	var v accounts.SecondFactorView
 	f, ok := a.signedIn(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var err error
-		v, err = accounts.SecondFactorOf(r.Context(), q, a.keys, f.session.Person.ID)
+		v, err = accounts.SecondFactorOf(r.Context(), q, a.keys, f.session.Person.ID, f.session.ID)
 		return err
 	})
 	if !ok {
@@ -352,7 +356,7 @@ func (a *App) getManageSecondFactor(w http.ResponseWriter, r *http.Request) {
 	var sv accounts.SecondFactorView
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var err error
-		sv, err = accounts.SecondFactorOf(r.Context(), q, a.keys, f.session.Person.ID)
+		sv, err = accounts.SecondFactorOf(r.Context(), q, a.keys, f.session.Person.ID, f.session.ID)
 		return err
 	})
 	if !ok {

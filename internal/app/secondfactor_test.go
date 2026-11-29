@@ -81,6 +81,15 @@ func TestSetupGoesLiveOnlyAfterACorrectCode(t *testing.T) {
 		t.Fatal("no secret waiting")
 	}
 
+	// Another session of the same inbox is not shown the secret waiting,
+	// and cannot confirm it.
+	elsewhere := s.sessionFor("ann@example.org")
+	if r := elsewhere.get("/second-factor/setup"); strings.Contains(r.body, m[1]) || secretPattern.MatchString(r.body) {
+		t.Fatal("another session was shown the secret waiting")
+	}
+	if r := elsewhere.post("/profile", "/second-factor/setup/confirm", url.Values{"code": {totp.Code(secret, totp.StepAt(s.Clock.Now()))}}); r.status != http.StatusSeeOther || n(s, `SELECT count(*) FROM second_factors WHERE live_at IS NOT NULL`) != 1 {
+		t.Fatal("another session confirmed the secret waiting")
+	}
 	r := ann.post("/second-factor/setup", "/second-factor/setup/confirm", url.Values{"code": {s.wrongCode("ann@example.org")}, "next": {"/admin/people?q=Mia"}})
 	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "That code didn&#39;t work") || !secretPattern.MatchString(r.body) {
 		t.Fatalf("a wrong first code: %d", r.status)
@@ -251,6 +260,28 @@ func TestTheSixthWrongCodeIsRefused(t *testing.T) {
 	s.Clock.Advance(time.Minute)
 	if r := b.enter(s.code(pat)); r.status != http.StatusSeeOther {
 		t.Fatalf("after fifteen minutes: %d", r.status)
+	}
+}
+
+// Guessing spaced to miss the fifteen-minute lock is stopped by the day's:
+// twenty wrong codes in a day lock code entry for a day.
+func TestSteadyGuessingIsLockedForADay(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	const pat = "pat@cloverdale.example"
+	b := s.sessionFor(pat)
+	for i := range 20 {
+		if r := b.enter(s.wrongCode(pat)); r.status != http.StatusUnprocessableEntity {
+			t.Fatalf("wrong code %d: %d", i+1, r.status)
+		}
+		s.Clock.Advance(4 * time.Minute)
+	}
+	if r := b.enter(s.code(pat)); r.status != http.StatusTooManyRequests || !strings.Contains(r.body, "try again after Thursday at 11:16 am") {
+		t.Fatalf("the twenty-first: %d %s", r.status, between(r.body, "<main", "</main>"))
+	}
+	s.Clock.Advance(24 * time.Hour)
+	if r := b.enter(s.code(pat)); r.status != http.StatusSeeOther {
+		t.Fatalf("a day later: %d", r.status)
 	}
 }
 
