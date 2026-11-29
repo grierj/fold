@@ -95,3 +95,80 @@ func (l *Limiter) sweep(now time.Time) {
 		}
 	}
 }
+
+// Lockout guards a comparison an attacker would repeat, such as an admin's
+// second-factor code: N tries within Per lock the key for Per from the
+// N-th. A try is spent before the comparison, in the same step as the
+// check, and given back only when it was right, so parallel guesses each
+// count (docs/HAZARDS.md section 4).
+type Lockout struct {
+	mu    sync.Mutex
+	clock clock.Clock
+	n     int
+	per   time.Duration
+	seen  map[string]*tries
+}
+
+type tries struct {
+	at    []time.Time // tries still counting
+	until time.Time   // locked until
+}
+
+func NewLockout(c clock.Clock, n int, per time.Duration) *Lockout {
+	return &Lockout{clock: c, n: n, per: per, seen: map[string]*tries{}}
+}
+
+// Spend takes one try for key and reports whether it may go ahead; while
+// key is locked it takes nothing and reports when the lock lifts.
+func (l *Lockout) Spend(key string) (ok bool, until time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.clock.Now()
+	t := l.seen[key]
+	if t == nil {
+		t = &tries{}
+		l.seen[key] = t
+	}
+	if now.Before(t.until) {
+		return false, t.until
+	}
+	kept := t.at[:0]
+	for _, at := range t.at {
+		if now.Sub(at) < l.per {
+			kept = append(kept, at)
+		}
+	}
+	t.at = append(kept, now)
+	t.until = time.Time{}
+	if len(t.at) >= l.n {
+		t.until = now.Add(l.per)
+	}
+	return true, time.Time{}
+}
+
+// Refund gives back a try that turned out right.
+func (l *Lockout) Refund(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := l.seen[key]
+	if t == nil || len(t.at) == 0 {
+		return
+	}
+	t.at = t.at[:len(t.at)-1]
+	if len(t.at) < l.n {
+		t.until = time.Time{}
+	}
+	if len(t.at) == 0 {
+		delete(l.seen, key)
+	}
+}
+
+// Locked reports whether key is locked now, and until when.
+func (l *Lockout) Locked(key string) (bool, time.Time) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if t := l.seen[key]; t != nil && l.clock.Now().Before(t.until) {
+		return true, t.until
+	}
+	return false, time.Time{}
+}

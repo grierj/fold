@@ -63,3 +63,77 @@ func TestFullLimiterMakesRoom(t *testing.T) {
 		t.Fatalf("%d keys, want 10", len(l.seen))
 	}
 }
+
+// Five wrong tries in fifteen minutes lock the key for fifteen minutes from
+// the fifth; a right one is given back and never counts.
+func TestLockout(t *testing.T) {
+	c := clock.NewFake(time.Unix(0, 0))
+	l := NewLockout(c, 5, 15*time.Minute)
+	if ok, _ := l.Spend("pat"); !ok {
+		t.Fatal("the first try")
+	}
+	l.Refund("pat") // right
+	for i := range 5 {
+		c.Advance(time.Minute)
+		if ok, _ := l.Spend("pat"); !ok {
+			t.Fatalf("wrong try %d refused", i+1)
+		}
+	}
+	fifth := c.Now()
+	c.Advance(time.Minute)
+	ok, until := l.Spend("pat")
+	if ok || !until.Equal(fifth.Add(15*time.Minute)) {
+		t.Fatalf("the sixth try: %v until %v", ok, until)
+	}
+	if ok, _ := l.Spend("sam"); !ok {
+		t.Fatal("one key's lock locked another")
+	}
+	c.Advance(13*time.Minute + 59*time.Second)
+	if ok, _ := l.Spend("pat"); ok {
+		t.Fatal("the lock lifted early")
+	}
+	c.Advance(time.Second)
+	if ok, _ := l.Spend("pat"); !ok {
+		t.Fatal("the lock did not lift after fifteen minutes")
+	}
+	for range 3 {
+		l.Spend("pat")
+	}
+	if ok, _ := l.Spend("pat"); !ok {
+		t.Fatal("after the lock, the count starts again")
+	}
+	if ok, _ := l.Spend("pat"); ok {
+		t.Fatal("five more wrong tries lock it again")
+	}
+}
+
+// A right fifth try is given back, so it does not lock.
+func TestLockoutRightFifth(t *testing.T) {
+	l := NewLockout(clock.NewFake(time.Unix(0, 0)), 5, 15*time.Minute)
+	for range 5 {
+		l.Spend("pat")
+	}
+	l.Refund("pat")
+	if ok, _ := l.Spend("pat"); !ok {
+		t.Fatal("a right fifth try locked the key")
+	}
+}
+
+func TestLockoutParallel(t *testing.T) {
+	l := NewLockout(clock.NewFake(time.Unix(0, 0)), 5, 15*time.Minute)
+	var ok atomic.Int32
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if yes, _ := l.Spend("pat"); yes {
+				ok.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok.Load() != 5 {
+		t.Fatalf("%d parallel tries went ahead", ok.Load())
+	}
+}

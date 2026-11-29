@@ -1,7 +1,6 @@
 package app
 
 import (
-	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
 	"errors"
@@ -11,7 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"fold/internal/accounts"
@@ -31,8 +29,6 @@ type setupCode struct {
 	code string
 }
 
-const codeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // no 0/O or 1/I
-
 // SetupCode is the current code, made on first use: 16 characters, 80 bits,
 // in groups of four.
 func (a *App) SetupCode() string {
@@ -41,29 +37,8 @@ func (a *App) SetupCode() string {
 	if a.setup.code != "" {
 		return a.setup.code
 	}
-	var b [16]byte
-	rand.Read(b[:])
-	var s strings.Builder
-	for i, x := range b {
-		if i > 0 && i%4 == 0 {
-			s.WriteByte('-')
-		}
-		s.WriteByte(codeAlphabet[int(x)%len(codeAlphabet)])
-	}
-	a.setup.code = s.String()
+	a.setup.code = keys.Code(16, 4)
 	return a.setup.code
-}
-
-// normalizeCode ignores case, dashes and any whitespace, so a code pasted
-// from a terminal with a trailing newline still matches.
-func normalizeCode(s string) string {
-	s = strings.ToUpper(s)
-	return strings.Map(func(r rune) rune {
-		if r == '-' || unicode.IsSpace(r) {
-			return -1
-		}
-		return r
-	}, s)
 }
 
 func (a *App) currentCode() string {
@@ -78,7 +53,7 @@ func (a *App) unlockValue() string {
 	if code == "" {
 		return ""
 	}
-	return base64.RawURLEncoding.EncodeToString(a.keys.MAC(keys.Setup, []byte("unlocked:"+normalizeCode(code))))
+	return base64.RawURLEncoding.EncodeToString(a.keys.MAC(keys.Setup, []byte("unlocked:"+keys.NormalizeCode(code))))
 }
 
 func (a *App) setupUnlocked(r *http.Request) bool {
@@ -161,7 +136,7 @@ func (a *App) postSetupCode(w http.ResponseWriter, r *http.Request) {
 	}
 	code := a.currentCode()
 	got := r.PostFormValue("code")
-	if code == "" || len(got) > 40 || !constantEqual(normalizeCode(got), normalizeCode(code)) {
+	if code == "" || len(got) > 40 || !constantEqual(keys.NormalizeCode(got), keys.NormalizeCode(code)) {
 		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. Check the server's log for the current code; it changes each time the server starts.")
 		return
 	}
