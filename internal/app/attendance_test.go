@@ -158,6 +158,9 @@ func TestAttendanceIsHiddenFromEveryoneElse(t *testing.T) {
 		if r := b.get(page); r.status != http.StatusNotFound {
 			t.Errorf("%s opens the page: %d", name, r.status)
 		}
+		if name == "a guest" && !strings.Contains(b.get("/dates/"+date).body, "Cancel my RSVP") {
+			t.Fatal("the guest isn't signed in as the guest")
+		}
 		if r := b.get("/dates/" + date); r.status != http.StatusOK || strings.Contains(r.body, " came") || strings.Contains(r.body, "attendance") ||
 			strings.Contains(r.body, "Attendance") {
 			t.Errorf("%s sees attendance on the date page: %d %s", name, r.status, between(r.body, "<main", "</main>"))
@@ -184,6 +187,9 @@ func TestAttendanceWindow(t *testing.T) {
 	lee = s.sessionFor("lee@example.org")
 	if r := lee.get(page); r.status != http.StatusOK {
 		t.Fatalf("a day inside the week: %d", r.status)
+	}
+	if r := lee.get("/calendar?view=week&date=2026-11-25"); !strings.Contains(r.body, `href="/dates/`+date+`"`) {
+		t.Fatal("the ended date isn't in its leader's calendar week")
 	}
 	s.Clock.Advance(2 * time.Minute)
 	if r := lee.get(page); r.status != http.StatusNotFound {

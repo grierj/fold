@@ -217,8 +217,8 @@ to 500, with nothing else kept about them. Leaders and hosts can take it until a
 the date ends; after that they see only the count, and an administrator can still correct it.
 Nobody takes it on a cancelled date. The date page shows the count ("12 came · 2 visitors")
 to those running the event and to administrators, and to nobody else; names show only on the
-attendance page. Once a date has ended it drops off the lists of what's coming up: open it
-from the calendar's Week or Month view. Each tap is written to the audit log by the date's
+attendance page. Once a date has ended it drops off the lists of what's coming up: its
+leaders and hosts open it from the calendar's Week or Month view. Each tap is written to the audit log by the date's
 and the person's ids.
 
 ## Bounces and spam complaints
