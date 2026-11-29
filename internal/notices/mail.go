@@ -72,6 +72,8 @@ var mailing = map[string]mailRule{
 	ExportReady:      both(policy.Bell),
 	ExportStopped:    both(policy.Bell),
 	ExportDownloaded: both(policy.Always),
+	// Every admin hears of an account deleted, whatever their switches.
+	PersonErased: both(policy.Always),
 }
 
 // MailSwitch is the switch a notice's email follows.

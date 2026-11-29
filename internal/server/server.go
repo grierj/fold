@@ -170,6 +170,12 @@ func Open(ctx context.Context, dataDir string, k *keys.Keys, c clock.Clock) (*Op
 	if err == nil {
 		err = db.Migrate(ctx, w)
 	}
+	// Anyone on the erased list whom a database put back by hand still
+	// holds is erased again before anything reads it (P10).
+	e := write.New(w, c, k)
+	if err == nil {
+		err = accounts.EraseListed(ctx, e, accounts.ErasedListIn(dataDir))
+	}
 	if err != nil {
 		w.Close()
 		l.Close()
@@ -181,7 +187,7 @@ func Open(ctx context.Context, dataDir string, k *keys.Keys, c clock.Clock) (*Op
 		l.Close()
 		return nil, err
 	}
-	return &Opened{Writer: w, Reader: r, Exec: write.New(w, c, k), lock: l}, nil
+	return &Opened{Writer: w, Reader: r, Exec: e, lock: l}, nil
 }
 
 // Serve runs until ctx ends.
