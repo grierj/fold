@@ -154,6 +154,8 @@ func (a *App) postSignin(w http.ResponseWriter, r *http.Request) {
 	a.markDevice(w, email)
 	if r.PostFormValue("next") == "delete" {
 		a.setCookie(w, "next", "delete", time.Hour) // the link brings them back to the delete page
+	} else if a.cookie(r, "next") != "" {
+		a.setCookie(w, "next", "", -1)
 	}
 	if a.allowStrangerMail(r, email) {
 		a.queue.Add(accounts.RequestSignIn{Email: email})

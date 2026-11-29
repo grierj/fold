@@ -49,6 +49,14 @@ func TestDeleteYourOwnAccount(t *testing.T) {
 		!strings.Contains(r.body, "Type your name as it shows on your profile.") || s.statusOf("sam@example.org") != "active" {
 		t.Fatalf("a wrong name: %d", r.status)
 	}
+	// The command asks for the name itself, and the fresh sign-in, not
+	// only its page.
+	run := func(c write.Command) error {
+		return s.Exec.Run(context.Background(), write.Session(accounts.Hash(sam.sessionToken())), c)
+	}
+	if err := run(accounts.Erase{Name: "Sam", List: accounts.ErasedListIn(s.Dir)}); !errors.Is(err, write.ErrNotAllowed) {
+		t.Fatalf("a wrong name, to the command: %v", err)
+	}
 
 	// A sign-in older than ten minutes signs in again first, and the link
 	// brings them back here.
@@ -59,6 +67,9 @@ func TestDeleteYourOwnAccount(t *testing.T) {
 	}
 	if r := sam.post("/profile/delete", "/profile/delete", url.Values{"name": {"Sam Member"}}); r.status != http.StatusUnprocessableEntity || s.statusOf("sam@example.org") != "active" {
 		t.Fatalf("a stale sign-in deleted the account: %d", r.status)
+	}
+	if err := run(accounts.Erase{Name: "Sam Member", List: accounts.ErasedListIn(s.Dir)}); !errors.Is(err, accounts.ErrStaleSignIn) {
+		t.Fatalf("a stale sign-in, to the command: %v", err)
 	}
 	sam.post("/profile/delete", "/signin", url.Values{"email": {"sam@example.org"}, "next": {"delete"}})
 	s.work()
@@ -126,6 +137,10 @@ func TestAnAdminDeletesSomeone(t *testing.T) {
 	r := admin.post(page, page+"/delete", nil)
 	if !strings.HasPrefix(r.header.Get("Location"), "/second-factor?next=") || s.erased(ann) {
 		t.Fatalf("a stale code: %d %s", r.status, r.header.Get("Location"))
+	}
+	err := s.Exec.Run(context.Background(), write.Session(accounts.Hash(admin.sessionToken())), accounts.Erase{PersonUID: ann, List: accounts.ErasedListIn(s.Dir)})
+	if !errors.Is(err, write.ErrStaleCode) || s.erased(ann) {
+		t.Fatalf("a stale code, to the command: %v", err)
 	}
 	admin.giveCode("pat@cloverdale.example")
 	r = admin.post(page, page+"/delete", nil)

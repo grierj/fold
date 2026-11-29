@@ -73,7 +73,11 @@ func (a *App) postDeleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	typed, _ := text(r, "name", maxName)
-	if !policy.NameConfirms(typed, f.session.Person.Name) {
+	switch {
+	case !a.limits.profile.Allow(f.session.Person.UID):
+		a.showDeleteAccount(w, r, http.StatusUnprocessableEntity, typed, tooMany)
+		return
+	case !policy.NameConfirms(typed, f.session.Person.Name):
 		a.showDeleteAccount(w, r, http.StatusUnprocessableEntity, typed, "Type your name as it shows on your profile.")
 		return
 	}
