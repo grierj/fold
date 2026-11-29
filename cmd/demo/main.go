@@ -277,7 +277,7 @@ func (s *seeder) build() {
 	// One member's address bounced, as Postmark's webhook would say, after
 	// the announcements reached her (DEC-112).
 	bounce, _ := mail.ParsePostmark(fmt.Appendf(nil, `{"RecordType":"Bounce","ID":1,"Type":"HardBounce","MessageID":"demo","Email":%q,"BouncedAt":%q}`,
-		email(bouncingPerson), time.Now().UTC().Format(time.RFC3339)))
+		email(bouncingPerson), time.Now().UTC().Format(time.RFC3339)), mail.DefaultBroadcast)
 	if s.err == nil {
 		s.err = s.o.Exec.Run(s.ctx, write.System(), notices.Report{Report: bounce})
 	}

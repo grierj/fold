@@ -126,31 +126,3 @@ func TestWhyNoMail(t *testing.T) {
 		}
 	}
 }
-
-// An unsubscribe through the mail service's own link turns off the kind of
-// the email it came on, when Fold tagged it with one of theirs, and
-// otherwise messages from leaders.
-func TestProviderUnsubscribe(t *testing.T) {
-	cases := []struct {
-		m    Mailee
-		kind Switch
-		want Switch
-	}{
-		{Mailee{}, EventUpdates, EventUpdates},
-		{Mailee{}, LeaderMessages, LeaderMessages},
-		{Mailee{}, GroupUpdates, GroupUpdates},
-		{Mailee{}, Switch(""), LeaderMessages},
-		{Mailee{}, Switch("nonsense"), LeaderMessages},
-		{Mailee{}, Always, LeaderMessages},
-		{Mailee{}, AllOptional, LeaderMessages},
-		{Mailee{}, AdminNotices, LeaderMessages},
-		{Mailee{Admin: true}, AdminNotices, AdminNotices},
-		{Mailee{Guest: true}, GroupUpdates, LeaderMessages},
-		{Mailee{Guest: true}, EventUpdates, EventUpdates},
-	}
-	for _, c := range cases {
-		if got := ProviderUnsubscribe(c.m, c.kind); got != c.want {
-			t.Errorf("%+v %q: got %q", c.m, c.kind, got)
-		}
-	}
-}

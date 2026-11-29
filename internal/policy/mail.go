@@ -78,18 +78,6 @@ func WhyNoMail(s Switch, m Mailee) NoMail {
 // MailOn: an email under s goes to m now (WhyNoMail).
 func MailOn(s Switch, m Mailee) bool { return WhyNoMail(s, m) == Sends }
 
-// ProviderUnsubscribe is the switch turned off when someone unsubscribes
-// through the mail service's own link: the kind of the email they used it
-// on, when that email carried its kind and it is one of theirs, and
-// otherwise messages from leaders, the kind on the stream where the
-// service offers such a link (R67).
-func ProviderUnsubscribe(m Mailee, kind Switch) Switch {
-	if kind != AllOptional && slices.Contains(m.Switches(), kind) {
-		return kind
-	}
-	return LeaderMessages
-}
-
 // MayChoose: a person sets one of their own switches, or all optional
 // email, on or off.
 func MayChoose(m Mailee, s Switch) bool {

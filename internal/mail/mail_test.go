@@ -224,7 +224,7 @@ func TestPostmarkStreams(t *testing.T) {
 			t.Errorf("%+v: stream %q, %v", c, got.MessageStream, err)
 		}
 	}
-	// An optional email's kind goes as its tag, for the webhook to hand back.
+	// An optional email's kind goes as its tag.
 	p := NewPostmark("tok", "office@example.org", "")
 	p.API = srv.URL
 	if _, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "s", Text: "x", Tag: "event"}); err != nil || got.Tag != "event" {

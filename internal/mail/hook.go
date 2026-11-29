@@ -12,7 +12,9 @@ import (
 type Report struct {
 	Kind    ReportKind
 	Address string // lower case
-	Tag     string // the tag Fold set on the email it was about, or ""
+	// Broadcast is a change on the church's broadcast stream (R67), whose
+	// own stop only a change there lifts.
+	Broadcast bool
 	// Key names the record itself, never its address, so a record sent
 	// again is known.
 	Key string
@@ -26,29 +28,33 @@ const (
 	// service's own pages (R72).
 	HardBounce ReportKind = "bounce"
 	Complaint  ReportKind = "complaint"
-	// Unsubscribed is the recipient using the service's own unsubscribe
-	// link.
-	Unsubscribed ReportKind = "unsubscribe"
+	// BroadcastStopped is the recipient's own unsubscribe on the broadcast
+	// stream, through Postmark's link or their inbox's button: Postmark
+	// sends nothing more on that stream to them until it is lifted (R103).
+	BroadcastStopped ReportKind = "broadcast"
 	// Resubscribed is the service sending to an address again, which clears
 	// Fold's stops on it too (R70).
 	Resubscribed ReportKind = "resubscribe"
 )
 
 // postmarkRecord is the part of a Postmark webhook record Fold reads. The
-// shapes are from Postmark's documentation as remembered, not checked
-// against a live account (docs/FIRST-CHURCH-CHECKS.md):
+// shapes are from Postmark's documentation; a hard bounce and its
+// reactivation were checked on a live account, an unsubscribe on the
+// broadcast stream not yet (docs/FIRST-CHURCH-CHECKS.md):
 //
 //   - Bounce: RecordType "Bounce"; ID (a number); Type, "HardBounce" for a
 //     hard bounce, "BadEmailAddress" and "ManuallyDeactivated" for the
 //     other two Postmark stops sending for, and "SoftBounce", "Transient"
-//     and others otherwise; MessageID; Email; Tag; BouncedAt.
+//     and others otherwise; MessageID; Email; BouncedAt.
 //   - SpamComplaint: RecordType "SpamComplaint", Type "SpamComplaint", and
 //     otherwise as a Bounce.
-//   - SubscriptionChange: RecordType "SubscriptionChange"; MessageID (empty
-//     for a change made in Postmark's own pages); Recipient; Tag;
-//     ChangedAt; SuppressSending; SuppressionReason, "HardBounce",
-//     "SpamComplaint" or "ManualSuppression"; and Origin, "Recipient" for
-//     the recipient's own unsubscribe on a broadcast stream, "Customer" or
+//   - SubscriptionChange: RecordType "SubscriptionChange"; MessageID (null
+//     for a change made in Postmark's pages or its API, and for a
+//     reactivation); MessageStream, the stream's id; Recipient; ChangedAt;
+//     SuppressSending, false for a reactivation; SuppressionReason,
+//     "HardBounce", "SpamComplaint" or "ManualSuppression" (an unsubscribe
+//     is one); and Origin, "Recipient" for the recipient's own unsubscribe,
+//     which Postmark offers on a broadcast stream alone, "Customer" or
 //     "Admin" for a suppression made in Postmark's pages or its API.
 //   - Delivery, Open, Click and anything else: ignored.
 type postmarkRecord struct {
@@ -56,9 +62,9 @@ type postmarkRecord struct {
 	ID                json.Number
 	Type              string
 	MessageID         string
+	MessageStream     string
 	Email             string
 	Recipient         string
-	Tag               string
 	BouncedAt         string
 	ChangedAt         string
 	SuppressSending   *bool
@@ -66,9 +72,10 @@ type postmarkRecord struct {
 	Origin            string
 }
 
-// ParsePostmark reads one Postmark webhook record. ok is false for a record
-// Fold does not act on, or one it cannot read; either way nothing changes.
-func ParsePostmark(body []byte) (r Report, ok bool) {
+// ParsePostmark reads one Postmark webhook record, for a church whose
+// broadcast stream has the id broadcast. ok is false for a record Fold does
+// not act on, or one it cannot read; either way nothing changes.
+func ParsePostmark(body []byte, broadcast string) (r Report, ok bool) {
 	var p postmarkRecord
 	if json.Unmarshal(body, &p) != nil {
 		return Report{}, false
@@ -81,17 +88,24 @@ func ParsePostmark(body []byte) (r Report, ok bool) {
 		r.Kind = Complaint
 	case p.RecordType == "SubscriptionChange" && p.SuppressSending != nil:
 		at, address = p.ChangedAt, p.Recipient
+		r.Broadcast = p.MessageStream == broadcast
 		// Postmark also reports, this way, the suppression that follows its
-		// own hard bounce or complaint, and one made by hand in its pages;
-		// those are stops an admin clears, never a switch turned off, which
-		// only the person's own unsubscribe does (R72).
+		// own hard bounce or complaint, and one made by hand in its pages or
+		// its API; those are stops an admin clears (R72). Only the person's
+		// own unsubscribe is theirs to lift (R103).
+		own := p.SuppressionReason == "ManualSuppression" && p.Origin == "Recipient"
 		switch {
 		case !*p.SuppressSending:
 			r.Kind = Resubscribed
 		case p.SuppressionReason == "SpamComplaint":
 			r.Kind = Complaint
-		case p.SuppressionReason == "ManualSuppression" && p.Origin == "Recipient":
-			r.Kind = Unsubscribed
+		case own && r.Broadcast:
+			r.Kind = BroadcastStopped
+		case own:
+			// On a stream the site no longer sends on, such as the one it
+			// used before its broadcast stream's id was changed: it stops
+			// nothing the site sends.
+			return Report{}, false
 		default:
 			r.Kind = HardBounce
 		}
@@ -101,9 +115,6 @@ func ParsePostmark(body []byte) (r Report, ok bool) {
 	r.Address = strings.ToLower(strings.TrimSpace(address))
 	if !ValidAddress(r.Address) || !short(p.ID.String(), p.MessageID, at) || at == "" {
 		return Report{}, false
-	}
-	if len(p.Tag) <= 20 {
-		r.Tag = p.Tag
 	}
 	// A change made in Postmark's pages has no id and no message, so the
 	// address, hashed, tells two made in the same instant apart.

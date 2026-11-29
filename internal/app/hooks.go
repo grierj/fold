@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"io"
@@ -42,9 +43,11 @@ func (a *App) postPostmarkHook(w http.ResponseWriter, r *http.Request) {
 	}
 	user, password, ok := r.BasicAuth()
 	var allowed bool
+	var broadcast string
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		s, err := settings.Load(r.Context(), q)
 		allowed = ok && s.Webhook() && s.HookAllows(user, password)
+		broadcast = cmp.Or(s[settings.PostmarkBroadcast], mail.DefaultBroadcast)
 		return err
 	})
 	if err != nil {
@@ -63,7 +66,7 @@ func (a *App) postPostmarkHook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "That was too large to send.", http.StatusRequestEntityTooLarge)
 		return
 	}
-	if report, ok := mail.ParsePostmark(body); ok {
+	if report, ok := mail.ParsePostmark(body, broadcast); ok {
 		if err := a.exec.Run(r.Context(), write.System(), notices.Report{Report: report}); err != nil {
 			a.log.Error("postmark webhook: save", "err", err)
 			http.Error(w, "Something went wrong on our side.", http.StatusInternalServerError)
