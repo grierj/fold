@@ -32,10 +32,12 @@ type site struct {
 	runner *write.Runner
 	queue  *accounts.Queue
 	outbox *mail.Outbox
-	// Each admin's authenticator secret, read from the setup page, and the
-	// newest step a code was made for, so no code is made twice.
-	secrets map[string][]byte
-	steps   map[string]int64
+	// Each admin's authenticator secret and recovery codes, read from the
+	// setup pages, and the newest step a code was made for, so no code is
+	// made twice.
+	secrets  map[string][]byte
+	recovery map[string][]string
+	steps    map[string]int64
 }
 
 func newSite(t *testing.T) *site {
@@ -62,7 +64,7 @@ func newSiteOn(t *testing.T, env *testenv.Env) *site {
 	server.RegisterJobs(runner, server.JobDeps{Exec: env.Exec, Reader: env.Reader, Keys: env.Keys, SiteURL: u.String(),
 		Outbox: outbox, Dev: true, Clock: env.Clock, DataDir: env.Dir, Log: env.Log})
 	return &site{Env: env, t: t, app: a, srv: srv, runner: runner, queue: queue, outbox: outbox,
-		secrets: map[string][]byte{}, steps: map[string]int64{}}
+		secrets: map[string][]byte{}, recovery: map[string][]string{}, steps: map[string]int64{}}
 }
 
 // work runs everything queued: sign-in requests, then due jobs.
@@ -216,9 +218,54 @@ func (b *browser) setUpSecondFactor(email string) {
 		b.s.t.Fatal(err)
 	}
 	b.s.secrets[email], b.s.steps[email] = secret, 0
-	if r := b.post("/second-factor/setup", "/second-factor/setup/confirm", url.Values{"code": {b.s.code(email)}}); r.status != http.StatusOK || !strings.Contains(r.body, "Your recovery codes") {
+	r := b.post("/second-factor/setup", "/second-factor/setup/confirm", url.Values{"code": {b.s.code(email)}})
+	if r.status != http.StatusOK || !strings.Contains(r.body, "Your recovery codes") {
 		b.s.t.Fatalf("confirm setup: %d %s", r.status, r.body)
 	}
+	b.s.recovery[email] = recoveryCodes(b.s.t, r.body)
+}
+
+var recoveryPattern = regexp.MustCompile(`<li>([A-Z2-9]{5}-[A-Z2-9]{5})</li>`)
+
+// recoveryCodes are the ten recovery codes on the page that shows them.
+func recoveryCodes(t *testing.T, body string) []string {
+	t.Helper()
+	var out []string
+	for _, m := range recoveryPattern.FindAllStringSubmatch(body, -1) {
+		out = append(out, m[1])
+	}
+	if len(out) != 10 {
+		t.Fatalf("%d recovery codes shown", len(out))
+	}
+	return out
+}
+
+// sessionFor is a new browser signed in as email, as if by a sign-in
+// link, without giving any code. It skips the link, whose limits several
+// sign-ins in one test would reach.
+func (s *site) sessionFor(email string) *browser {
+	s.t.Helper()
+	token, now := accounts.NewToken(), s.Clock.Now().Unix()
+	if _, err := s.Writer.Exec(`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at)
+		SELECT ?, id, ?, ?, ? FROM people WHERE email = ?`, accounts.Hash(token), now, now, now+int64(accounts.SessionLife.Seconds()), email); err != nil {
+		s.t.Fatal(err)
+	}
+	b := s.browser()
+	u, _ := url.Parse(s.srv.URL)
+	b.c.Jar.SetCookies(u, []*http.Cookie{{Name: "session", Value: token, Path: "/"}})
+	return b
+}
+
+// sessionToken is the session cookie b holds.
+func (b *browser) sessionToken() string {
+	u, _ := url.Parse(b.s.srv.URL)
+	for _, c := range b.c.Jar.Cookies(u) {
+		if c.Name == "session" {
+			return c.Value
+		}
+	}
+	b.s.t.Fatal("not signed in")
+	return ""
 }
 
 // code is the admin's next code: the one for now, or for the step after

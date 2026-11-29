@@ -109,3 +109,68 @@ func TestChangeEmailFromTheServer(t *testing.T) {
 		t.Fatalf("an address in the log:\n%s", buf.String())
 	}
 }
+
+// R84: fold reset-second-factor reaches the running server over the
+// control socket and resets an admin's second factor: the secret and
+// recovery codes go, every session of theirs ends, and they and every
+// admin are told. It is audited as the system, from the server, with the
+// person's id alone; any other address changes nothing and answers alike;
+// no address reaches the log.
+func TestResetSecondFactorFromTheServer(t *testing.T) {
+	env := testenv.New(t)
+	var buf bytes.Buffer
+	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
+	ln, err := c.listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go c.serve(ln)
+	for _, q := range []string{
+		`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES
+			(1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0),
+			(2, 'u2', 'Ann Admin', 'ann@cloverdale.example', 'active', 1, 0, 0),
+			(3, 'u3', 'Mia Member', 'mia@example.org', 'active', 0, 0, 0)`,
+		`INSERT INTO second_factors (person_id, sealed, live_at, recovery, created_at) VALUES (1, x'00', 1, zeroblob(320), 0), (2, x'00', 1, zeroblob(320), 0)`,
+		`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at, code_at) VALUES (x'01', 1, 0, 0, 9999999999, 1), (x'02', 1, 0, 0, 9999999999, NULL), (x'03', 2, 0, 0, 9999999999, 1)`,
+	} {
+		if _, err := env.Writer.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reset := func(email string) {
+		t.Helper()
+		var out struct{}
+		if ok, err := Call(c.env.DataDir, "POST", "/reset-second-factor", ClearBounce{Email: email}, &out); !ok || err != nil {
+			t.Fatalf("call: %v %v", ok, err)
+		}
+	}
+	reset("Pat@Cloverdale.example")
+	if env.Count(t, `SELECT count(*) FROM second_factors WHERE person_id = 1`) != 0 {
+		t.Fatal("the secret was kept")
+	}
+	if env.Count(t, `SELECT count(*) FROM sessions WHERE person_id = 1 AND ended_at IS NULL`) != 0 || env.Count(t, `SELECT count(*) FROM sessions WHERE person_id = 2 AND ended_at IS NULL`) != 1 {
+		t.Fatal("their sessions, and only theirs, should end")
+	}
+	if n := env.Count(t, `SELECT count(*) FROM notices WHERE kind = 'admin.second_factor_reset' AND subject_id = 1 AND actor_id IS NULL AND person_id IN (1, 2)`); n != 2 {
+		t.Fatalf("%d told, want the person and the other admin", n)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.notice'`); n != 2 {
+		t.Fatalf("%d emails queued, want 2, always sent", n)
+	}
+	var actor, subjects, details string
+	env.Writer.QueryRow(`SELECT actor, subjects, details FROM audit_log WHERE action = 'second_factor.reset'`).Scan(&actor, &subjects, &details)
+	if actor != "system" || subjects != `["u1"]` || !strings.Contains(details, `"from":"server"`) || strings.Contains(details, "@") {
+		t.Fatalf("the audit row: %s %s %s", actor, subjects, details)
+	}
+	// Nobody, a member with none, and one already reset: nothing changes.
+	reset("nobody@example.org")
+	reset("mia@example.org")
+	reset("pat@cloverdale.example")
+	if env.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'second_factor.reset'`) != 1 || env.Count(t, `SELECT count(*) FROM second_factors`) != 1 {
+		t.Fatal("an address with no second factor changed something")
+	}
+	if strings.Contains(buf.String(), "@") {
+		t.Fatalf("an address in the log:\n%s", buf.String())
+	}
+}

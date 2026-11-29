@@ -44,3 +44,16 @@ func TestChangeEmailArguments(t *testing.T) {
 		t.Errorf("the answer: %q", changeEmailMessage)
 	}
 }
+
+// R84: fold reset-second-factor wants one address, and its answer names
+// none and is the same whether or not it had one.
+func TestResetSecondFactorArguments(t *testing.T) {
+	for _, args := range [][]string{nil, {"not an address"}, {"a@example.org", "b@example.org"}} {
+		if err := resetSecondFactor(args); err == nil || !strings.Contains(err.Error(), "fold reset-second-factor pat@example.org") {
+			t.Errorf("%q: %v", args, err)
+		}
+	}
+	if strings.Contains(resetSecondFactorMessage, "@") || !strings.HasPrefix(resetSecondFactorMessage, "If that address has a second factor set up") {
+		t.Errorf("the answer: %q", resetSecondFactorMessage)
+	}
+}

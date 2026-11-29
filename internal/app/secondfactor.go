@@ -60,12 +60,13 @@ func (a *App) cameFrom(r *http.Request) string {
 // never another site's, or the admin pages.
 func localNext(s string) string {
 	const home = "/admin/requests"
+	// A browser reads a backslash as a slash, so "/\host" would leave.
 	u, err := url.Parse(s)
-	if len(s) > 2000 || err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
+	if len(s) > 2000 || err != nil || strings.ContainsRune(s, '\\') || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
 		return home
 	}
 	out := u.String()
-	if !strings.HasPrefix(out, "/") || strings.HasPrefix(out, "//") || strings.ContainsRune(out, '\\') {
+	if !strings.HasPrefix(out, "/") || strings.HasPrefix(out, "//") {
 		return home
 	}
 	return out
