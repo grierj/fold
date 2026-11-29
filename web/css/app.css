@@ -171,6 +171,8 @@
   .input         { @apply w-full min-h-11 rounded-md border border-border-strong bg-surface px-4 py-2.5 text-base text-text; }
   .input:disabled, .input[readonly] { @apply bg-sunken text-text-muted; }
   .input[aria-invalid="true"] { @apply border-danger; }
+  .input-file    { @apply block w-full min-h-11 rounded-md border border-border-strong bg-surface p-1 text-base text-text file:mr-3 file:min-h-9 file:cursor-pointer file:rounded file:border-0 file:bg-sunken file:px-4 file:font-semibold file:text-text hover:file:bg-primary-subtle; }
+  .input-file[aria-invalid="true"] { @apply border-danger; }
 
   .choice-row    { @apply flex min-h-11 cursor-pointer items-start gap-3 py-2.5 text-base text-text; }
   .choice-control { @apply mt-0.5 size-5 shrink-0; }

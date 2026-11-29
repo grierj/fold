@@ -12,6 +12,7 @@ type galleryData struct {
 	LinkButtons  []LinkButton
 	Fields       []Field
 	Areas        []Field
+	Files        []FileInput
 	Choices      []Choice
 	Selects      []Select
 	Chips        []Chip
@@ -61,6 +62,10 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 		Areas: []Field{
 			{ID: "g-about", Name: "g-about", Label: "About the group", Hint: "What you do and who it's for.", Value: "We read a chapter a week and talk about it over coffee.", MaxLength: 2000},
 			{ID: "g-about-err", Name: "g-about-err", Label: "A note", Error: "Write a short note, or choose a reason above.", MaxLength: 500},
+		},
+		Files: []FileInput{
+			{ID: "g-file", Name: "g-file", Label: "Spreadsheet", Hint: "A CSV file, up to 1 MB.", Accept: ".csv,text/csv"},
+			{ID: "g-file-err", Name: "g-file-err", Label: "With an error", Accept: ".csv,text/csv", Error: "That file is larger than 1 MB."},
 		},
 		Choices: []Choice{
 			{ID: "g-c1", Name: "g-c1", Type: "checkbox", Value: "1", Label: "Email me about new groups"},

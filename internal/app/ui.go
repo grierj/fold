@@ -42,6 +42,14 @@ type Field struct {
 	Autofocus             bool
 }
 
+// FileInput is a file sent with its form: the import's spreadsheet (R91).
+type FileInput struct {
+	ID, Name, Label, Hint string
+	Accept                string
+	Error                 string
+	Required              bool
+}
+
 // Select is a drop-down of options. With Trigger set it saves when changed
 // (DEC-98), posting to Trigger by htmx.
 type Select struct {
