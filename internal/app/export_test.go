@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -18,7 +19,9 @@ import (
 
 	"fold/internal/accounts"
 	"fold/internal/backup"
+	"fold/internal/export"
 	"fold/internal/policy"
+	"fold/internal/write"
 )
 
 // unzip is a downloaded zip's files, by name, each checked to be UTF-8
@@ -181,10 +184,14 @@ func TestChurchExport(t *testing.T) {
 		t.Fatalf("a member asks: %d", r.status)
 	}
 
-	// A code given a while ago is asked for again first.
+	// A code given a while ago is asked for again first, by the page and
+	// by the command itself.
 	s.Clock.Advance(policy.FreshCodeFor)
 	if r := pat.post("/admin/export", "/admin/export", nil); r.status != http.StatusSeeOther || !strings.HasPrefix(r.header.Get("Location"), "/second-factor?next=") {
 		t.Fatalf("a stale code: %d %s", r.status, r.header.Get("Location"))
+	}
+	if err := s.Exec.Run(context.Background(), sessionOf(pat), export.AskChurch{Spend: func() bool { return true }}); !errors.Is(err, write.ErrStaleCode) {
+		t.Fatalf("the ask with a stale code: %v", err)
 	}
 	pat.giveCode("pat@cloverdale.example")
 	if r := pat.post("/admin/export", "/admin/export", nil); r.status != http.StatusSeeOther {
@@ -237,6 +244,11 @@ func TestChurchExport(t *testing.T) {
 		t.Fatalf("a GET downloads: %d", r.status)
 	}
 
+	s.Clock.Advance(policy.FreshCodeFor)
+	if err := s.Exec.Run(context.Background(), sessionOf(pat), &export.Download{Store: export.NewStore(s.Dir, s.Keys)}); !errors.Is(err, write.ErrStaleCode) {
+		t.Fatalf("the download with a stale code: %v", err)
+	}
+	pat.giveCode("pat@cloverdale.example")
 	before := len(s.outbox.All())
 	r := pat.post("/admin/export", "/admin/export/download", nil)
 	if r.header.Get("Content-Disposition") != `attachment; filename="fold-church-data.zip"` {
