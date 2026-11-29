@@ -515,14 +515,14 @@ redirect it.
 
 **With more than one administrator.** A different administrator, with their code given in
 the last ten minutes, approves or refuses on the request's page; approving is confirmed in a
-dialog. The administrator a request is about can't decide it. The asker can withdraw it until
-it is decided. A request nobody decides lapses after 7 days, and nothing is released.
+dialog. The asker can withdraw it until it is decided. A request nobody decides lapses after 7 days, and nothing is released.
 
 **With one administrator (R16, R17).** Every leader of an approved, active group other than
 the asker is emailed too; a leader whose address has bounced isn't counted, since the site
 can't reach them. There is no approval and no hold: the file is put together once every one
 of those emails has gone. If one of them still can't be sent after its retries, nothing is
-released, and the request lapses after 7 days unless the asker withdraws it first. If nobody
+released (the request's page says so), and the request lapses after 7 days unless the asker
+withdraws it first. If nobody
 but the asker leads an active group, the request is refused, office email or not, and the
 page says to make a second administrator.
 
@@ -538,8 +538,8 @@ While it waits, the file is kept encrypted with the secret key in `audit-release
 data volume, beside `backups/` and never inside it, so no backup holds it. Only the
 administrator who asked can download it, once, within 24 hours, with a Download button behind
 their code; it is never a link in an email. Downloading deletes it from the server, is written
-to the log, and tells every administrator and the office. One nobody downloads is deleted
-after 24 hours. Deleting a person's account leaves it: it is a copy of the sealed log, which
+to the log, and tells every administrator and the office. A download cut off part way has
+still used it up: ask again, the next day. One nobody downloads is deleted after 24 hours. Deleting a person's account leaves it: it is a copy of the sealed log, which
 keeps what people sent (R30).
 
 **What it can't do.** Someone with access to the server itself can read the file while it
