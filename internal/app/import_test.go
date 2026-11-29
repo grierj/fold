@@ -377,13 +377,14 @@ func manyPeople(from, n int, group string) string {
 	return b.String()
 }
 
-// The batches write ImportBatch rows each, and are safe to repeat: run again
-// from the start, or twice over, they make nobody twice, and no second
-// welcome or notice.
+// The batches write ImportBatch rows each, all in one job, so every person
+// exists before the first welcome goes; and they are safe to repeat: run
+// again from the start, or twice over, they make nobody twice, and no
+// second welcome or notice.
 func TestImportBatchesAreSafeToRepeat(t *testing.T) {
 	s, pat := importChurch(t)
 	s.work()
-	_, uid := pat.preview(manyPeople(0, 60, "Choir"))
+	_, uid := pat.preview(manyPeople(0, 120, "Choir"))
 	pat.confirmImport(uid, true)
 	var id, done int64
 	var sealed []byte
@@ -399,18 +400,21 @@ func TestImportBatchesAreSafeToRepeat(t *testing.T) {
 			s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'welcome'`), s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'member.added'`),
 			s.Count(t, `SELECT count(*) FROM jobs j JOIN links l ON l.id = j.ref WHERE j.kind = 'mail.link' AND j.state = 'done' AND l.purpose = 'welcome'`))
 	}
-	if got := state(); got != "people=60 links=60 notices=5 mails=60" {
+	if got := state(); got != "people=120 links=120 notices=5 mails=120" {
 		t.Fatalf("after the import: %s", got)
 	}
-	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'people.import_batch'`); n != 2 {
-		t.Fatalf("%d batches for 60 rows", n)
+	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'people.import_batch'`); n != 3 {
+		t.Fatalf("%d batches for 120 rows", n)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ?`, accounts.JobImportBatch); n != 2 {
+		t.Fatalf("%d batch jobs, want the confirm's and the repeat", n)
 	}
 	// Every batch again, from the first row.
 	s.Writer.Exec(`INSERT INTO imports (id, uid, person_id, sealed, rows, done, created_at, expires_at, confirmed_at)
 		SELECT ?, ?, id, ?, ?, 0, ?, ?, ? FROM people WHERE email = 'pat@cloverdale.example'`, id, uid, sealed, rows, now, now+3600, now)
 	s.Writer.Exec(`INSERT INTO jobs (kind, ref, run_at, created_at) VALUES (?, ?, ?, ?)`, accounts.JobImportBatch, id, now, now)
 	s.work()
-	if got := state(); got != "people=60 links=60 notices=5 mails=60" {
+	if got := state(); got != "people=120 links=120 notices=5 mails=120" {
 		t.Fatalf("after running again: %s", got)
 	}
 	if s.Count(t, `SELECT count(*) FROM imports`) != 0 {
@@ -528,18 +532,35 @@ func TestImportDailyCap(t *testing.T) {
 	}
 }
 
-// The file is refused before any of it is read when it is over 1 MB, and
-// with a plain answer when it is not a spreadsheet the import reads.
-func TestImportFileLimits(t *testing.T) {
-	s, pat := importChurch(t)
+// sendUnread posts a body of size bytes to the import as the session
+// token, and reports the answer and whether any of the body was read.
+func (s *site) sendUnread(size int64, session string) (*httptest.ResponseRecorder, bool) {
 	read := false
 	req := httptest.NewRequest("POST", importPage, readSpy{&read})
-	req.ContentLength = accounts.MaxImportBytes + 1
+	req.ContentLength = size
 	req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	if session != "" {
+		req.AddCookie(&http.Cookie{Name: "session", Value: session})
+	}
 	w := httptest.NewRecorder()
 	s.app.Handler().ServeHTTP(w, req)
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != importPage+"?too=large" || read {
+	return w, read
+}
+
+// The file is refused before any of it is read when it is over 1 MB, and
+// with a plain answer when it is not a spreadsheet the import reads. Only
+// an admin who may import may send a body that large: anyone else's is
+// held to the usual 64 KB, unread.
+func TestImportFileLimits(t *testing.T) {
+	s, pat := importChurch(t)
+	if w, read := s.sendUnread(accounts.MaxImportBytes+1, pat.sessionToken()); w.Code != http.StatusSeeOther || w.Header().Get("Location") != importPage+"?too=large" || read {
 		t.Fatalf("over 1 MB: %d %s, read %v", w.Code, w.Header().Get("Location"), read)
+	}
+	mia := s.sessionFor("mia@example.org")
+	for who, session := range map[string]string{"a stranger": "", "a member": mia.sessionToken(), "an admin without the code": s.sessionFor("pat@cloverdale.example").sessionToken()} {
+		if w, read := s.sendUnread(100<<10, session); w.Code != http.StatusRequestEntityTooLarge || read {
+			t.Errorf("100 KB from %s: %d, read %v", who, w.Code, read)
+		}
 	}
 	if r := pat.get(importPage + "?too=large"); !strings.Contains(r.body, "That file is larger than 1 MB.") {
 		t.Fatal("the form doesn't say why")

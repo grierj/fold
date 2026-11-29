@@ -29,8 +29,8 @@ const (
 	// ImportBatch is how many rows one write of a confirmed import takes, so
 	// a long import never holds the writer (docs/HAZARDS.md section 7).
 	ImportBatch = 50
-	// JobImportBatch writes an import's next ImportBatch rows; its ref is
-	// the import.
+	// JobImportBatch writes a confirmed import, ImportBatch rows a write;
+	// its ref is the import.
 	JobImportBatch = "import.batch"
 	// importStuck is how long a confirmed import whose batches never
 	// finished keeps its rows.
@@ -385,17 +385,20 @@ func (c *ConfirmImport) Apply(tx *write.Tx) error {
 // rechecked now, for the admin who confirmed it while they still may. Its
 // audit row names everyone it created or added to a group, by id. The
 // cursor moves in the same write as the rows, so a second run after a crash
-// takes up where the first stopped.
-type importBatch struct{ ID int64 }
+// takes up where the first stopped. Finished is set once nothing is left.
+type importBatch struct {
+	ID       int64
+	Finished bool
+}
 
-func (importBatch) Action() string { return "people.import_batch" }
+func (*importBatch) Action() string { return "people.import_batch" }
 
-func (c importBatch) Apply(tx *write.Tx) error {
+func (c *importBatch) Apply(tx *write.Tx) error {
 	ctx := tx.Context()
 	im, err := loadImport(ctx, tx, `id = ?`, c.ID)
 	if err != nil || !im.facts.Found || !im.facts.Confirmed {
 		if err == nil {
-			err = write.ErrNothing
+			c.Finished, err = true, write.ErrNothing
 		}
 		return err
 	}
@@ -407,6 +410,7 @@ func (c importBatch) Apply(tx *write.Tx) error {
 	s, openErr := openImport(tx, im.sealed)
 	if err != nil || !policy.CanImport(admin.Policy()) || openErr != nil {
 		tx.Detail("stopped", "1")
+		c.Finished = true
 		_, err := tx.Exec(`DELETE FROM imports WHERE id = ?`, im.ID)
 		return err
 	}
@@ -446,13 +450,12 @@ func (c importBatch) Apply(tx *write.Tx) error {
 	tx.Detail("joined", strconv.Itoa(joined))
 	tx.Detail("skipped", strconv.Itoa(skipped))
 	if end == len(s.Rows) {
+		c.Finished = true
 		_, err := tx.Exec(`DELETE FROM imports WHERE id = ?`, im.ID)
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE imports SET done = ? WHERE id = ?`, end, im.ID); err != nil {
-		return err
-	}
-	return tx.Enqueue(write.NewJob{Kind: JobImportBatch, Ref: im.ID})
+	_, err = tx.Exec(`UPDATE imports SET done = ? WHERE id = ?`, end, im.ID)
+	return err
 }
 
 // createImported makes a row's person an active member with a welcome
@@ -477,9 +480,18 @@ func createImported(tx *write.Tx, adminID int64, r PlannedRow, into []PlannedGro
 	return nil
 }
 
-// ImportHandlers are the import's jobs.
+// ImportHandlers are the import's jobs. One job runs every batch, each its
+// own short write, so all its people exist before the runner turns to the
+// welcome emails the batches queued.
 func ImportHandlers(e *write.Executor, r *write.Runner) {
-	r.Handle(JobImportBatch, func(ctx context.Context, j write.Job) error { return e.Run(ctx, write.System(), importBatch{j.Ref}) })
+	r.Handle(JobImportBatch, func(ctx context.Context, j write.Job) error {
+		for {
+			b := &importBatch{ID: j.Ref}
+			if err := e.Run(ctx, write.System(), b); err != nil || b.Finished {
+				return err
+			}
+		}
+	})
 }
 
 // cleanupImports deletes the previews whose hour is up, and confirmed

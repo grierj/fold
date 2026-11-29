@@ -8,9 +8,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"fold/internal/accounts"
 	"fold/internal/httpx"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
 )
@@ -32,21 +34,42 @@ const (
 	importCapText  = "You can import up to 2,000 new people a day, and this would go past that. Try again tomorrow, or import a smaller file."
 )
 
+// importReadTime is how long the import's request may take to arrive: a
+// file near 1 MB on a slow line takes longer than the server's usual limit.
+const importReadTime = time.Minute
+
 // limitBody caps every request body before anything reads it: the import's
-// at importBody and every other at maxBody. An import too large to read
-// goes back to its form, which says why.
+// at importBody, for an admin who may import, and every other at maxBody.
+// An import too large to read goes back to its form, which says why.
 func (a *App) limitBody(next http.Handler) http.Handler {
 	short, upload := httpx.LimitBody(maxBody, next), httpx.LimitBody(importBody, next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method != http.MethodPost || r.URL.Path != importPath:
+		case r.Method != http.MethodPost || r.URL.Path != importPath || !a.mayImport(r):
 			short.ServeHTTP(w, r)
 		case r.ContentLength > importBody:
 			http.Redirect(w, r, importPath+"?too=large", http.StatusSeeOther)
 		default:
+			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(importReadTime))
 			upload.ServeHTTP(w, r)
 		}
 	})
+}
+
+// mayImport reads, before any of the body is, whether the request is from
+// an admin who may import, so nobody else can send a large body.
+func (a *App) mayImport(r *http.Request) bool {
+	t := a.sessionToken(r)
+	if t == "" {
+		return false
+	}
+	ok := false
+	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
+		s, err := people.BySession(r.Context(), q, accounts.Hash(t), a.clock.Now())
+		ok = err == nil && policy.CanImport(s.Person.Policy())
+		return nil
+	})
+	return err == nil && ok
 }
 
 func (a *App) getImport(w http.ResponseWriter, r *http.Request) {
