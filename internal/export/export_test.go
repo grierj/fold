@@ -150,4 +150,15 @@ func TestAnExportBuiltAcrossAnErasureIsNotKept(t *testing.T) {
 	if files, _ := os.ReadDir(s.Dir); len(files) != 0 {
 		t.Fatalf("kept: %v", files)
 	}
+	// One left over while deleting it is owed is never handed out.
+	s.put("p", env.Clock.Now(), z, current)
+	if err := env.Exec.Run(ctx, write.Session([]byte{1}), &Download{Store: s}); !errors.Is(err, write.ErrNotAllowed) {
+		t.Fatalf("a leftover was downloaded: %v", err)
+	}
+	if err := s.ClearOwed(ctx, env.Exec); err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := os.ReadDir(s.Dir); len(files) != 0 {
+		t.Fatalf("the owed delete kept: %v", files)
+	}
 }

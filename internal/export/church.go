@@ -111,8 +111,10 @@ func (c *Download) Apply(tx *write.Tx) error {
 		return write.ErrNotAllowed
 	}
 	at, mine := c.Store.Ready(p.UID)
-	if !policy.CanDownloadExport(p.Policy(), mine, at, tx.Now) {
-		return write.ErrNotAllowed
+	// One left over from before an erasure, while deleting it is owed, is
+	// never handed out.
+	if _, due, err := owed(tx); err != nil || due || !policy.CanDownloadExport(p.Policy(), mine, at, tx.Now) {
+		return cmp.Or(err, write.ErrNotAllowed)
 	}
 	if err := tx.NeedFreshCode(); err != nil {
 		return err

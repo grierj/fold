@@ -296,9 +296,10 @@ remembered browsers, calendar feed, email choices, unsubscribe links, bounce rec
 reminders, invitations to them, a change of email waiting, and mail waiting to go to them.
 Open invitations they sent are cancelled, and so are announcements they scheduled. Every
 import preview not yet confirmed, and every download of the church's data waiting, is deleted
-too, since any of them may hold the person; if that fails, the hourly cleanup tries again, and
-the site will not start until it has. One being put together at that moment is put together
-again afterwards. If the office email or where replies go (Admin,
+too, since any of them may hold the person. If that fails, the file can't be downloaded, the
+hourly cleanup tries again, the server's log names the `exports` folder (let the server's user
+delete files there), and every administrator is told once at the bell. One being put together
+at that moment is put together again afterwards. If the office email or where replies go (Admin,
 Settings) was their address, it is cleared, and every administrator is told at the bell to give
 it a new one.
 

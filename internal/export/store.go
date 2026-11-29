@@ -2,6 +2,7 @@ package export
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"fold/internal/keys"
+	"fold/internal/notices"
 	"fold/internal/policy"
 	"fold/internal/settings"
 	"fold/internal/write"
@@ -73,9 +75,31 @@ func (s Store) Clear() error {
 // ClearOwed deletes every export waiting, once more for any erasure since
 // it last did, since any may hold the person. Each erasure owes it in its
 // own write (settings.ErasureGeneration), so a delete that failed, or a
-// crash before it, is made good at the next start or hourly sweep.
+// crash before it, is made good at the next start or hourly sweep. When
+// it fails, every admin is told once that it will keep trying.
 func (s Store) ClearOwed(ctx context.Context, e *write.Executor) error {
-	return e.Run(ctx, write.System(), clearOwed{s})
+	err := e.Run(ctx, write.System(), clearOwed{s})
+	if err != nil {
+		err = errors.Join(err, e.Run(ctx, write.System(), clearStuck{}))
+	}
+	return err
+}
+
+type clearStuck struct{}
+
+func (clearStuck) Action() string { return "export.clear_failed" }
+
+func (clearStuck) Apply(tx *write.Tx) error {
+	res, err := tx.Exec(`INSERT INTO settings (key, value, updated_at) SELECT ?1, value, ?3 FROM settings WHERE key = ?2
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE value <> excluded.value`,
+		settings.ErasureStuck, settings.ErasureGeneration, tx.Now.Unix())
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return write.ErrNothing // told already
+	}
+	return notices.ToAdmins(tx, notices.New{Kind: notices.ExportCleanupFailed})
 }
 
 type clearOwed struct{ s Store }
@@ -83,19 +107,24 @@ type clearOwed struct{ s Store }
 func (clearOwed) Action() string { return "export.cleared" }
 func (clearOwed) Upkeep()        {}
 
+// owed reads the erasure count, and whether deleting the exports waiting
+// is owed for it.
+func owed(tx *write.Tx) (gen int64, due bool, err error) {
+	var cleared int64
+	err = tx.QueryRow(`SELECT coalesce(max(CASE key WHEN ?1 THEN CAST(value AS INTEGER) END), 0), coalesce(max(CASE key WHEN ?2 THEN CAST(value AS INTEGER) END), 0)
+		FROM settings`, settings.ErasureGeneration, settings.ErasureCleared).Scan(&gen, &cleared)
+	return gen, gen != cleared, err
+}
+
 func (c clearOwed) Apply(tx *write.Tx) error {
-	var gen, cleared int64
-	if err := tx.QueryRow(`SELECT coalesce(max(CASE key WHEN ?1 THEN CAST(value AS INTEGER) END), 0), coalesce(max(CASE key WHEN ?2 THEN CAST(value AS INTEGER) END), 0)
-		FROM settings`, settings.ErasureGeneration, settings.ErasureCleared).Scan(&gen, &cleared); err != nil {
-		return err
-	}
-	if gen == cleared {
-		return write.ErrNothing
+	gen, due, err := owed(tx)
+	if err != nil || !due {
+		return cmp.Or(err, write.ErrNothing)
 	}
 	if err := c.s.Clear(); err != nil {
 		return err
 	}
-	_, err := tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = ?2, updated_at = ?3`,
+	_, err = tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = ?2, updated_at = ?3`,
 		settings.ErasureCleared, strconv.FormatInt(gen, 10), tx.Now.Unix())
 	return err
 }

@@ -82,6 +82,9 @@ const (
 	// To every admin: the church's office email or where replies go was the
 	// address of someone erased, and was cleared.
 	SettingCleared = "admin.setting_cleared"
+	// To every admin, once: the church's data waiting could not be deleted
+	// after an erasure, and the server keeps trying.
+	ExportCleanupFailed = "admin.export_cleanup_failed"
 	// To every admin, the person it is about among them: made an admin
 	// from the server (fold make-admin); subject.
 	AdminMadeFromServer = "admin.made_server"
@@ -355,6 +358,10 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordExport(ctx, q, r, x, n)
 	case PersonErased:
 		return wordErased(ctx, q, r, x, n)
+	case ExportCleanupFailed:
+		n.Href, n.Subject = "/admin/export", "An old file of the church's data could not be deleted"
+		n.Text = "After an account was deleted, an old file of the church's data could not be deleted from the server. It can't be downloaded, and the server tries again every hour. Whoever looks after the server can check its log."
+		return n, r.Admin, nil
 	case SettingCleared:
 		n.Href, n.Subject = "/admin/settings", "An address in the church's settings was cleared"
 		n.Text = "The office email, or where replies go, was the address of someone whose account was deleted, so it was cleared. Give it a new address under Admin, Settings."

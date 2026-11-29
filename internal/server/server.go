@@ -176,9 +176,6 @@ func Open(ctx context.Context, dataDir string, k *keys.Keys, c clock.Clock) (*Op
 	if err == nil {
 		err = accounts.EraseListed(ctx, e, accounts.ErasedListIn(dataDir))
 	}
-	if err == nil {
-		err = export.NewStore(dataDir, k).ClearOwed(ctx, e)
-	}
 	if err != nil {
 		w.Close()
 		l.Close()
@@ -207,6 +204,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		}
 		log.Info("settings and second-factor secrets resealed with the new SECRET_KEY; SECRET_KEY_PREVIOUS can be removed")
 	}
+	clearExportsOwed(ctx, o.Exec, env.DataDir, env.Keys, log)
 	var outbox *mail.Outbox
 	if env.Dev {
 		outbox = &mail.Outbox{}
@@ -258,6 +256,17 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	shut, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
 	return srv.Shutdown(shut)
+}
+
+// clearExportsOwed deletes the church's data waiting that an erasure owes,
+// at start. A failure is logged and left owed for the hourly cleanup: the
+// file is sealed and cannot be downloaded, and a site down is worse.
+func clearExportsOwed(ctx context.Context, e *write.Executor, dataDir string, k *keys.Keys, log *slog.Logger) {
+	store := export.NewStore(dataDir, k)
+	if err := store.ClearOwed(ctx, e); err != nil {
+		log.Error("could not delete the church's data waiting after an erasure; the hourly cleanup tries again. Let the server's user delete the files in this folder",
+			"folder", store.Dir, "err", err)
+	}
 }
 
 // JobDeps is what the background jobs need.

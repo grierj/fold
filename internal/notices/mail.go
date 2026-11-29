@@ -77,6 +77,7 @@ var mailing = map[string]mailRule{
 	// An admin made from the server: every admin, whatever their switches.
 	AdminMadeFromServer: both(policy.Always),
 	SettingCleared:      both(policy.Bell),
+	ExportCleanupFailed: both(policy.Bell),
 }
 
 // MailSwitch is the switch a notice's email follows.
