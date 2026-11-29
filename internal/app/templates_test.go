@@ -79,3 +79,24 @@ func TestFooterSaysPoweredByFold(t *testing.T) {
 		t.Fatal("the footer does not say Powered by Fold")
 	}
 }
+
+const footerLinks = `<a class="text-link" href="/privacy">Privacy</a> · <a class="text-link" href="/terms">Terms</a>`
+
+// R78: every page's foot links both pages, beside "Powered by Fold".
+func TestEveryPageLinksTheLegalPages(t *testing.T) {
+	s := newSite(t)
+	if r := s.browser().get("/setup"); !strings.Contains(r.body, "Powered by Fold · "+footerLinks) {
+		t.Fatal("setup's foot")
+	}
+	admin := s.finishSetup()
+	for _, path := range []string{"/", "/groups", "/calendar", "/signin", "/privacy", "/nothing-here"} {
+		if r := s.browser().get(path); !strings.Contains(r.body, footerLinks) {
+			t.Errorf("%s signed out lacks the links", path)
+		}
+	}
+	for _, path := range []string{"/", "/profile", "/email", "/admin/settings", "/admin/pages/terms"} {
+		if r := admin.get(path); !strings.Contains(r.body, footerLinks) {
+			t.Errorf("%s lacks the links", path)
+		}
+	}
+}

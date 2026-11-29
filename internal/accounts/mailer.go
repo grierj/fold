@@ -183,7 +183,7 @@ func (m *Mailer) send(ctx context.Context, s settings.Settings, to string, e mai
 	if err != nil {
 		return false, err
 	}
-	msg, err := e.Message(to)
+	msg, err := e.Message(m.SiteURL, to)
 	if err != nil {
 		return false, err
 	}

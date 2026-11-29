@@ -29,6 +29,7 @@ type Jobs struct {
 	Exec    *write.Executor
 	Reader  *db.Reader
 	DataDir string
+	SiteURL string // for the links at an email's foot
 	Outbox  *mail.Outbox
 	Dev     bool
 	Log     *slog.Logger
@@ -218,7 +219,7 @@ func (j *Jobs) tellAdmins(ctx context.Context, subject string, paras []string) e
 	e := mail.Email{Church: church, Subject: subject, Before: paras,
 		Footer: fmt.Sprintf("Sent to the administrators of %s, powered by %s.", church, brand.Name)}
 	for _, to := range admins {
-		m, err := e.Message(to)
+		m, err := e.Message(j.SiteURL, to)
 		if err != nil {
 			return err
 		}

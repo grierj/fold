@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -440,4 +441,34 @@ func TestRestoreKeepsUnsubscribeLinks(t *testing.T) {
 	if got := s.off("mia@example.org"); len(got) != 1 || got[0] != "group" {
 		t.Fatalf("after a restore the link turned off %v", got)
 	}
+}
+
+// R78: every email's foot links both pages by the site's own address:
+// required mail (a sign-in link), optional mail (a notice under group
+// updates) and the administrators' own (the monthly checkpoint).
+func TestEveryEmailLinksTheLegalPages(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	s.member("Mia Member", "mia@example.org")
+	want := "Privacy: " + s.srv.URL + "/privacy\nTerms: " + s.srv.URL + "/terms\n"
+	check := func(what, addr string) {
+		t.Helper()
+		m, ok := s.outbox.LatestTo(addr)
+		if what == "the monthly checkpoint" && m.Subject != "This month's audit checkpoint" {
+			t.Fatalf("the newest email to %s is %q", addr, m.Subject)
+		}
+		if !ok || !strings.Contains(m.Text, want) || !strings.Contains(m.HTML, `href="`+s.srv.URL+`/privacy"`) || !strings.Contains(m.HTML, `href="`+s.srv.URL+`/terms"`) {
+			t.Errorf("%s (%q) lacks the links:\n%s", what, m.Subject, m.Text)
+		}
+	}
+	check("a sign-in link", "mia@example.org")
+	s.addTo(admin, s.start(admin, "Study", "church"), "mia@example.org")
+	if s.unsubscribeIn("mia@example.org") == "" {
+		t.Fatal("not optional mail")
+	}
+	check("an optional notice", "mia@example.org")
+	s.runner.Schedule(context.Background())
+	s.Clock.Advance(40 * 24 * time.Hour)
+	s.work()
+	check("the monthly checkpoint", "pat@cloverdale.example")
 }

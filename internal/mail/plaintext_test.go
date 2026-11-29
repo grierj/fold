@@ -26,7 +26,7 @@ func TestParagraphs(t *testing.T) {
 // text part keeps the raw text.
 func TestBodyInTheEmail(t *testing.T) {
 	text := "Read https://example.org/x?a=1&b=2 now.\n<script>alert(1)</script> javascript:alert(1)"
-	m, err := Email{Church: "Grace", Subject: "s", Body: Paragraphs(text), Plain: text, Footer: "f", From: "Pat via Grace"}.Message("pat@example.org")
+	m, err := Email{Church: "Grace", Subject: "s", Body: Paragraphs(text), Plain: text, Footer: "f", From: "Pat via Grace"}.Message("https://church.example.org", "pat@example.org")
 	if err != nil {
 		t.Fatal(err)
 	}
