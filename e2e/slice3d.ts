@@ -77,4 +77,24 @@ export async function slice3m4(page: Page) {
   await expect(page.getByText("Turned back on. Announcements and reminders come to you again.")).toBeVisible();
   await expect(page.getByText("Announcements and reminders are stopped")).toHaveCount(0);
   await gate(page, "email settings broadcast on again");
+
+  // The church blocks Pat's address on the broadcast stream in Postmark:
+  // announcements and reminders stop, with no button, and the person page
+  // says so with no Clear (R104). Reactivating it there lifts it.
+  const block = { ...unsubscribe, MessageID: "e2e-4", ChangedAt: new Date().toISOString(), Origin: "Customer" };
+  expect((await page.request.post("/hooks/postmark", { data: block, headers: { Authorization: auth } })).status()).toBe(200);
+  await page.goto("/email");
+  await expect(page.getByText("Announcements and reminders are stopped for your address. Ask an admin if you'd like them again.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Turn them back on" })).toHaveCount(0);
+  await gate(page, "email settings broadcast blocked");
+  await page.goto("/admin/people?q=pat%40cloverdale.example");
+  await page.locator("#main").getByRole("link", { name: "Pat Admin" }).click();
+  await expect(page.getByText(/^Blocked from announcements and reminders in Postmark since /)).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Clear/ })).toHaveCount(0);
+  await gate(page, "admin person broadcast blocked");
+  const reactivate = { RecordType: "SubscriptionChange", MessageID: "", MessageStream: "broadcast", ChangedAt: new Date().toISOString(),
+    Recipient: "pat@cloverdale.example", Origin: "Customer", SuppressSending: false };
+  expect((await page.request.post("/hooks/postmark", { data: reactivate, headers: { Authorization: auth } })).status()).toBe(200);
+  await page.goto("/email");
+  await expect(page.getByText("Announcements and reminders are stopped")).toHaveCount(0);
 }
