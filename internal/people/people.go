@@ -30,7 +30,27 @@ const (
 	// member (R15, R35). A guest signs in by link and may only see and
 	// manage their own answers.
 	StatusGuest Status = "guest"
+	// StatusErased is the tombstone an erased person leaves (P10): the row
+	// and its uid stay, since ids everywhere point at it, and nothing else.
+	// It never signs in, is never found, and is never changed again.
+	StatusErased Status = "erased"
 )
+
+// FormerMember stands in for an erased person's name wherever one would
+// show (R82).
+const FormerMember = "a former member"
+
+// Shown is a name as pages and email show it: FormerMember for the
+// tombstone's empty one.
+func Shown(name string) string {
+	if name == "" {
+		return FormerMember
+	}
+	return name
+}
+
+// ShownSQL is Shown for a name column in a query.
+func ShownSQL(col string) string { return "coalesce(nullif(" + col + ", ''), '" + FormerMember + "')" }
 
 // SignsIn: an active account or a guest may sign in by link (R15).
 func (p Person) SignsIn() bool { return p.Status == StatusActive || p.Status == StatusGuest }
@@ -91,6 +111,7 @@ type Session struct {
 	Live       bool      // the person has a second factor set up
 	CodeAt     time.Time // when its code was last given here; zero if not since it was set up
 	Remembered bool      // signed in by a browser where the code was given within 30 days (R89)
+	SignedInAt time.Time
 	RenewedAt  time.Time
 	ExpiresAt  time.Time
 }
@@ -105,7 +126,7 @@ func (s Session) SecondFactor() policy.SecondFactor {
 // A code given, or a browser remembered, before the second factor went
 // live counts for nothing, so one set up again needs its code everywhere.
 func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Time) (Session, error) {
-	row := q.QueryRowContext(ctx, `SELECT s.id, s.renewed_at, s.expires_at, f.live_at IS NOT NULL,
+	row := q.QueryRowContext(ctx, `SELECT s.id, s.created_at, s.renewed_at, s.expires_at, f.live_at IS NOT NULL,
 		CASE WHEN s.code_at >= f.live_at THEN s.code_at END, rb.id IS NOT NULL, `+columns+`
 		FROM sessions s JOIN people p ON p.id = s.person_id
 		LEFT JOIN second_factors f ON f.person_id = p.id AND f.live_at IS NOT NULL
@@ -113,14 +134,14 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 		WHERE s.token_hash = ?1 AND s.ended_at IS NULL AND s.expires_at > ?2 AND p.status IN ('active', 'guest')`,
 		tokenHash, now.Unix())
 	var s Session
-	var renewed, expires int64
+	var created, renewed, expires int64
 	var codeAt sql.NullInt64
-	err := row.Scan(&s.ID, &renewed, &expires, &s.Live, &codeAt, &s.Remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
+	err := row.Scan(&s.ID, &created, &renewed, &expires, &s.Live, &codeAt, &s.Remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
 		&s.Person.Status, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint)
 	if err != nil {
 		return Session{}, notFound(err)
 	}
-	s.RenewedAt, s.ExpiresAt = time.Unix(renewed, 0), time.Unix(expires, 0)
+	s.SignedInAt, s.RenewedAt, s.ExpiresAt = time.Unix(created, 0), time.Unix(renewed, 0), time.Unix(expires, 0)
 	if codeAt.Valid {
 		s.CodeAt = time.Unix(codeAt.Int64, 0)
 	}

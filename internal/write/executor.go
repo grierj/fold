@@ -67,10 +67,11 @@ func Session(tokenHash []byte) ActorRef { return ActorRef{kind: bySession, sessi
 // admin only once the second factor's code is given in the session
 // (people.BySession).
 type Actor struct {
-	kind      actorKind
-	Person    *people.Person // nil for anonymous and system
-	SessionID int64
-	CodeAt    time.Time // when the session last gave the code; zero if never
+	kind       actorKind
+	Person     *people.Person // nil for anonymous and system
+	SessionID  int64
+	CodeAt     time.Time // when the session last gave the code; zero if never
+	SignedInAt time.Time // when the session was signed in
 }
 
 func (a Actor) IsSystem() bool    { return a.kind == system }
@@ -233,7 +234,7 @@ func loadActor(ctx context.Context, tx *sql.Tx, as ActorRef, now time.Time) (Act
 	if err != nil {
 		return Actor{}, err
 	}
-	return Actor{kind: bySession, Person: &s.Person, SessionID: s.ID, CodeAt: s.CodeAt}, nil
+	return Actor{kind: bySession, Person: &s.Person, SessionID: s.ID, CodeAt: s.CodeAt, SignedInAt: s.SignedInAt}, nil
 }
 
 // Wake tells the job runner new work may be due.

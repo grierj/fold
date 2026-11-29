@@ -7,7 +7,8 @@
 //
 // A restore is staged: the backup is copied to a staging file, checked,
 // migrated, and finished there (sessions ended, links expired, calendar feeds
-// turned off, pending mail dropped, the "restored" audit row written). Only then is it copied over
+// turned off, pending mail dropped, the "restored" audit row written, and
+// everyone on the erased list erased again). Only then is it copied over
 // the live database in one step, so a crash leaves either the old database or
 // the finished one (docs/HAZARDS.md section 5).
 package backup
@@ -235,6 +236,11 @@ func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.K
 		return "", fmt.Errorf("backup: %s does not match its checkpoint file", name)
 	}
 	if err := e.Run(ctx, write.System(), restored{meta}); err != nil {
+		return "", err
+	}
+	// The erased list is outside every backup, so whoever it names is
+	// erased again before the backup goes live (P10).
+	if err := accounts.EraseListed(ctx, e, accounts.ErasedListIn(dataDir)); err != nil {
 		return "", err
 	}
 	if _, err := w.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err != nil {

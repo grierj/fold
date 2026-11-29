@@ -12,12 +12,13 @@ import (
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/settings"
 	"fold/internal/write"
 )
 
 // JobChurch builds the church's data after the ask commits; its ref is the
 // asking session's row, never its token.
-const JobChurch = "export.church"
+const JobChurch = accounts.JobChurchExport
 
 // ErrTooSoon is an ask within policy.ChurchExportEvery of any admin's last.
 var ErrTooSoon = errors.New("export: the church's data was asked for within the hour")
@@ -110,8 +111,10 @@ func (c *Download) Apply(tx *write.Tx) error {
 		return write.ErrNotAllowed
 	}
 	at, mine := c.Store.Ready(p.UID)
-	if !policy.CanDownloadExport(p.Policy(), mine, at, tx.Now) {
-		return write.ErrNotAllowed
+	// One left over from before an erasure, while deleting it is owed, is
+	// never handed out.
+	if _, due, err := owed(tx); err != nil || due || !policy.CanDownloadExport(p.Policy(), mine, at, tx.Now) {
+		return cmp.Or(err, write.ErrNotAllowed)
 	}
 	if err := tx.NeedFreshCode(); err != nil {
 		return err
@@ -130,6 +133,13 @@ func (c *Download) Apply(tx *write.Tx) error {
 	return err
 }
 
+// generation is how many people have been erased (settings.ErasureGeneration).
+func generation(ctx context.Context, q db.Querier) (int64, error) {
+	var g int64
+	err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key = ?), 0)`, settings.ErasureGeneration).Scan(&g)
+	return g, err
+}
+
 // Jobs builds the church's data in the background.
 type Jobs struct {
 	Exec   *write.Executor
@@ -144,10 +154,11 @@ var errStopped = errors.New("export: the asking session no longer may")
 // church builds it read as the asking session's admin, while that session
 // is still signed in as one with its code given just now
 // (policy.CanBuildChurchExport); otherwise it tells them. Run twice, it
-// builds it again in its place.
+// builds it again in its place, as it does when someone is erased while
+// it is built.
 func (j Jobs) church(ctx context.Context, job write.Job) error {
 	var s people.Session
-	var personID int64
+	var personID, gen int64
 	var z Zip
 	now := j.Exec.Clock().Now()
 	err := j.Reader.Read(ctx, func(q *sql.Tx) error {
@@ -159,6 +170,9 @@ func (j Jobs) church(ctx context.Context, job write.Job) error {
 		if s, err = people.BySession(ctx, q, hash, now); err != nil || !policy.CanBuildChurchExport(s.Person.Policy(), s.CodeAt, now) {
 			return cmp.Or(err, errStopped)
 		}
+		if gen, err = generation(ctx, q); err != nil {
+			return err
+		}
 		z, err = Church(ctx, q, s.Person, now)
 		return err
 	})
@@ -168,7 +182,15 @@ func (j Jobs) church(ctx context.Context, job write.Job) error {
 	case errors.Is(err, errStopped) || errors.Is(err, people.ErrNotFound):
 		return j.Exec.Run(ctx, write.System(), stopped{personID})
 	case err == nil:
-		err = j.Store.put(s.Person.UID, now, z)
+		err = j.Store.put(s.Person.UID, now, z, func() bool {
+			var g int64
+			err := j.Reader.Read(ctx, func(q *sql.Tx) error {
+				var err error
+				g, err = generation(ctx, q)
+				return err
+			})
+			return err == nil && g == gen
+		})
 	}
 	if err != nil {
 		return err

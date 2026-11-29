@@ -26,7 +26,7 @@ import (
 
 // The control socket lets the operator's commands (fold backup, fold
 // restore, fold setup-code, fold clear-bounce, fold change-email, fold
-// reset-second-factor) reach the running server, so a restore happens
+// reset-second-factor, fold make-admin) reach the running server, so a restore happens
 // inside the one writer. It is a Unix socket in the data folder, readable
 // only by the server's own user: reaching it already means being on the
 // server with the data folder's owner's rights.
@@ -70,7 +70,7 @@ func (c *control) serve(ln net.Listener) {
 		m, err := backup.Restore(r.Context(), c.exec, c.env.DataDir, r.URL.Query().Get("name"))
 		if err == nil {
 			c.log.Warn("restored from a backup; every session ended and every link expired but unsubscribe links; email choices made since the backup are lost", "backup", m.Name)
-			err = c.announceSetup(r.Context())
+			err = errors.Join(c.announceSetup(r.Context()), c.warnNoAdmin(r.Context()))
 		}
 		reply(w, m, err)
 	})
@@ -116,6 +116,16 @@ func (c *control) serve(ln net.Listener) {
 		}
 		reply(w, struct{}{}, err)
 	})
+	// As reset-second-factor: the address in the body, and the same answer
+	// whether or not an active member has it.
+	mux.HandleFunc("POST /make-admin", func(w http.ResponseWriter, r *http.Request) {
+		var in ClearBounce
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
+			reply(w, nil, errors.New("the request could not be read"))
+			return
+		}
+		reply(w, struct{}{}, c.exec.Run(r.Context(), write.System(), accounts.ServerMakeAdmin{Email: in.Email}))
+	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	srv.Serve(ln)
 }
@@ -140,6 +150,23 @@ func (c *control) announceSetup(ctx context.Context) error {
 	return nil
 }
 
+// warnNoAdmin says in the log when setup is done but no active admin is
+// left, as when a restore erased the last one again, and how to make one.
+func (c *control) warnNoAdmin(ctx context.Context) error {
+	var none bool
+	err := c.reader.Read(ctx, func(q *sql.Tx) error {
+		done, err := accounts.IsSetupDone(ctx, q)
+		if err != nil || !done {
+			return err
+		}
+		return q.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM people WHERE is_admin = 1 AND status = 'active')`).Scan(&none)
+	})
+	if none {
+		c.log.Warn("the site has no administrator; make an active member one with: docker compose exec app /fold make-admin THEIR-EMAIL")
+	}
+	return err
+}
+
 // setupCode is the current code while setup is not done, and "" after.
 func (c *control) setupCode(ctx context.Context) (string, error) {
 	var done bool
@@ -155,7 +182,7 @@ func (c *control) setupCode(ctx context.Context) (string, error) {
 }
 
 // ClearBounce is fold clear-bounce's request, and Cleared its answer. Fold
-// reset-second-factor sends the same request.
+// reset-second-factor and fold make-admin send the same request.
 type ClearBounce struct{ Email string }
 type Cleared struct{ Cleared bool }
 

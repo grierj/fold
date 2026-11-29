@@ -270,7 +270,7 @@ var files = map[string]struct {
 	query string
 	cols  []string
 }{
-	"people": {`SELECT name, email, status, is_admin, zone, created_at FROM people WHERE ?3 = 0 OR id = ?3 ORDER BY name, id`,
+	"people": {`SELECT name, email, status, is_admin, zone, created_at FROM people WHERE status <> 'erased' AND (?3 = 0 OR id = ?3) ORDER BY name, id`,
 		[]string{"Name", "Email", "Status:person", "Administrator:yes", "Time zone", "Since:at"}},
 	"groups": {`SELECT name, about, visibility, status, created_at FROM groups WHERE status <> 'deleted' ORDER BY name, id`,
 		[]string{"Group", "About", "Who can see it:seen", "Status:group", "Since:at"}},

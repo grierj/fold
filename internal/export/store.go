@@ -2,6 +2,8 @@ package export
 
 import (
 	"bytes"
+	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -11,7 +13,10 @@ import (
 	"time"
 
 	"fold/internal/keys"
+	"fold/internal/notices"
 	"fold/internal/policy"
+	"fold/internal/settings"
+	"fold/internal/write"
 )
 
 // Store keeps the church's data sealed in DATA_DIR/exports until its
@@ -55,9 +60,84 @@ func (s Store) Remove(owner string) {
 	}
 }
 
-// put keeps an admin's export, sealed, in place of any older one. The
-// sealed bytes are its counts as JSON, a newline, then the zip.
-func (s Store) put(owner string, ready time.Time, z Zip) error {
+// Clear deletes every export waiting.
+func (s Store) Clear() error {
+	entries, err := os.ReadDir(s.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	for _, e := range entries {
+		err = errors.Join(err, os.Remove(filepath.Join(s.Dir, e.Name())))
+	}
+	return err
+}
+
+// ClearOwed deletes every export waiting, once more for any erasure since
+// it last did, since any may hold the person. Each erasure owes it in its
+// own write (settings.ErasureGeneration), so a delete that failed, or a
+// crash before it, is made good at the next start or hourly sweep. When
+// it fails, every admin is told once that it will keep trying.
+func (s Store) ClearOwed(ctx context.Context, e *write.Executor) error {
+	err := e.Run(ctx, write.System(), clearOwed{s})
+	if err != nil {
+		err = errors.Join(err, e.Run(ctx, write.System(), clearStuck{}))
+	}
+	return err
+}
+
+type clearStuck struct{}
+
+func (clearStuck) Action() string { return "export.clear_failed" }
+
+func (clearStuck) Apply(tx *write.Tx) error {
+	res, err := tx.Exec(`INSERT INTO settings (key, value, updated_at) SELECT ?1, value, ?3 FROM settings WHERE key = ?2
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE value <> excluded.value`,
+		settings.ErasureStuck, settings.ErasureGeneration, tx.Now.Unix())
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return write.ErrNothing // told already
+	}
+	return notices.ToAdmins(tx, notices.New{Kind: notices.ExportCleanupFailed})
+}
+
+type clearOwed struct{ s Store }
+
+func (clearOwed) Action() string { return "export.cleared" }
+func (clearOwed) Upkeep()        {}
+
+// owed reads the erasure count, and whether deleting the exports waiting
+// is owed for it.
+func owed(tx *write.Tx) (gen int64, due bool, err error) {
+	var cleared int64
+	err = tx.QueryRow(`SELECT coalesce(max(CASE key WHEN ?1 THEN CAST(value AS INTEGER) END), 0), coalesce(max(CASE key WHEN ?2 THEN CAST(value AS INTEGER) END), 0)
+		FROM settings`, settings.ErasureGeneration, settings.ErasureCleared).Scan(&gen, &cleared)
+	return gen, gen != cleared, err
+}
+
+func (c clearOwed) Apply(tx *write.Tx) error {
+	gen, due, err := owed(tx)
+	if err != nil || !due {
+		return cmp.Or(err, write.ErrNothing)
+	}
+	if err := c.s.Clear(); err != nil {
+		return err
+	}
+	_, err = tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = ?2, updated_at = ?3`,
+		settings.ErasureCleared, strconv.FormatInt(gen, 10), tx.Now.Unix())
+	return err
+}
+
+// errErased is an export put together before an erasure that committed
+// since: it is not kept, and the job puts it together again.
+var errErased = errors.New("export: someone was erased while it was put together")
+
+// put keeps an admin's export, sealed, in place of any older one, while
+// current says no erasure has committed since it was read: before the
+// rename, and after it, for one that committed meanwhile. The sealed bytes
+// are its counts as JSON, a newline, then the zip.
+func (s Store) put(owner string, ready time.Time, z Zip, current func() bool) error {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
@@ -66,8 +146,19 @@ func (s Store) put(owner string, ready time.Time, z Zip) error {
 	if err := os.WriteFile(path+".partial", s.Keys.Seal(keys.Export, append(append(head, '\n'), z.Bytes...)), 0o600); err != nil {
 		return err
 	}
+	if !current() {
+		os.Remove(path + ".partial")
+		return errErased
+	}
 	s.Remove(owner)
-	return os.Rename(path+".partial", path)
+	if err := os.Rename(path+".partial", path); err != nil {
+		return err
+	}
+	if !current() {
+		os.Remove(path)
+		return errErased
+	}
+	return nil
 }
 
 // Ready is when the admin's export was ready, if one waits.

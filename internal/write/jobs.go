@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
+	"slices"
 	"time"
 
 	"fold/internal/keys"
@@ -112,6 +114,9 @@ func NewRunner(e *Executor, log *slog.Logger) *Runner {
 }
 
 func (r *Runner) Handle(kind string, h Handler) { r.handlers[kind] = h }
+
+// Kinds is every kind of job the runner handles.
+func (r *Runner) Kinds() []string { return slices.Sorted(maps.Keys(r.handlers)) }
 
 func (r *Runner) Every(rec Recurring) { r.recurring = append(r.recurring, rec) }
 

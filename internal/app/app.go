@@ -55,6 +55,7 @@ type App struct {
 	origin string
 
 	exports export.Store // the church's data, waiting for its download
+	erased  accounts.ErasedList
 }
 
 type limits struct {
@@ -115,7 +116,7 @@ func New(cfg Config, d Deps) (*App, error) {
 	}
 	c := d.Clock
 	a := &App{cfg: cfg, reader: d.Reader, exec: d.Exec, queue: d.Queue, keys: d.Keys, clock: c, log: d.Log,
-		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys),
+		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys), erased: accounts.ErasedListIn(d.DataDir),
 		origin: cfg.SiteURL.Scheme + "://" + cfg.SiteURL.Host,
 		limits: limits{
 			signinPair:    ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),

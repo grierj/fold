@@ -2,6 +2,7 @@
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">People</h1>{{template "linkbutton" (linkbutton "secondary" "Import people" "/admin/people/import")}}</div>
   {{template "adminnav" "people"}}
+  {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   <form class="mb-6 flex flex-wrap items-end gap-3" method="get" action="/admin/people" role="search">
     <div class="min-w-0 flex-1">{{template "field" .Data.Search}}</div>
     {{template "button" (button "secondary" "Find")}}

@@ -72,10 +72,7 @@ func wordSignedUp(ctx context.Context, q db.Querier, r Reader, x row, n Notice) 
 	if err != nil {
 		return n, false, err
 	}
-	who := "Someone"
-	if x.actorID.Valid {
-		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
-	}
+	who := actor(ctx, q, Reader{}, x)
 	if !ok {
 		// R44: someone taken off a date they can no longer see is still
 		// told, without a word about what it was.

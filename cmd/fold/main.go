@@ -14,6 +14,7 @@
 //	fold reset-second-factor EMAIL
 //	                        reset an admin's authenticator app when no other
 //	                        admin can (R84)
+//	fold make-admin EMAIL   make an active member an admin when none is left
 //	fold verify             check the audit log's chain
 //	fold healthcheck        exit 0 if the site answers (for Docker)
 package main
@@ -119,10 +120,12 @@ func run(cmd string, args []string) error {
 		return changeEmail(args)
 	case "reset-second-factor":
 		return resetSecondFactor(args)
+	case "make-admin":
+		return makeAdmin(args)
 	case "verify":
 		return verify()
 	}
-	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, change-email, reset-second-factor, verify)", cmd)
+	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, change-email, reset-second-factor, make-admin, verify)", cmd)
 }
 
 func dataDir() string {
@@ -224,6 +227,27 @@ func resetSecondFactor(args []string) error {
 	return nil
 }
 
+// makeAdmin asks the running server to make an active member an admin,
+// for a church left with none. Like resetSecondFactor it never prints the
+// address, and says the same whether or not anyone active has it.
+func makeAdmin(args []string) error {
+	var addr string
+	if len(args) == 1 {
+		addr = strings.ToLower(strings.TrimSpace(args[0]))
+	}
+	if !mail.ValidAddress(addr) {
+		return errors.New("name the member's email address, for example: fold make-admin pat@example.org")
+	}
+	if err := callServerWith("POST", "/make-admin", server.ClearBounce{Email: addr}, &struct{}{}); err != nil {
+		return err
+	}
+	fmt.Print(makeAdminMessage)
+	return nil
+}
+
+const makeAdminMessage = "If an active member has that address, they're an administrator now: they were signed out everywhere, and they set up their\n" +
+	"authenticator app after signing in again. Every administrator has been told.\n"
+
 const resetSecondFactorMessage = "If that address has an authenticator app set up, it was reset: its codes and recovery codes no longer work,\n" +
 	"they were signed out everywhere, and they and every administrator have been told. They set it up again the next time they open an admin page.\n"
 
@@ -244,6 +268,7 @@ func restoredMessage(m backup.Meta) string {
 	b, _ := json.Marshal(m.Checkpoint)
 	return fmt.Sprintf("Restored backup %s. Everyone was signed out and every emailed link stopped working, but the unsubscribe links in email already sent, which can only turn email off.\n"+
 		"Email choices made since this backup are lost; people may need to turn them off again.\n"+
+		"Anyone deleted since this backup was taken was erased again.\n"+
 		"Audit checkpoint of the backup: %s\n", m.Name, b)
 }
 

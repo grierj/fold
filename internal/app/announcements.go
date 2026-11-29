@@ -17,6 +17,7 @@ import (
 	"fold/internal/events"
 	"fold/internal/groups"
 	"fold/internal/mail"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
 )
@@ -542,7 +543,7 @@ func (a *App) getAnnouncement(w http.ResponseWriter, r *http.Request) {
 		if !readable {
 			return nil
 		}
-		if err := q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, m.AuthorID).Scan(&author); err != nil {
+		if err := q.QueryRowContext(ctx, `SELECT `+people.ShownSQL("name")+` FROM people WHERE id = ?`, m.AuthorID).Scan(&author); err != nil {
 			return err
 		}
 		if to, err = announce.Name(ctx, q, m.Audience, f.Church); err != nil {

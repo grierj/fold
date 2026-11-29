@@ -170,6 +170,12 @@ func Open(ctx context.Context, dataDir string, k *keys.Keys, c clock.Clock) (*Op
 	if err == nil {
 		err = db.Migrate(ctx, w)
 	}
+	// Anyone on the erased list whom a database put back by hand still
+	// holds is erased again before anything reads it (P10).
+	e := write.New(w, c, k)
+	if err == nil {
+		err = accounts.EraseListed(ctx, e, accounts.ErasedListIn(dataDir))
+	}
 	if err != nil {
 		w.Close()
 		l.Close()
@@ -181,7 +187,7 @@ func Open(ctx context.Context, dataDir string, k *keys.Keys, c clock.Clock) (*Op
 		l.Close()
 		return nil, err
 	}
-	return &Opened{Writer: w, Reader: r, Exec: write.New(w, c, k), lock: l}, nil
+	return &Opened{Writer: w, Reader: r, Exec: e, lock: l}, nil
 }
 
 // Serve runs until ctx ends.
@@ -198,6 +204,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		}
 		log.Info("settings and second-factor secrets resealed with the new SECRET_KEY; SECRET_KEY_PREVIOUS can be removed")
 	}
+	clearExportsOwed(ctx, o.Exec, env.DataDir, env.Keys, log)
 	var outbox *mail.Outbox
 	if env.Dev {
 		outbox = &mail.Outbox{}
@@ -213,7 +220,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		Outbox: outbox, Dev: env.Dev, Clock: c, DataDir: env.DataDir, Log: log})
 
 	ctrl := &control{env: env, exec: o.Exec, reader: o.Reader, app: a, log: log, unlock: a.ClearCodeLock}
-	if err := ctrl.announceSetup(ctx); err != nil {
+	if err := errors.Join(ctrl.announceSetup(ctx), ctrl.warnNoAdmin(ctx)); err != nil {
 		return err
 	}
 
@@ -251,6 +258,17 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	return srv.Shutdown(shut)
 }
 
+// clearExportsOwed deletes the church's data waiting that an erasure owes,
+// at start. A failure is logged and left owed for the hourly cleanup: the
+// file is sealed and cannot be downloaded, and a site down is worse.
+func clearExportsOwed(ctx context.Context, e *write.Executor, dataDir string, k *keys.Keys, log *slog.Logger) {
+	store := export.NewStore(dataDir, k)
+	if err := store.ClearOwed(ctx, e); err != nil {
+		log.Error("could not delete the church's data waiting after an erasure; the hourly cleanup tries again. Let the server's user delete the files in this folder",
+			"folder", store.Dir, "err", err)
+	}
+}
+
 // JobDeps is what the background jobs need.
 type JobDeps struct {
 	Exec    *write.Executor
@@ -275,7 +293,7 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	// The hourly cleanup also deletes the church's data once its day is up.
 	store, links := export.NewStore(d.DataDir, d.Keys), accounts.CleanupLinks(d.Exec)
 	r.Handle(accounts.JobLinkCleanup, func(ctx context.Context, j write.Job) error {
-		return errors.Join(store.Sweep(d.Clock.Now()), links(ctx, j))
+		return errors.Join(store.Sweep(d.Clock.Now()), store.ClearOwed(ctx, d.Exec), links(ctx, j))
 	})
 	export.Jobs{Exec: d.Exec, Reader: d.Reader, Store: store}.Register(r)
 	accounts.ImportHandlers(d.Exec, r)

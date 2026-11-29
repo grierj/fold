@@ -240,7 +240,7 @@ gives their authenticator app's code again if it was more than a few minutes ago
 puts the zip together in the background: people (with their status and whether each is an
 administrator), groups, memberships, events, dates (with visitor counts), RSVPs and attendance.
 Deleted groups and events are left out, and so are video links, which can hold a meeting's
-passcode. It never holds sign-in links, sessions, authenticator secrets, mail settings or the
+passcode. Deleted people are not in `people.csv`, nor anywhere else in it. It never holds sign-in links, sessions, authenticator secrets, mail settings or the
 audit log. Once an hour for the whole church; a second press while it is being put together, or
 once it is ready, just shows the page. It is put together only while the administrator who
 asked is still signed in, in that browser, with their code given within 15 minutes; otherwise
@@ -262,6 +262,74 @@ formula (`=`, `+`, `-`, `@`, a tab or a carriage return) gets a leading `'` so t
 shows it as text. The audit log records each ask that is accepted, each zip made or not made,
 and each download, with counts and never what is in it; a press that is refused (too soon, or
 nothing waiting) writes no row.
+
+## Deleting a person
+
+**Your own account.** "Delete my account" on the profile opens a page that says what goes and
+what stays; the person types their name to confirm (R76). It needs a sign-in made in the last
+ten minutes: an older one gets a button that emails a fresh link, which brings them back to the
+page in that browser. An administrator gives their authenticator app's code again instead. No
+email follows: the page they see is enough. Guests have no profile, so a guest who wants to be
+deleted asks an administrator, who deletes them.
+
+**Someone else's.** An administrator deletes a member or a guest, turned off or not, from their
+page under Admin, People: "Delete this person", behind a dialog, after giving their code again
+if it was more than a few minutes ago (DEC-144). Another administrator is removed as one first,
+which tells them (R94). The person gets one last email, "Your account at *church* was deleted
+by an admin", unless their address is stopped by a bounce (R95); the address waits encrypted in
+that email's job and is gone once it is sent. Every administrator is told at the bell and by
+email, whatever their email choices; so they are when an administrator deletes their own
+account. A member deleting their own account tells nobody (R96).
+
+**First.** Nobody is deleted while they are the only leader of an active group: make another
+member a leader from the group's members page, or archive the group, or (for an administrator
+doing it) choose who leads it next while turning their account off, then delete. The last
+administrator cannot be deleted; make another first. A waiting or archived group they lead is
+not counted, so it can lose its only leader; administrators still manage it from Admin, Groups.
+
+**What goes.** The person is erased at once. Their row stays, blank, because the audit log and
+other records point at it: no name, a placeholder address that can never receive mail, no
+administrator role, and it can never be changed or signed in to again. Everything else of
+theirs is deleted: memberships, RSVPs (seats they held go to the next people waiting),
+attendance, hosting, their notices, sign-in links and sessions, their authenticator app and
+remembered browsers, calendar feed, email choices, unsubscribe links, bounce records,
+reminders, invitations to them, a change of email waiting, and mail waiting to go to them.
+Open invitations they sent are cancelled, and so are announcements they scheduled. Every
+import preview not yet confirmed, and every download of the church's data waiting, is deleted
+too, since any of them may hold the person. If that fails, the file can't be downloaded, the
+hourly cleanup tries again, the server's log names the `exports` folder (let the server's user
+delete files there), and every administrator is told once at the bell. One being put together
+at that moment is put together again afterwards. If the office email or where replies go (Admin,
+Settings) was their address, it is cleared, and every administrator is told at the bell to give
+it a new one.
+
+**What stays.** Announcements they sent, on their group's or event's page, from "a former
+member" (R82); groups and events they started; notices to other people about them, which name
+"a former member"; and the sealed audit log, which keeps what they sent through the site (R30)
+and is opened only by the announced request (R6). The audit log records each deletion with
+counts of what went, never a name or an address. Their address is free afterwards: a new
+account, an invitation or a later import with it is a new person. Importing an old spreadsheet
+that still lists them makes them a new account and sends its welcome, so take them out of it
+first.
+
+**Backups.** The nightly backups, kept for up to 14 days, still hold their details until they
+age out, and the delete page and dialog say so (R97); restoring one never brings them back
+(below).
+
+## When no administrator is left
+
+A restore erases again everyone deleted since the backup was taken. If the only administrator
+in that backup has deleted their own account since, the restored site has none, and its log
+says so at the restore and at every start. Make an active member one from the server:
+
+```sh
+docker compose exec app /fold make-admin mia@example.org
+```
+
+It answers the same whether or not an active member has that address, and never prints or
+logs it. The person is signed out everywhere, signs in again by email, and sets up their
+authenticator app before any admin page opens. It is in the audit log as done from the server,
+and every administrator, them included, is emailed.
 
 ## Bounces and spam complaints
 
@@ -345,6 +413,7 @@ The files are in the `data` volume, under `backups/`:
 
 ```sh
 docker compose cp app:/data/backups ./backups-copy
+docker compose cp app:/data/erased.list ./backups-copy/erased.list   # once anyone has been deleted
 ```
 
 A copy of the backups does not carry the secret key (it is in `.env`), so the saved mail
@@ -365,7 +434,8 @@ The restore:
    the backup's day comes back to life. Members who subscribed to their calendar on a phone
    turn the feed on again from their profile and add the new link. The unsubscribe links in
    email already sent keep working, since each can only turn email off;
-5. writes "restored from the backup of *date*" in the audit log.
+5. writes "restored from the backup of *date*" in the audit log;
+6. erases again everyone deleted since the backup was taken, before it goes live (below).
 
 Anything changed since the backup was taken is gone. That includes email choices: email
 choices made since this backup are lost; people may need to turn them off again. It includes
@@ -377,6 +447,17 @@ brings back bounces and spam complaints that were cleared after the backup was t
 again. Nothing
 keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
 when it finishes. If you know who turned email off in that time, let them know.
+
+**Deleted people stay deleted.** Each deleted person's random id is added to `erased.list` in the
+data volume, beside the database and outside `backups/`, before the deletion is saved. On every
+start, and in every restored backup before it goes live, the site erases anyone on that list
+again, and the audit log says so ("erased again"); `fold restore` never brings a deleted person
+back, nor does a backup put back by hand. Never edit or delete `erased.list`; it holds random
+ids, nothing personal. A copy of the whole disk or the whole data volume, such as a VPS
+provider's snapshot, carries the list as it was then: putting one back that was made before
+someone was deleted brings that person back. Delete them again afterwards. When you copy the
+backups somewhere else, copy `erased.list` with them, and put it back in the data volume
+before restoring them on a new server.
 
 If the site will not start, stop it and restore without it:
 

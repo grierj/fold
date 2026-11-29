@@ -2,10 +2,12 @@ package app
 
 import (
 	"database/sql"
+	"encoding/hex"
 	"net/http"
 	"strings"
 
 	"fold/internal/httpx"
+	"fold/internal/keys"
 	"fold/internal/policy"
 )
 
@@ -95,9 +97,9 @@ func (a *App) allowStrangerMail(r *http.Request, email string) bool {
 	switch {
 	case !a.limits.signinClient.Allow(client):
 		a.log.Warn("public form: client limit reached; answered as usual")
-	case !a.limits.signinPair.Allow(client + " " + inboxKey(email)):
+	case !a.limits.signinPair.Allow(client + " " + a.inboxKey(email)):
 		a.log.Warn("public form: address limit for this client reached; answered as usual")
-	case !a.limits.signinAddress.Allow(inboxKey(email)):
+	case !a.limits.signinAddress.Allow(a.inboxKey(email)):
 		a.log.Warn("public form: address limit reached; answered as usual")
 	default:
 		return true
@@ -105,13 +107,10 @@ func (a *App) allowStrangerMail(r *http.Request, email string) bool {
 	return false
 }
 
-// inboxKey is the inbox an address reaches, for counting mail to it:
-// name+anything@example.org reaches name@example.org.
-func inboxKey(email string) string {
-	local, domain, ok := strings.Cut(email, "@")
-	if !ok {
-		return email
-	}
+// inboxKey is the inbox an address reaches, for counting mail to it, as a
+// MAC: name+anything@example.org reaches name@example.org.
+func (a *App) inboxKey(email string) string {
+	local, domain, _ := strings.Cut(email, "@")
 	local, _, _ = strings.Cut(local, "+")
-	return local + "@" + domain
+	return hex.EncodeToString(a.keys.MAC(keys.Inbox, []byte(local+"@"+domain))[:16])
 }

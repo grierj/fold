@@ -81,8 +81,11 @@ func IsPermanent(err error) bool {
 }
 
 // ValidAddress: one plain address, with no display name, comma or newline.
+// The .invalid domain can never receive mail (RFC 2606), and an erased
+// person's placeholder lives there, so nobody types one in and nothing is
+// sent to one.
 func ValidAddress(s string) bool {
-	if s == "" || len(s) > 254 || strings.ContainsAny(s, ",;\r\n<> ") {
+	if s == "" || len(s) > 254 || strings.ContainsAny(s, ",;\r\n<> ") || strings.HasSuffix(strings.ToLower(s), ".invalid") {
 		return false
 	}
 	a, err := netmail.ParseAddress(s)

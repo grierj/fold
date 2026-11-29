@@ -43,7 +43,7 @@
     </form>
   </section>{{end}}
   {{if not .Data.Self}}
-  <section class="section mt-10" aria-labelledby="account-h">
+  <section id="account" class="section mt-10" aria-labelledby="account-h">
     <h2 id="account-h" class="mb-2 text-xl font-bold">Account</h2>
     {{if eq .Data.Person.Status "disabled"}}
       <p class="mb-4 text-text-muted">Their account is turned off. Turning it on brings back their groups, and their answers where there's room.</p>
@@ -61,6 +61,10 @@
         {{template "button" (button "danger-outline" "Turn their account off")}}
       </form>
     {{end}}
+    {{with .Data.Erase}}<h3 class="mt-8 font-bold">Delete this person</h3>
+    <p class="mt-2 mb-4 text-text-muted">{{.Text}}</p>
+    {{with .Dialog}}{{template "dialog" .}}{{end}}
+    {{with .Ask}}{{template "linkbutton" .}}{{end}}{{end}}
   </section>
   {{end}}
 </div>{{end}}

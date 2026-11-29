@@ -13,6 +13,7 @@ import (
 
 	"fold/internal/db"
 	"fold/internal/keys"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
 )
@@ -75,6 +76,18 @@ const (
 	ExportReady      = "admin.export_ready"
 	ExportStopped    = "admin.export_stopped"
 	ExportDownloaded = "admin.export_downloaded"
+	// To every admin: an admin deleted someone's account, or an admin
+	// their own (R76, DEC-144); actor; subject, now a tombstone.
+	PersonErased = "admin.person_erased"
+	// To every admin: the church's office email or where replies go was the
+	// address of someone erased, and was cleared.
+	SettingCleared = "admin.setting_cleared"
+	// To every admin, once: the church's data waiting could not be deleted
+	// after an erasure, and the server keeps trying.
+	ExportCleanupFailed = "admin.export_cleanup_failed"
+	// To every admin, the person it is about among them: made an admin
+	// from the server (fold make-admin); subject.
+	AdminMadeFromServer = "admin.made_server"
 )
 
 // New is one notice to add inside a command.
@@ -315,8 +328,8 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		if err != nil {
 			return n, false, err
 		}
-		if status == "guest" {
-			return n, false, nil // a guest's ask was declined: they stay a guest
+		if status == "guest" || status == string(people.StatusErased) {
+			return n, false, nil // a guest's ask was declined, or they were erased
 		}
 		n.Subject = "New account request"
 		n.Href = "/admin/requests"
@@ -337,14 +350,71 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordSignedUp(ctx, q, r, x, n)
 	case AnnouncementRefused:
 		return wordRefused(ctx, q, r, x, n)
-	case AdminMade, AdminRemoved, EmailChangeStarted:
+	case AdminMade, AdminRemoved, EmailChangeStarted, AdminMadeFromServer:
 		return wordAdmin(ctx, q, r, x, n)
 	case SecondFactorReset, RecoveryCodeUsed, AuthenticatorSetUp, CodeEntryLocked:
 		return wordSecondFactor(ctx, q, r, x, n)
 	case ExportReady, ExportStopped, ExportDownloaded:
 		return wordExport(ctx, q, r, x, n)
+	case PersonErased:
+		return wordErased(ctx, q, r, x, n)
+	case ExportCleanupFailed:
+		n.Href, n.Subject = "/admin/export", "An old file of the church's data could not be deleted"
+		n.Text = "After an account was deleted, an old file of the church's data could not be deleted from the server. It can't be downloaded, and the server tries again every hour. Whoever looks after the server can check its log."
+		return n, r.Admin, nil
+	case SettingCleared:
+		n.Href, n.Subject = "/admin/settings", "An address in the church's settings was cleared"
+		n.Text = "The office email, or where replies go, was the address of someone whose account was deleted, so it was cleared. Give it a new address under Admin, Settings."
+		return n, r.Admin, nil
 	}
 	return n, false, nil
+}
+
+// subject reads the person a notice is about: the way to their admin page
+// and their name, or once they are erased the list of people and "a former
+// member" (R82).
+func subject(ctx context.Context, q db.Querier, x row) (page, name string, err error) {
+	var uid string
+	err = q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
+	if page = "/admin/people/" + uid; name == "" {
+		page = "/admin/people"
+	}
+	return page, people.Shown(name), err
+}
+
+// actor is who did what a notice is about, to begin its sentence: "You"
+// to the reader who did it, "Someone" when nobody in particular did.
+func actor(ctx context.Context, q db.Querier, r Reader, x row) string {
+	switch {
+	case !x.actorID.Valid:
+		return "Someone"
+	case x.actorID.Int64 == r.ID:
+		return "You"
+	}
+	var name string
+	q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&name)
+	return sentence(people.Shown(name))
+}
+
+// sentence begins a sentence with a name.
+func sentence(name string) string {
+	if name == people.FormerMember {
+		return "A former member"
+	}
+	return name
+}
+
+// wordErased tells every admin an account was deleted. Nothing about the
+// person is left to name.
+func wordErased(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
+	n.Href, n.Subject = "/admin/people", "A person's account was deleted"
+	switch {
+	case x.actorID == x.subjectID:
+		n.Subject, n.Text = "An administrator deleted their account", "An administrator deleted their own account. Their name, email, groups and RSVPs are gone from the site."
+	default:
+		n.Text = actor(ctx, q, r, x) + " deleted a person's account. Their name, email, groups and RSVPs are gone from the site."
+	}
+	return n, r.Admin, nil
 }
 
 // wordAdmin words an admin made or removed, or a change of email an admin
@@ -358,20 +428,14 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 	if !self && !r.Admin {
 		return n, false, nil
 	}
-	var uid, name string
-	err := q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
+	page, name, err := subject(ctx, q, x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, false, nil
 	}
 	if err != nil {
 		return n, false, err
 	}
-	who := "Someone"
-	if x.actorID.Valid && x.actorID.Int64 == r.ID {
-		who = "You"
-	} else if x.actorID.Valid {
-		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
-	}
+	who := actor(ctx, q, r, x)
 	made := x.kind == AdminMade
 	if x.kind == EmailChangeStarted {
 		whose := name + "'s"
@@ -383,10 +447,14 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 			n.Text = "A change of " + whose + " email was started from the server."
 		}
 		n.Text += " Nothing changes until the link sent to the new address is opened."
-		n.Subject, n.Href = "An administrator started a change of email", "/admin/people/"+uid
+		n.Subject, n.Href = "An administrator started a change of email", page
 		return n, true, nil
 	}
 	switch {
+	case self && x.kind == AdminMadeFromServer:
+		n.Text, n.Subject, n.Href = "You were made an administrator from the server.", "You're an administrator now", "/admin/requests"
+	case x.kind == AdminMadeFromServer:
+		n.Text, n.Subject, n.Href = sentence(name)+" was made an administrator from the server.", "A new administrator", page
 	case self && made:
 		n.Text, n.Subject, n.Href = who+" made you an administrator.", "You're an administrator now", "/admin/requests"
 	case self && who == "You":
@@ -394,9 +462,9 @@ func wordAdmin(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 	case self:
 		n.Text, n.Subject, n.Href = who+" removed you as an administrator. You can still use the site as a member.", "You're no longer an administrator", "/"
 	case made:
-		n.Text, n.Subject, n.Href = who+" made "+name+" an administrator.", "A new administrator", "/admin/people/"+uid
+		n.Text, n.Subject, n.Href = who+" made "+name+" an administrator.", "A new administrator", page
 	default:
-		n.Text, n.Subject, n.Href = who+" removed "+name+" as an administrator.", "An administrator was removed", "/admin/people/"+uid
+		n.Text, n.Subject, n.Href = who+" removed "+name+" as an administrator.", "An administrator was removed", page
 	}
 	return n, true, nil
 }
@@ -413,15 +481,14 @@ func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Noti
 	if !self && (!r.Admin || x.kind == RecoveryCodeUsed) {
 		return n, false, nil
 	}
-	var uid, name string
-	err := q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
+	page, name, err := subject(ctx, q, x)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, false, nil
 	}
 	if err != nil {
 		return n, false, err
 	}
-	n.Href = "/admin/people/" + uid
+	n.Href = page
 	switch x.kind {
 	case RecoveryCodeUsed:
 		n.Subject, n.Href = "A recovery code was used", "/admin/second-factor"
@@ -429,7 +496,7 @@ func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Noti
 		return n, true, nil
 	case AuthenticatorSetUp:
 		n.Subject = "An administrator set up their authenticator app"
-		n.Text = name + " set up their authenticator app. If they didn't, someone may have their email: reset it from their page."
+		n.Text = sentence(name) + " set up their authenticator app. If they didn't, someone may have their email: reset it from their page."
 		if self {
 			n.Text, n.Href = "You set up your authenticator app. If you didn't, tell another administrator at once.", "/admin/second-factor"
 		}
@@ -442,19 +509,14 @@ func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Noti
 		}
 		return n, true, nil
 	}
-	who := "Someone"
-	if x.actorID.Valid && x.actorID.Int64 == r.ID {
-		who = "You"
-	} else if x.actorID.Valid {
-		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
-	}
+	who := actor(ctx, q, r, x)
 	switch {
 	case self && !x.actorID.Valid:
 		n.Text = "Your authenticator app was reset from the server."
 	case self:
 		n.Text = who + " reset your authenticator app."
 	case !x.actorID.Valid:
-		n.Text = name + "'s authenticator app was reset from the server."
+		n.Text = sentence(name) + "'s authenticator app was reset from the server."
 	default:
 		n.Text = who + " reset " + name + "'s authenticator app."
 	}
@@ -472,7 +534,6 @@ func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Noti
 // and its download, for every admin.
 func wordExport(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
 	n.Href, n.Subject = "/admin/export", "The church's data was downloaded"
-	who := "Someone"
 	switch {
 	case x.kind == ExportReady:
 		n.Subject, n.Text = "The church's data is ready", "The church's data you asked for is ready to download. It's kept for 24 hours, and only you can download it."
@@ -481,8 +542,7 @@ func wordExport(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 	case x.actorID.Int64 == r.ID:
 		n.Text = "You downloaded the church's data. If it wasn't you, tell another administrator at once."
 	default:
-		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
-		n.Text = who + " downloaded the church's data: everyone's names and email addresses, groups, events, RSVPs and attendance. If you didn't expect that, ask them about it."
+		n.Text = actor(ctx, q, r, x) + " downloaded the church's data: everyone's names and email addresses, groups, events, RSVPs and attendance. If you didn't expect that, ask them about it."
 	}
 	return n, r.Admin, nil
 }
@@ -534,10 +594,7 @@ func wordGroup(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 		if !r.Admin {
 			return n, false, nil
 		}
-		who := "Someone"
-		if x.actorID.Valid {
-			q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
-		}
+		who := actor(ctx, q, Reader{}, x)
 		n.Subject = "A new group is waiting"
 		if status == policy.GroupPending {
 			n.Text, n.Href = who+" asked to start "+quoted+".", "/admin/groups"
@@ -582,10 +639,7 @@ func wordEvent(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 	if err != nil || status != policy.EventActive {
 		return n, false, err
 	}
-	who := "Someone"
-	if x.actorID.Valid {
-		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
-	}
+	who := actor(ctx, q, Reader{}, x)
 	quoted := "\u201c" + title + "\u201d"
 	n.Href = "/events/" + uid
 	if x.kind == HostNamed {
@@ -705,10 +759,7 @@ func Cleanup(e *write.Executor) write.Handler {
 // while they may see the group. An invitation notice points at the open
 // invitation, and goes once it is answered.
 func wordMember(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
-	who := "Someone"
-	if x.actorID.Valid {
-		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
-	}
+	who := actor(ctx, q, Reader{}, x)
 	if !x.group.Valid {
 		return n, false, nil
 	}

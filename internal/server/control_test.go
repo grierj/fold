@@ -240,3 +240,55 @@ func TestResealKeepsSecondFactors(t *testing.T) {
 		t.Fatalf("a secret no key opens: %v", err)
 	}
 }
+
+// fold make-admin makes an active adult member an admin from the server,
+// for a church a restore left with none: their sessions end, it is audited
+// as the system from the server, every admin is told, and it answers alike
+// for an address nobody active has, with no address in the log. A server
+// with no admin says so in its log, naming the command.
+func TestMakeAdminFromTheServer(t *testing.T) {
+	env := testenv.New(t)
+	var buf bytes.Buffer
+	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
+	ln, err := c.listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go c.serve(ln)
+	env.Writer.Exec(`INSERT INTO settings (key, value, updated_at) VALUES ('setup.done', '1', 0)`)
+	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, created_at, updated_at) VALUES
+		(1, 'u1', 'Mia Member', 'mia@example.org', 'active', 0, 0), (2, 'u2', 'Gina Guest', 'gina@example.org', 'guest', 0, 0)`)
+	env.Writer.Exec(`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at) VALUES (x'01', 1, 0, 0, 9999999999)`)
+	if err := c.warnNoAdmin(context.Background()); err != nil || !strings.Contains(buf.String(), "fold make-admin") {
+		t.Fatalf("no warning: %v\n%s", err, buf.String())
+	}
+	make := func(email string) {
+		t.Helper()
+		var out struct{}
+		if ok, err := Call(c.env.DataDir, "POST", "/make-admin", ClearBounce{Email: email}, &out); !ok || err != nil {
+			t.Fatalf("call: %v %v", ok, err)
+		}
+	}
+	for _, email := range []string{"nobody@example.org", "gina@example.org"} {
+		make(email)
+	}
+	if env.Count(t, `SELECT count(*) FROM people WHERE is_admin = 1`) != 0 || env.Count(t, `SELECT count(*) FROM audit_log`) != 0 {
+		t.Fatal("an unknown address or a guest was made an admin")
+	}
+	make("Mia@Example.org")
+	if env.Count(t, `SELECT count(*) FROM people WHERE id = 1 AND is_admin = 1`) != 1 || env.Count(t, `SELECT count(*) FROM sessions WHERE ended_at IS NULL`) != 0 {
+		t.Fatal("not made an admin, or still signed in")
+	}
+	var actor, details string
+	env.Writer.QueryRow(`SELECT actor, details FROM audit_log WHERE action = 'admin.make'`).Scan(&actor, &details)
+	if actor != "system" || !strings.Contains(details, `"from":"server"`) {
+		t.Fatalf("the audit row: %s %s", actor, details)
+	}
+	if env.Count(t, `SELECT count(*) FROM notices WHERE person_id = 1 AND kind = 'admin.made_server'`) != 1 {
+		t.Fatal("the admins weren't told")
+	}
+	if strings.Contains(buf.String(), "@") {
+		t.Fatalf("an address in the log:\n%s", buf.String())
+	}
+}

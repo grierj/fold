@@ -55,6 +55,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobEmailChanged, m.SendEmailChange)
 	r.Handle(JobEmailChangedFeedOff, m.SendEmailChange)
 	r.Handle(JobEmailTaken, m.toPerson(takenEmail))
+	r.Handle(JobErasedMail, m.SendErased)
 }
 
 // guestWhen words a date for a guest's email in the event's own zone:
@@ -526,6 +527,25 @@ func existsEmail(church, site string) mail.Email {
 		Before: []string{"Someone, probably you, asked for a new account with this address. You already have one, so nothing changed."},
 		Button: &mail.Button{Label: "Sign in", URL: site + "/signin"},
 		After:  []string{"If it wasn't you, you can ignore this message."}}
+}
+
+// SendErased tells someone an admin deleted their account (R95), at the
+// address the job keeps sealed, since their row no longer has it.
+func (m *Mailer) SendErased(ctx context.Context, j write.Job) error {
+	if j.Secret == nil {
+		return write.Permanent(errors.New("the address is gone"))
+	}
+	var s settings.Settings
+	if err := m.Reader.Read(ctx, func(q *sql.Tx) error {
+		var err error
+		s, err = settings.Load(ctx, q)
+		return err
+	}); err != nil {
+		return err
+	}
+	church := s[settings.ChurchName]
+	return m.sendRequired(ctx, s, string(j.Secret), mail.Email{Church: church, Subject: "Your account at " + church + " was deleted", Footer: footer(church),
+		Before: []string{"Your account at " + church + " was deleted by an admin."}})
 }
 
 func receivedEmail(church, _ string) mail.Email {

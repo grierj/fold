@@ -11,7 +11,7 @@ import (
 // are lost.
 func TestRestoreWarnsAboutEmailChoices(t *testing.T) {
 	msg := restoredMessage(backup.Meta{Name: "20261125-030000"})
-	if !strings.Contains(msg, "Email choices made since this backup are lost; people may need to turn them off again.") || !strings.Contains(msg, "20261125-030000") {
+	if !strings.Contains(msg, "Email choices made since this backup are lost; people may need to turn them off again.") || !strings.Contains(msg, "20261125-030000") || !strings.Contains(msg, "erased again") {
 		t.Fatalf("the restore says %q", msg)
 	}
 }

@@ -456,7 +456,7 @@ type Mail struct {
 // ForMail reads one recipient's email.
 func ForMail(ctx context.Context, q db.Querier, recipientID int64) (Mail, error) {
 	var m Mail
-	err := q.QueryRowContext(ctx, `SELECT p.email, p.status, p.id, a.name, m.subject, m.body, m.uid
+	err := q.QueryRowContext(ctx, `SELECT p.email, p.status, p.id, `+people.ShownSQL("a.name")+`, m.subject, m.body, m.uid
 		FROM recipients r JOIN people p ON p.id = r.person_id JOIN messages m ON m.id = r.message_id JOIN people a ON a.id = m.author_id
 		WHERE r.id = ? AND r.state = 'queued'`, recipientID).Scan(&m.To, &m.Status, &m.PersonID, &m.Author, &m.Subject, &m.Body, &m.UID)
 	return m, err

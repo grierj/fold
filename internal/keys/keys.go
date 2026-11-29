@@ -53,6 +53,9 @@ const (
 	// Export seals the church's data while it waits for its download
 	// (R80). It lasts a day, so a rotation drops one still waiting.
 	Export Purpose = "export/v1"
+	// Inbox keys the rate limits counted per inbox, so the process holds a
+	// MAC of each address and never the address.
+	Inbox Purpose = "inbox/v1"
 )
 
 // Token is 32 random bytes, URL-safe: every emailed link and session.
