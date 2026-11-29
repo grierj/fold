@@ -24,7 +24,7 @@ export async function signIn(page: Page, email: string) {
   await page.goto(link);
 }
 
-// signInAdmin signs an admin in and gives their second factor's code, so
+// signInAdmin signs an admin in and gives their authenticator app's code, so
 // the admin pages open.
 export async function signInAdmin(page: Page, email: string) {
   await signIn(page, email);

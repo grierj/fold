@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// The admins' second factor in the gates: each admin's secret, read from
+// The admins' authenticator apps in the gates: each admin's secret, read from
 // the setup page as a person would type it into an app, and the codes an
 // app would show (RFC 6238). Spec files may run in fresh workers, so the
 // secrets, and the newest step each was used for, live in a file in the
@@ -46,7 +46,7 @@ export function keepSecret(email: string, secret: string) {
 export async function nextCode(email: string): Promise<string> {
   const k = load();
   const kept = k[email];
-  expect(kept, `a second factor for ${email}`).toBeTruthy();
+  expect(kept, `an authenticator app for ${email}`).toBeTruthy();
   const step = Math.max(stepNow(), kept.last + 1);
   while (step > stepNow() + 1) await new Promise((r) => setTimeout(r, 1000));
   k[email] = { ...kept, last: step };
@@ -67,7 +67,7 @@ export async function giveCode(page: Page, email: string) {
   await page.getByRole("button", { name: "Continue" }).click();
 }
 
-// setUp sets up the admin's second factor from the setup page in front of
+// setUp sets up the admin's authenticator app from the setup page in front of
 // it, keeps the secret, and returns the page of recovery codes.
 export async function setUp(page: Page, email: string) {
   await page.getByRole("button", { name: "Set it up" }).click();

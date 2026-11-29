@@ -3,7 +3,7 @@ import { gate, watchCSP } from "./gates";
 import { signIn } from "./session";
 import { giveCode, setUp, wrongCode } from "./totp";
 
-// Slice 4, milestone 2: the admins' second factor, through the gates. Runs
+// Slice 4, milestone 2: the admins' authenticator app, through the gates. Runs
 // in slice 2's session after milestone 1, as Pat, who set his up in
 // slice 0. Ivy, invited by Pat, is made an admin and sets hers up; a second
 // browser of hers is asked for the code and locked out by wrong ones; Pat
@@ -22,7 +22,7 @@ async function ivysPage(page: Page) {
 export async function slice4m2(page: Page, browser: Browser) {
   await page.goto("/admin/second-factor");
   await expect(page.getByText("You have 10 of 10 left.")).toBeVisible();
-  await gate(page, "admin second factor");
+  await gate(page, "admin authenticator app");
 
   await page.goto("/admin/requests");
   await page.getByLabel("Their name").fill("Ivy Admin");
@@ -44,52 +44,57 @@ export async function slice4m2(page: Page, browser: Browser) {
   await expect(page.getByText("They're an administrator now")).toBeVisible();
   await expect(page.getByText("They haven't set up their authenticator app yet.")).toBeVisible();
 
-  // Ivy sets hers up from the first admin page she opens.
+  // Being made an admin signed her out. Signed in again, she sets hers up
+  // from the first admin page she opens.
+  await first.goto("/profile");
+  await expect(first).toHaveURL(/\/signin$/);
+  await signIn(first, ivy);
   await first.goto("/admin/requests");
   await expect(first.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
   await setUp(first, ivy);
   await first.getByRole("link", { name: "I've saved them, continue" }).click();
   await expect(first.getByRole("heading", { name: "Account requests" })).toBeVisible();
 
-  // Signed in on another device, her first admin page asks for the code.
+  // Signed in in another browser, which is not remembered (R89), her first
+  // admin page asks for the code.
   const second = await (await browser.newContext()).newPage();
   await watchCSP(second);
   await signIn(second, ivy);
   await second.goto("/admin/people");
   await expect(second.getByRole("heading", { name: "Enter your code" })).toBeVisible();
-  await gate(second, "second factor code");
+  await gate(second, "authenticator code");
   await second.getByRole("link", { name: "Use a recovery code instead" }).click();
   await expect(second.getByLabel("Recovery code")).toBeVisible();
-  await gate(second, "second factor recovery code");
+  await gate(second, "authenticator recovery code");
   await second.getByRole("link", { name: "Use your authenticator app instead" }).click();
   for (let i = 0; i < 4; i++) {
     await second.getByLabel("Code", { exact: true }).fill(wrongCode(ivy));
     await second.getByRole("button", { name: "Continue" }).click();
     await expect(second.getByText("That code didn't work.")).toBeVisible();
   }
-  await gate(second, "second factor code wrong");
+  await gate(second, "authenticator code wrong");
   await second.getByLabel("Code", { exact: true }).fill(wrongCode(ivy));
   await second.getByRole("button", { name: "Continue" }).click();
   await expect(second.getByText("Code entry is paused", { exact: true })).toBeVisible();
   await expect(second.getByText(/You can try again after \d+:\d\d (am|pm)\./)).toBeVisible();
-  await gate(second, "second factor locked");
+  await gate(second, "authenticator locked");
 
   // Pat resets it, giving his own code again first if it was a while ago.
   await ivysPage(page);
-  await expect(page.getByRole("heading", { name: "Second factor" })).toBeVisible();
-  if (await page.getByRole("link", { name: "Reset their second factor" }).isVisible()) {
-    await page.getByRole("link", { name: "Reset their second factor" }).click();
+  await expect(page.getByRole("heading", { name: "Authenticator app" })).toBeVisible();
+  if (await page.getByRole("link", { name: "Reset their authenticator app" }).isVisible()) {
+    await page.getByRole("link", { name: "Reset their authenticator app" }).click();
     await expect(page.getByRole("heading", { name: "Enter your code again" })).toBeVisible();
-    await gate(page, "second factor code again");
+    await gate(page, "authenticator code again");
     await giveCode(page, pat);
   }
-  await gate(page, "admin person second factor");
-  await page.getByRole("button", { name: "Reset their second factor" }).click();
-  await expect(page.getByRole("dialog", { name: "Reset Ivy Admin's second factor?" })).toBeVisible();
-  await gate(page, "admin person reset second factor dialog");
-  await page.getByRole("dialog").getByRole("button", { name: "Reset their second factor" }).click();
+  await gate(page, "admin person authenticator app");
+  await page.getByRole("button", { name: "Reset their authenticator app" }).click();
+  await expect(page.getByRole("dialog", { name: "Reset Ivy Admin's authenticator app?" })).toBeVisible();
+  await gate(page, "admin person reset authenticator app dialog");
+  await page.getByRole("dialog").getByRole("button", { name: "Reset their authenticator app" }).click();
   await expect(page.getByText("Reset. They've been signed out everywhere")).toBeVisible();
-  await gate(page, "admin person second factor reset");
+  await gate(page, "admin person authenticator app reset");
   await first.goto("/profile");
   await expect(first).toHaveURL(/\/signin$/);
 
