@@ -435,7 +435,10 @@ The restore:
    turn the feed on again from their profile and add the new link. The unsubscribe links in
    email already sent keep working, since each can only turn email off;
 5. writes "restored from the backup of *date*" in the audit log;
-6. erases again everyone deleted since the backup was taken, before it goes live (below).
+6. stops a request to open the audit log that was open or approved in the backup, since its
+   emails were cancelled, and tells every administrator and the office ("Asking for the audit
+   log");
+7. erases again everyone deleted since the backup was taken, before it goes live (below).
 
 Anything changed since the backup was taken is gone. That includes email choices: email
 choices made since this backup are lost; people may need to turn them off again. It includes
@@ -500,7 +503,8 @@ audit log", and asking sets off something serious on purpose.
 **Asking.** The administrator gives their authenticator app's code again if it was more than
 ten minutes ago, then chooses why (a safeguarding concern, a legal request or a security
 incident) and what (everything about one person, chosen by name; a range of dates, on the
-church's clock; or everything). It is refused while the office email is unset (R79), while
+church's clock, which the request keeps, so its days stay the same if the time zone is
+changed later; or everything). It is refused while the office email is unset (R79), while
 another request is unfinished (the church has one at a time), and within a day of that
 administrator's last request. The request is written to the audit log.
 
@@ -510,8 +514,9 @@ These are security notices that must not be suppressible, so they also go outsid
 five always-sent emails a day (this amends R64 for them alone): nobody can be kept from
 hearing by being sent other mail first. Every administrator also gets it at the bell, and for
 30 days every admin page says who asked, on which day and why, with a link to the request.
-Each later step (approved, refused, withdrawn, lapsed, downloaded) is written to the log and
-emailed the same way to every administrator and the office. Each email to the office goes to
+Each later step (approved, refused, withdrawn, lapsed, downloaded, stopped) is written to the
+log and emailed the same way to every administrator and the office. A leader who is also an
+administrator gets one email, as an administrator. Leaders are told only of the asking. Each email to the office goes to
 the address set when it was queued, so changing the setting afterwards doesn't redirect it.
 
 **Who can approve (R99).** Another administrator who has been one for 30 days or more, with
@@ -520,8 +525,12 @@ approving is confirmed in a dialog. An administrator made in the last 30 days ca
 and doesn't count as another administrator, so a second account made to approve one's own
 request is no help. An administrator a request about one person is about may still approve
 or refuse it, as ruled; every other administrator and the office hear what they chose. The
-asker can withdraw it until it is decided. A request nobody decides lapses after 7 days, and
-nothing is released. The date someone became an administrator is kept on their account; for
+asker can withdraw it until it is decided; removing the asker as an administrator withdraws
+it too, in the same step, and every administrator, the office and the asker are told. A
+request nobody decides lapses after 7 days, and nothing is released. Once approved, the file is
+put together only after every email telling of the request, the asking's and the approval's,
+has gone: one still being retried is waited for, and one that could not be sent holds it, so
+it fails closed, and it lapses 7 days after the approval. The date someone became an administrator is kept on their account; for
 administrators from before this release it was taken from their latest promotion in the
 audit log.
 
@@ -548,8 +557,17 @@ data volume, beside `backups/` and never inside it, so no backup holds it. Only 
 administrator who asked can download it, once, within 24 hours, with a Download button behind
 their code; it is never a link in an email. Downloading deletes it from the server, is written
 to the log, and tells every administrator and the office. A download cut off part way has
-still used it up: ask again, the next day. One nobody downloads is deleted after 24 hours. Deleting a person's account leaves it: it is a copy of the sealed log, which
-keeps what people sent (R30).
+still used it up: ask again, the next day. One nobody downloads is deleted after 24 hours. One
+that no longer opens, because the secret key was changed and `SECRET_KEY_PREVIOUS` removed
+since it was made, is deleted when the asker tries to download it, and the page says to ask
+again. Deleting a person's account leaves it: it is a copy of the sealed log, which keeps what
+people sent (R30).
+
+**After a restore.** A restore cancels the email waiting in the backup, so a request open or
+approved in it may never have been announced. It is stopped instead, before the restored
+database goes live: nothing is released, the audit log says so, and every administrator and
+the office are emailed afresh that it was stopped and can be asked for again. An email the
+site cancelled never counts as sent.
 
 **What it can't do.** Someone with access to the server itself can read the file while it
 waits, or destroy it, and could change the database. The log makes tampering evident, through
@@ -577,7 +595,9 @@ whose mail settings or authenticator app secrets open with neither key, rather t
 unable to send sign-in links or open its admin pages.
 
 A download of the church's data still waiting when `SECRET_KEY_PREVIOUS` is removed no longer
-opens; its page says it has gone, and the administrator asks for it again.
+opens; its page says it has gone, and the administrator asks for it again. So does a released
+audit log waiting for its download: its page says it could not be opened, and the asker asks
+again. To keep one, wait until it is downloaded, or 24 hours, before removing the old key.
 
 Anyone in the middle of filling in a form sees "That page was out of date" once. Nobody is
 signed out. Each use of the key (form tokens, saved settings, emails waiting to go, the
