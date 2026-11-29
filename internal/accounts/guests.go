@@ -32,8 +32,8 @@ const (
 	JobGuestGoing = notices.JobManageMail
 	// JobLinkCleanup deletes the links that hold personal data sealed, a
 	// guest's confirm link and an email change's, once they no longer
-	// work. Its name is from when only guests' did; jobs already queued
-	// carry it.
+	// work, and import previews past their hour. Its name is from when
+	// only guests' did; jobs already queued carry it.
 	JobLinkCleanup = "guests.cleanup"
 
 	// MaxGuestPending is how many confirm links one address may have
@@ -391,7 +391,8 @@ func (c GuestCancel) Apply(tx *write.Tx) error {
 
 // cleanupLinks deletes the links with something sealed in them that expired,
 // were cancelled or were used: a guest's name and email (R35), an email
-// change's address (R81). It is upkeep (R19).
+// change's address (R81); and the import previews done with (R91). It is
+// upkeep (R19).
 type cleanupLinks struct{}
 
 func (cleanupLinks) Action() string { return "guest.cleanup" }
@@ -402,7 +403,12 @@ func (cleanupLinks) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	links, _ := res.RowsAffected()
+	imports, err := cleanupImports(tx)
+	if err != nil {
+		return err
+	}
+	if links+imports == 0 {
 		return write.ErrNothing
 	}
 	return nil

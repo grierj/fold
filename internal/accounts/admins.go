@@ -31,7 +31,7 @@ func (c MakeAdmin) Apply(tx *write.Tx) error {
 	for _, q := range []string{
 		`UPDATE people SET is_admin = 1, updated_at = ?1, version = version + 1 WHERE id = ?2`,
 		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
-		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND purpose = 'signin' AND used_at IS NULL AND cancelled_at IS NULL`,
+		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND purpose IN ('signin', 'welcome') AND used_at IS NULL AND cancelled_at IS NULL`,
 	} {
 		if _, err := tx.Exec(q, tx.Now.Unix(), target.ID); err != nil {
 			return err

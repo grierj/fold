@@ -232,8 +232,11 @@ func (m *Mailer) SendLink(ctx context.Context, j write.Job) error {
 	}
 	church, url := s[settings.ChurchName], m.SiteURL+"/l/"+string(j.Secret)
 	e := linkEmail(purpose, church, url)
-	if j.Kind == JobApprovedMail {
+	switch {
+	case j.Kind == JobApprovedMail:
 		e = approvedEmail(church, url, m.SiteURL)
+	case purpose == policy.LinkWelcome:
+		e = welcomeEmail(church, url, m.SiteURL)
 	}
 	return m.sendRequired(ctx, s, to, e)
 }
@@ -441,6 +444,21 @@ func approvedEmail(church, url, site string) mail.Email {
 		Button: &mail.Button{Label: "Sign in", URL: url},
 		After: []string{
 			"The button works once, within 24 hours. After that, ask for a new sign-in link at " + site + "/signin.",
+		}}
+}
+
+// welcomeEmail is an imported person's one welcome (R74). It names nobody,
+// so no name typed into a spreadsheet reaches its headers or its words.
+func welcomeEmail(church, url, site string) mail.Email {
+	return mail.Email{Church: church, Subject: "Welcome to " + church, Footer: footer(church),
+		Before: []string{
+			"An administrator at " + church + " made you an account on the site " + church + " uses for its small groups and what's coming up.",
+			"Press the button to sign in.",
+		},
+		Button: &mail.Button{Label: "Sign in", URL: url},
+		After: []string{
+			"The button works once, within 24 hours. After that, ask for a new sign-in link at " + site + "/signin.",
+			"If you don't know " + church + ", you can ignore this message.",
 		}}
 }
 

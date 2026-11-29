@@ -272,6 +272,7 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	announce.Handlers(d.Exec, r)
 	r.Handle(accounts.JobInvitationCleanup, accounts.CleanupInvitations(d.Exec))
 	r.Handle(accounts.JobLinkCleanup, accounts.CleanupLinks(d.Exec))
+	accounts.ImportHandlers(d.Exec, r)
 	r.Every(write.Recurring{Kind: accounts.JobLinkCleanup, Next: func(now time.Time) time.Time {
 		return now.UTC().Truncate(time.Hour).Add(time.Hour + 20*time.Minute)
 	}})

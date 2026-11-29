@@ -66,17 +66,24 @@ func (c Add) Apply(tx *write.Tx) error {
 	if prel.Member {
 		return ErrUnchanged
 	}
-	if err := addMembership(tx, g.ID, p.ID); err != nil {
-		return err
-	}
-	// Any invitation waiting for them to this group is answered by this.
-	if _, err := tx.Exec(`UPDATE invitations SET state = 'accepted', decided_at = ? WHERE group_id = ? AND person_id = ? AND state = 'open'`,
-		tx.Now.Unix(), g.ID, p.ID); err != nil {
-		return err
-	}
 	tx.Subject(g.UID)
 	tx.Subject(p.UID)
-	return notices.Add(tx, notices.New{PersonID: p.ID, Kind: notices.MemberAdded, ActorID: tx.Actor.Person.ID, GroupID: g.ID})
+	return AddDirect(tx, tx.Actor.Person.ID, g.ID, p.ID)
+}
+
+// AddDirect is the change an admin's direct add makes, once policy has said
+// yes: the person is an active member, any invitation waiting for them to
+// the group is answered by it, and they are told and can leave (R32). The
+// import makes it too, for the admin who confirmed it.
+func AddDirect(tx *write.Tx, adminID, groupID, personID int64) error {
+	if err := addMembership(tx, groupID, personID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE invitations SET state = 'accepted', decided_at = ? WHERE group_id = ? AND person_id = ? AND state = 'open'`,
+		tx.Now.Unix(), groupID, personID); err != nil {
+		return err
+	}
+	return notices.Add(tx, notices.New{PersonID: personID, Kind: notices.MemberAdded, ActorID: adminID, GroupID: groupID})
 }
 
 // AddMembership makes a person an active member, whatever row they had.
