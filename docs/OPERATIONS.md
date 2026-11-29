@@ -413,23 +413,30 @@ Then:
 
 - **A hard bounce** (the address does not exist, or its server refuses it for good) stops all
   email to that address, sign-in links included, until it is cleared. So do Postmark's other
-  stops: an address it found badly formed, or one deactivated or suppressed by hand in
-  Postmark's own pages (R72). The person's page under Admin, People says "Email bouncing since"
+  stops on the transactional stream: an address it found badly formed, or one deactivated or
+  suppressed by hand in Postmark's own pages (R72). The person's page under Admin, People says "Email bouncing since"
   and the day, and so does the person's own Email settings page, in its own words (R71); a
   waiting account request says so beside it, since the approval email won't reach them. A soft
   bounce, such as a full mailbox, changes nothing. The sign-in form still answers as it does for
   every address; the link just isn't sent.
-- **A spam complaint** stops the email a person can turn off: notices under a switch,
-  announcements and reminders. Sign-in links, account email and news that changes whether
+- **A spam complaint** about an email on the transactional stream stops the email a person can
+  turn off: notices under a switch, announcements and reminders. Sign-in links, account email and news that changes whether
   someone should show up still go. The person's page says "Marked our email as spam on" and the
   day, and the person's own Email settings page says their optional email is paused.
 - **An unsubscribe through Postmark's own link**, or the inbox's button on an announcement or
   a reminder, stops both for that person until they turn them back on (see "Announcements").
-  It is not a bounce, and turns no switch off. Only the person's own unsubscribe counts this
-  way; a suppression made by the church in Postmark is a bounce.
-- In the announcement composer, a person whose email bounces, who marked it as spam, or who
-  unsubscribed through their email app counts among those who "won't get this email", and the
-  send and Try again leave them out. Leaders see only the count; administrators also see why.
+  It is not a bounce, and turns no switch off.
+- **On the broadcast stream**, which announcements and reminders go on, every stop holds only
+  those (R104); sign-in links and notices still go. A hard bounce there shows on the person's
+  page as "Announcements and reminders bouncing since", and a spam complaint as "Marked an
+  announcement or reminder as spam on", each with Clear. A block the church makes there by
+  hand, in Postmark's pages or its API, shows as "Blocked from announcements and reminders in
+  Postmark since", with no Clear: reactivate the address on the broadcast stream to lift it.
+  The person's own Email settings page says announcements and reminders are stopped for their
+  address and to ask an admin, with no button to turn them back on.
+- In the announcement composer, a person whose email bounces, who marked it as spam, who
+  unsubscribed through their email app, or whom the church blocked in Postmark counts among
+  those who "won't get this email", and the send and Try again leave them out. Leaders see only the count; administrators also see why.
 
 **Clearing.** Postmark keeps its own list of addresses it will not send to (under each stream,
 Suppressions), and an address that bounced or complained is on it too. Reactivating an address

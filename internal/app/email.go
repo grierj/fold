@@ -43,10 +43,12 @@ type choicesView struct {
 	Status   string
 	Error    string
 	Stopped  string // why their email is stopped, if it is (R71)
-	// BroadcastStopped is their own unsubscribe in their email app, which
-	// only they can turn back on (R103).
-	BroadcastStopped bool
-	MyData           string // a guest's own data's download, from here
+	// Broadcast is why the broadcast stream holds their announcements and
+	// reminders, if it does (R103, R104); TurnOn offers to lift it, when it
+	// is their own unsubscribe.
+	Broadcast string
+	TurnOn    bool
+	MyData    string // a guest's own data's download, from here
 }
 
 // stoppedLines say to a person why their email is stopped, and what to do.
@@ -55,9 +57,18 @@ var stoppedLines = map[policy.NoMail]string{
 	policy.Complained: "Optional email to you is paused, because one of our emails was marked as spam. Sign-in links and news about dates you're going to still come. To get the rest again, ask an admin.",
 }
 
+// broadcastLines say why announcements and reminders don't reach them.
+var broadcastLines = map[policy.NoMail]string{
+	policy.Bouncing:         "Announcements and reminders can't reach your address right now (they bounced). Ask an admin to check it.",
+	policy.BroadcastBlocked: "Announcements and reminders are stopped for your address. Ask an admin if you'd like them again.",
+	policy.BroadcastStopped: "Announcements and reminders are stopped, because you unsubscribed from one in your email app.",
+	policy.Complained:       "Announcements and reminders to you are paused, because one was marked as spam. To get them again, ask an admin.",
+}
+
 func choicesOf(m policy.Mailee, status, problem string) choicesView {
-	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem, BroadcastStopped: m.BroadcastStopped,
-		Stopped: stoppedLines[policy.WhyNoMail(policy.EventUpdates, policy.Transactional, m)]}
+	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem,
+		Stopped:   stoppedLines[policy.WhyNoMail(policy.EventUpdates, policy.Transactional, m)],
+		Broadcast: broadcastLines[policy.BroadcastHeld(m)], TurnOn: policy.MayTurnBroadcastOn(m)}
 	for _, s := range m.Switches() {
 		on := !m.Off[s]
 		name := policy.SwitchName[s]
@@ -174,6 +185,10 @@ func (a *App) postBroadcastOn(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, write.ErrSignedOut):
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+	case errors.Is(err, write.ErrNotAllowed):
+		// Held by more than their own unsubscribe since the page was
+		// opened: the page says what holds it now.
+		http.Redirect(w, r, "/email", http.StatusSeeOther)
 	case err != nil:
 		a.serverError(w, r, err)
 	default:

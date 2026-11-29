@@ -39,11 +39,19 @@ type Mailee struct {
 	Guest, Admin bool
 	Off          map[Switch]bool // the switches they turned off; none means all on
 	// Bouncing and Complained are a hard bounce and a spam complaint about
-	// the address they have now (DEC-112, DEC-113), until an admin clears it.
+	// the address they have now (DEC-112, DEC-113), from the transactional
+	// stream, until an admin clears it.
 	Bouncing, Complained bool
-	// BroadcastStopped is their own unsubscribe from the broadcast stream,
-	// in their email app (R103), until they turn it back on.
-	BroadcastStopped bool
+	// Broadcast is the stops from the broadcast stream, which hold only the
+	// mail that goes on it (R104).
+	Broadcast BroadcastStops
+}
+
+// BroadcastStops are the stops Postmark's broadcast stream reported.
+type BroadcastStops struct {
+	Bouncing, Complained bool
+	Unsubscribed         bool // their own unsubscribe, in their email app (R103)
+	Blocked              bool // a block the church made in Postmark (R104)
 }
 
 // Switches are the kinds a person can turn off, in the settings page's
@@ -70,24 +78,31 @@ const (
 	// BroadcastStopped: they unsubscribed from announcements and reminders
 	// in their email app (R103).
 	BroadcastStopped NoMail = "broadcast"
+	// BroadcastBlocked: the church blocked announcements and reminders to
+	// them in Postmark (R104).
+	BroadcastBlocked NoMail = "blocked"
 )
 
 // WhyNoMail decides whether Fold may email m under s, on the stream on,
 // now, and says why not: nothing goes to an address that hard bounced, not
-// even a sign-in link (DEC-112); nothing goes on the broadcast stream to
-// someone who unsubscribed from it (R103); only always-sent email goes to
-// one that marked our email as spam (DEC-113); and optional email goes only
-// under a switch of theirs that is on. Every sender asks it, through
-// MailOn, when the email goes.
+// even a sign-in link (DEC-112); only always-sent email goes to one that
+// marked our email as spam (DEC-113); a stop from the broadcast stream,
+// whether a bounce, a complaint, their own unsubscribe (R103) or the
+// church's block, holds only the mail that goes on it (R104); and optional
+// email goes only under a switch of theirs that is on. Every sender asks
+// it, through MailOn, when the email goes.
 func WhyNoMail(s Switch, on Stream, m Mailee) NoMail {
+	b := on == Broadcast
 	switch {
-	case m.Bouncing:
+	case m.Bouncing || b && m.Broadcast.Bouncing:
 		return Bouncing
-	case on == Broadcast && m.BroadcastStopped:
+	case b && m.Broadcast.Blocked:
+		return BroadcastBlocked
+	case b && m.Broadcast.Unsubscribed:
 		return BroadcastStopped
 	case s == Always:
 		return Sends
-	case m.Complained:
+	case m.Complained || b && m.Broadcast.Complained:
 		return Complained
 	case !slices.Contains(m.Switches(), s) || m.Off[s] || m.Off[AllOptional]:
 		return SwitchedOff
@@ -97,6 +112,18 @@ func WhyNoMail(s Switch, on Stream, m Mailee) NoMail {
 
 // MailOn: an email under s, on the stream on, goes to m now (WhyNoMail).
 func MailOn(s Switch, on Stream, m Mailee) bool { return WhyNoMail(s, on, m) == Sends }
+
+// BroadcastHeld is what the broadcast stream's own stops hold back from m,
+// leaving aside the transactional stream's stops and their switches.
+func BroadcastHeld(m Mailee) NoMail {
+	return WhyNoMail(LeaderMessages, Broadcast, Mailee{Guest: m.Guest, Admin: m.Admin, Broadcast: m.Broadcast})
+}
+
+// MayTurnBroadcastOn: a person lifts the broadcast stream's stop
+// themselves only when it is their own unsubscribe that holds their
+// announcements and reminders. A block the church made, or a bounce, is
+// lifted by the church in Postmark (R70, R104).
+func MayTurnBroadcastOn(m Mailee) bool { return BroadcastHeld(m) == BroadcastStopped }
 
 // MayChoose: a person sets one of their own switches, or all optional
 // email, on or off.

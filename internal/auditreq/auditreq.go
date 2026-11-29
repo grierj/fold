@@ -111,7 +111,7 @@ func Facts(ctx context.Context, q db.Querier, personID int64, now time.Time) (As
 	a.Approvers = policy.AuditApprovers(admins, personID, now)
 	rows, err = q.QueryContext(ctx, `SELECT DISTINCT m.person_id FROM active_memberships m JOIN groups g ON g.id = m.group_id
 		WHERE m.role = 'leader' AND g.status = 'active' AND m.person_id <> ?
-		AND NOT EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = m.person_id AND s.kind = 'bounce') ORDER BY m.person_id`, personID)
+		AND NOT EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = m.person_id AND s.kind = 'bounce' AND s.stream = 'transactional') ORDER BY m.person_id`, personID)
 	if err != nil {
 		return a, err
 	}

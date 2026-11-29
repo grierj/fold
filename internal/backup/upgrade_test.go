@@ -271,9 +271,9 @@ func TestUpgradeToErasure(t *testing.T) {
 	}
 }
 
-// Migration 23 keeps the stream each stop came from: the stops kept so far
-// count as the transactional stream's, and a bounce on each stream is two
-// stops, which the view still reads (R70, R103).
+// Migrations 23 and 24 keep the stream each stop came from: the stops kept
+// so far count as the transactional stream's, a bounce on each stream is
+// two stops, and the view reads which (R70, R103, R104).
 func TestUpgradeToStreamStops(t *testing.T) {
 	ctx := context.Background()
 	w, err := db.OpenWriter(filepath.Join(t.TempDir(), "app.db"))
@@ -306,10 +306,17 @@ func TestUpgradeToStreamStops(t *testing.T) {
 	if _, err := w.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'broadcast', 'transactional', 'a@x.org', 7)`); err == nil {
 		t.Fatal("an unsubscribe from the broadcast stream kept as the transactional stream's")
 	}
+	// Migration 24: the church's block on the broadcast stream (R104).
+	if _, err := w.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'blocked', 'transactional', 'a@x.org', 7)`); err == nil {
+		t.Fatal("the church's broadcast block kept as the transactional stream's")
+	}
+	if _, err := w.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'blocked', 'broadcast', 'a@x.org', 8)`); err != nil {
+		t.Fatalf("the church's broadcast block: %v", err)
+	}
 	var n int
-	w.QueryRow(`SELECT count(*) FROM live_mail_stops WHERE person_id = 1`).Scan(&n)
-	if n != 3 {
-		t.Fatalf("%d stops in force", n)
+	w.QueryRow(`SELECT count(*) FROM live_mail_stops WHERE person_id = 1 AND stream = 'broadcast'`).Scan(&n)
+	if n != 2 {
+		t.Fatalf("%d stops in force from the broadcast stream", n)
 	}
 }
 

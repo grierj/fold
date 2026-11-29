@@ -438,9 +438,10 @@ func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
 // R103: the person's own unsubscribe on the broadcast stream records a
 // broadcast stop, audited as the system, and turns no switch off; the same
 // record again changes nothing. Only the broadcast stream sending again
-// lifts it. On either stream a hard bounce or complaint is still one, and a
-// suppression the church made is a bounce (R72); an unsubscribe on a
-// stream the site does not send on changes nothing.
+// lifts it. On either stream a hard bounce or complaint is still one. A
+// suppression the church made is a block on the broadcast stream (R104)
+// and a bounce on the transactional one (R72); an unsubscribe on a stream
+// the site does not send on changes nothing.
 func TestSubscriptionChanges(t *testing.T) {
 	s := newSite(t)
 	admin, mel, _, _ := studyGroup(t, s)
@@ -474,8 +475,12 @@ func TestSubscriptionChanges(t *testing.T) {
 		t.Fatalf("Postmark's own suppressions on the broadcast stream: %v", got)
 	}
 	s.hook(user, password, subscriptionChange(7, "pat@cloverdale.example", "broadcast", "ManualSuppression", "Customer", true))
-	if got := s.stops("pat@cloverdale.example"); len(got) != 1 || got[0] != "bounce" {
+	if got := s.stops("pat@cloverdale.example"); len(got) != 1 || got[0] != "blocked" {
 		t.Fatalf("the church's own suppression on the broadcast stream: %v", got)
+	}
+	s.hook(user, password, subscriptionChange(9, "pat@cloverdale.example", "outbound", "ManualSuppression", "Customer", true))
+	if got := s.stops("pat@cloverdale.example"); strings.Join(got, " ") != "blocked bounce" {
+		t.Fatalf("the church's own suppression on the transactional stream: %v", got)
 	}
 	audit = s.Count(t, `SELECT count(*) FROM audit_log`)
 	s.hook(user, password, subscriptionChange(8, "ann@example.org", "old-news", "ManualSuppression", "Recipient", true))

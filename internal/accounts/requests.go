@@ -159,7 +159,7 @@ func Waiting(ctx context.Context, q db.Querier, limit int) ([]Request, int, erro
 
 func waiting(ctx context.Context, q db.Querier, limit int) ([]Request, error) {
 	rows, err := q.QueryContext(ctx, `SELECT uid, name, email, coalesce(requested_at, created_at),
-		EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = people.id AND s.kind = 'bounce')
+		EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = people.id AND s.kind = 'bounce' AND s.stream = 'transactional')
 		FROM people WHERE `+asking+` ORDER BY coalesce(requested_at, created_at), id LIMIT ?`, limit)
 	if err != nil {
 		return nil, err

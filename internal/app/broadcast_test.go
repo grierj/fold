@@ -409,6 +409,109 @@ func TestTheConfirmationSaysWhatIsTrue(t *testing.T) {
 	}
 }
 
+// churchBlock is the church blocking an address on the broadcast stream,
+// in Postmark's pages (R104).
+func churchBlock(n int, email string) string {
+	return subscriptionChange(n, email, "broadcast", "ManualSuppression", "Customer", true)
+}
+
+const blockedLine = "Announcements and reminders are stopped for your address. Ask an admin if you&#39;d like them again."
+
+// R104: a block the church made on the broadcast stream stops
+// announcements and reminders and nothing else: a sign-in link and a
+// notice still go. The person's page says the church stopped them, with
+// no button, and a press from an old page lifts nothing; the admin's page
+// says so with no Clear. The composer gives the reason to an admin.
+// Reactivating the address on the broadcast stream lifts it (R70).
+func TestAChurchBlockStopsOnlyAnnouncements(t *testing.T) {
+	s := newSite(t)
+	admin, mel, ann, group := studyGroup(t, s)
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, churchBlock(1, "ann@example.org"))
+	if got := s.stops("ann@example.org"); len(got) != 1 || got[0] != "blocked" {
+		t.Fatalf("stops %v", got)
+	}
+	if r := admin.write("group="+group, announceForm("preview", "Rain plan", "Indoors")); !strings.Contains(r.body, "1 of them won&#39;t get this email. They&#39;re blocked from announcements and reminders in Postmark.") {
+		t.Fatalf("an admin's preview: %s", between(r.body, "Who it will reach", "</section>"))
+	}
+	sent := len(s.outbox.All())
+	sentUID(t, mel.write("group="+group, announceForm("send", "Rain plan", "Indoors")))
+	other := s.start(mel, "Choir", "church")
+	admin.post("/admin/groups", "/admin/groups/"+other+"/approve", url.Values{})
+	s.addTo(admin, other, "ann@example.org")
+	s.browser().post("/signin", "/signin", url.Values{"email": {"ann@example.org"}})
+	s.work()
+	var subjects []string
+	for _, m := range s.outbox.All()[:len(s.outbox.All())-sent] {
+		if m.To == "ann@example.org" {
+			subjects = append(subjects, m.Subject)
+		}
+	}
+	if got := strings.Join(subjects, "|"); strings.Contains(got, "Rain plan") || !strings.Contains(got, "sign-in link") || !strings.Contains(got, "added to a group") {
+		t.Fatalf("she got %q", subjects)
+	}
+	r := ann.get("/email")
+	if !strings.Contains(r.body, blockedLine) || strings.Contains(r.body, "Turn them back on") || strings.Contains(r.body, "email app") || strings.Contains(r.body, "bounced") {
+		t.Fatalf("her page: %s", between(r.body, "<main", "</main>"))
+	}
+	if r := ann.post("/email", "/email/broadcast", nil); r.header.Get("Location") != "/email" || len(s.stops("ann@example.org")) != 1 ||
+		s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.broadcast_on'`) != 0 {
+		t.Fatalf("a press lifted the church's block: %s", r.header.Get("Location"))
+	}
+	uid := personUID(s, "ann@example.org")
+	page := admin.get("/admin/people/" + uid).body
+	if !strings.Contains(page, "Blocked from announcements and reminders in Postmark since Wed, Nov 25, 2026") || strings.Contains(page, "bouncing") || strings.Contains(page, ">Clear<") {
+		t.Fatalf("the admin's page: %s", between(page, "<main", "</main>"))
+	}
+	if r := admin.post("/admin/people/"+uid, "/admin/people/"+uid+"/email/clear?kind=blocked", nil); r.status != http.StatusNotFound {
+		t.Fatalf("an admin's Clear: %d", r.status)
+	}
+	// The same block, as Postmark's Bounce record of it, adds nothing.
+	s.hook(user, password, `{"RecordType":"Bounce","MessageStream":"broadcast","ID":2,"Type":"ManuallyDeactivated","MessageID":"m-2","Email":"ann@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`)
+	if got := s.stops("ann@example.org"); len(got) != 1 || got[0] != "blocked" {
+		t.Fatalf("after the Bounce record: %v", got)
+	}
+	s.hook(user, password, subscriptionChange(3, "ann@example.org", "broadcast", "", "Customer", false))
+	if got := s.stops("ann@example.org"); len(got) != 0 {
+		t.Fatalf("the broadcast stream sending again: %v", got)
+	}
+	if r := ann.get("/email"); strings.Contains(r.body, blockedLine) {
+		t.Fatal("still shown once lifted")
+	}
+}
+
+// R104: a hard bounce on the broadcast stream holds announcements and
+// reminders but not a sign-in link or a notice, and says so on both pages
+// in its own words.
+func TestABroadcastBounceHoldsOnlyBroadcastMail(t *testing.T) {
+	s := newSite(t)
+	admin, mel, ann, group := studyGroup(t, s)
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, `{"RecordType":"Bounce","MessageStream":"broadcast","ID":1,"Type":"HardBounce","MessageID":"m-1","Email":"ann@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`)
+	sent := len(s.outbox.All())
+	sentUID(t, mel.write("group="+group, announceForm("send", "Rain plan", "Indoors")))
+	s.browser().post("/signin", "/signin", url.Values{"email": {"ann@example.org"}})
+	s.work()
+	var subjects []string
+	for _, m := range s.outbox.All()[:len(s.outbox.All())-sent] {
+		if m.To == "ann@example.org" {
+			subjects = append(subjects, m.Subject)
+		}
+	}
+	if got := strings.Join(subjects, "|"); strings.Contains(got, "Rain plan") || !strings.Contains(got, "sign-in link") {
+		t.Fatalf("she got %q", subjects)
+	}
+	r := ann.get("/email")
+	if !strings.Contains(r.body, "Announcements and reminders can&#39;t reach your address right now (they bounced). Ask an admin to check it.") ||
+		strings.Contains(r.body, "We can&#39;t reach your email address") || strings.Contains(r.body, "Turn them back on") {
+		t.Fatalf("her page: %s", between(r.body, "<main", "</main>"))
+	}
+	page := admin.get("/admin/people/" + personUID(s, "ann@example.org")).body
+	if !strings.Contains(page, "Announcements and reminders bouncing since") || strings.Contains(page, "Email bouncing since") || !strings.Contains(page, "kind=bounce") {
+		t.Fatalf("the admin's page: %s", between(page, "<main", "</main>"))
+	}
+}
+
 // Guests get the same on their Email settings page (R57).
 func TestAGuestTurnsThemBackOn(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")

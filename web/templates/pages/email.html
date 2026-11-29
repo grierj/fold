@@ -3,9 +3,9 @@
   <h1 class="text-2xl font-bold sm:text-3xl">Email settings</h1>
   <p class="mt-2 text-text-muted">Choose which emails you get. Each switch saves when you change it. Turning one off stops only the email; you'll still see everything here on the site.</p>
   {{with .Data.Stopped}}<div class="mt-6">{{template "notice" (notice "warning" "" .)}}</div>{{end}}
-  {{if .Data.BroadcastStopped}}<div class="mt-6">
-    {{template "notice" (notice "warning" "" "Announcements and reminders are stopped, because you unsubscribed from one in your email app.")}}
-    <form class="mt-3" method="post" action="/email/broadcast">{{template "csrf" .}}{{template "button" (button "secondary" "Turn them back on")}}</form>
+  {{with .Data.Broadcast}}<div class="mt-6">
+    {{template "notice" (notice "warning" "" .)}}
+    {{if $.Data.TurnOn}}<form class="mt-3" method="post" action="/email/broadcast">{{template "csrf" $}}{{template "button" (button "secondary" "Turn them back on")}}</form>{{end}}
   </div>{{end}}
   <div class="mt-6">{{template "choices" .}}</div>
   <section class="section mt-10" aria-labelledby="always-h">

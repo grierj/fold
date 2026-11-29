@@ -175,7 +175,7 @@ func (c Erase) Apply(tx *write.Tx) error {
 		}
 	}
 	var bouncing bool // read while the stop still matches their address
-	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = ? AND kind = 'bounce')`, target.ID).Scan(&bouncing); err != nil {
+	if err := tx.QueryRow(`SELECT EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = ? AND kind = 'bounce' AND stream = 'transactional')`, target.ID).Scan(&bouncing); err != nil {
 		return err
 	}
 	counts, err := erase(tx, target)
