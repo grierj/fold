@@ -36,6 +36,13 @@ const (
 	// someone asks to open the audit log. A plain address, or "".
 	OfficeEmail = "church.office_email"
 
+	// ErasureGeneration counts erasures, each adding one in its write, so
+	// the church's data put together before one is never kept after it;
+	// ErasureCleared is the count when the data waiting was last deleted
+	// for them (export.Store.ClearOwed).
+	ErasureGeneration = "erasure.generation"
+	ErasureCleared    = "erasure.cleared"
+
 	MailProvider  = "mail.provider" // postmark, smtp, or outbox (development only)
 	MailFrom      = "mail.from"     // the church's address, not a person's (R23)
 	SMTPHost      = "mail.smtp.host"

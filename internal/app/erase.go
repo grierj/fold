@@ -95,7 +95,7 @@ func (a *App) postDeleteAccount(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, r, err)
 	default:
-		a.exports.Clear()
+		a.clearExports(r)
 		a.setCookie(w, "session", "", -1)
 		a.setCookie(w, "remember", "", -1)
 		a.renderPlain(w, r, http.StatusOK, "profile_delete", deleteView{Done: true})
@@ -150,8 +150,17 @@ func (a *App) postErasePerson(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, r, err)
 	default:
-		a.exports.Clear() // any of the church's data waiting may hold them
+		a.clearExports(r)
 		http.Redirect(w, r, "/admin/people?done=erased", http.StatusSeeOther)
+	}
+}
+
+// clearExports deletes the church's data waiting, which may hold the person
+// just erased. The erasure owes it in its write, so one that fails here is
+// made good by the hourly sweep or the next start.
+func (a *App) clearExports(r *http.Request) {
+	if err := a.exports.ClearOwed(r.Context(), a.exec); err != nil {
+		a.log.Warn("could not delete the church's data waiting after an erasure; the hourly cleanup tries again", "err", err)
 	}
 }
 

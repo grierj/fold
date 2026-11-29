@@ -258,7 +258,9 @@ func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 		n, _ := res.RowsAffected()
 		counts[s.count] += n
 	}
-	return counts, nil
+	_, err := tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, '1', ?2)
+		ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ?2`, settings.ErasureGeneration, tx.Now.Unix())
+	return counts, err
 }
 
 // ErasedList is the file of erased people's random ids, beside the

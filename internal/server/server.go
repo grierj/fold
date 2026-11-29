@@ -176,6 +176,9 @@ func Open(ctx context.Context, dataDir string, k *keys.Keys, c clock.Clock) (*Op
 	if err == nil {
 		err = accounts.EraseListed(ctx, e, accounts.ErasedListIn(dataDir))
 	}
+	if err == nil {
+		err = export.NewStore(dataDir, k).ClearOwed(ctx, e)
+	}
 	if err != nil {
 		w.Close()
 		l.Close()
@@ -281,7 +284,7 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	// The hourly cleanup also deletes the church's data once its day is up.
 	store, links := export.NewStore(d.DataDir, d.Keys), accounts.CleanupLinks(d.Exec)
 	r.Handle(accounts.JobLinkCleanup, func(ctx context.Context, j write.Job) error {
-		return errors.Join(store.Sweep(d.Clock.Now()), links(ctx, j))
+		return errors.Join(store.Sweep(d.Clock.Now()), store.ClearOwed(ctx, d.Exec), links(ctx, j))
 	})
 	export.Jobs{Exec: d.Exec, Reader: d.Reader, Store: store}.Register(r)
 	accounts.ImportHandlers(d.Exec, r)

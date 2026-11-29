@@ -2,8 +2,11 @@ package server
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"fold/internal/accounts"
@@ -58,5 +61,36 @@ func TestStartErasesTheList(t *testing.T) {
 	}
 	if n := env.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'person.erase_again'`); n != 1 {
 		t.Fatalf("%d rows", n)
+	}
+}
+
+// An erasure owes deleting the church's data waiting, in its own write, so
+// a delete that failed is made good at the next start; a start that still
+// cannot delete it refuses to go on.
+func TestStartClearsExportsOwed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete from a read-only folder")
+	}
+	env := testenv.New(t)
+	dir := filepath.Join(env.Dir, "exports")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "p-1.sealed"), []byte("x"), 0o600)
+	env.Writer.Exec(`INSERT INTO settings (key, value, updated_at) VALUES ('erasure.generation', '3', 0), ('erasure.cleared', '2', 0)`)
+	os.Chmod(dir, 0o500)
+	if o, err := Open(context.Background(), env.Dir, env.Keys, env.Clock); err == nil {
+		o.Close()
+		t.Fatal("started with the church's data owed and still there")
+	}
+	os.Chmod(dir, 0o700)
+	o, err := Open(context.Background(), env.Dir, env.Keys, env.Clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.Close()
+	if _, err := os.Stat(filepath.Join(dir, "p-1.sealed")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("the church's data waiting was kept")
+	}
+	if env.Count(t, `SELECT count(*) FROM settings WHERE key = 'erasure.cleared' AND value = '3'`) != 1 {
+		t.Fatal("the delete was not recorded as done")
 	}
 }

@@ -332,6 +332,9 @@ func TestEraseLeavesNothingOfThem(t *testing.T) {
 	if !strings.Contains(subjects, l.samUID) || !strings.Contains(details, `"answers":"1"`) || strings.Contains(details+subjects, "Sam") || strings.Contains(details, "@") {
 		t.Errorf("the audit row: %s %s %s", actor, subjects, details)
 	}
+	if n := env.Count(t, `SELECT count(*) FROM settings WHERE key = 'erasure.generation' AND value = '1'`); n != 1 {
+		t.Error("the erasure did not count itself, so the church's data being put together cannot tell")
+	}
 	b, _ := os.ReadFile(string(ErasedListIn(env.Dir)))
 	if string(b) != l.samUID+"\n" {
 		t.Errorf("the erased list: %q", b)
