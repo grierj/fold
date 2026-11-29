@@ -244,6 +244,7 @@ func restoredMessage(m backup.Meta) string {
 	b, _ := json.Marshal(m.Checkpoint)
 	return fmt.Sprintf("Restored backup %s. Everyone was signed out and every emailed link stopped working, but the unsubscribe links in email already sent, which can only turn email off.\n"+
 		"Email choices made since this backup are lost; people may need to turn them off again.\n"+
+		"Anyone deleted since this backup was taken was erased again.\n"+
 		"Audit checkpoint of the backup: %s\n", m.Name, b)
 }
 
