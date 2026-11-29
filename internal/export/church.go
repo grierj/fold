@@ -17,7 +17,7 @@ import (
 
 // JobChurch builds the church's data after the ask commits; its ref is the
 // asking session's row, never its token.
-const JobChurch = "export.church"
+const JobChurch = accounts.JobChurchExport
 
 // ErrTooSoon is an ask within policy.ChurchExportEvery of any admin's last.
 var ErrTooSoon = errors.New("export: the church's data was asked for within the hour")

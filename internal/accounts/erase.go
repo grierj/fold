@@ -108,7 +108,8 @@ var erasedJobs = func() map[string]string {
 // waiting for them.
 func ErasesJobs(kind string) bool { _, ok := erasedJobs[kind]; return ok }
 
-// JobChurchExport is export.JobChurch, which imports this package.
+// JobChurchExport is export.JobChurch, named here since that package
+// imports this one.
 const JobChurchExport = "export.church"
 
 func cancelJobs() string {
