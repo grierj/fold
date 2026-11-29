@@ -46,7 +46,11 @@ func New(c clock.Clock, rules ...Rule) *Limiter {
 
 // Allow spends one unit for key if every rule has room, and reports whether
 // it did. A refused request spends nothing.
-func (l *Limiter) Allow(key string) bool {
+func (l *Limiter) Allow(key string) bool { return l.AllowN(key, 1) }
+
+// AllowN spends n units for key if every rule has room for all of them, and
+// reports whether it did. A refused request spends nothing.
+func (l *Limiter) AllowN(key string, n int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.clock.Now()
@@ -65,13 +69,13 @@ func (l *Limiter) Allow(key string) bool {
 		if now.Sub(ws[i].start) >= r.Per {
 			ws[i] = window{start: now}
 		}
-		if ws[i].count >= r.N {
+		if ws[i].count+n > r.N {
 			l.seen[key] = ws
 			return false
 		}
 	}
 	for i := range ws {
-		ws[i].count++
+		ws[i].count += n
 	}
 	l.seen[key] = ws
 	return true
