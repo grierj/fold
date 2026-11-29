@@ -273,7 +273,7 @@ func (a *App) postProfileEmail(w http.ResponseWriter, r *http.Request) {
 		problem = "Enter an email address like name@example.org."
 	case email == f.session.Person.Email:
 		problem = "That's the address you have now."
-	case !a.limits.emailPerson.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(email):
+	case !a.limits.emailPerson.Allow(f.session.Person.UID) || !a.limits.emailAddress.Allow(inboxKey(email)):
 		problem = tooMany
 	}
 	if problem == "" {
@@ -316,8 +316,9 @@ func (a *App) postProfileEmailCancel(w http.ResponseWriter, r *http.Request) {
 
 // useEmailLink runs a step of an email change from its link: the button's
 // POST, or for the current address's link, opening it in the browser that
-// asked (R26). Each answers with a page of its own and never touches the
-// session cookie but to end it with an undo.
+// asked (R26). Each answers with a page of its own and never sets the
+// session cookie: the browser may be anyone's, and a session the command
+// ended is refused on the next request anyway.
 func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpose string) {
 	lp := linkPage{Message: true, Next: &LinkButton{Kind: "primary", Label: "Go to your profile", Href: "/profile"}}
 	var err error
@@ -357,7 +358,6 @@ func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpos
 			lp.Title, lp.Text = "Your email could not be changed back", "That address belongs to another account now. Ask one of the church's administrators for help."
 			lp.Next = nil
 		case err == nil:
-			// Every session of the account ended, this one too if it was theirs.
 			lp.Title, lp.Text = "Your email is back as it was", "Everyone who was signed in to your account has been signed out. If you didn't make the change, sign in again and check your profile."
 		}
 	}

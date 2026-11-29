@@ -367,9 +367,90 @@ func TestEmailChangeIsRateLimited(t *testing.T) {
 	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "could not be saved") {
 		t.Fatalf("a fourth in an hour: %d", r.status)
 	}
-	s.askEmail(sam, "sam@example.org", "x@example.org")
-	if r := ann.post("/profile", "/profile/email", url.Values{"email": {"x@example.org"}}); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "could not be saved") {
-		t.Fatalf("a fourth to one address in an hour: %d", r.status)
+	s.askEmail(sam, "sam@example.org", "x+sam@example.org")
+	if r := ann.post("/profile", "/profile/email", url.Values{"email": {"x+ann@example.org"}}); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "could not be saved") {
+		t.Fatalf("a fourth to one inbox in an hour: %d", r.status)
+	}
+}
+
+// Step 3 pressed in a browser that isn't the person's own: every session of
+// theirs ends, and that browser stays as it was.
+func TestEmailChangeConfirmedElsewhere(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	mia := s.member("Mia Member", "mia@example.org")
+	sam := s.member("Sam Member", "sam@example.org")
+	s.proveEmail(s.askEmail(mia, "mia@example.org", "mia.new@example.org"))
+	confirm := s.linkIn("mia.new@example.org")
+	r := sam.post("/l/"+confirm, "/l/"+confirm, nil)
+	if !strings.Contains(r.body, "Your email is changed") {
+		t.Fatalf("pressed in Sam's browser: %d", r.status)
+	}
+	for _, c := range r.header.Values("Set-Cookie") {
+		if strings.HasPrefix(c, "session=") {
+			t.Fatalf("a session cookie was set: %s", c)
+		}
+	}
+	if r := sam.get("/"); !greeted(r.body, "Sam") {
+		t.Fatal("Sam's own session was touched")
+	}
+	if r := mia.get("/"); greeted(r.body, "Mia") {
+		t.Fatal("Mia's session outlived the change")
+	}
+	if s.emailOf(personUID(s, "mia.new@example.org")) != "mia.new@example.org" {
+		t.Fatal("the email didn't change")
+	}
+}
+
+// An address that becomes someone's between the second and third steps:
+// nothing changes, the change ends, and the page says so.
+func TestEmailTakenBeforeTheLastStep(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	mia := s.member("Mia Member", "mia@example.org")
+	miaUID := personUID(s, "mia@example.org")
+	s.proveEmail(s.askEmail(mia, "mia@example.org", "mia.new@example.org"))
+	confirm := s.linkIn("mia.new@example.org")
+	s.member("Someone Else", "mia.new@example.org")
+	r := s.browser().post("/l/"+confirm, "/l/"+confirm, nil)
+	if r.status != http.StatusOK || !strings.Contains(r.body, "Your email could not be changed") {
+		t.Fatalf("step 3: %d %s", r.status, between(r.body, "<main", "</main>"))
+	}
+	if s.emailOf(miaUID) != "mia@example.org" {
+		t.Fatal("the email changed")
+	}
+	if r := mia.get("/"); !greeted(r.body, "Mia") {
+		t.Fatal("a refused change signed Mia out")
+	}
+	if n := s.Count(t, `SELECT count(*) FROM links WHERE sealed IS NOT NULL`); n != 0 {
+		t.Fatal("the address is still kept")
+	}
+	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'email.change' AND details = '{"outcome":"in_use"}' AND subjects LIKE ?`, "%"+miaUID+"%"); n != 1 {
+		t.Fatal("the attempt isn't audited")
+	}
+}
+
+// An old address that became someone's before the undo: nothing changes,
+// the page says so, and the link stays for when it is sorted out.
+func TestUndoWhenTheOldAddressIsTaken(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	mia := s.member("Mia Member", "mia@example.org")
+	miaUID := personUID(s, "mia@example.org")
+	undo := s.changeEmail(mia, "mia@example.org", "mia.new@example.org")
+	s.member("Someone Else", "mia@example.org")
+	r := s.browser().post("/l/"+undo, "/l/"+undo, nil)
+	if r.status != http.StatusOK || !strings.Contains(r.body, "Your email could not be changed back") {
+		t.Fatalf("undo: %d %s", r.status, between(r.body, "<main", "</main>"))
+	}
+	if s.emailOf(miaUID) != "mia.new@example.org" {
+		t.Fatal("the email changed")
+	}
+	if r := mia.get("/"); !greeted(r.body, "Mia") {
+		t.Fatal("a refused undo signed Mia out")
+	}
+	if r := s.browser().get("/l/" + undo); !strings.Contains(r.body, "Undo the change") {
+		t.Fatal("the undo link no longer shows its button")
 	}
 }
 
