@@ -128,8 +128,8 @@ well as the emailed link (R73). Everything else on the site needs only the link.
 Under Admin, Settings, "Your church". The name leads every page and email; it is one line of
 at most 100 characters. The time zone is the one new events start in: every event already
 scheduled keeps its own zone and its times, so changing it moves nothing. "Office email" is
-the church office's address. For now it is only kept; asking to open the audit log, which
-comes later in this slice, needs it set, and tells the office at once (R79).
+the church office's address. Asking to open the audit log needs it set, and tells the office
+at once (R79; see "Asking for the audit log").
 
 ## Changing an email address
 
@@ -489,6 +489,65 @@ later rewrite of the log would show. To check it by hand:
 ```sh
 docker compose exec app /fold verify
 ```
+
+## Asking for the audit log
+
+The site keeps a sealed log of every change people make (R6, P17): who did what and when, by
+random ids and never names or addresses, with the words of announcements and messages (R30).
+No page shows it. An administrator can ask to open it, under Admin, Settings, "Ask for the
+audit log", and asking sets off something serious on purpose.
+
+**Asking.** The administrator gives their authenticator app's code again if it was more than
+ten minutes ago, then chooses why (a safeguarding concern, a legal request or a security
+incident) and what (everything about one person, chosen by name; a range of dates, on the
+church's clock; or everything). It is refused while the office email is unset (R79), while
+another request is unfinished (the church has one at a time), and within a day of that
+administrator's last request. The request is written to the audit log.
+
+**Who is told, at once.** Every administrator and the office address are emailed who asked,
+when, why and for what (the person's name, if one was chosen), whatever their email choices
+and outside the usual five always-sent emails a day, so nobody can be kept from hearing by
+being sent other mail first. Every administrator also gets it at the bell, and for 30 days
+every admin page says who asked, on which day and why, with a link to the request. Each later step (approved, refused, withdrawn, lapsed, downloaded) is written to the
+log and emailed the same way to every administrator and the office. Each email to the office
+goes to the address set when it was queued, so changing the setting afterwards doesn't
+redirect it.
+
+**With more than one administrator.** A different administrator, with their code given in
+the last ten minutes, approves or refuses on the request's page; approving is confirmed in a
+dialog. The administrator a request is about can't decide it. The asker can withdraw it until
+it is decided. A request nobody decides lapses after 7 days, and nothing is released.
+
+**With one administrator (R16, R17).** Every leader of an approved, active group other than
+the asker is emailed too; a leader whose address has bounced isn't counted, since the site
+can't reach them. There is no approval and no hold: the file is put together once every one
+of those emails has gone. If one of them still can't be sent after its retries, nothing is
+released, and the request lapses after 7 days unless the asker withdraws it first. If nobody
+but the asker leads an active group, the request is refused, office email or not, and the
+page says to make a second administrator.
+
+**The release.** One file, `fold-audit-log.jsonl`, of JSON lines. The first line is a report:
+the request, when the file was made, whether the whole chain was intact at that moment (the
+same check as `fold verify`), where it broke if not, and the checkpoint, the last row's
+number and hash, to compare with the checkpoints in backups and the monthly emails. Then one
+line per row asked for (for one person, every row where they are the actor or a subject; for
+dates, every row in those days), with its number, time, action, actor and subjects (random
+ids: `/admin/people/<id>` is that person's page), details, text, and its own hash and the one
+before it, exactly as the chain holds them, so anyone can check each row; the report says how.
+While it waits, the file is kept encrypted with the secret key in `audit-releases/` in the
+data volume, beside `backups/` and never inside it, so no backup holds it. Only the
+administrator who asked can download it, once, within 24 hours, with a Download button behind
+their code; it is never a link in an email. Downloading deletes it from the server, is written
+to the log, and tells every administrator and the office. One nobody downloads is deleted
+after 24 hours. Deleting a person's account leaves it: it is a copy of the sealed log, which
+keeps what people sent (R30).
+
+**What it can't do.** Someone with access to the server itself can read the file while it
+waits, or destroy it, and could change the database. The log makes tampering evident, through
+the checkpoints that leave the server in backups and emails; it can't make it impossible.
+
+There is no server command that opens the log, and no way around asking. `fold verify` checks
+the chain without showing it.
 
 ## Rotating the secret key
 

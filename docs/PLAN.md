@@ -18,7 +18,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 4 | First-church readiness. **Pilot goes live.** | Milestone 6 in review. Planned below (R73 to R91) |
+| 4 | First-church readiness. **Pilot goes live.** | Milestone 7 in review. Planned below (R73 to R91) |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
@@ -329,6 +329,7 @@ mail, and admins see both on the person.
    | Group updates | your group approved, not approved or deleted (deleted, when you had no Going or Maybe to come); added to a group; made a leader; invited to a group |
    | Admin notices | an account request waiting; a group request waiting; an admin made or removed (slice 4) |
    | The bell alone (R92) | added to a group by an import, whose welcome email names the groups (slice 4) |
+   | Its own email, always sent and outside the daily cap (P17) | each step of a request to open the audit log, to every admin and the church office; its asking, also to every leader of an active group when the asker is the only admin (slice 4, R16) |
 
    An always-sent email over the 5-a-day cap is skipped and stays in the bell (R64); optional
    notice email has its own per-person daily cap. A settings page for signed-in people, where
