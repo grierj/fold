@@ -119,10 +119,13 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 }
 
 // Unsuppress lifts Postmark's stop on one address on the broadcast stream,
-// which the person's own unsubscribe there put on it (R103). An answer that
-// does not say the stop was deleted is a refusal; only reaching Postmark,
-// its limit and its own errors may clear up. Neither the address nor
-// Postmark's words about it are in the error.
+// which the person's own unsubscribe there put on it (R103). Postmark
+// answers each address Deleted, also for one it was not stopping, or
+// Failed with why. Any answer but Deleted is checked against the stream's
+// own list of stops: an address not on it is what was asked for, and one
+// still on it is a refusal. Only reaching Postmark, its limit and its own
+// errors may clear up. Neither the address nor Postmark's words about it
+// are in the error.
 func (p *Postmark) Unsuppress(ctx context.Context, address string) error {
 	if p.Token == "" {
 		return refused{errors.New("mail: Postmark needs a server token")}
@@ -131,25 +134,51 @@ func (p *Postmark) Unsuppress(ctx context.Context, address string) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.API+"/message-streams/"+url.PathEscape(p.Broadcast)+"/suppressions/delete", bytes.NewReader(body))
-	if err != nil {
+	var res struct{ Suppressions []struct{ Status string } }
+	ok, err := p.stopsCall(ctx, http.MethodPost, "/delete", bytes.NewReader(body), &res)
+	if err != nil || (ok && len(res.Suppressions) == 1 && res.Suppressions[0].Status == "Deleted") {
 		return err
+	}
+	var list struct {
+		Suppressions []struct{ EmailAddress string }
+	}
+	ok, err = p.stopsCall(ctx, http.MethodGet, "/dump?"+url.Values{"EmailAddress": {address}}.Encode(), nil, &list)
+	switch {
+	case err != nil:
+		return err
+	case !ok:
+		return &SendError{Provider: "Postmark", Message: "gave an unreadable list of the broadcast stream's stops"}
+	}
+	for _, s := range list.Suppressions {
+		if strings.EqualFold(strings.TrimSpace(s.EmailAddress), address) {
+			return &SendError{Provider: "Postmark", Message: "kept its stop on the broadcast stream", Permanent: true}
+		}
+	}
+	return nil
+}
+
+// stopsCall is one request to the broadcast stream's suppressions, whose
+// answer it reads into out, saying whether it could. An answer other than
+// 200 is an error, for good unless it may clear up; an error never holds
+// the request's address, which may name a person.
+func (p *Postmark) stopsCall(ctx context.Context, method, path string, body io.Reader, out any) (bool, error) {
+	req, err := http.NewRequestWithContext(ctx, method, p.API+"/message-streams/"+url.PathEscape(p.Broadcast)+"/suppressions"+path, body)
+	if err != nil {
+		return false, errors.New("mail: could not ask Postmark")
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Postmark-Server-Token", p.Token)
 	resp, err := p.client.Do(req)
-	if err != nil {
-		return fmt.Errorf("mail: could not reach Postmark: %w", err)
+	if ue := (*url.Error)(nil); errors.As(err, &ue) {
+		return false, fmt.Errorf("mail: could not reach Postmark: %w", ue.Err)
+	} else if err != nil {
+		return false, errors.New("mail: could not reach Postmark")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return &SendError{Provider: "Postmark", Message: "answered " + resp.Status + " to lifting a stop on the broadcast stream",
+		return false, &SendError{Provider: "Postmark", Message: "answered " + resp.Status + " about the broadcast stream's stops",
 			Permanent: resp.StatusCode != http.StatusTooManyRequests && resp.StatusCode < 500}
 	}
-	var res struct{ Suppressions []struct{ Status string } }
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&res); err != nil || len(res.Suppressions) != 1 || res.Suppressions[0].Status != "Deleted" {
-		return &SendError{Provider: "Postmark", Message: "did not lift the stop on the broadcast stream", Permanent: true}
-	}
-	return nil
+	return json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(out) == nil, nil
 }

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -233,44 +234,80 @@ func TestPostmarkStreams(t *testing.T) {
 }
 
 // R103: lifting a stop is one POST to the broadcast stream's own
-// suppressions, by its id, with the server token and the one address;
-// only an answer saying it was deleted is success, and only Postmark's
-// limit and its own errors are worth trying again. No error names the
-// address.
+// suppressions, by its id, with the server token and the one address.
+// Deleted is success, as Postmark answers too for an address it was not
+// stopping; any other answer is checked against the stream's list of
+// stops, so an address not on it is success too, and one on it a refusal.
+// Only Postmark's limit, its own errors and not reaching it are worth
+// trying again. No error names the address.
 func TestUnsuppress(t *testing.T) {
-	var path, method, token, body string
-	answer, status := `{"Suppressions":[{"EmailAddress":"pat@example.org","Status":"Deleted","Message":null}]}`, http.StatusOK
+	var mu sync.Mutex
+	var seen []string
+	deleted, dump, dumpStatus := `{"Suppressions":[{"EmailAddress":"pat@example.org","Status":"Deleted","Message":null}]}`, `{"Suppressions":[]}`, http.StatusOK
+	status, drop := http.StatusOK, false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
-		path, method, token, body = r.URL.Path, r.Method, r.Header.Get("X-Postmark-Server-Token"), string(b)
+		mu.Lock()
+		seen = append(seen, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery+" "+r.Header.Get("X-Postmark-Server-Token")+" "+string(b))
+		mu.Unlock()
+		if strings.HasSuffix(r.URL.Path, "/dump") {
+			if drop {
+				c, _, _ := w.(http.Hijacker).Hijack()
+				c.Close()
+				return
+			}
+			w.WriteHeader(dumpStatus)
+			w.Write([]byte(dump))
+			return
+		}
 		w.WriteHeader(status)
-		w.Write([]byte(answer))
+		w.Write([]byte(deleted))
 	}))
 	defer srv.Close()
 	p := NewPostmark("tok", "office@example.org", "church-news")
 	p.API = srv.URL
-	if err := p.Unsuppress(context.Background(), "pat@example.org"); err != nil || method != http.MethodPost || path != "/message-streams/church-news/suppressions/delete" ||
-		token != "tok" || body != `{"Suppressions":[{"EmailAddress":"pat@example.org"}]}` {
-		t.Fatalf("%v: %s %s %q %s", err, method, path, token, body)
+	if err := p.Unsuppress(context.Background(), "pat@example.org"); err != nil || len(seen) != 1 ||
+		seen[0] != `POST /message-streams/church-news/suppressions/delete? tok {"Suppressions":[{"EmailAddress":"pat@example.org"}]}` {
+		t.Fatalf("%v: %q", err, seen)
 	}
+	failed := `{"Suppressions":[{"EmailAddress":"pat@example.org","Status":"Failed","Message":"You do not have the required authority to change this suppression."}]}`
+	listed := `{"Suppressions":[{"EmailAddress":"Pat@Example.org","SuppressionReason":"SpamComplaint","Origin":"Recipient","CreatedAt":"2026-11-25T10:53:34Z"}]}`
+	others := `{"Suppressions":[{"EmailAddress":"bo@example.org","SuppressionReason":"ManualSuppression","Origin":"Recipient","CreatedAt":"2026-11-25T10:53:34Z"}]}`
 	for _, c := range []struct {
-		answer    string
-		status    int
-		permanent bool
+		name, deleted string
+		status        int
+		dump          string
+		dumpStatus    int
+		drop          bool
+		ok, permanent bool
 	}{
-		{`{"Suppressions":[{"EmailAddress":"pat@example.org","Status":"Failed","Message":"You do not have the required authority to change this suppression."}]}`, http.StatusOK, true},
-		{`{"Suppressions":[]}`, http.StatusOK, true},
-		{`not json`, http.StatusOK, true},
-		{`{"ErrorCode":10,"Message":"Bad or missing Server API token."}`, http.StatusUnauthorized, true},
-		{`{"ErrorCode":1226,"Message":"The message stream for the provided 'ID' was not found."}`, http.StatusUnprocessableEntity, true},
-		{``, http.StatusFound, true},
-		{``, http.StatusTooManyRequests, false},
-		{``, http.StatusInternalServerError, false},
+		{"failed, and still on the list", failed, http.StatusOK, listed, http.StatusOK, false, false, true},
+		{"failed, and not on the list", failed, http.StatusOK, `{"Suppressions":[]}`, http.StatusOK, false, true, false},
+		{"failed, and only others on the list", failed, http.StatusOK, others, http.StatusOK, false, true, false},
+		{"no answer for it, and not on the list", `{"Suppressions":[]}`, http.StatusOK, `{"Suppressions":[]}`, http.StatusOK, false, true, false},
+		{"an unreadable answer, and on the list", `not json`, http.StatusOK, listed, http.StatusOK, false, false, true},
+		{"failed, and the list unreadable", failed, http.StatusOK, `not json`, http.StatusOK, false, false, false},
+		{"failed, and the list down", failed, http.StatusOK, ``, http.StatusServiceUnavailable, false, false, false},
+		{"failed, and the list not reached", failed, http.StatusOK, ``, http.StatusOK, true, false, false},
+		{"a bad token", `{"ErrorCode":10,"Message":"Bad or missing Server API token."}`, http.StatusUnauthorized, ``, 0, false, false, true},
+		{"no such stream", `{"ErrorCode":1226,"Message":"The message stream for the provided 'ID' was not found."}`, http.StatusUnprocessableEntity, ``, 0, false, false, true},
+		{"a redirect", ``, http.StatusFound, ``, 0, false, false, true},
+		{"Postmark's limit", ``, http.StatusTooManyRequests, ``, 0, false, false, false},
+		{"Postmark down", ``, http.StatusInternalServerError, ``, 0, false, false, false},
 	} {
-		answer, status = c.answer, c.status
+		mu.Lock()
+		deleted, status, dump, dumpStatus, drop, seen = c.deleted, c.status, c.dump, c.dumpStatus, c.drop, nil
+		mu.Unlock()
 		err := p.Unsuppress(context.Background(), "pat@example.org")
-		if err == nil || IsPermanent(err) != c.permanent || strings.Contains(err.Error(), "pat@") || strings.Contains(err.Error(), "authority") {
-			t.Errorf("%d %s: %v", c.status, c.answer, err)
+		if (err == nil) != c.ok || (err != nil && IsPermanent(err) != c.permanent) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		if err != nil && (strings.Contains(err.Error(), "pat") || strings.Contains(err.Error(), "authority")) {
+			t.Errorf("%s: the error names the address or Postmark's words: %v", c.name, err)
+		}
+		// Go's client may send a GET again on a connection that closed.
+		if c.dumpStatus != 0 && (len(seen) < 2 || seen[1] != "GET /message-streams/church-news/suppressions/dump?EmailAddress=pat%40example.org tok ") {
+			t.Errorf("%s: asked %q", c.name, seen)
 		}
 	}
 }

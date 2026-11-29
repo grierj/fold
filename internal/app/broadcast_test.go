@@ -3,6 +3,7 @@ package app_test
 import (
 	"bytes"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -84,25 +85,40 @@ func TestABroadcastStopHoldsAnnouncementsAndReminders(t *testing.T) {
 }
 
 // fakePostmark is Postmark's API for lifting a stop: it keeps each request
-// and answers status, saying the stop was deleted on a 200.
+// to lift one and answers status, with "Deleted" on a 200 unless failed;
+// its list of the stream's stops holds the address only while listed.
 type fakePostmark struct {
-	mu       sync.Mutex
-	status   int
-	requests []string // method, path, token and body
+	mu             sync.Mutex
+	status         int
+	failed, listed bool
+	requests       []string // method, path, token and body
 }
 
 func (f *fakePostmark) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if strings.HasSuffix(r.URL.Path, "/suppressions/dump") {
+		if f.listed {
+			fmt.Fprintf(w, `{"Suppressions":[{"EmailAddress":%q,"SuppressionReason":"ManualSuppression","Origin":"Recipient"}]}`, r.URL.Query().Get("EmailAddress"))
+		} else {
+			w.Write([]byte(`{"Suppressions":[]}`))
+		}
+		return
+	}
 	b, _ := io.ReadAll(r.Body)
 	f.requests = append(f.requests, r.Method+" "+r.URL.Path+" "+r.Header.Get("X-Postmark-Server-Token")+" "+string(b))
 	w.WriteHeader(f.status)
 	if f.status == http.StatusOK {
-		w.Write([]byte(`{"Suppressions":[{"EmailAddress":"x","Status":"Deleted","Message":null}]}`))
+		fmt.Fprintf(w, `{"Suppressions":[{"EmailAddress":"x","Status":%q,"Message":null}]}`, map[bool]string{true: "Failed", false: "Deleted"}[f.failed])
 	}
 }
 
-func (f *fakePostmark) set(status int) { f.mu.Lock(); f.status = status; f.mu.Unlock() }
+func (f *fakePostmark) set(status int, failed, listed bool) {
+	f.mu.Lock()
+	f.status, f.failed, f.listed = status, failed, listed
+	f.mu.Unlock()
+}
+
 func (f *fakePostmark) seen() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -272,7 +288,7 @@ func TestAFailedTurnBackOnTellsThem(t *testing.T) {
 	}
 
 	// Postmark down for every try: the last puts it back.
-	pm.set(http.StatusServiceUnavailable)
+	pm.set(http.StatusServiceUnavailable, false, false)
 	ann.post("/email", "/email/broadcast", nil)
 	for range 8 {
 		s.runOnly("mail.broadcast_on")
@@ -286,6 +302,32 @@ func TestAFailedTurnBackOnTellsThem(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "ann@") {
 		t.Fatalf("her address is in the log:\n%s", buf.String())
+	}
+}
+
+// After a restore the site may hold a stop Postmark no longer has. Postmark
+// failing to lift a stop it is not holding is what was asked for: the job
+// ends done and nobody is told. Failing while its list still holds the
+// address is a refusal, which puts the stop back.
+func TestAStopPostmarkNoLongerHolds(t *testing.T) {
+	var buf bytes.Buffer
+	pm := &fakePostmark{status: http.StatusOK, failed: true}
+	s, admin, _, ann, _ := postmarkSite(t, pm, &buf)
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, unsubscribed(1, "ann@example.org"))
+	s.onPostmark(true)
+	ann.post("/email", "/email/broadcast", nil)
+	s.runOnly("mail.broadcast_on")
+	if len(s.stops("ann@example.org")) != 0 || s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.broadcast_on' AND state = 'done'`) != 1 ||
+		s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'email.broadcast_not_on'`) != 0 {
+		t.Fatalf("a stop Postmark wasn't holding: stops %v", s.stops("ann@example.org"))
+	}
+	s.hook(user, password, subscriptionChange(2, "ann@example.org", "church-news", "ManualSuppression", "Recipient", true))
+	pm.set(http.StatusOK, true, true)
+	ann.post("/email", "/email/broadcast", nil)
+	s.runOnly("mail.broadcast_on")
+	if len(s.stops("ann@example.org")) != 1 || s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'email.broadcast_not_on'`) != 1 {
+		t.Fatalf("a refusal: stops %v", s.stops("ann@example.org"))
 	}
 }
 
