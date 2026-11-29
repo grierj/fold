@@ -27,5 +27,15 @@ CREATE TABLE audit_requests (
 ) STRICT;
 CREATE INDEX audit_requests_asker ON audit_requests(asker_id, created_at);
 
+-- When each admin became one (R99): an admin of less than 30 days neither
+-- approves a request nor counts as another admin. An admin now is dated
+-- from their latest promotion in the sealed log (setup's, for the first
+-- admin), or from this migration when none is found.
+ALTER TABLE people ADD COLUMN admin_since INTEGER;
+UPDATE people SET admin_since = coalesce(
+  (SELECT max(a.at) FROM audit_log a, json_each(a.subjects) s WHERE a.action IN ('admin.make', 'setup.finish') AND s.value = people.uid),
+  unixepoch())
+WHERE is_admin = 1;
+
 -- A notice about a request names it, and is worded from it when read.
 ALTER TABLE notices ADD COLUMN request_id INTEGER REFERENCES audit_requests(id);

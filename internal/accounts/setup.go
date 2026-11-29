@@ -145,7 +145,7 @@ func (c *FinishSetup) Apply(tx *write.Tx) error {
 	if err := useLink(tx, l.ID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE people SET status = 'active', is_admin = 1, updated_at = ?, version = version + 1 WHERE id = ?`,
+	if _, err := tx.Exec(`UPDATE people SET status = 'active', is_admin = 1, admin_since = ?1, updated_at = ?1, version = version + 1 WHERE id = ?2`,
 		tx.Now.Unix(), p.ID); err != nil {
 		return err
 	}

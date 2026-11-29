@@ -74,7 +74,7 @@ var inventory = []step{
 
 // tombstone is the person's own row as erasure leaves it, which the
 // people table's CHECK holds blank.
-const tombstone = "people.name people.email people.status people.is_admin people.zone people.contact_hidden people.requested_at people.disabled_from people.feed_hash"
+const tombstone = "people.name people.email people.status people.is_admin people.admin_since people.zone people.contact_hidden people.requested_at people.disabled_from people.feed_hash"
 
 // kept is what erasure leaves, and why.
 var kept = map[string]string{
@@ -241,7 +241,7 @@ func (c Erase) allowed(tx *write.Tx, target people.Person, self bool) error {
 // each step changed.
 func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 	mac := tx.MAC(keys.GuestAddress, []byte(p.Email))
-	if _, err := tx.Exec(`UPDATE people SET status = 'erased', name = '', email = 'erased-' || uid || '@erased.invalid', is_admin = 0, zone = '',
+	if _, err := tx.Exec(`UPDATE people SET status = 'erased', name = '', email = 'erased-' || uid || '@erased.invalid', is_admin = 0, admin_since = NULL, zone = '',
 		contact_hidden = 0, requested_at = NULL, disabled_from = NULL, feed_hash = NULL, version = version + 1, updated_at = ? WHERE id = ?`,
 		tx.Now.Unix(), p.ID); err != nil {
 		return nil, err

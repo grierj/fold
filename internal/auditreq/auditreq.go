@@ -72,28 +72,41 @@ func ByUID(ctx context.Context, q db.Querier, uid string) (Request, error) {
 }
 
 // Asking is what asking depends on for an admin: policy's facts, the
-// church's unfinished request if there is one, and the leaders a lone
-// admin's request also tells, of approved, active groups, besides the
-// asker, whom the site may email (R16, R17).
+// church's unfinished request if there is one, and the leaders a request
+// with nobody to approve it also tells, of approved, active groups,
+// besides the asker, whom the site may email (R16, R17, R99).
 type Asking struct {
 	policy.AuditAsk
 	Current string
 	Leaders []int64
 }
 
-func Facts(ctx context.Context, q db.Querier, personID int64) (Asking, error) {
+func Facts(ctx context.Context, q db.Querier, personID int64, now time.Time) (Asking, error) {
 	var a Asking
 	var last sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM settings WHERE key = ?1), '') <> '',
 		coalesce((SELECT uid FROM audit_requests WHERE state IN (?3, ?4, ?5)), ''),
-		(SELECT max(created_at) FROM audit_requests WHERE asker_id = ?2),
-		(SELECT count(*) FROM people WHERE is_admin = 1 AND status = 'active' AND id <> ?2)`,
-		settings.OfficeEmail, personID, policy.AuditOpen, policy.AuditApproved, policy.AuditReleased).Scan(&a.Office, &a.Current, &last, &a.OtherAdmins)
+		(SELECT max(created_at) FROM audit_requests WHERE asker_id = ?2)`,
+		settings.OfficeEmail, personID, policy.AuditOpen, policy.AuditApproved, policy.AuditReleased).Scan(&a.Office, &a.Current, &last)
 	if err != nil {
 		return a, err
 	}
 	a.Unfinished, a.LastAsked = a.Current != "", unix(last.Int64)
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT m.person_id FROM active_memberships m JOIN groups g ON g.id = m.group_id
+	var admins []*policy.Person
+	rows, err := q.QueryContext(ctx, `SELECT id, coalesce(admin_since, 0) FROM people WHERE is_admin = 1 AND status = 'active'`)
+	if err != nil {
+		return a, err
+	}
+	for rows.Next() {
+		var p policy.Person
+		var since int64
+		rows.Scan(&p.ID, &since)
+		p.Admin, p.AdminSince = true, unix(since)
+		admins = append(admins, &p)
+	}
+	rows.Close()
+	a.Approvers = policy.AuditApprovers(admins, personID, now)
+	rows, err = q.QueryContext(ctx, `SELECT DISTINCT m.person_id FROM active_memberships m JOIN groups g ON g.id = m.group_id
 		WHERE m.role = 'leader' AND g.status = 'active' AND m.person_id <> ?
 		AND NOT EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = m.person_id AND s.kind = 'bounce') ORDER BY m.person_id`, personID)
 	if err != nil {
@@ -145,14 +158,14 @@ func (c *Ask) Apply(tx *write.Tx) error {
 	case c.Scope != policy.AuditAll:
 		return ErrChoice
 	}
-	facts, err := Facts(tx.Context(), tx, p.ID)
+	facts, err := Facts(tx.Context(), tx, p.ID, tx.Now)
 	if err != nil {
 		return err
 	}
 	if policy.AuditRefusal(facts.AuditAsk, tx.Now) != "" {
 		return ErrRefused
 	}
-	lone, leaders := facts.OtherAdmins == 0, facts.Leaders
+	lone, leaders := facts.Approvers == 0, facts.Leaders
 	if !lone {
 		leaders = nil
 	}

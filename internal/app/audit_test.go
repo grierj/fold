@@ -36,17 +36,28 @@ func (s *site) office(addr string) {
 	}
 }
 
-// twoAdmins is a church with two admins, Pat and Ann, each having just
-// given their code, an office email, and Mia, a member.
+// twoAdmins is a church with two admins of a month or more (R99), Pat and
+// Ann, each having just given their code, an office email, and Mia, a
+// member.
 func twoAdmins(t *testing.T) (*site, *browser, *browser) {
 	s := newSite(t)
 	pat := s.finishSetup()
 	ann := s.admin(pat, "Ann Admin", "ann@example.org")
 	ann.setUpSecondFactor("ann@example.org")
+	s.adminFor("ann@example.org", 31*24*time.Hour)
+	s.adminFor("pat@cloverdale.example", 31*24*time.Hour)
 	s.member("Mia Member", "mia@example.org")
 	s.office("office@cloverdale.example")
 	s.work()
 	return s, pat, ann
+}
+
+// adminFor dates when someone became an admin to d ago.
+func (s *site) adminFor(email string, d time.Duration) {
+	s.t.Helper()
+	if _, err := s.Writer.Exec(`UPDATE people SET admin_since = ? WHERE email = ?`, s.Clock.Now().Add(-d).Unix(), email); err != nil {
+		s.t.Fatal(err)
+	}
 }
 
 func (s *site) newestRequest() (uid, state string) {
@@ -483,7 +494,7 @@ func TestALoneAdminsRequest(t *testing.T) {
 	s.office("office@cloverdale.example")
 	s.approvedGroup(pat, pat, "Pat's Group")
 	form := url.Values{"purpose": {policy.AuditSecurity}, "scope": {policy.AuditAll}}
-	if p := pat.get(auditPage); !strings.Contains(p.body, "First, the church needs a second administrator") {
+	if p := pat.get(auditPage); !strings.Contains(p.body, "First, the church needs someone else to tell") {
 		t.Fatalf("a lone admin who leads every group: %s", between(p.body, "<main", "</main>"))
 	}
 	s.work()
@@ -513,7 +524,7 @@ func TestALoneAdminsRequest(t *testing.T) {
 	if _, state := s.newestRequest(); state != policy.AuditOpen || len(s.releases()) != 0 || len(s.mailed("Someone asked")) != 2 {
 		t.Fatalf("released before Lee was emailed: %s %v", state, s.mailed("Someone asked"))
 	}
-	if p := pat.get(page); !strings.Contains(p.body, "every group leader are being emailed") || strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, `hx-trigger="every 3s"`) {
+	if p := pat.get(page); !strings.Contains(p.body, "so every group leader is being emailed") || strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, `hx-trigger="every 3s"`) {
 		t.Fatalf("while its emails go: %s", between(p.body, "<main", "</main>"))
 	}
 	s.Clock.Advance(time.Hour)
@@ -524,7 +535,7 @@ func TestALoneAdminsRequest(t *testing.T) {
 		t.Fatalf("emailed %v", got)
 	}
 	m, _ := s.outbox.LatestTo("lee@example.org")
-	if !strings.Contains(m.Text, "They're the only administrator, so every leader of an active group is told too") || strings.Contains(m.Text, "/admin/") {
+	if !strings.Contains(m.Text, "No other administrator has been one for 30 days or more to approve it, so every leader of an active group is told too") || strings.Contains(m.Text, "/admin/") {
 		t.Fatalf("Lee's email: %s", m.Text)
 	}
 	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.releases()) != 1 {
@@ -714,5 +725,66 @@ func TestHourlyAdvancesAndTheCapDoesNotHold(t *testing.T) {
 	s.work()
 	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.releases()) != 1 {
 		t.Fatalf("the hourly cleanup did not release it: %s", state)
+	}
+}
+
+// R99: an admin made yesterday neither approves a request nor counts as
+// another admin, so it follows the one-admin rules: the leaders are told,
+// and it is released once they have been. An admin of 31 days approves as
+// usual, and the leaders are not told.
+func TestANewAdminDoesNotCount(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.office("office@cloverdale.example")
+	s.approvedGroup(pat, s.member("Lee Leader", "lee@example.org"), "Supper Club")
+	pup := s.admin(pat, "Pup Puppet", "pup@example.org")
+	pup.setUpSecondFactor("pup@example.org")
+	s.adminFor("pat@cloverdale.example", 365*24*time.Hour)
+	s.adminFor("pup@example.org", 24*time.Hour)
+	s.work()
+	form := url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}}
+	if r := pat.post(auditPage, auditPage, form); r.status != http.StatusSeeOther {
+		t.Fatalf("ask: %d %s", r.status, r.body)
+	}
+	uid, _ := s.newestRequest()
+	page := auditPage + "/" + uid
+	if p := pup.get(page); strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, "No other administrator has been one for 30 days or more to approve it, so every group leader is being emailed") {
+		t.Fatalf("a new admin's view: %s", between(p.body, "<main", "</main>"))
+	}
+	if r := pup.post(page, page+"/approve", nil); r.status != http.StatusConflict {
+		t.Fatalf("an admin made yesterday approves: %d", r.status)
+	}
+	if err := s.Exec.Run(context.Background(), sessionOf(pup), auditreq.Move{UID: uid, To: policy.AuditApproved}); !errors.Is(err, write.ErrNotAllowed) {
+		t.Fatalf("the approval by an admin made yesterday: %v", err)
+	}
+	s.work()
+	if got := s.mailed("Someone asked"); !slices.Equal(got, []string{"lee@example.org", "office@cloverdale.example", "pat@cloverdale.example", "pup@example.org"}) {
+		t.Fatalf("emailed %v", got)
+	}
+	if m, _ := s.outbox.LatestTo("lee@example.org"); !strings.Contains(m.Text, "No other administrator has been one for 30 days or more to approve it, so every leader of an active group is told too") {
+		t.Fatalf("Lee is not told why: %s", m.Text)
+	}
+	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.releases()) != 1 {
+		t.Fatalf("not released once the leaders were told: %s", state)
+	}
+
+	// A month on, Pup has been an admin 31 days and approves as usual.
+	s.Clock.Advance(30 * 24 * time.Hour)
+	s.work()
+	pat, pup = s.sessionFor("pat@cloverdale.example"), s.sessionFor("pup@example.org")
+	pat.giveCode("pat@cloverdale.example")
+	pup.giveCode("pup@example.org")
+	pat.post(auditPage, auditPage, form)
+	uid, _ = s.newestRequest()
+	page = auditPage + "/" + uid
+	if p := pup.get(page); !strings.Contains(p.body, `action="/admin/audit/`+uid+`/approve"`) {
+		t.Fatalf("an admin of 31 days is not offered the approval: %s", between(p.body, "<main", "</main>"))
+	}
+	if r := pup.post(page, page+"/approve", nil); r.status != http.StatusSeeOther {
+		t.Fatalf("approve: %d", r.status)
+	}
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.mailed("Someone asked")) != 7 || s.mailsTo("lee@example.org", "Someone asked") != 1 {
+		t.Fatalf("approved: %s, %v", state, s.mailed("Someone asked"))
 	}
 }

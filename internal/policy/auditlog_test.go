@@ -7,21 +7,21 @@ import (
 
 func TestAuditRefusal(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
-	ok := AuditAsk{Office: true, OtherAdmins: 1}
+	ok := AuditAsk{Office: true, Approvers: 1}
 	for _, c := range []struct {
 		name string
 		a    AuditAsk
 		want string
 	}{
 		{"another admin to approve", ok, ""},
-		{"the only admin, with another leader to tell (R16)", AuditAsk{Office: true, OtherLeaders: 1}, ""},
-		{"the only admin, and nobody else leads an active group (R17)", AuditAsk{Office: true}, AuditAlone},
-		{"no office email (R79)", AuditAsk{OtherAdmins: 1}, AuditNoOffice},
+		{"nobody to approve, with another leader to tell (R16, R99)", AuditAsk{Office: true, OtherLeaders: 1}, ""},
+		{"nobody to approve, and nobody else leads an active group (R17)", AuditAsk{Office: true}, AuditAlone},
+		{"no office email (R79)", AuditAsk{Approvers: 1}, AuditNoOffice},
 		{"no office email, and alone: the office first", AuditAsk{}, AuditNoOffice},
-		{"another request unfinished", AuditAsk{Office: true, OtherAdmins: 1, Unfinished: true}, AuditBusy},
-		{"asked an hour ago", AuditAsk{Office: true, OtherAdmins: 1, LastAsked: now.Add(-time.Hour)}, AuditToday},
-		{"asked a minute short of a day ago", AuditAsk{Office: true, OtherAdmins: 1, LastAsked: now.Add(-AuditAskEvery + time.Minute)}, AuditToday},
-		{"asked a day ago", AuditAsk{Office: true, OtherAdmins: 1, LastAsked: now.Add(-AuditAskEvery)}, ""},
+		{"another request unfinished", AuditAsk{Office: true, Approvers: 1, Unfinished: true}, AuditBusy},
+		{"asked an hour ago", AuditAsk{Office: true, Approvers: 1, LastAsked: now.Add(-time.Hour)}, AuditToday},
+		{"asked a minute short of a day ago", AuditAsk{Office: true, Approvers: 1, LastAsked: now.Add(-AuditAskEvery + time.Minute)}, AuditToday},
+		{"asked a day ago", AuditAsk{Office: true, Approvers: 1, LastAsked: now.Add(-AuditAskEvery)}, ""},
 	} {
 		if got := AuditRefusal(c.a, now); got != c.want {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
@@ -31,7 +31,8 @@ func TestAuditRefusal(t *testing.T) {
 
 func TestAuditDecisions(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
-	pat, ann, mel := &Person{ID: 1, Admin: true}, &Person{ID: 2, Admin: true}, &Person{ID: 3}
+	month := now.Add(-AuditSettled)
+	pat, ann, mel := &Person{ID: 1, Admin: true, AdminSince: month}, &Person{ID: 2, Admin: true, AdminSince: month}, &Person{ID: 3}
 	open := AuditRequest{State: AuditOpen, AskerID: 1, AskedAt: now.Add(-time.Hour)}
 	with := func(f func(*AuditRequest)) AuditRequest { r := open; f(&r); return r }
 	for _, c := range []struct {
@@ -44,8 +45,13 @@ func TestAuditDecisions(t *testing.T) {
 		{"the asker", pat, open, false, true},
 		{"a member", mel, open, false, false},
 		{"signed out", nil, open, false, false},
-		{"another admin turned off", &Person{ID: 2, Admin: true, Inactive: true}, open, false, false},
+		{"another admin turned off", &Person{ID: 2, Admin: true, Inactive: true, AdminSince: month}, open, false, false},
 		{"the asker, no longer an admin", &Person{ID: 1}, open, false, false},
+		{"another admin made yesterday (R99)", &Person{ID: 2, Admin: true, AdminSince: now.Add(-24 * time.Hour)}, open, false, false},
+		{"another admin a minute short of 30 days", &Person{ID: 2, Admin: true, AdminSince: month.Add(time.Minute)}, open, false, false},
+		{"another admin with no date", &Person{ID: 2, Admin: true}, open, false, false},
+		{"the person a request is about, as ruled", ann, with(func(r *AuditRequest) {}), true, false},
+		{"the asker, made an admin yesterday", &Person{ID: 1, Admin: true, AdminSince: now.Add(-24 * time.Hour)}, open, false, true},
 		{"a lone admin's: nobody approves it (R17)", ann, with(func(r *AuditRequest) { r.Lone = true }), false, false},
 		{"a lone admin's, by its asker", pat, with(func(r *AuditRequest) { r.Lone = true }), false, true},
 		{"a minute before it lapses", ann, with(func(r *AuditRequest) { r.AskedAt = now.Add(-AuditLapse + time.Minute) }), true, false},
@@ -127,6 +133,31 @@ func TestAuditUnfinished(t *testing.T) {
 		AuditDownloaded: false, AuditExpired: false, AuditRefused: false, AuditWithdrawn: false, AuditLapsed: false} {
 		if AuditUnfinished(state) != want {
 			t.Errorf("%s: %v", state, !want)
+		}
+	}
+}
+
+func TestAuditApprovers(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	admin := func(id int64, since time.Duration) *Person {
+		return &Person{ID: id, Admin: true, AdminSince: now.Add(-since)}
+	}
+	for _, c := range []struct {
+		name   string
+		admins []*Person
+		want   int
+	}{
+		{"the asker alone", []*Person{admin(1, 365*24*time.Hour)}, 0},
+		{"another of 31 days", []*Person{admin(1, time.Hour), admin(2, 31*24*time.Hour)}, 1},
+		{"another of exactly 30 days", []*Person{admin(1, time.Hour), admin(2, AuditSettled)}, 1},
+		{"a second account made yesterday (R99)", []*Person{admin(1, 365*24*time.Hour), admin(2, 24*time.Hour)}, 0},
+		{"one new, one settled", []*Person{admin(1, time.Hour), admin(2, time.Hour), admin(3, 40*24*time.Hour)}, 1},
+		{"a settled admin turned off", []*Person{admin(1, time.Hour), {ID: 2, Admin: true, Inactive: true, AdminSince: now.Add(-AuditSettled)}}, 0},
+		{"no longer an admin", []*Person{admin(1, time.Hour), {ID: 2, AdminSince: now.Add(-AuditSettled)}}, 0},
+		{"made in the future, a clock set back", []*Person{admin(1, time.Hour), admin(2, -time.Hour)}, 0},
+	} {
+		if got := AuditApprovers(c.admins, 1, now); got != c.want {
+			t.Errorf("%s: %d, want %d", c.name, got, c.want)
 		}
 	}
 }

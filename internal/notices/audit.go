@@ -28,8 +28,10 @@ type AuditMail struct {
 
 // AuditTold tells of a step in a request: every admin at the bell, and by
 // email every admin, the office (R79) and the leaders given (R16). These
-// emails go whatever anyone's switches, and outside the day's caps, so no
-// one can be kept from hearing by being sent other mail first.
+// are security notices that must not be suppressible: they go whatever
+// anyone's switches, and outside the day's caps (amending R64 for these
+// kinds only), so no one can be kept from hearing by being sent other
+// mail first.
 func AuditTold(tx *write.Tx, kind string, requestID, actorID int64, leaders []int64) error {
 	rows, err := tx.Query(`SELECT id FROM people WHERE is_admin = 1 AND status = 'active' ORDER BY id`)
 	if err != nil {
@@ -105,7 +107,7 @@ func AuditWords(ctx context.Context, q db.Querier, requestID int64, kind string)
 		n.Subject = "Someone asked to open the audit log"
 		n.Text = who + " asked to open the church's sealed audit log" + when + ", for " + why + ". They asked for " + what + "."
 		if lone {
-			n.Text += " They're the only administrator, so every leader of an active group is told too, and it's released to them once these emails have gone."
+			n.Text += " No other administrator has been one for 30 days or more to approve it, so every leader of an active group is told too, and it's released to them once these emails have gone."
 		} else {
 			n.Text += " Nothing is released unless another administrator approves it within 7 days."
 		}

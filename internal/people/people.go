@@ -68,7 +68,8 @@ type Person struct {
 	Zone          string
 	ContactHidden bool // P5: leaders of their groups do not see the address
 	Version       int64
-	FeedPrint     string // its calendar feed's fingerprint (accounts.FeedPrint), "" for none; the link itself is never loaded
+	FeedPrint     string    // its calendar feed's fingerprint (accounts.FeedPrint), "" for none; the link itself is never loaded
+	AdminSince    time.Time // when they last became an admin; zero for none
 }
 
 // Policy is the person in policy's terms. A guest is a signed-out visitor
@@ -78,15 +79,24 @@ func (p Person) Policy() *policy.Person {
 	if p.Guest() {
 		return nil
 	}
-	return &policy.Person{ID: p.ID, Admin: p.IsAdmin, Inactive: p.Status != StatusActive}
+	return &policy.Person{ID: p.ID, Admin: p.IsAdmin, Inactive: p.Status != StatusActive, AdminSince: p.AdminSince}
 }
 
-const columns = `p.id, p.uid, p.name, p.email, p.status, p.is_admin, p.zone, p.contact_hidden, p.version, coalesce(lower(substr(hex(p.feed_hash), 1, 8)), '')`
+const columns = `p.id, p.uid, p.name, p.email, p.status, p.is_admin, p.zone, p.contact_hidden, p.version, coalesce(lower(substr(hex(p.feed_hash), 1, 8)), ''), coalesce(p.admin_since, 0)`
 
 func scan(row interface{ Scan(...any) error }) (Person, error) {
 	var p Person
-	err := row.Scan(&p.ID, &p.UID, &p.Name, &p.Email, &p.Status, &p.IsAdmin, &p.Zone, &p.ContactHidden, &p.Version, &p.FeedPrint)
+	var since int64
+	err := row.Scan(&p.ID, &p.UID, &p.Name, &p.Email, &p.Status, &p.IsAdmin, &p.Zone, &p.ContactHidden, &p.Version, &p.FeedPrint, &since)
+	p.AdminSince = unix(since)
 	return p, err
+}
+
+func unix(n int64) time.Time {
+	if n == 0 {
+		return time.Time{}
+	}
+	return time.Unix(n, 0)
 }
 
 // ErrNotFound is a person who does not exist or may not be loaded.
@@ -136,11 +146,13 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 	var s Session
 	var created, renewed, expires int64
 	var codeAt sql.NullInt64
+	var since int64
 	err := row.Scan(&s.ID, &created, &renewed, &expires, &s.Live, &codeAt, &s.Remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
-		&s.Person.Status, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint)
+		&s.Person.Status, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
 	if err != nil {
 		return Session{}, notFound(err)
 	}
+	s.Person.AdminSince = unix(since)
 	s.SignedInAt, s.RenewedAt, s.ExpiresAt = time.Unix(created, 0), time.Unix(renewed, 0), time.Unix(expires, 0)
 	if codeAt.Valid {
 		s.CodeAt = time.Unix(codeAt.Int64, 0)

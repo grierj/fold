@@ -68,7 +68,7 @@ func (c ServerMakeAdmin) Apply(tx *write.Tx) error {
 // old or copied session cannot race them to it.
 func makeAdmin(tx *write.Tx, personID int64) error {
 	for _, q := range []string{
-		`UPDATE people SET is_admin = 1, updated_at = ?1, version = version + 1 WHERE id = ?2`,
+		`UPDATE people SET is_admin = 1, admin_since = ?1, updated_at = ?1, version = version + 1 WHERE id = ?2`,
 		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
 		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND purpose IN ('signin', 'welcome') AND used_at IS NULL AND cancelled_at IS NULL`,
 	} {
@@ -124,7 +124,7 @@ func (c RemoveAdmin) Apply(tx *write.Tx) error {
 // remembered for its code. Made an admin again, they set it up again, and
 // no earlier code counts for the new one.
 func endAdmin(tx *write.Tx, personID int64) error {
-	if _, err := tx.Exec(`UPDATE people SET is_admin = 0, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID); err != nil {
+	if _, err := tx.Exec(`UPDATE people SET is_admin = 0, admin_since = NULL, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM second_factors WHERE person_id = ?`, personID); err != nil {

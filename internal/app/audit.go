@@ -55,7 +55,7 @@ func (a *App) showAudit(w http.ResponseWriter, r *http.Request, status int, form
 	var found []personRow
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var err error
-		if facts, err = auditreq.Facts(r.Context(), q, f.session.Person.ID); err != nil {
+		if facts, err = auditreq.Facts(r.Context(), q, f.session.Person.ID, a.clock.Now()); err != nil {
 			return err
 		}
 		found, err = findPeople(r.Context(), q, "", 2000)
@@ -93,7 +93,7 @@ func (a *App) showAudit(w http.ResponseWriter, r *http.Request, status int, form
 	case policy.AuditToday:
 		v.Refused = &Notice{Tone: "info", Title: "You asked in the last day", Text: "Each administrator can ask once a day. You can ask again after " + stamp(facts.LastAsked.Add(policy.AuditAskEvery), viewerZone(f)) + "."}
 	case policy.AuditAlone:
-		v.Refused = &Notice{Tone: "info", Title: "First, the church needs a second administrator", Text: "You're the only administrator and nobody else leads an active group, so there's nobody else to tell. Make someone else an administrator from their page under People, then ask.",
+		v.Refused = &Notice{Tone: "info", Title: "First, the church needs someone else to tell", Text: "No other administrator has been one for 30 days or more, and nobody else leads an active group, so there's nobody else to tell. Make someone else an administrator from their page under People; you can ask once they've been one for 30 days, or once someone else leads an active group.",
 			Links: []LinkButton{{Label: "Go to People", Href: "/admin/people"}}}
 	default:
 		if !policy.FreshCode(f.session.CodeAt, now) {
@@ -233,7 +233,7 @@ func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status in
 	case req.State == policy.AuditOpen && req.Lone && mails.Failed > 0:
 		v.Waiting = "An email telling of it could not be sent, so nothing will be released. It lapses on " + stamp(req.AskedAt.Add(policy.AuditLapse), loc) + " unless it's withdrawn first."
 	case req.State == policy.AuditOpen && req.Lone:
-		v.Waiting, v.Poll = "Every administrator, the church office and every group leader are being emailed. The file is put together once those emails have gone.", true
+		v.Waiting, v.Poll = "No other administrator has been one for 30 days or more to approve it, so every group leader is being emailed, with every administrator and the church office. The file is put together once those emails have gone.", true
 	case req.State == policy.AuditOpen:
 		v.Waiting = "Waiting for another administrator to approve or refuse it. If nobody does, it lapses on " + stamp(req.AskedAt.Add(policy.AuditLapse), loc) + "."
 	case req.State == policy.AuditApproved:

@@ -1,5 +1,7 @@
 package policy
 
+import "time"
+
 // Groups and the people in them. Carried from Fold (internal/policy/policy.go
 // at the pinned commit in docs/CARRYOVER.md) with its table tests. Changes
 // from Fold, each from docs/DECISIONS.md:
@@ -51,6 +53,8 @@ type Person struct {
 	// Inactive is an account that is not active (disabled or waiting). No
 	// rule hands such an account a role.
 	Inactive bool
+	// AdminSince is when they last became an admin (R99); zero for none.
+	AdminSince time.Time
 }
 
 // IsAdmin gates the admin pages: approvals, people, deleting groups.
