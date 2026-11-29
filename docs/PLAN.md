@@ -18,7 +18,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 1 | People, groups, approvals, notices | Done (v0.3.0). A real volunteer admin approving from their phone is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 4 | First-church readiness. **Pilot goes live.** | Milestone 1 in review. Planned below (R73 to R84) |
+| 4 | First-church readiness. **Pilot goes live.** | Milestone 2 in review. Planned below (R73 to R86) |
 | 5 | Households, children, teens | Waits for the pilot |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
@@ -464,7 +464,7 @@ church goes live, and this slice is done when they are using it.
      flag stored on the session. Someone made an admin sets it up before any admin page opens; the
      first admin of an existing install can reach setup. A code is accepted once (the last step is
      kept). Five wrong codes in fifteen minutes lock code entry for that account for fifteen
-     minutes, counted in memory (`docs/HAZARDS.md` sections 4 and 9).
+     minutes, and twenty in a day for a day, counted in memory (`docs/HAZARDS.md` sections 4 and 9).
    - **Reset (R84).** Another admin can reset it; the person and every admin are told and the
      person's sessions end. `fold reset-second-factor <email>` does it from the server, audited
      (R20). A restore already ends every session.
