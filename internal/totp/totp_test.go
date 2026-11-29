@@ -79,7 +79,11 @@ func TestNormalize(t *testing.T) {
 }
 
 func TestURIAndText(t *testing.T) {
-	u, err := url.Parse(URI("Cloverdale Church of God", "pat@cloverdale.example", rfcSecret))
+	raw := URI("Cloverdale Church of God", "pat@cloverdale.example", rfcSecret)
+	if raw != "otpauth://totp/Cloverdale%20Church%20of%20God:pat@cloverdale.example?algorithm=SHA1&digits=6&issuer=Cloverdale%20Church%20of%20God&period=30&secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ" {
+		t.Fatalf("uri %s", raw)
+	}
+	u, err := url.Parse(raw)
 	if err != nil || u.Scheme != "otpauth" || u.Host != "totp" {
 		t.Fatalf("%v %v", u, err)
 	}

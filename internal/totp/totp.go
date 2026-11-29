@@ -99,7 +99,8 @@ func URI(issuer, account string, secret []byte) string {
 	q.Set("digits", "6")
 	q.Set("period", "30")
 	label := url.PathEscape(issuer) + ":" + url.PathEscape(account)
-	return "otpauth://totp/" + label + "?" + q.Encode()
+	// Some apps show a "+" for a space literally; base32 has no "+".
+	return "otpauth://totp/" + label + "?" + strings.ReplaceAll(q.Encode(), "+", "%20")
 }
 
 // Normalize keeps the digits of a typed code, which apps show as "123 456".

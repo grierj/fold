@@ -2,11 +2,16 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"log/slog"
 	"strings"
 	"testing"
 
+	"fold/internal/accounts"
+	"fold/internal/keys"
 	"fold/internal/testenv"
+	"fold/internal/totp"
+	"fold/internal/write"
 )
 
 // R69: fold clear-bounce reaches the running server over the control
@@ -172,5 +177,56 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "@") {
 		t.Fatalf("an address in the log:\n%s", buf.String())
+	}
+}
+
+// A key rotation reseals second-factor secrets: after it, with the new key
+// alone, the app's codes and the recovery codes still work. A secret
+// neither key opens is refused, as a mail setting is.
+func TestResealKeepsSecondFactors(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	oldKey, newKey := strings.Repeat("ab", 32), strings.Repeat("cd", 32)
+	at := func(current, previous string) *write.Executor {
+		k, err := keys.Parse(current, previous)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return write.New(env.Writer, env.Clock, k)
+	}
+	session := func(token byte) write.ActorRef {
+		if _, err := env.Writer.Exec(`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at) VALUES (?, 1, 0, 0, 9999999999)`, []byte{token}); err != nil {
+			t.Fatal(err)
+		}
+		return write.Session([]byte{token})
+	}
+	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES (1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0)`)
+	secret := []byte("0123456789abcdefghij")
+	before := at(oldKey, "")
+	first := session(1)
+	if err := before.Run(ctx, first, accounts.StartSecondFactor{Secret: secret}); err != nil {
+		t.Fatal(err)
+	}
+	step := totp.StepAt(env.Clock.Now())
+	confirm := &accounts.ConfirmSecondFactor{Code: totp.Code(secret, step)}
+	if err := before.Run(ctx, first, confirm); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := at(newKey, oldKey).Run(ctx, write.System(), Reseal{}); err != nil {
+		t.Fatal(err)
+	}
+	after := at(newKey, "")
+	if err := after.Run(ctx, session(2), &accounts.GiveCode{Code: totp.Code(secret, step+1)}); err != nil {
+		t.Fatalf("the app's code after the rotation: %v", err)
+	}
+	if err := after.Run(ctx, session(3), &accounts.GiveCode{Code: confirm.Codes[0]}); err != nil {
+		t.Fatalf("a recovery code after the rotation: %v", err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'keys.reseal'`); n != 1 {
+		t.Fatalf("%d reseal rows", n)
+	}
+	if err := at(strings.Repeat("ef", 32), "").Run(ctx, write.System(), Reseal{}); err == nil || !strings.Contains(err.Error(), "second factor") {
+		t.Fatalf("a secret no key opens: %v", err)
 	}
 }
