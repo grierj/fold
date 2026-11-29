@@ -58,34 +58,25 @@ func (a *App) showExport(w http.ResponseWriter, r *http.Request, status int, pro
 }
 
 func (a *App) postAskExport(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.adminPage(w, r, nil)
-	if !ok || !a.needFreshCode(w, r, f, exportPath) {
-		return
-	}
 	c := export.AskChurch{Spend: func() bool { return a.limits.churchExport.Allow("church") }}
-	switch err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c); {
-	case errors.Is(err, export.ErrTooSoon):
-		a.showExport(w, r, http.StatusTooManyRequests, exportTooSoon)
-	case errors.Is(err, write.ErrStaleCode):
-		a.askAgain(w, r, exportPath)
-	case errors.Is(err, write.ErrSignedOut):
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
-	case errors.Is(err, write.ErrNotAllowed):
-		a.notFound(w, r)
-	case err != nil:
-		a.serverError(w, r, err)
-	default:
-		http.Redirect(w, r, exportPath, http.StatusSeeOther)
-	}
+	a.runExport(w, r, c, func() { http.Redirect(w, r, exportPath, http.StatusSeeOther) })
 }
 
 func (a *App) postDownloadExport(w http.ResponseWriter, r *http.Request) {
+	c := &export.Download{Store: a.exports}
+	a.runExport(w, r, c, func() { sendZip(w, export.ChurchName, c.Zip.Bytes) })
+}
+
+// runExport runs an admin's ask or download, once they have given their
+// code just now, and answers with done when it worked.
+func (a *App) runExport(w http.ResponseWriter, r *http.Request, c write.Command, done func()) {
 	f, ok := a.adminPage(w, r, nil)
 	if !ok || !a.needFreshCode(w, r, f, exportPath) {
 		return
 	}
-	c := &export.Download{Store: a.exports}
 	switch err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c); {
+	case errors.Is(err, export.ErrTooSoon):
+		a.showExport(w, r, http.StatusTooManyRequests, exportTooSoon)
 	case errors.Is(err, write.ErrNotAllowed):
 		a.showExport(w, r, http.StatusGone, exportGone)
 	case errors.Is(err, write.ErrStaleCode):
@@ -95,7 +86,7 @@ func (a *App) postDownloadExport(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, r, err)
 	default:
-		sendZip(w, export.ChurchName, c.Zip.Bytes)
+		done()
 	}
 }
 

@@ -7,14 +7,16 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/csv"
+	"strconv"
 	"strings"
 	"time"
 
 	"fold/internal/brand"
 	"fold/internal/db"
 	"fold/internal/events"
-	"fold/internal/notices"
+	"fold/internal/groups"
 	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/settings"
@@ -80,23 +82,19 @@ var words = map[string]map[string]string{
 	"answer": {"going": "Going", "maybe": "Maybe", "cant": "Can't go", "waiting": "On the waitlist", "cancelled": "Cancelled"},
 	"date":   {"scheduled": "On", "cancelled": "Cancelled"},
 	"yes":    {"1": "Yes", "0": "No"},
+	"switch": {"group": "Group updates", "event": "Event updates", "leaders": "Messages from leaders", "admin": "Admin notices", "all": "All optional email"},
 }
 
-const (
-	unseenEvent = "An event you can no longer see"
-	unseenGroup = "A group you can no longer see"
-)
-
 // build reads one export in one read: everyone's rows (only 0), or one
-// person's. A group or event is named only as viewer may see it now
-// (docs/HAZARDS.md section 2); id is the viewer's, for their own
-// memberships and host rows.
+// person's. A group or event is named only as the viewer may see it now
+// (docs/HAZARDS.md section 2). Every query takes the same arguments: ?1 is
+// the viewer's id (0 for a guest, read as a signed-out visitor), ?2 is 1
+// for an admin, ?3 is only.
 type build struct {
 	ctx    context.Context
 	q      db.Querier
 	viewer *policy.Person
-	id     int64
-	only   int64
+	args   []any
 	loc    *time.Location
 	err    error
 }
@@ -110,7 +108,16 @@ func newBuild(ctx context.Context, q db.Querier, viewer people.Person, only int6
 	if err != nil {
 		loc = time.UTC
 	}
-	return &build{ctx: ctx, q: q, viewer: viewer.Policy(), id: viewer.ID, only: only, loc: loc}, nil
+	b := &build{ctx: ctx, q: q, viewer: viewer.Policy(), loc: loc}
+	var id, admin int64
+	if b.viewer != nil {
+		id = b.viewer.ID
+	}
+	if policy.IsAdmin(b.viewer) {
+		admin = 1
+	}
+	b.args = []any{id, admin, only}
+	return b, nil
 }
 
 // Mine is a person's own data: their profile, memberships, answers,
@@ -121,7 +128,7 @@ func Mine(ctx context.Context, q db.Querier, p people.Person, now time.Time) (Zi
 	if err != nil {
 		return Zip{}, err
 	}
-	return b.zip(now, b.people(), b.memberships(), b.answers(), b.attendance(), b.notices(), b.email())
+	return b.zip(now, b.sheet("people"), b.memberships(), b.sheet("answers"), b.sheet("attendance"), b.sheet("notices"), b.sheet("email"))
 }
 
 // Church is the church's data, read as the admin who asked. Each file names
@@ -131,7 +138,7 @@ func Church(ctx context.Context, q db.Querier, admin people.Person, now time.Tim
 	if err != nil {
 		return Zip{}, err
 	}
-	return b.zip(now, b.people(), b.groups(), b.memberships(), b.events(), b.dates(), b.answers(), b.attendance())
+	return b.zip(now, b.sheet("people"), b.sheet("groups"), b.memberships(), b.sheet("events"), b.sheet("dates"), b.sheet("answers"), b.sheet("attendance"))
 }
 
 func (b *build) zip(now time.Time, sheets ...*sheet) (Zip, error) {
@@ -159,213 +166,119 @@ func (b *build) zip(now time.Time, sheets ...*sheet) (Zip, error) {
 	return z, nil
 }
 
-// each runs query and gives row each result's scan.
-func (b *build) each(query string, args []any, row func(scan func(...any) error) error) {
+// each runs query and gives row each result, every column as text.
+func (b *build) each(query string, n int, row func(v []string)) {
 	if b.err != nil {
 		return
 	}
-	rows, err := b.q.QueryContext(b.ctx, query, args...)
+	rows, err := b.q.QueryContext(b.ctx, query, b.args...)
 	if err != nil {
 		b.err = err
 		return
 	}
 	defer rows.Close()
+	vals, ptrs := make([]sql.NullString, n), make([]any, n)
+	for i := range vals {
+		ptrs[i] = &vals[i]
+	}
 	for rows.Next() {
-		if err := row(rows.Scan); err != nil {
-			b.err = err
+		if b.err = rows.Scan(ptrs...); b.err != nil {
 			return
 		}
+		v := make([]string, n)
+		for i := range vals {
+			v[i] = vals[i].String
+		}
+		row(v)
 	}
 	b.err = rows.Err()
 }
 
-// at is an instant on the church's clock.
-func (b *build) at(unix int64) string { return time.Unix(unix, 0).In(b.loc).Format("2006-01-02 15:04") }
-
-func (b *build) people() *sheet {
-	s := newSheet("people", "Name", "Email", "Status", "Administrator", "Time zone", "Since")
-	b.each(`SELECT name, email, status, is_admin, zone, created_at FROM people WHERE ?1 = 0 OR id = ?1 ORDER BY name, id`, []any{b.only},
-		func(scan func(...any) error) error {
-			var name, email, status, admin, zone string
-			var since int64
-			err := scan(&name, &email, &status, &admin, &zone, &since)
-			s.add(name, email, words["person"][status], words["yes"][admin], zone, b.at(since))
-			return err
-		})
+// sheet is a file whose columns are its query's, in order, each named
+// "Header" or "Header:kind": a time on the church's clock (at), or a
+// stored value written in words[kind].
+func (b *build) sheet(name string) *sheet {
+	f := files[name]
+	heads, kinds := make([]string, len(f.cols)), make([]string, len(f.cols))
+	for i, c := range f.cols {
+		heads[i], kinds[i], _ = strings.Cut(c, ":")
+	}
+	s := newSheet(name, heads...)
+	b.each(f.query, len(f.cols), func(v []string) {
+		for i, kind := range kinds {
+			if kind == "at" {
+				v[i] = b.at(v[i])
+			} else if kind != "" {
+				v[i] = words[kind][v[i]]
+			}
+		}
+		s.add(v...)
+	})
 	return s
 }
 
-func (b *build) groups() *sheet {
-	s := newSheet("groups", "Group", "About", "Who can see it", "Status", "Since")
-	b.each(`SELECT name, about, visibility, status, created_at FROM groups WHERE status <> 'deleted' ORDER BY name, id`, nil,
-		func(scan func(...any) error) error {
-			var name, about, vis, status string
-			var since int64
-			err := scan(&name, &about, &vis, &status, &since)
-			s.add(name, about, words["seen"][vis], words["group"][status], b.at(since))
-			return err
-		})
-	return s
+// at is a stored instant on the church's clock, or "" for none.
+func (b *build) at(unix string) string {
+	n, err := strconv.ParseInt(unix, 10, 64)
+	if err != nil {
+		return ""
+	}
+	return time.Unix(n, 0).In(b.loc).Format("2006-01-02 15:04")
 }
 
+// memberships name a group only as policy.CanSeeGroup lets the viewer,
+// from their own membership row.
 func (b *build) memberships() *sheet {
 	s := newSheet("memberships", "Group", "Name", "Email", "Role", "State", "Since")
-	b.each(`SELECT g.name, g.status, g.visibility, coalesce(m.state, ''), coalesce(m.role, ''), p.name, p.email, x.role, x.state, x.created_at
+	b.each(`SELECT g.name, p.name, p.email, x.role, x.state, x.created_at, g.status, g.visibility, coalesce(m.state, ''), coalesce(m.role, '')
 		FROM memberships x JOIN groups g ON g.id = x.group_id JOIN people p ON p.id = x.person_id
 		LEFT JOIN memberships m ON m.group_id = x.group_id AND m.person_id = ?1
-		WHERE g.status <> 'deleted' AND (?2 = 0 OR x.person_id = ?2) ORDER BY g.name, g.id, p.name`, []any{b.id, b.only},
-		func(scan func(...any) error) error {
-			var group, name, email, role, state string
-			var g policy.Group
-			var r rel
-			var since int64
-			err := scan(&group, &g.Status, &g.Visibility, &r.state, &r.role, &name, &email, &role, &state, &since)
-			if !policy.CanSeeGroup(b.viewer, g, r.of()) {
-				group = unseenGroup
-			}
-			s.add(group, name, email, words["role"][role], words["state"][state], b.at(since))
-			return err
-		})
-	return s
-}
-
-func (b *build) events() *sheet {
-	s := newSheet("events", "Event", "Group", "About", "Place", "Who can see it", "Repeats", "Minutes", "Seats", "Since")
-	b.each(`SELECT e.title, coalesce(g.name, ''), e.about, e.place, e.visibility, e.repeat, e.minutes, coalesce(e.seats, ''), e.created_at
-		FROM events e LEFT JOIN groups g ON g.id = e.group_id
-		WHERE e.status = 'active' AND coalesce(g.status, '') <> 'deleted' ORDER BY e.title, e.id`, nil,
-		func(scan func(...any) error) error {
-			var title, group, about, place, vis, repeat, minutes, seats string
-			var since int64
-			err := scan(&title, &group, &about, &place, &vis, &repeat, &minutes, &seats, &since)
-			if group == "" {
-				group = "Church-wide"
-			}
-			s.add(title, group, about, place, words["seen"][vis], words["repeat"][repeat], minutes, seats, b.at(since))
-			return err
-		})
+		WHERE g.status <> 'deleted' AND (?3 = 0 OR x.person_id = ?3) ORDER BY g.name, g.id, p.name`, 10, func(v []string) {
+		active := v[8] == "active" // the viewer reads it signed in, so is active
+		rel := policy.Rel{Member: active, Leader: active && v[9] == "leader", Removed: v[8] == "removed"}
+		if !policy.CanSeeGroup(b.viewer, policy.Group{Status: v[6], Visibility: v[7]}, rel) {
+			v[0] = "A group you can no longer see"
+		}
+		s.add(v[0], v[1], v[2], words["role"][v[3]], words["state"][v[4]], b.at(v[5]))
+	})
 	return s
 }
 
 // liveJoin and live limit dates, and the rows on them, to events and
 // groups not deleted.
 const (
-	liveJoin = ` JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id`
+	liveJoin = ` LEFT JOIN groups g ON g.id = e.group_id`
 	live     = ` e.status = 'active' AND coalesce(g.status, '') <> 'deleted'`
 )
 
-func (b *build) dates() *sheet {
-	s := newSheet("dates", "Event", "Starts", "Ends", "Status", "Visitors")
-	b.each(`SELECT e.title, d.starts_at, d.ends_at, d.status, d.visitors FROM dates d`+liveJoin+` WHERE`+live+` ORDER BY d.starts_at, d.id`, nil,
-		func(scan func(...any) error) error {
-			var title, status, visitors string
-			var starts, ends int64
-			err := scan(&title, &starts, &ends, &status, &visitors)
-			s.add(title, b.at(starts), b.at(ends), words["date"][status], visitors)
-			return err
-		})
-	return s
-}
+// onDate is a row x's date's event and start, as the viewer may see them,
+// and the person the row is about.
+const onDate = `SELECT CASE WHEN ` + groups.DateVisibleSQL + ` THEN e.title ELSE 'An event you can no longer see' END,
+	CASE WHEN ` + groups.DateVisibleSQL + ` THEN d.starts_at END, p.name, p.email`
 
-// onDate is the start of a query over rows x on a date: the date's event
-// as the viewer may see it, and the person the row is about.
-const onDate = `SELECT e.title, d.starts_at, e.visibility, coalesce(d.visibility, ''), e.group_id IS NULL,
-	EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = e.id AND h.person_id = ?1),
-	coalesce(g.status, ''), coalesce(g.visibility, ''), coalesce(m.state, ''), coalesce(m.role, ''), p.name, p.email`
+// dateRows joins rows x to their date, event and person.
+const dateRows = ` x JOIN dates d ON d.id = x.date_id JOIN people p ON p.id = x.person_id JOIN events e ON e.id = d.event_id` + liveJoin +
+	` WHERE` + live + ` AND (?3 = 0 OR x.person_id = ?3) ORDER BY d.starts_at, d.id, p.name`
 
-// dateRows joins rows x to their date, event, person and the viewer's
-// membership of the event's group.
-const dateRows = ` x JOIN dates d ON d.id = x.date_id JOIN people p ON p.id = x.person_id` + liveJoin +
-	` LEFT JOIN memberships m ON m.group_id = e.group_id AND m.person_id = ?1
-	WHERE` + live + ` AND (?2 = 0 OR x.person_id = ?2) ORDER BY d.starts_at, d.id, p.name`
-
-// seenDate scans onDate's columns and names the event, and when, only as
-// the viewer may see it.
-type seenDate struct {
-	title, dateVis, name, email string
-	starts                      int64
-	e                           policy.Event
-	g                           policy.Group
-	r                           rel
-}
-
-func (d *seenDate) dest() []any {
-	return []any{&d.title, &d.starts, &d.e.Visibility, &d.dateVis, &d.e.ChurchWide, &d.e.Host, &d.g.Status, &d.g.Visibility, &d.r.state, &d.r.role, &d.name, &d.email}
-}
-
-func (d *seenDate) when(b *build) (title, starts string) {
-	d.e.Status = policy.EventActive
-	if !policy.CanSeeDate(b.viewer, d.e, d.dateVis, d.g, d.r.of()) {
-		return unseenEvent, ""
-	}
-	return d.title, b.at(d.starts)
-}
-
-// rel is the viewer's membership row, as groups.RelOf reads it: only an
-// active viewer reads an export, and its group is not deleted.
-type rel struct{ state, role string }
-
-func (r rel) of() policy.Rel {
-	active := r.state == "active"
-	return policy.Rel{Member: active, Leader: active && r.role == "leader", Removed: r.state == "removed"}
-}
-
-func (b *build) answers() *sheet {
-	s := newSheet("answers", "Event", "Date", "Name", "Email", "Answer", "Answered")
-	b.each(onDate+`, x.status, x.updated_at FROM answers`+dateRows, []any{b.id, b.only}, func(scan func(...any) error) error {
-		var d seenDate
-		var answer string
-		var at int64
-		err := scan(append(d.dest(), &answer, &at)...)
-		title, starts := d.when(b)
-		s.add(title, starts, d.name, d.email, words["answer"][answer], b.at(at))
-		return err
-	})
-	return s
-}
-
-func (b *build) attendance() *sheet {
-	s := newSheet("attendance", "Event", "Date", "Name", "Email")
-	b.each(onDate+` FROM attendance`+dateRows, []any{b.id, b.only}, func(scan func(...any) error) error {
-		var d seenDate
-		err := scan(d.dest()...)
-		title, starts := d.when(b)
-		s.add(title, starts, d.name, d.email)
-		return err
-	})
-	return s
-}
-
-// notices are kinds and times, not words: a notice's words name other
-// people.
-func (b *build) notices() *sheet {
-	s := newSheet("notices", "Notice", "Sent", "Read")
-	b.each(`SELECT kind, created_at, read_at IS NOT NULL FROM notices WHERE person_id = ? ORDER BY created_at DESC, id DESC`, []any{b.only},
-		func(scan func(...any) error) error {
-			var kind, read string
-			var at int64
-			err := scan(&kind, &at, &read)
-			s.add(kind, b.at(at), words["yes"][read])
-			return err
-		})
-	return s
-}
-
-func (b *build) email() *sheet {
-	s := newSheet("email", "Email", "Setting")
-	if b.err != nil {
-		return s
-	}
-	m, err := notices.MaileeOf(b.ctx, b.q, b.only)
-	if err != nil {
-		b.err = err
-		return s
-	}
-	onOff := map[bool]string{true: "Off", false: "On"}
-	for _, sw := range m.Switches() {
-		name := policy.SwitchName[sw]
-		s.add(strings.ToUpper(name[:1])+name[1:], onOff[m.Off[sw]])
-	}
-	s.add("All optional email", onOff[m.Off[policy.AllOptional]])
-	return s
+// files are the exports' files but memberships. A person's own notices are
+// kinds and times, not words, which name other people; their email is the
+// kinds they turned off.
+var files = map[string]struct {
+	query string
+	cols  []string
+}{
+	"people": {`SELECT name, email, status, is_admin, zone, created_at FROM people WHERE ?3 = 0 OR id = ?3 ORDER BY name, id`,
+		[]string{"Name", "Email", "Status:person", "Administrator:yes", "Time zone", "Since:at"}},
+	"groups": {`SELECT name, about, visibility, status, created_at FROM groups WHERE status <> 'deleted' ORDER BY name, id`,
+		[]string{"Group", "About", "Who can see it:seen", "Status:group", "Since:at"}},
+	"events": {`SELECT e.title, coalesce(g.name, 'Church-wide'), e.about, e.place, e.visibility, e.repeat, e.minutes, coalesce(e.seats, ''), e.created_at
+		FROM events e` + liveJoin + ` WHERE` + live + ` ORDER BY e.title, e.id`,
+		[]string{"Event", "Group", "About", "Place", "Who can see it:seen", "Repeats:repeat", "Minutes", "Seats", "Since:at"}},
+	"dates": {`SELECT e.title, d.starts_at, d.ends_at, d.status, d.visitors FROM dates d JOIN events e ON e.id = d.event_id` + liveJoin +
+		` WHERE` + live + ` ORDER BY d.starts_at, d.id`, []string{"Event", "Starts:at", "Ends:at", "Status:date", "Visitors"}},
+	"answers":    {onDate + `, x.status, x.updated_at FROM answers` + dateRows, []string{"Event", "Date:at", "Name", "Email", "Answer:answer", "Answered:at"}},
+	"attendance": {onDate + ` FROM attendance` + dateRows, []string{"Event", "Date:at", "Name", "Email"}},
+	"notices": {`SELECT kind, created_at, read_at IS NOT NULL FROM notices WHERE person_id = ?3 ORDER BY created_at DESC, id DESC`,
+		[]string{"Notice", "Sent:at", "Read:yes"}},
+	"email": {`SELECT kind FROM mail_off WHERE person_id = ?3 ORDER BY kind`, []string{"Email turned off:switch"}},
 }

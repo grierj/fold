@@ -93,6 +93,7 @@ func TestMyDataHoldsOnlyTheirRows(t *testing.T) {
 		SELECT mia.id, 'member.leader', lee.id, (SELECT id FROM groups WHERE name = 'Supper Club'), 0
 		FROM people mia, people lee WHERE mia.email = 'mia@example.org' AND lee.email = 'lee@example.org'`)
 	s.Writer.Exec(`UPDATE people SET name = '=Mia Member' WHERE email = 'mia@example.org'`)
+	s.Writer.Exec(`INSERT INTO mail_off (person_id, kind) SELECT id, 'leaders' FROM people WHERE email IN ('mia@example.org', 'max@example.org')`)
 	mia := s.sessionFor("mia@example.org")
 	r := mia.post("/profile", "/profile/data", nil)
 	if r.header.Get("Content-Disposition") != `attachment; filename="fold-my-data.zip"` {

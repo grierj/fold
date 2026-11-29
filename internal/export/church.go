@@ -19,12 +19,11 @@ import (
 // admin who asked.
 const JobChurch = "export.church"
 
-// ErrTooSoon is an ask within policy.ChurchExportEvery of the last one, by
-// any admin. Nothing is changed.
+// ErrTooSoon is an ask within policy.ChurchExportEvery of any admin's last.
 var ErrTooSoon = errors.New("export: the church's data was asked for within the hour")
 
 // AskChurch is an admin, having given their code just now, asking for the
-// church's data. Spend takes the church's one an hour, last, so an ask
+// church's data. Spend takes the church's one an hour last, so an ask
 // refused for any other reason spends nothing.
 type AskChurch struct{ Spend func() bool }
 
@@ -61,8 +60,8 @@ func counted(tx *write.Tx, counts map[string]int) {
 	}
 }
 
-// ready tells the admin who asked, at the bell, that the church's data
-// waits for them, and queues the cleanup for when its day is up.
+// ready tells the admin who asked, at the bell, and queues the cleanup for
+// when its day is up.
 type ready struct {
 	admin people.Person
 	z     Zip
@@ -80,13 +79,12 @@ func (c ready) Apply(tx *write.Tx) error {
 }
 
 // Download is the admin who asked, having given their code just now,
-// downloading the church's data: every admin is told by email (R83), and
-// the file is taken off the disk, last, so a refusal keeps it. A commit
-// that fails after loses it, and the admin asks again. Zip is set on
-// success.
+// downloading the church's data, which every admin is told of by email
+// (R83). The file is taken off the disk last, so a refusal keeps it; a
+// commit failing after loses it, and the admin asks again.
 type Download struct {
 	Store Store
-	Zip   Zip
+	Zip   Zip // set on success
 }
 
 func (*Download) Action() string { return "export.church_downloaded" }
@@ -128,8 +126,8 @@ func (j Jobs) Register(r *write.Runner) { r.Handle(JobChurch, j.church) }
 
 var errStopped = errors.New("export: the admin who asked no longer is one")
 
-// church builds what an admin asked for, read as them, while they still
-// are one. Run twice, it builds it again in its place.
+// church builds it read as the admin who asked, while they still are one.
+// Run twice, it builds it again in its place.
 func (j Jobs) church(ctx context.Context, job write.Job) error {
 	var admin people.Person
 	var z Zip
@@ -145,10 +143,10 @@ func (j Jobs) church(ctx context.Context, job write.Job) error {
 	if errors.Is(err, errStopped) || errors.Is(err, people.ErrNotFound) {
 		return nil
 	}
-	if err != nil {
-		return err
+	if err == nil {
+		err = j.Store.put(admin.UID, now, z)
 	}
-	if err := j.Store.put(admin.UID, now, z); err != nil {
+	if err != nil {
 		return err
 	}
 	return j.Exec.Run(ctx, write.System(), ready{admin: admin, z: z})

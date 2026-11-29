@@ -469,28 +469,18 @@ func wordSecondFactor(ctx context.Context, q db.Querier, r Reader, x row, n Noti
 // wordExport words the church's data being ready, for the admin who asked,
 // and its download, for every admin.
 func wordExport(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
-	if !r.Admin {
-		return n, false, nil
-	}
-	n.Href = "/admin/export"
-	if x.kind == ExportReady {
+	n.Href, n.Subject = "/admin/export", "The church's data was downloaded"
+	who := "Someone"
+	switch {
+	case x.kind == ExportReady:
 		n.Subject, n.Text = "The church's data is ready", "The church's data you asked for is ready to download. It's kept for 24 hours, and only you can download it."
-		return n, true, nil
-	}
-	n.Subject = "The church's data was downloaded"
-	if x.actorID.Valid && x.actorID.Int64 == r.ID {
+	case x.actorID.Int64 == r.ID:
 		n.Text = "You downloaded the church's data. If it wasn't you, tell another administrator at once."
-		return n, true, nil
+	default:
+		q.QueryRowContext(ctx, `SELECT name FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who)
+		n.Text = who + " downloaded the church's data: everyone's names and email addresses, groups, events, RSVPs and attendance. If you didn't expect that, ask them about it."
 	}
-	who, uid := "Someone", ""
-	if x.actorID.Valid {
-		q.QueryRowContext(ctx, `SELECT name, uid FROM people WHERE id = ?`, x.actorID.Int64).Scan(&who, &uid)
-	}
-	if uid != "" {
-		n.Href = "/admin/people/" + uid
-	}
-	n.Text = who + " downloaded the church's data: everyone's names and email addresses, groups, events, RSVPs and attendance. If you didn't expect that, ask them about it."
-	return n, true, nil
+	return n, r.Admin, nil
 }
 
 // wordRefused tells an announcement's author it was not sent, and why.
