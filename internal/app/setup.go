@@ -221,7 +221,7 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 	if errs == nil {
 		d.ChurchName.Autofocus = true
 	} else {
-		focusFirstError(&d.ChurchName, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword)
+		focusFirstError(&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword)
 	}
 	return d
 }

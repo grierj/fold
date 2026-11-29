@@ -73,6 +73,7 @@
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
   <select class="input" id="{{.ID}}" name="{{.Name}}"
+    {{- if .Autofocus}} autofocus{{end}}
     {{- with .Trigger}} hx-post="{{.}}" hx-trigger="change" hx-include="closest form" hx-target="closest form" hx-swap="outerHTML"{{end}}
     {{- if .Error}} aria-invalid="true"{{end}}
     {{- if or .Hint .Error}} aria-describedby="{{if .Hint}}{{.ID}}-hint{{end}}{{if and .Hint .Error}} {{end}}{{if .Error}}{{.ID}}-error{{end}}"{{end}}>

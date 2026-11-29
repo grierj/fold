@@ -57,6 +57,7 @@ type Select struct {
 	Options               []Option
 	Error                 string
 	Trigger               string // the URL a change posts to, or ""
+	Autofocus             bool
 }
 
 type Option struct {
@@ -158,11 +159,28 @@ func errorSummary(fields ...Field) []FieldError {
 	return out
 }
 
-// focusFirstError sets autofocus on the first field with an error.
-func focusFirstError(fields ...*Field) {
-	for _, f := range fields {
-		if f.Error != "" {
-			f.Autofocus = true
+// focusable is a control that can show an error and take focus.
+type focusable interface{ focus() (wrong bool) }
+
+func (f *Field) focus() bool {
+	if f.Error != "" {
+		f.Autofocus = true
+	}
+	return f.Error != ""
+}
+
+func (s *Select) focus() bool {
+	if s.Error != "" {
+		s.Autofocus = true
+	}
+	return s.Error != ""
+}
+
+// focusFirstError sets autofocus on the first control with an error, in
+// the order given.
+func focusFirstError(controls ...focusable) {
+	for _, c := range controls {
+		if c.focus() {
 			return
 		}
 	}

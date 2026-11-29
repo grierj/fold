@@ -3,6 +3,7 @@ package app_test
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -90,10 +91,20 @@ func TestOneTimeZoneControl(t *testing.T) {
 	if !strings.Contains(r.body, `<select class="input" id="zone" name="zone"`) || !strings.Contains(r.body, `<option value="" selected>Choose a time zone</option>`) || strings.Contains(r.body, "<datalist") {
 		t.Fatal("setup's zone isn't the select, starting on no zone")
 	}
+	// A zone left unchosen takes focus, after the church's name in order.
+	focused := regexp.MustCompile(`id="([\w-]+)" name="\w+"[^>]* autofocus`)
 	form := setupForm("pat@cloverdale.example")
 	form.Set("zone", "")
-	if r := b.post("/setup", "/setup", form); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "Choose your church&#39;s time zone.") {
+	r = b.post("/setup", "/setup", form)
+	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "Choose your church&#39;s time zone.") {
 		t.Fatalf("no zone chosen: %d", r.status)
+	}
+	if got := focused.FindAllStringSubmatch(r.body, -1); len(got) != 1 || got[0][1] != "zone" {
+		t.Fatalf("focus goes to %v", got)
+	}
+	form.Set("church_name", "")
+	if got := focused.FindAllStringSubmatch(b.post("/setup", "/setup", form).body, -1); len(got) != 1 || got[0][1] != "church_name" {
+		t.Fatalf("with the name missing too, focus goes to %v", got)
 	}
 	b.post("/setup", "/setup", setupForm("pat@cloverdale.example"))
 	if r := b.get("/setup?edit=1"); !strings.Contains(r.body, `<option value="America/Boise" selected>`) || strings.Contains(r.body, "Choose a time zone") {
@@ -104,5 +115,9 @@ func TestOneTimeZoneControl(t *testing.T) {
 	b.setUpSecondFactor("pat@cloverdale.example")
 	if r := b.get("/admin/settings"); !strings.Contains(r.body, `<select class="input" id="church-zone" name="zone"`) || !strings.Contains(r.body, `<option value="America/Boise" selected>`) {
 		t.Fatal("the church's settings don't use the same select")
+	}
+	r = b.post("/admin/settings", "/admin/settings/church", url.Values{"church_name": {"Cloverdale"}, "zone": {"Local"}})
+	if got := focused.FindAllStringSubmatch(r.body, -1); r.status != http.StatusUnprocessableEntity || len(got) != 1 || got[0][1] != "church-zone" {
+		t.Fatalf("a bad zone in the church's settings: %d, focus %v", r.status, got)
 	}
 }

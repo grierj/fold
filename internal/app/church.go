@@ -28,7 +28,7 @@ func churchForm(name, zone, office string, errs map[string]string, status string
 		Zone: zoneSelect("church-zone", "Time zone", "New events start in it. Events already scheduled keep their own time zone, so none of them moves.", zone, errs["zone"]),
 		Office: Field{ID: "office", Name: "office", Label: "Office email", Type: "email", Value: office, Error: errs["office"],
 			Hint: "The church office's address. It's told at once about serious things, such as a request to open the audit log.", MaxLength: maxEmail, Autocomplete: "email"}}
-	focusFirstError(&v.Name, &v.Office)
+	focusFirstError(&v.Name, &v.Zone, &v.Office)
 	v.Errors = errorSummary(v.Name, Field{ID: v.Zone.ID, Error: v.Zone.Error}, v.Office)
 	return v
 }
