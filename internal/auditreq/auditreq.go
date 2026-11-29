@@ -54,10 +54,10 @@ func unix(n int64) time.Time {
 func load(ctx context.Context, q db.Querier, where string, arg any) (Request, error) {
 	var r Request
 	var from, to, asked, decided, ready int64
-	err := q.QueryRowContext(ctx, `SELECT r.id, r.uid, r.state, r.lone, r.asker_id, a.uid, coalesce(r.person_id, 0), coalesce(s.uid, ''),
+	err := q.QueryRowContext(ctx, `SELECT r.id, r.uid, r.state, r.lone, r.asker_id, a.uid, coalesce(s.uid, ''),
 		coalesce(d.uid, ''), r.purpose, r.scope, coalesce(r.from_at, 0), coalesce(r.to_at, 0), r.created_at, coalesce(r.decided_at, 0), coalesce(r.ready_at, 0)
 		FROM audit_requests r JOIN people a ON a.id = r.asker_id LEFT JOIN people s ON s.id = r.person_id LEFT JOIN people d ON d.id = r.decider_id
-		WHERE r.`+where+` = ?`, arg).Scan(&r.ID, &r.UID, &r.State, &r.Lone, &r.AskerID, &r.AskerUID, &r.PersonID, &r.PersonUID,
+		WHERE r.`+where+` = ?`, arg).Scan(&r.ID, &r.UID, &r.State, &r.Lone, &r.AskerID, &r.AskerUID, &r.PersonUID,
 		&r.DeciderUID, &r.Purpose, &r.Scope, &from, &to, &asked, &decided, &ready)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrGone
@@ -330,14 +330,20 @@ func (c *step) Apply(tx *write.Tx) error {
 
 // facts is a request and how the emails telling of it stand.
 func facts(ctx context.Context, q db.Querier, id int64) (Request, policy.AuditMails, error) {
-	var m policy.AuditMails
 	r, err := load(ctx, q, "id", id)
 	if err != nil {
-		return r, m, err
+		return r, policy.AuditMails{}, err
 	}
-	err = q.QueryRowContext(ctx, `SELECT coalesce(sum(state = 'pending'), 0), coalesce(sum(state = 'failed'), 0) FROM jobs WHERE kind = ? AND ref = ?`,
-		notices.JobAuditMail, id).Scan(&m.Pending, &m.Failed)
+	m, err := Mails(ctx, q, id)
 	return r, m, err
+}
+
+// Mails is how the emails telling of a request stand.
+func Mails(ctx context.Context, q db.Querier, id int64) (policy.AuditMails, error) {
+	var m policy.AuditMails
+	err := q.QueryRowContext(ctx, `SELECT coalesce(sum(state = 'pending'), 0), coalesce(sum(state = 'failed'), 0) FROM jobs WHERE kind = ? AND ref = ?`,
+		notices.JobAuditMail, id).Scan(&m.Pending, &m.Failed)
+	return m, err
 }
 
 // Asked is a request admin pages still mention (policy.AuditBanner).

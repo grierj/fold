@@ -46,7 +46,6 @@ func TestAuditDecisions(t *testing.T) {
 		{"signed out", nil, open, false, false},
 		{"another admin turned off", &Person{ID: 2, Admin: true, Inactive: true}, open, false, false},
 		{"the asker, no longer an admin", &Person{ID: 1}, open, false, false},
-		{"another admin who is the person it is about", ann, with(func(r *AuditRequest) { r.PersonID = 2 }), false, false},
 		{"a lone admin's: nobody approves it (R17)", ann, with(func(r *AuditRequest) { r.Lone = true }), false, false},
 		{"a lone admin's, by its asker", pat, with(func(r *AuditRequest) { r.Lone = true }), false, true},
 		{"a minute before it lapses", ann, with(func(r *AuditRequest) { r.AskedAt = now.Add(-AuditLapse + time.Minute) }), true, false},

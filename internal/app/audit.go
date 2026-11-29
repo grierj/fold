@@ -179,6 +179,7 @@ func (a *App) getAuditRequest(w http.ResponseWriter, r *http.Request) {
 func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status int, problem string) {
 	var req auditreq.Request
 	var asked, outcome notices.Notice
+	var mails policy.AuditMails
 	found := false
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var err error
@@ -198,7 +199,10 @@ func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status in
 		if req.State == policy.AuditReleased && !req.Lone {
 			kind = notices.AuditApproved
 		}
-		outcome, err = notices.AuditWords(r.Context(), q, req.ID, kind)
+		if outcome, err = notices.AuditWords(r.Context(), q, req.ID, kind); err != nil {
+			return err
+		}
+		mails, err = auditreq.Mails(r.Context(), q, req.ID)
 		return err
 	})
 	if !ok {
@@ -226,6 +230,8 @@ func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status in
 	}
 	until := stamp(req.ReadyAt.Add(policy.AuditKept), loc)
 	switch {
+	case req.State == policy.AuditOpen && req.Lone && mails.Failed > 0:
+		v.Waiting = "An email telling of it could not be sent, so nothing will be released. It lapses on " + stamp(req.AskedAt.Add(policy.AuditLapse), loc) + " unless it's withdrawn first."
 	case req.State == policy.AuditOpen && req.Lone:
 		v.Waiting, v.Poll = "Every administrator, the church office and every group leader are being emailed. The file is put together once those emails have gone.", true
 	case req.State == policy.AuditOpen:

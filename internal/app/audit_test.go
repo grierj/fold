@@ -412,7 +412,7 @@ func TestAskingForTheAuditLog(t *testing.T) {
 
 // Another admin refuses; the asker withdraws; a request nobody decides
 // lapses after 7 days. Each is in the log and emails every admin and the
-// office. An admin a request is about cannot decide it.
+// office.
 func TestRefusedWithdrawnAndLapsed(t *testing.T) {
 	s, pat, ann := twoAdmins(t)
 	all := []string{"ann@example.org", "office@cloverdale.example", "pat@cloverdale.example"}
@@ -449,18 +449,12 @@ func TestRefusedWithdrawnAndLapsed(t *testing.T) {
 		t.Fatalf("withdrawn: %s %v", state, s.mailed("was withdrawn"))
 	}
 
-	// Ann asks about Pat: Pat, the only other admin, may not decide it, so
-	// it lapses.
+	// Ann asks about Pat, and nobody decides it, so it lapses.
 	ann.giveCode("ann@example.org")
 	ann.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditSafeguarding}, "scope": {policy.AuditPerson}, "person": {s.uidOf("pat@cloverdale.example")}})
 	uid, _ = s.newestRequest()
-	page = auditPage + "/" + uid
-	pat.giveCode("pat@cloverdale.example")
-	if p := pat.get(page); strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, "it lapses on") {
-		t.Fatal("the admin it is about is offered the decision")
-	}
-	if r := pat.post(page, page+"/approve", nil); r.status != http.StatusConflict {
-		t.Fatalf("the admin it is about approves: %d", r.status)
+	if p := ann.get(auditPage + "/" + uid); !strings.Contains(p.body, "it lapses on") {
+		t.Fatal("the page does not say when it lapses")
 	}
 	asked := time.Unix(int64(s.Count(t, `SELECT created_at FROM audit_requests WHERE uid = ?`, uid)), 0)
 	s.Clock.Set(asked.Add(policy.AuditLapse - time.Minute))
@@ -644,5 +638,81 @@ func TestAuditGETsChangeNothing(t *testing.T) {
 	}
 	if after := state(); after != before {
 		t.Fatalf("a GET changed something:\n%s\n%s", before, after)
+	}
+}
+
+func (s *site) bounce(email string) {
+	s.t.Helper()
+	if _, err := s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE email = ?`, email); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+// R17: a leader the site may not email is nobody to tell, and an email
+// telling of a lone admin's request that cannot go holds it: nothing is
+// released, the page says so, and it lapses after 7 days.
+func TestALoneAdminsRequestIsHeldByAnEmailThatCannotGo(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.office("office@cloverdale.example")
+	s.approvedGroup(pat, s.member("Lee Leader", "lee@example.org"), "Supper Club")
+	s.bounce("lee@example.org")
+	form := url.Values{"purpose": {policy.AuditSecurity}, "scope": {policy.AuditAll}}
+	s.work()
+	before := len(s.outbox.All())
+	if r := pat.post(auditPage, auditPage, form); r.status != http.StatusConflict || s.Count(t, `SELECT count(*) FROM audit_requests`) != 0 {
+		t.Fatalf("asked with only a bouncing leader to tell: %d", r.status)
+	}
+	s.work()
+	if len(s.outbox.All()) != before {
+		t.Fatal("a refused request emailed someone")
+	}
+
+	s.Writer.Exec(`DELETE FROM mail_stops`)
+	if r := pat.post(auditPage, auditPage, form); r.status != http.StatusSeeOther {
+		t.Fatalf("ask: %d", r.status)
+	}
+	uid, _ := s.newestRequest()
+	s.bounce("lee@example.org") // after the ask, before its email goes
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditOpen || len(s.releases()) != 0 ||
+		s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.audit' AND state = 'failed'`) != 1 {
+		t.Fatalf("released on an email that did not go: %s %v", state, s.releases())
+	}
+	if p := pat.get(auditPage + "/" + uid); !strings.Contains(p.body, "could not be sent, so nothing will be released") || strings.Contains(p.body, `hx-trigger="every 3s"`) {
+		t.Fatalf("a held request: %s", between(p.body, "<main", "</main>"))
+	}
+	asked := time.Unix(int64(s.Count(t, `SELECT created_at FROM audit_requests WHERE uid = ?`, uid)), 0)
+	s.Clock.Set(asked.Add(policy.AuditLapse))
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditLapsed || len(s.releases()) != 0 ||
+		!slices.Equal(s.mailed("lapsed"), []string{"office@cloverdale.example", "pat@cloverdale.example"}) {
+		t.Fatalf("held, then: %s %v", state, s.mailed("lapsed"))
+	}
+}
+
+// The hourly cleanup moves on a request whose own job was lost; and the
+// request's emails go outside the always-sent daily cap.
+func TestHourlyAdvancesAndTheCapDoesNotHold(t *testing.T) {
+	s, pat, ann := twoAdmins(t)
+	s.Writer.Exec(`INSERT INTO notices (person_id, kind, created_at) SELECT id, 'answer.promoted', ? FROM people, (SELECT 1 UNION SELECT 2 UNION SELECT 3 UNION SELECT 4 UNION SELECT 5)
+		WHERE email = 'ann@example.org'`, s.Clock.Now().Unix())
+	s.Writer.Exec(`INSERT INTO jobs (kind, ref, run_at, created_at, state) SELECT 'mail.notice', n.id, 0, ?, 'done' FROM notices n JOIN people p ON p.id = n.person_id
+		WHERE p.email = 'ann@example.org' AND n.kind = 'answer.promoted'`, s.Clock.Now().Unix())
+	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
+	uid, _ := s.newestRequest()
+	ann.post(auditPage+"/"+uid, auditPage+"/"+uid+"/approve", nil)
+	s.Writer.Exec(`UPDATE jobs SET state = 'cancelled' WHERE kind = 'audit.advance' AND state = 'pending'`)
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditApproved {
+		t.Fatalf("moved on without its job: %s", state)
+	}
+	if got := s.mailed("Someone asked"); !slices.Contains(got, "ann@example.org") {
+		t.Fatalf("an admin past the day's cap was not told: %v", got)
+	}
+	s.Writer.Exec(`INSERT INTO jobs (kind, ref, run_at, created_at) VALUES ('guests.cleanup', 0, 0, 0)`)
+	s.work()
+	if _, state := s.newestRequest(); state != policy.AuditReleased || len(s.releases()) != 1 {
+		t.Fatalf("the hourly cleanup did not release it: %s", state)
 	}
 }

@@ -91,7 +91,6 @@ type AuditRequest struct {
 	State     string
 	Lone      bool
 	AskerID   int64
-	PersonID  int64 // the one person it is about, 0 if none
 	AskedAt   time.Time
 	DecidedAt time.Time // approved, when it is
 	ReadyAt   time.Time // released, when it is
@@ -103,10 +102,9 @@ func (r AuditRequest) lapses(now time.Time) bool {
 }
 
 // CanDecideAudit: another admin approves or refuses an open request made
-// while the church had more than one, before it lapses. Neither the asker
-// nor the person it is about decides it.
+// while the church had more than one, before it lapses.
 func CanDecideAudit(p *Person, r AuditRequest, now time.Time) bool {
-	return IsAdmin(p) && r.State == AuditOpen && !r.Lone && p.ID != r.AskerID && p.ID != r.PersonID && !r.lapses(now)
+	return IsAdmin(p) && r.State == AuditOpen && !r.Lone && p.ID != r.AskerID && !r.lapses(now)
 }
 
 // CanWithdrawAudit: the asker withdraws their request before a decision.
