@@ -554,11 +554,18 @@ and the `Caddyfile` with the release's own, so changes made to them by hand are 
 a new `.env.example` beside `.env`, which it keeps, changing only its `VERSION`.
 
 Only a release that changes the database takes a copy first, as an ordinary backup, listed by
-`fold backups` as "before upgrading from schema N". Changes to the database only ever go
-forward. To go back:
+`fold backups` as "before upgrading from schema N".
+
+To go back to an older release, paste step 2 again with the older release's number on the
+`VERSION` line, then run `docker compose up -d`. That puts back the older release's
+`docker-compose.yml` and `Caddyfile` too.
+
+Changes to the database only ever go forward, so an older release does not start on a database
+a newer one changed. To go back past a release that changed the database, restore the "before
+upgrading" copy it took as well, which loses everything done on the site since:
 
 ```sh
-# set VERSION back to the old release in .env, then:
+# after pasting step 2 with the older VERSION:
 docker compose stop app
 docker compose run --rm app restore <the "before upgrading" backup>
 docker compose up -d
