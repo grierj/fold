@@ -1,4 +1,6 @@
 import { expect, type Browser, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { gate, watchCSP } from "./gates";
 import { signIn } from "./session";
 import { giveCode, setUp } from "./totp";
@@ -6,12 +8,24 @@ import { giveCode, setUp } from "./totp";
 // Slice 4, milestone 7: asking for the audit log, through the gates. Runs in
 // slice 2's session after milestone 6, as Pat, the only admin. With the
 // office email cleared, the ask page says to set it first. Ada, invited
-// now, is made a second admin; Pat asks about Ivy, every admin page says
-// so, Ada approves in the dialog, and Pat downloads the release once. Ada
-// is then removed as an admin again.
+// now, is made a second admin, and both are dated a month back so she may
+// approve (R99); Pat asks about Ivy, every admin page says so, Ada
+// approves in the dialog, and Pat downloads the release once. Ada is then
+// removed as an admin again.
 
 const pat = "pat@cloverdale.example";
 const ada = "ada@example.org";
+
+// aMonth dates the admins' promotions a month back. The gates run on the
+// real clock, so the 30 days an admin needs before approving (R99) are
+// written into the database as a month would leave them.
+function aMonth(...emails: string[]) {
+  const db = new DatabaseSync(join(process.env.E2E_DATA_DIR!, "app.db"));
+  db.exec("PRAGMA busy_timeout = 10000");
+  const age = db.prepare("UPDATE people SET admin_since = admin_since - 31 * 86400 WHERE email = ?");
+  for (const e of emails) age.run(e);
+  db.close();
+}
 
 // fresh gives Pat's code again when the page asks for it first.
 async function fresh(page: Page) {
@@ -57,6 +71,7 @@ export async function slice4m7(page: Page, browser: Browser) {
   await signIn(adaPage, ada);
   await adaPage.goto("/admin/requests");
   await setUp(adaPage, ada);
+  aMonth(pat, ada);
 
   // Pat asks.
   await page.goto("/admin/audit");
