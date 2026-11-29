@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 
 	"fold/internal/accounts"
 	"fold/internal/groups"
@@ -27,10 +26,7 @@ type rosterRow struct {
 }
 
 func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
-	find := strings.TrimSpace(r.URL.Query().Get("find"))
-	if len(find) > 100 {
-		find = find[:100]
-	}
+	find := searchTerm(r.URL.Query().Get("find"))
 	var roster []groups.RosterRow
 	var found []groups.Found
 	var leaders int

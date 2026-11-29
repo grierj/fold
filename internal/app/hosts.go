@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 
 	"fold/internal/accounts"
 	"fold/internal/events"
@@ -44,10 +43,7 @@ var hostStatuses = map[string]string{
 }
 
 func (a *App) getHosts(w http.ResponseWriter, r *http.Request) {
-	find := strings.TrimSpace(r.URL.Query().Get("find"))
-	if len(find) > 100 {
-		find = find[:100]
-	}
+	find := searchTerm(r.URL.Query().Get("find"))
 	var hosts, found []events.Person
 	searched, busy := false, false
 	f, ok := a.loadEvent(w, r, false, func(q *sql.Tx, f *eventFacts) error {
@@ -60,7 +56,7 @@ func (a *App) getHosts(w http.ResponseWriter, r *http.Request) {
 		}
 		if len([]rune(find)) >= 2 {
 			// Searching names is limited per person, before the query runs.
-			if busy = !a.limits.hostSearch.Allow(f.session.Person.UID); !busy {
+			if busy = !a.limits.nameSearch.Allow(f.session.Person.UID); !busy {
 				searched = true
 				found, err = events.FindHosts(r.Context(), q, f.event.ID, find, 20)
 			}

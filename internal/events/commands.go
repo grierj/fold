@@ -232,20 +232,25 @@ func target(tx *write.Tx, uid string) (Event, groups.Group, error) {
 }
 
 func check(tx *write.Tx, e Event) (Event, groups.Group, error) {
-	g, rel, err := groupOf(tx, e.GroupID)
+	g, rel, host, err := factsOf(tx, e)
 	if err != nil {
 		return Event{}, groups.Group{}, err
-	}
-	host := false
-	if e.ChurchWide() && tx.Actor.Person != nil {
-		if host, err = IsHost(tx.Context(), tx, e.ID, tx.Actor.Person.ID); err != nil {
-			return Event{}, groups.Group{}, err
-		}
 	}
 	if !policy.CanManageEvent(actor(tx), e.Policy(host), g.Policy(), rel) {
 		return Event{}, groups.Group{}, write.ErrNotAllowed
 	}
 	return e, g, nil
+}
+
+// factsOf loads what policy asks about the actor and an event, inside the
+// write: its group, their relation to it, and whether they host it.
+func factsOf(tx *write.Tx, e Event) (groups.Group, policy.Rel, bool, error) {
+	g, rel, err := groupOf(tx, e.GroupID)
+	if err != nil || !e.ChurchWide() || tx.Actor.Person == nil {
+		return g, rel, false, err
+	}
+	host, err := IsHost(tx.Context(), tx, e.ID, tx.Actor.Person.ID)
+	return g, rel, host, err
 }
 
 // ErrDropsDates is a series edit that would cancel scheduled dates, which

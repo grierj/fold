@@ -17,7 +17,8 @@
 {{- with .CommandFor}} commandfor="{{.}}"{{end}}
 {{- with .Command}} command="{{.}}"{{end}}
 {{- with .PopoverTarget}} popovertarget="{{.}}"{{end}}
-{{- with .Pressed}} aria-pressed="{{.}}"{{end}}>{{.Label}}</button>{{end}}
+{{- with .Pressed}} aria-pressed="{{.}}"{{end}}
+{{- with .AriaLabel}} aria-label="{{.}}"{{end}}>{{.Label}}</button>{{end}}
 
 {{/* linkbutton: a link drawn as a button, for navigation. */}}
 {{define "linkbutton"}}<a class="btn-{{.Kind}}{{if .Wide}} w-full{{end}} no-underline" href="{{.Href}}"{{with .Name}} aria-label="{{.}}"{{end}}>{{.Label}}</a>{{end}}
@@ -92,8 +93,8 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{/* chip: a toggle shown as a pill. */}}
-{{define "chip"}}<button class="chip" type="{{or .Type "button"}}"{{with .ID}} id="{{.}}"{{end}} aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}</button>{{end}}
+{{/* chip: a toggle shown as a pill, or with Row as a whole row of a list. */}}
+{{define "chip"}}<button class="chip{{if .Row}} chip-row{{end}}" type="{{or .Type "button"}}"{{with .ID}} id="{{.}}"{{end}} aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}{{range .Tags}} <span class="tag">{{.}}</span>{{end}}</button>{{end}}
 
 {{/* segment: a joined set of choices; the chosen one is pressed. */}}
 {{define "segment"}}<div class="segment-bar" role="group" aria-label="{{.Label}}">

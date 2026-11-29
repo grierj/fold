@@ -119,6 +119,9 @@ var eventList = []demoEvent{
 	{group: "Grief Share", title: "Grief Share evening", place: "Church library", at: "19:00", weekday: time.Monday, repeat: events.Weekly, minutes: 90},
 }
 
+// pastEvent met two days ago, and its leader took attendance (R75).
+var pastEvent = demoEvent{group: "Tuesday Men's Bible Study", title: "Fall kickoff breakfast", place: "Fellowship hall", at: "07:00", repeat: events.Once, minutes: 90}
+
 // openedDate is one date of an invite-only group's event opened to the
 // whole church.
 var openedDate = struct{ group, event, reason string }{"Grief Share", "Grief Share evening", "An open evening for anyone carrying a loss this season."}

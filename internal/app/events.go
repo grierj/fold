@@ -160,10 +160,13 @@ var eventStatuses = map[string]string{
 	"many":    "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
 
-// The event page shows a few dates, or all of them with ?all=1.
+// The event page shows a few dates, or all of them with ?all=1; and to
+// those who run attendance, the dates that ended in the last 8 weeks.
 const (
 	eventDates    = 6
 	allEventDates = 500
+	recentDates   = 10
+	recentFor     = 8 * 7 * 24 * time.Hour
 )
 
 func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
@@ -172,7 +175,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	if all {
 		limit = allEventDates
 	}
-	var list []events.Listed
+	var list, recent []events.Listed
 	var hosts []events.Person
 	var coming bool
 	var telling int
@@ -190,6 +193,11 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.session != nil && f.event.VideoURL != "" {
 			if coming, err = answers.GoingOrMaybe(r.Context(), q, f.event.ID, f.session.Person.ID, now); err != nil {
+				return err
+			}
+		}
+		if policy.RunsAttendance(f.viewer(), f.ev(), f.group.Policy(), f.rel) {
+			if recent, err = events.Recent(r.Context(), q, f.event.ID, now.Add(-recentFor), now, recentDates); err != nil {
 				return err
 			}
 		}
@@ -223,7 +231,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		ChurchWide           bool
 		Hosts                []string
 		Maps                 string
-		Dates                []dateItem
+		Dates, Recent        []dateItem
 		More, All            bool
 		CanManage, Frozen    bool
 		CanHosts             bool
@@ -238,7 +246,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		Event: f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
 		Visibility: visibilityLabels[f.event.Visibility], GroupName: groupName, GroupHref: groupHref,
 		ChurchWide: f.event.ChurchWide(), Hosts: hostNames,
-		Maps: events.MapsLink(f.event.Place), Dates: dateItems(list, loc, now, false), More: more, All: all,
+		Maps: events.MapsLink(f.event.Place), Dates: dateItems(list, loc, now, false), Recent: dateItems(recent, loc, now, false), More: more, All: all,
 		CanManage: f.canManage(),
 		Reminder:  map[bool]string{true: reminderLine(f.event.Remind)}[f.canManage()],
 		Frozen:    !f.event.ChurchWide() && f.group.Status != policy.GroupActive,

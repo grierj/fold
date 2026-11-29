@@ -58,6 +58,14 @@ type answerFacts struct {
 	telling                     int  // for those running it: whom cancelling tells
 	open                        bool // who's coming stays open, after a removal
 	news                        newsBlock
+	attended                    *attendedBlock // only for those policy.CanSeeAttendance allows
+}
+
+// attendedBlock is how many came, and the way to take attendance while the
+// viewer may.
+type attendedBlock struct {
+	Line string
+	Take bool
 }
 
 // loadDate loads a date page's facts and its answers.
@@ -79,6 +87,13 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 					return err
 				}
 			}
+		}
+		if now := a.clock.Now(); policy.CanSeeAttendance(p, ev, g, f.rel, f.date.State(now)) {
+			came, visitors, err := events.Attended(ctx, q, f.date.ID)
+			if err != nil {
+				return err
+			}
+			af.attended = &attendedBlock{Line: attendedLine(came, visitors), Take: f.takesAttendance(now)}
 		}
 		cants := policy.CanSeeCantGo(p, ev, g, f.rel)
 		if af.counts, err = answers.CountsFor(ctx, q, f.date.ID, cants); err != nil {
@@ -356,8 +371,9 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Answer               answerBlock
 		Share                Field
 		News                 newsBlock
+		Attended             *attendedBlock
 	}{
-		News:  af.news,
+		News: af.news, Attended: af.attended,
 		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
 		Cancelled:  f.date.Cancelled, BySeries: f.date.BySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),

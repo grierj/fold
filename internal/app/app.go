@@ -65,7 +65,8 @@ type limits struct {
 	groupActions  *ratelimit.Limiter // other changes one person makes to groups
 	newEvents     *ratelimit.Limiter // events one person schedules
 	eventChanges  *ratelimit.Limiter // edits one person makes to events
-	hostSearch    *ratelimit.Limiter // name searches one person makes for hosts
+	nameSearch    *ratelimit.Limiter // name searches one person makes for hosts or attendance
+	attendance    *ratelimit.Limiter // attendance changes one person makes
 	answers       *ratelimit.Limiter // answers one person gives
 	profile       *ratelimit.Limiter // changes one person makes to their own profile
 	invites       *ratelimit.Limiter // invitations sent by one person
@@ -120,7 +121,8 @@ func New(cfg Config, d Deps) (*App, error) {
 			groupActions:  ratelimit.New(c, ratelimit.Rule{N: 120, Per: time.Hour}),
 			newEvents:     ratelimit.New(c, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
 			eventChanges:  ratelimit.New(c, ratelimit.Rule{N: 120, Per: time.Hour}),
-			hostSearch:    ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
+			nameSearch:    ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
+			attendance:    ratelimit.New(c, ratelimit.Rule{N: 600, Per: time.Hour}),
 			answers:       ratelimit.New(c, ratelimit.Rule{N: 120, Per: time.Hour}),
 			profile:       ratelimit.New(c, ratelimit.Rule{N: 30, Per: time.Hour}),
 			invites:       ratelimit.New(c, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),

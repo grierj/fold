@@ -52,7 +52,7 @@ func TestGalleryShowsEveryPartial(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
 	r := admin.get("/admin/gallery")
-	for _, want := range []string{"btn-primary", "btn-danger-outline", "btn-busy", "aria-invalid", "choice-row", `class="chip"`,
+	for _, want := range []string{"btn-primary", "btn-danger-outline", "btn-busy", "aria-invalid", "choice-row", `class="chip"`, `class="chip chip-row"`,
 		"segment-bar", "popover", "<dialog", "<select", `class="empty"`, "notice-danger", "status-line", "error-summary", "hx-post", `type="file"`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("gallery lacks %s", want)

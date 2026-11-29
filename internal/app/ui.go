@@ -18,6 +18,7 @@ type Button struct {
 	CommandFor    string
 	PopoverTarget string
 	Pressed       string
+	AriaLabel     string // when the label is a symbol, such as − and +
 }
 
 type LinkButton struct {
@@ -76,6 +77,8 @@ type Choice struct {
 type Chip struct {
 	ID, Label, Name, Value, Type string
 	Pressed, Disabled            bool
+	Row                          bool     // a whole row of a list, such as a name to tick (R75)
+	Tags                         []string // beside the label, such as "Guest" (R46)
 }
 
 type Segment struct {

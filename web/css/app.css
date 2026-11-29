@@ -180,6 +180,8 @@
   .chip          { @apply inline-flex items-center gap-1.5 min-h-11 min-w-11 rounded-full border border-border-strong bg-surface px-3 text-sm font-medium text-text; }
   .chip[aria-pressed="true"] { @apply border-primary-border bg-primary-subtle text-primary-on-subtle font-semibold; }
   .chip[aria-pressed="true"]::before { content: "✓" / ""; }
+  .chip-row      { @apply min-h-12 min-w-0 flex-1 justify-start gap-3 rounded-lg px-4 py-2 text-left text-base wrap-anywhere; }
+  .chip-row::before { content: "○" / ""; @apply w-4 shrink-0 text-center; }
 
   .segment-bar   { @apply flex w-full; }
   .segment { @apply inline-flex flex-1 items-center justify-center gap-1 min-h-11 px-2 whitespace-nowrap text-sm font-semibold border border-border-strong bg-surface text-text -ml-px first:ml-0 first:rounded-l-lg last:rounded-r-lg hover:text-primary disabled:opacity-50; }
