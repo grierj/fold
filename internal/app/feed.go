@@ -13,7 +13,6 @@ import (
 	"fold/internal/events"
 	"fold/internal/httpx"
 	"fold/internal/people"
-	"fold/internal/policy"
 	"fold/internal/settings"
 	"fold/internal/write"
 
@@ -64,7 +63,9 @@ func (a *App) getFeed(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		s := events.Scope{Viewer: events.Viewer{ID: p.ID, Admin: policy.IsAdmin(p.Policy())}, Answerer: p.ID, JustMine: true, Cancelled: true, Details: true}
+		// Read as a member: the link alone opens it, and an admin's sight
+		// needs the authenticator app's code (R73).
+		s := events.Scope{Viewer: events.Viewer{ID: p.ID}, Answerer: p.ID, JustMine: true, Cancelled: true, Details: true}
 		list, err := events.Calendar(r.Context(), q, s, now.Add(-feedBack), now.Add(feedAhead), time.Unix(0, 0), now, feedRows)
 		if err != nil {
 			return err
