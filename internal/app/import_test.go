@@ -92,15 +92,19 @@ func (s *site) counts() string {
 }
 
 // importChurch is a site with groups and people in every state an import
-// meets: Choir and Youth are open, two groups are called Twins, Old Choir
-// is archived; Mia is an active member in Choir, Bea is active but her
-// email bounces, Pete waits for approval, Dee is turned off, Gus is a guest.
+// meets: Choir and Youth are open, Prayer Team is invite-only, two groups
+// are called Twins, Old Choir is archived and Board Games waits for
+// approval; Mia is an active member in Choir, Bea is active but her email
+// bounces, Pete waits for approval, Pam does too and her email bounces,
+// Dee is turned off, Gus is a guest.
 func importChurch(t *testing.T) (*site, *browser) {
 	s := newSite(t)
 	pat := s.finishSetup()
 	for _, g := range []string{"Choir", "Youth", "Twins", "Twins ", "Old Choir"} {
 		s.start(pat, g, "church")
 	}
+	s.Writer.Exec(`INSERT INTO groups (uid, name, about, visibility, status, created_at, updated_at) VALUES
+		(lower(hex(randomblob(16))), 'Prayer Team', '', 'invite_only', 'active', 0, 0), (lower(hex(randomblob(16))), 'Board Games', '', 'church', 'pending', 0, 0)`)
 	s.Writer.Exec(`UPDATE groups SET status = 'archived' WHERE name = 'Old Choir'`)
 	s.Writer.Exec(`UPDATE groups SET name = 'Twins' WHERE name = 'Twins '`)
 	s.person("Mia Member", "mia@example.org", "active")
@@ -111,11 +115,13 @@ func importChurch(t *testing.T) (*site, *browser) {
 	s.person("Pete Pending", "pete@example.org", "pending")
 	s.person("Dee Disabled", "dee@example.org", "disabled")
 	s.person("Gus Guest", "gus@example.org", "guest")
+	s.person("Pam Pending", "pam@example.org", "pending")
+	s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE email = 'pam@example.org'`)
 	return s, pat
 }
 
 const mixedFile = "name,email,groups\r\n" +
-	"Ann New,ann@example.org,choir; YOUTH\r\n" +
+	"Ann New,ann@example.org,choir; YOUTH;prayer  team\r\n" +
 	"Zed New,zed@example.org,\r\n" +
 	"Mia Renamed,mia@example.org,Choir;Youth\r\n" +
 	"Mia Again,mia+choir@example.org,Choir\r\n" +
@@ -130,7 +136,9 @@ const mixedFile = "name,email,groups\r\n" +
 	"Unknown Group,unknown@example.org,Bowling\r\n" +
 	"Ambiguous,ambiguous@example.org,Twins\r\n" +
 	"Archived,archived@example.org,Old Choir\r\n" +
-	"\"Eve\r\nBcc: victim@example.org\",eve@example.org,\r\n"
+	"\"Eve\r\nBcc: victim@example.org\",eve@example.org,\r\n" +
+	"Wes Waiting,wes@example.org,Board Games\r\n" +
+	"Pam Pending,pam@example.org,\r\n"
 
 // R74, docs/PLAN.md slice 4: the preview lists who will be created, who
 // already has an account and what happens to them, which groups each
@@ -146,23 +154,28 @@ func TestImportPreviewListsAndWritesNothing(t *testing.T) {
 	}
 	for _, want := range []string{
 		"3 new people get an account and a welcome email",
+		"2 account requests are approved",
+		"1 guest becomes a member",
 		"1 person who already has an account joins groups",
-		"5 people who already have an account are left as they are",
-		"7 rows can&#39;t be used",
-		"Ann New", "Joins Choir and Youth.",
+		"3 people who already have an account are left as they are",
+		"8 rows can&#39;t be used",
+		"Ann New", "Joins Choir, Youth and Prayer Team.",
 		"Mia Renamed", "Joins Youth.",
 		"Mia Again", "mia&#43;choir@example.org",
+		"Their account request will be approved. Joins Youth.",
+		"Their account request will be approved. Email to them bounces, so the welcome email won&#39;t reach them.",
+		"Becomes a member, keeping their RSVPs. Joins Choir.",
 		"Left as they are: email to them bounces.",
-		"Left as they are: their account request is waiting for approval.",
 		"Left as they are: their account is turned off.",
-		"Left as they are: they RSVP&#39;d as a guest and aren&#39;t a member.",
 		"Nothing to change.",
+		"Their names and addresses stay as they are.",
 		"Row 11: Bad Address", "Could not be used: the email address doesn&#39;t look right.",
 		"Could not be used: the address is in the file twice.",
 		"Could not be used: no active group is called “Bowling”.",
 		"Could not be used: more than one active group is called “Twins”.",
 		"Could not be used: no active group is called “Old Choir”.",
 		"Could not be used: the name must be on one line, with no special characters.",
+		"Could not be used: no active group is called “Board Games”.",
 		"Everyone here is 18 or older",
 	} {
 		if !strings.Contains(page.body, want) {
@@ -202,19 +215,33 @@ func TestImportConfirmDoesWhatThePreviewListed(t *testing.T) {
 		t.Fatalf("confirm: %d %s", r.status, r.header.Get("Location"))
 	}
 	done, _ := url.Parse(r.header.Get("Location"))
-	if q := done.Query(); q.Get("created") != "2" || q.Get("joined") != "1" || q.Get("skipped") != "6" || q.Get("refused") != "7" {
+	if q := done.Query(); q.Get("created") != "2" || q.Get("approved") != "2" || q.Get("admitted") != "1" || q.Get("joined") != "1" || q.Get("skipped") != "4" || q.Get("refused") != "8" {
 		t.Fatalf("the counts: %s", done.RawQuery)
 	}
 	page := pat.get(r.header.Get("Location"))
-	for _, want := range []string{"2 new people have accounts now", "1 person who already had an account joined their groups.", "6 people were left as they are.", "7 rows could not be used.", "Import more"} {
+	for _, want := range []string{"2 new people are getting accounts now.", "2 account requests are being approved.", "1 guest is becoming a member.",
+		"1 person who already had an account is joining their groups.", "4 people are left as they are.", "8 rows could not be used.",
+		"Each new member is sent a welcome email with a link to sign in.", "Import more"} {
 		if !strings.Contains(page.body, want) {
 			t.Errorf("the result lacks %q", want)
 		}
 	}
 	s.work()
 	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'ann@example.org' AND name = 'Ann New' AND status = 'active' AND is_admin = 0`) != 1 ||
-		!s.inGroup("ann@example.org", "Choir") || !s.inGroup("ann@example.org", "Youth") {
-		t.Fatal("Ann isn't an active member of her groups")
+		!s.inGroup("ann@example.org", "Choir") || !s.inGroup("ann@example.org", "Youth") || !s.inGroup("ann@example.org", "Prayer Team") {
+		t.Fatal("Ann isn't an active member of her groups, the invite-only one too")
+	}
+	// R93: the waiting requests are approved and the guest is a member,
+	// each in their groups; Pam's welcome cannot go, her email bouncing.
+	if s.Count(t, `SELECT count(*) FROM people WHERE email IN ('pete@example.org', 'gus@example.org', 'pam@example.org') AND status = 'active' AND requested_at IS NULL`) != 3 ||
+		!s.inGroup("pete@example.org", "Youth") || !s.inGroup("gus@example.org", "Choir") {
+		t.Fatal("a waiting request or a guest isn't an active member of their groups")
+	}
+	// R92: one email each, the welcome, and no other.
+	for email, want := range map[string]int{"ann@example.org": 1, "mia+choir@example.org": 1, "pete@example.org": 1, "gus@example.org": 1, "pam@example.org": 0, "mia@example.org": 0} {
+		if got := s.mailsTo(email, ""); got != want || s.mailsTo(email, "Welcome to Cloverdale Church of God") != want {
+			t.Errorf("%s got %d emails, want %d welcome", email, got, want)
+		}
 	}
 	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'zed@example.org' AND name = 'Zed Elsewhere' AND version = 1`) != 1 || s.mailsTo("zed@example.org", "Welcome") != 0 {
 		t.Fatal("an address taken since the preview was changed or welcomed")
@@ -225,15 +252,10 @@ func TestImportConfirmDoesWhatThePreviewListed(t *testing.T) {
 	if r := s.sessionFor("mia@example.org").get("/notices"); !strings.Contains(r.body, "Pat Admin added you to “Youth”. If it isn&#39;t for you, you can leave it from its page.") {
 		t.Fatal("Mia isn't told she was added")
 	}
-	for _, email := range []string{"bea@example.org", "pete@example.org", "gus@example.org"} {
-		if s.inGroup(email, "Youth") || s.inGroup(email, "Choir") {
-			t.Errorf("%s joined a group", email)
-		}
-	}
-	if s.Count(t, `SELECT count(*) FROM people WHERE email IN ('bea@example.org', 'pete@example.org', 'dee@example.org', 'gus@example.org') AND version = 1 AND status IN ('active', 'pending', 'disabled', 'guest')`) != 4 {
+	if s.inGroup("bea@example.org", "Youth") || s.Count(t, `SELECT count(*) FROM people WHERE email IN ('bea@example.org', 'dee@example.org') AND version = 1`) != 2 {
 		t.Fatal("an account left alone was changed")
 	}
-	for _, email := range []string{"twin@example.org", "unknown@example.org", "ambiguous@example.org", "archived@example.org", "eve@example.org"} {
+	for _, email := range []string{"twin@example.org", "unknown@example.org", "ambiguous@example.org", "archived@example.org", "eve@example.org", "wes@example.org"} {
 		if s.Count(t, `SELECT count(*) FROM people WHERE email = ?`, email) != 0 {
 			t.Errorf("%s was created", email)
 		}
@@ -245,8 +267,8 @@ func TestImportConfirmDoesWhatThePreviewListed(t *testing.T) {
 		t.Fatal("the import outlived its batches")
 	}
 	pat2 := s.Count(t, `SELECT count(*) FROM audit_log a JOIN people p ON p.email = 'pat@cloverdale.example'
-		WHERE a.action = 'people.import' AND a.actor = p.uid AND a.details LIKE '%"created":"2"%' AND a.details LIKE '%"joined":"1"%'
-		AND a.details LIKE '%"skipped":"6"%' AND a.details LIKE '%"refused":"7"%'`)
+		WHERE a.action = 'people.import' AND a.actor = p.uid AND a.details LIKE '%"created":"2"%' AND a.details LIKE '%"approved":"2"%' AND a.details LIKE '%"admitted":"1"%'
+		AND a.details LIKE '%"joined":"1"%' AND a.details LIKE '%"skipped":"4"%' AND a.details LIKE '%"refused":"8"%'`)
 	if pat2 != 1 {
 		t.Fatalf("the import's audit row: %s", s.dump("audit_log"))
 	}
@@ -269,8 +291,8 @@ func TestImportCreatesThePreviewsNewPeople(t *testing.T) {
 	if n := s.Count(t, `SELECT count(*) FROM people WHERE email IN ('ann@example.org', 'zed@example.org', 'mia+choir@example.org')`); n != 3 {
 		t.Fatalf("%d of the new addresses were created", n)
 	}
-	if n := s.Count(t, `SELECT count(*) FROM people`); n != 9 {
-		t.Fatalf("%d people, want the 6 there were and 3 new", n)
+	if n := s.Count(t, `SELECT count(*) FROM people`); n != 10 {
+		t.Fatalf("%d people, want the 7 there were and 3 new", n)
 	}
 }
 
@@ -397,8 +419,8 @@ func TestImportBatchesAreSafeToRepeat(t *testing.T) {
 	s.work()
 	state := func() string {
 		return fmt.Sprintf("people=%d links=%d notices=%d mails=%d", s.Count(t, `SELECT count(*) FROM people WHERE email GLOB 'p[0-9]*@example.org'`),
-			s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'welcome'`), s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'member.added'`),
-			s.Count(t, `SELECT count(*) FROM jobs j JOIN links l ON l.id = j.ref WHERE j.kind = 'mail.link' AND j.state = 'done' AND l.purpose = 'welcome'`))
+			s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'welcome'`), s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'member.imported'`),
+			s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'mail.welcome' AND state = 'done'`))
 	}
 	if got := state(); got != "people=120 links=120 notices=5 mails=120" {
 		t.Fatalf("after the import: %s", got)
@@ -451,8 +473,8 @@ func TestImportWelcomeEmail(t *testing.T) {
 		t.Fatal("not one welcome each")
 	}
 	m, _ := s.outbox.LatestTo("ann@example.org")
-	if !strings.Contains(m.Text, "An administrator at Cloverdale Church of God made you an account") || !strings.Contains(m.Text, "/signin") ||
-		!strings.Contains(m.Text, "within 24 hours") || m.Unsubscribe != "" {
+	if !strings.Contains(m.Text, "An administrator at Cloverdale Church of God made you a member") || !strings.Contains(m.Text, "/signin") ||
+		!strings.Contains(m.Text, "within 24 hours") || strings.Contains(m.Text, "You're in") || m.Unsubscribe != "" {
 		t.Fatalf("the welcome: %q", m.Text)
 	}
 	for _, sent := range s.outbox.All() {
@@ -498,9 +520,9 @@ func TestMakingAnAdminEndsTheWelcome(t *testing.T) {
 func TestImportWelcomeUnderMailStops(t *testing.T) {
 	s, pat := importChurch(t)
 	m := &accounts.Mailer{Exec: s.Exec, Reader: s.Reader, Keys: s.Keys, SiteURL: s.srv.URL, Outbox: s.outbox, Dev: true, Clock: s.Clock}
-	s.runner.Handle(accounts.JobLinkMail, func(ctx context.Context, j write.Job) error {
+	s.runner.Handle(accounts.JobWelcomeMail, func(ctx context.Context, j write.Job) error {
 		s.Writer.Exec(`INSERT OR IGNORE INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', email, 0 FROM people WHERE email = 'ann@example.org'`)
-		return m.SendLink(ctx, j)
+		return m.SendWelcome(ctx, j)
 	})
 	_, uid := pat.preview("name,email\nAnn New,ann@example.org\n")
 	pat.confirmImport(uid, true)
@@ -510,15 +532,27 @@ func TestImportWelcomeUnderMailStops(t *testing.T) {
 	}
 }
 
-// At most 2,000 people a day for one admin, spent when an import is
-// confirmed and checked before it is.
+// At most 2,000 people a day for one admin, spent inside the confirm on
+// its rechecked count: a confirm refused for its tick or a stale code
+// spends nothing, and addresses taken since the preview are not counted.
 func TestImportDailyCap(t *testing.T) {
 	s, pat := importChurch(t)
 	_, first := pat.preview(manyPeople(0, 1500, ""))
-	if r := pat.confirmImport(first, true); r.status != http.StatusSeeOther {
-		t.Fatalf("1,500: %d", r.status)
+	for i := range 100 {
+		s.person("Taken", fmt.Sprintf("p%d@example.org", i), "active")
 	}
-	_, second := pat.preview(manyPeople(1500, 600, ""))
+	if r := pat.confirmImport(first, false); r.status != http.StatusUnprocessableEntity {
+		t.Fatalf("no tick: %d", r.status)
+	}
+	s.Clock.Advance(11 * time.Minute)
+	if r := pat.confirmImport(first, true); !strings.HasPrefix(r.header.Get("Location"), "/second-factor") {
+		t.Fatalf("a stale code: %d %s", r.status, r.header.Get("Location"))
+	}
+	pat.giveCode("pat@cloverdale.example")
+	if r := pat.confirmImport(first, true); r.status != http.StatusSeeOther || !strings.Contains(r.header.Get("Location"), "created=1400") {
+		t.Fatalf("1,400 after the recheck: %d %s", r.status, r.header.Get("Location"))
+	}
+	_, second := pat.preview(manyPeople(1500, 601, ""))
 	r := pat.confirmImport(second, true)
 	if r.status != http.StatusTooManyRequests || !strings.Contains(r.body, "You can import up to 2,000 new people a day") {
 		t.Fatalf("past 2,000 in a day: %d", r.status)
@@ -526,9 +560,70 @@ func TestImportDailyCap(t *testing.T) {
 	if s.Count(t, `SELECT count(*) FROM imports WHERE uid = ? AND confirmed_at IS NULL`, second) != 1 {
 		t.Fatal("a refused import was confirmed")
 	}
-	_, third := pat.preview(manyPeople(1500, 500, ""))
+	_, third := pat.preview(manyPeople(1500, 600, ""))
 	if r := pat.confirmImport(third, true); r.status != http.StatusSeeOther {
-		t.Fatalf("the last 500: %d", r.status)
+		t.Fatalf("the last 600: %d", r.status)
+	}
+}
+
+// R92: someone imported into three groups gets exactly one email, the
+// welcome, naming all three; each group's notice is at the bell.
+func TestImportWelcomeNamesTheGroups(t *testing.T) {
+	s, pat := importChurch(t)
+	_, uid := pat.preview("name,email,groups\nAnn New,ann@example.org,Choir;Youth;Prayer Team\n")
+	pat.confirmImport(uid, true)
+	s.work()
+	var mails []string
+	for _, m := range s.outbox.All() {
+		if m.To == "ann@example.org" {
+			mails = append(mails, m.Subject)
+		}
+	}
+	if len(mails) != 1 || mails[0] != "Welcome to Cloverdale Church of God" {
+		t.Fatalf("Ann's emails: %q", mails)
+	}
+	m, _ := s.outbox.LatestTo("ann@example.org")
+	if !strings.Contains(m.Text, "You're in “Choir”, “Youth” and “Prayer Team”. If a group isn't for you, you can leave it from its page.") {
+		t.Fatalf("the welcome doesn't name her groups: %q", m.Text)
+	}
+	bell := s.sessionFor("ann@example.org").get("/notices")
+	for _, g := range []string{"Choir", "Youth", "Prayer Team"} {
+		if !strings.Contains(bell.body, "Pat Admin added you to “"+g+"”.") {
+			t.Errorf("the bell lacks %s", g)
+		}
+	}
+}
+
+// R93: an import makes a guest a member, keeping their answers; their
+// manage links end, and the welcome is their one email, not an approval.
+func TestImportMakesAGuestAMember(t *testing.T) {
+	s, admin, _, date := publicDate(t, "")
+	s.guestGoing(date, "Gina Guest", "gina@example.org")
+	before := len(s.outbox.All())
+	if s.Count(t, `SELECT count(*) FROM links l JOIN people p ON p.id = l.person_id WHERE p.email = 'gina@example.org' AND l.purpose = 'manage' AND l.cancelled_at IS NULL`) == 0 {
+		t.Fatal("the guest has no manage link to begin with")
+	}
+	page, uid := admin.preview("name,email,groups\nGina Guest,gina@example.org,Supper Club\n")
+	if !strings.Contains(page.body, "Becomes a member, keeping their RSVPs. Joins Supper Club.") {
+		t.Fatal("the preview doesn't say the guest becomes a member")
+	}
+	admin.confirmImport(uid, true)
+	s.work()
+	if s.Count(t, `SELECT count(*) FROM people p JOIN answers a ON a.person_id = p.id WHERE p.email = 'gina@example.org' AND p.status = 'active' AND a.status = 'going'`) != 1 ||
+		!s.inGroup("gina@example.org", "Supper Club") {
+		t.Fatal("the guest isn't a member with their answer")
+	}
+	if s.Count(t, `SELECT count(*) FROM links l JOIN people p ON p.id = l.person_id WHERE p.email = 'gina@example.org' AND l.purpose = 'manage' AND l.cancelled_at IS NULL`) != 0 {
+		t.Fatal("a member kept a guest's manage link")
+	}
+	var mails []string
+	for _, m := range s.outbox.All()[:len(s.outbox.All())-before] {
+		if m.To == "gina@example.org" {
+			mails = append(mails, m.Subject)
+		}
+	}
+	if len(mails) != 1 || !strings.HasPrefix(mails[0], "Welcome to") {
+		t.Fatalf("the former guest's emails: %q", mails)
 	}
 }
 
@@ -566,8 +661,8 @@ func TestImportFileLimits(t *testing.T) {
 		t.Fatal("the form doesn't say why")
 	}
 	for file, want := range map[string]string{
-		"name,email\nJos\xe9,jose@example.org\n":   "saved as UTF-8",
-		"email,phone\na@example.org,1\n":           "The first row must name the columns",
+		"name,email\nJos\xe9,jose@example.org\n":    "saved as UTF-8",
+		"email,phone\na@example.org,1\n":            "The first row must name the columns",
 		manyPeople(0, accounts.MaxImportRows+1, ""): "more than 2,000 people",
 	} {
 		if r := pat.upload(file); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, want) {

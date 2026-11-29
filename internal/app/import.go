@@ -188,42 +188,50 @@ func (a *App) showImportPreview(w http.ResponseWriter, r *http.Request, status i
 		for _, g := range row.Groups {
 			names = append(names, g.Name)
 		}
+		var notes []string
+		switch row.Do {
+		case policy.ImportApprove:
+			notes = append(notes, "Their account request will be approved.")
+		case policy.ImportAdmit:
+			notes = append(notes, "Becomes a member, keeping their RSVPs.")
+		case policy.ImportSame:
+			notes = append(notes, "Nothing to change.")
+		case policy.ImportLeave:
+			notes = append(notes, map[string]string{
+				"disabled": "Left as they are: their account is turned off.",
+				"bouncing": "Left as they are: email to them bounces.",
+			}[row.Why])
+		}
+		if len(names) > 0 {
+			notes = append(notes, "Joins "+andList(names)+".")
+		}
+		if row.Why == "bouncing" && row.Do != policy.ImportLeave {
+			notes = append(notes, "Email to them bounces, so the welcome email won't reach them.")
+		}
+		l.Note = strings.TrimSpace(strings.Join(notes, " "))
 		switch row.Do {
 		case policy.ImportRefuse:
 			l.Note = "Could not be used: " + row.Why + "."
 			d.Refused = append(d.Refused, l)
 		case policy.ImportCreate:
-			if len(names) > 0 {
-				l.Note = "Joins " + andList(names) + "."
-			}
 			d.New = append(d.New, l)
-		case policy.ImportJoin:
-			l.Note = "Joins " + andList(names) + "."
-			d.Already = append(d.Already, l)
-		case policy.ImportSame:
-			l.Note = "Nothing to change."
-			d.Already = append(d.Already, l)
 		default:
-			l.Note = "Left as they are: " + map[string]string{
-				"pending":  "their account request is waiting for approval.",
-				"disabled": "their account is turned off.",
-				"guest":    "they RSVP'd as a guest and aren't a member.",
-				"bouncing": "email to them bounces.",
-			}[row.Why]
-			if row.Why == "setup" {
+			if l.Note == "" {
 				l.Note = "Left as they are."
 			}
 			d.Already = append(d.Already, l)
 		}
 	}
-	create, join := v.Count(policy.ImportCreate), v.Count(policy.ImportJoin)
+	create, approve, admit, join := v.Count(policy.ImportCreate), v.Count(policy.ImportApprove), v.Count(policy.ImportAdmit), v.Count(policy.ImportJoin)
 	left := v.Count(policy.ImportSame) + v.Count(policy.ImportLeave)
-	d.CanImport = create+join > 0
+	d.CanImport = create+approve+admit+join > 0
 	for _, c := range []struct {
 		n         int
 		one, many string
 	}{
 		{create, "new person gets an account and a welcome email", "new people get an account and a welcome email"},
+		{approve, "account request is approved", "account requests are approved"},
+		{admit, "guest becomes a member", "guests become members"},
 		{join, "person who already has an account joins groups", "people who already have an account join groups"},
 		{left, "person who already has an account is left as they are", "people who already have an account are left as they are"},
 		{len(d.Refused), "row can't be used", "rows can't be used"},
@@ -238,24 +246,22 @@ func (a *App) showImportPreview(w http.ResponseWriter, r *http.Request, status i
 }
 
 // postConfirmImport imports a preview, for the admin who made it, once they
-// have given their code just now and said everyone in it is an adult.
+// have given their code just now and said everyone in it is an adult. The
+// day's allowance is spent inside the confirm, on its rechecked count.
 func (a *App) postConfirmImport(w http.ResponseWriter, r *http.Request) {
 	back := importPath + "/" + r.PathValue("uid")
 	f, v, ok := a.importPreview(w, r)
 	if !ok || !a.needFreshCode(w, r, f, back) {
 		return
 	}
-	adult := r.PostFormValue("adult") == "yes"
-	if !adult {
-		a.showImportPreview(w, r, http.StatusUnprocessableEntity, "Confirm everyone here is 18 or older to import them.", "")
-		return
-	}
-	if !a.limits.imported.AllowN(f.session.Person.UID, v.Count(policy.ImportCreate)) {
-		a.showImportPreview(w, r, http.StatusTooManyRequests, "", importCapText)
-		return
-	}
-	c := &accounts.ConfirmImport{UID: v.UID, Adult: adult}
+	admin := f.session.Person.UID
+	c := &accounts.ConfirmImport{UID: v.UID, Adult: r.PostFormValue("adult") == "yes",
+		Spend: func(n int) bool { return a.limits.imported.AllowN(admin, n) }}
 	switch err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c); {
+	case errors.Is(err, accounts.ErrNotAdult):
+		a.showImportPreview(w, r, http.StatusUnprocessableEntity, "Confirm everyone here is 18 or older to import them.", "")
+	case errors.Is(err, accounts.ErrImportCap):
+		a.showImportPreview(w, r, http.StatusTooManyRequests, "", importCapText)
 	case errors.Is(err, write.ErrStaleCode):
 		a.askAgain(w, r, back)
 	case errors.Is(err, write.ErrSignedOut):
@@ -266,14 +272,15 @@ func (a *App) postConfirmImport(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 	default:
 		q := url.Values{}
-		for k, n := range map[string]int{"created": c.Created, "joined": c.Joined, "skipped": c.Skipped, "refused": c.Refused} {
+		for k, n := range map[string]int{"created": c.Created, "approved": c.Approved, "admitted": c.Admitted, "joined": c.Joined, "skipped": c.Skipped, "refused": c.Refused} {
 			q.Set(k, strconv.Itoa(n))
 		}
 		http.Redirect(w, r, importPath+"/done?"+q.Encode(), http.StatusSeeOther)
 	}
 }
 
-// getImportDone says what an import did, from the counts its confirm found.
+// getImportDone says what an import is doing, from the counts its confirm
+// found: the batches may still be writing when it shows.
 func (a *App) getImportDone(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.adminPage(w, r, nil)
 	if !ok {
@@ -287,21 +294,22 @@ func (a *App) getImportDone(w http.ResponseWriter, r *http.Request) {
 		return min(n, accounts.MaxImportRows)
 	}
 	var lines []string
-	if n := count("created"); n == 1 {
-		lines = append(lines, "1 new person has an account now, and gets a welcome email with a link to sign in.")
-	} else if n > 1 {
-		lines = append(lines, strconv.Itoa(n)+" new people have accounts now. Each gets a welcome email with a link to sign in.")
-	}
 	for _, c := range []struct {
 		key, one, many string
 	}{
-		{"joined", "person who already had an account joined their groups.", "people who already had an account joined their groups."},
-		{"skipped", "person was left as they are.", "people were left as they are."},
+		{"created", "new person is getting an account now.", "new people are getting accounts now."},
+		{"approved", "account request is being approved.", "account requests are being approved."},
+		{"admitted", "guest is becoming a member.", "guests are becoming members."},
+		{"joined", "person who already had an account is joining their groups.", "people who already had an account are joining their groups."},
+		{"skipped", "person is left as they are.", "people are left as they are."},
 		{"refused", "row could not be used.", "rows could not be used."},
 	} {
 		if n := count(c.key); n > 0 {
 			lines = append(lines, plural(n, c.one, c.many))
 		}
+	}
+	if count("created")+count("approved")+count("admitted") > 0 {
+		lines = append(lines, "Each new member is sent a welcome email with a link to sign in.")
 	}
 	if lines == nil {
 		lines = []string{"Nothing was imported."}
