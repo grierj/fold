@@ -336,6 +336,37 @@ func TestAReactivationClearsOnlyItsStream(t *testing.T) {
 	_ = mel
 }
 
+// The page after Turn them back on promises announcements and reminders
+// only when the person's switches let them come, and says nothing changed
+// when there was no stop, as for a second press from an old page.
+func TestTheConfirmationSaysWhatIsTrue(t *testing.T) {
+	s := newSite(t)
+	admin, _, ann, _ := studyGroup(t, s)
+	user, password, _ := s.hookSecret(admin, "")
+	press := func(want string) {
+		t.Helper()
+		r := ann.post("/email", "/email/broadcast", nil)
+		if page := ann.get(r.header.Get("Location")); !strings.Contains(page.body, want) {
+			t.Fatalf("after the press %s: %s", r.header.Get("Location"), between(page.body, "<main", "</main>"))
+		}
+	}
+	const promise, choices = "Turned back on. Announcements and reminders come to you again.", "Turned back on. Your email choices below still decide what comes."
+	ann.post("/email", "/email", url.Values{"set": {"leaders.off"}})
+	s.hook(user, password, unsubscribed(1, "ann@example.org"))
+	press(choices)
+	ann.post("/email", "/email", url.Values{"set": {"leaders.on"}})
+	ann.post("/email", "/email", url.Values{"set": {"all.off"}})
+	s.hook(user, password, unsubscribed(2, "ann@example.org"))
+	press(choices)
+	ann.post("/email", "/email", url.Values{"set": {"all.on"}})
+	s.hook(user, password, unsubscribed(3, "ann@example.org"))
+	press(promise)
+	press("Nothing changed: announcements and reminders weren&#39;t stopped.")
+	if r := ann.get("/email?done=broadcast-unchanged"); strings.Contains(r.body, promise) || strings.Contains(r.body, choices) {
+		t.Fatal("a press that changed nothing says it turned them back on")
+	}
+}
+
 // Guests get the same on their Email settings page (R57).
 func TestAGuestTurnsThemBackOn(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")

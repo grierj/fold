@@ -234,12 +234,13 @@ type BroadcastOn struct {
 // TurnBroadcastOn is a person turning announcements and reminders back on
 // from their own Email settings page (R103). It is their own choice, so it
 // acts on whoever is signed in and names nobody else. It lifts the site's
-// stop now and queues the job that lifts Postmark's after the commit.
-type TurnBroadcastOn struct{}
+// stop now and queues the job that lifts Postmark's after the commit. On
+// says whether there was a stop to lift.
+type TurnBroadcastOn struct{ On bool }
 
-func (TurnBroadcastOn) Action() string { return "email.broadcast_on" }
+func (*TurnBroadcastOn) Action() string { return "email.broadcast_on" }
 
-func (TurnBroadcastOn) Apply(tx *write.Tx) error {
+func (c *TurnBroadcastOn) Apply(tx *write.Tx) error {
 	p := tx.Actor.Person
 	if p == nil {
 		return write.ErrNotAllowed
@@ -261,6 +262,7 @@ func (TurnBroadcastOn) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(p.UID)
 	tx.Detail("stop", StopBroadcast)
+	c.On = true
 	return tx.Enqueue(write.NewJob{Kind: JobBroadcastOn, Ref: p.ID, Secret: secret})
 }
 

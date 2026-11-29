@@ -85,7 +85,11 @@ func (a *App) getEmail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := choicesOf(m, map[string]string{"saved": "Saved.", "broadcast-on": "Turned back on. Announcements and reminders come to you again."}[r.URL.Query().Get("done")], "")
+	v := choicesOf(m, map[string]string{"saved": "Saved.",
+		"broadcast-on":        "Turned back on. Announcements and reminders come to you again.",
+		"broadcast-choices":   "Turned back on. Your email choices below still decide what comes.",
+		"broadcast-unchanged": "Nothing changed: announcements and reminders weren't stopped.",
+	}[r.URL.Query().Get("done")], "")
 	v.MyData = myDataProblem(r)
 	f.Data = v
 	a.render(w, r, http.StatusOK, "email", "", f.page)
@@ -139,6 +143,8 @@ func (a *App) postEmail(w http.ResponseWriter, r *http.Request) {
 
 // postBroadcastOn is "Turn them back on", for whoever is signed in, a
 // member or a guest (R103): their own choice, which nobody makes for them.
+// The page after it promises announcements and reminders only when their
+// switches, read again after the write, let both come.
 func (a *App) postBroadcastOn(w http.ResponseWriter, r *http.Request) {
 	f, m, ok := a.loadChoices(w, r)
 	if !ok {
@@ -149,14 +155,29 @@ func (a *App) postBroadcastOn(w http.ResponseWriter, r *http.Request) {
 		a.render(w, r, http.StatusUnprocessableEntity, "email", "", f.page)
 		return
 	}
-	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), notices.TurnBroadcastOn{})
+	c := &notices.TurnBroadcastOn{}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
+	if err == nil && c.On {
+		err = a.reader.Read(r.Context(), func(q *sql.Tx) error {
+			m, err = notices.MaileeOf(r.Context(), q, f.someone().Person.ID)
+			return err
+		})
+	}
+	done := "broadcast-unchanged"
+	switch {
+	case !c.On:
+	case policy.MailOn(policy.LeaderMessages, policy.Broadcast, m) && policy.MailOn(policy.EventUpdates, policy.Broadcast, m):
+		done = "broadcast-on"
+	default:
+		done = "broadcast-choices"
+	}
 	switch {
 	case errors.Is(err, write.ErrSignedOut):
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
 	case err != nil:
 		a.serverError(w, r, err)
 	default:
-		http.Redirect(w, r, "/email?done=broadcast-on", http.StatusSeeOther)
+		http.Redirect(w, r, "/email?done="+done, http.StatusSeeOther)
 	}
 }
 
