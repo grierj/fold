@@ -434,7 +434,9 @@ Then:
 **Clearing.** Postmark keeps its own list of addresses it will not send to (under each stream,
 Suppressions), and an address that bounced or complained is on it too. Reactivating an address
 there tells the site, which clears its own stop at once (R70), so that is the one place to do
-it. Clear on the person's page, beside each one, clears only the site's; if Postmark still lists
+it. Postmark keeps one list per stream, and so does the site: reactivating an address on one
+stream clears only the stops that came from that stream, so an address that bounced on both
+is reactivated on both. Clear on the person's page, beside each one, clears only the site's; if Postmark still lists
 the address, reactivate it there as well, or Postmark goes on refusing it. A person's own
 unsubscribe from announcements and reminders is lifted only by reactivating the address on the
 broadcast stream, or by the person.

@@ -12,8 +12,9 @@ import (
 type Report struct {
 	Kind    ReportKind
 	Address string // lower case
-	// Broadcast is a change on the church's broadcast stream (R67), whose
-	// own stop only a change there lifts.
+	// Broadcast is a record from the church's broadcast stream (R67).
+	// Postmark keeps its stops per stream, and so does the site: only a
+	// change on a stream lifts the stops that came from it.
 	Broadcast bool
 	// Key names the record itself, never its address, so a record sent
 	// again is known.
@@ -45,7 +46,8 @@ const (
 //   - Bounce: RecordType "Bounce"; ID (a number); Type, "HardBounce" for a
 //     hard bounce, "BadEmailAddress" and "ManuallyDeactivated" for the
 //     other two Postmark stops sending for, and "SoftBounce", "Transient"
-//     and others otherwise; MessageID; Email; BouncedAt.
+//     and others otherwise; MessageID; MessageStream, the stream's id;
+//     Email; BouncedAt.
 //   - SpamComplaint: RecordType "SpamComplaint", Type "SpamComplaint", and
 //     otherwise as a Bounce.
 //   - SubscriptionChange: RecordType "SubscriptionChange"; MessageID (null
@@ -81,6 +83,7 @@ func ParsePostmark(body []byte, broadcast string) (r Report, ok bool) {
 		return Report{}, false
 	}
 	at, address := p.BouncedAt, p.Email
+	r.Broadcast = p.MessageStream == broadcast
 	switch {
 	case p.RecordType == "Bounce" && (p.Type == "HardBounce" || p.Type == "BadEmailAddress" || p.Type == "ManuallyDeactivated"):
 		r.Kind = HardBounce
@@ -88,7 +91,6 @@ func ParsePostmark(body []byte, broadcast string) (r Report, ok bool) {
 		r.Kind = Complaint
 	case p.RecordType == "SubscriptionChange" && p.SuppressSending != nil:
 		at, address = p.ChangedAt, p.Recipient
-		r.Broadcast = p.MessageStream == broadcast
 		// Postmark also reports, this way, the suppression that follows its
 		// own hard bounce or complaint, and one made by hand in its pages or
 		// its API; those are stops an admin clears (R72). Only the person's

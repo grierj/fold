@@ -271,6 +271,48 @@ func TestUpgradeToErasure(t *testing.T) {
 	}
 }
 
+// Migration 23 keeps the stream each stop came from: the stops kept so far
+// count as the transactional stream's, and a bounce on each stream is two
+// stops, which the view still reads (R70, R103).
+func TestUpgradeToStreamStops(t *testing.T) {
+	ctx := context.Background()
+	w, err := db.OpenWriter(filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := db.MigrateTo(ctx, w, 22); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO people (id, uid, name, email, status, created_at, updated_at) VALUES (1, 'a', 'A', 'a@x.org', 'active', 0, 0)`,
+		`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (1, 'bounce', 'a@x.org', 5), (1, 'complaint', 'a@x.org', 6)`,
+	} {
+		if _, err := w.Exec(q); err != nil {
+			t.Fatalf("%s: %v", q, err)
+		}
+	}
+	if err := db.Migrate(ctx, w); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	var got string
+	w.QueryRow(`SELECT group_concat(kind || ':' || stream || ':' || since, ' ') FROM (SELECT * FROM mail_stops ORDER BY kind)`).Scan(&got)
+	if got != "bounce:transactional:5 complaint:transactional:6" {
+		t.Fatalf("the stops came through as %q", got)
+	}
+	if _, err := w.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'bounce', 'broadcast', 'a@x.org', 7)`); err != nil {
+		t.Fatalf("a bounce on the other stream: %v", err)
+	}
+	if _, err := w.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'broadcast', 'transactional', 'a@x.org', 7)`); err == nil {
+		t.Fatal("an unsubscribe from the broadcast stream kept as the transactional stream's")
+	}
+	var n int
+	w.QueryRow(`SELECT count(*) FROM live_mail_stops WHERE person_id = 1`).Scan(&n)
+	if n != 3 {
+		t.Fatalf("%d stops in force", n)
+	}
+}
+
 // Migration 22 dates each admin (R99) from their latest promotion in the
 // sealed log, setup's for the first admin, or the migration itself.
 func TestUpgradeDatesAdmins(t *testing.T) {

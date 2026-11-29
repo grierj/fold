@@ -27,7 +27,9 @@ func TestParsePostmark(t *testing.T) {
 		{"a soft bounce", `{"RecordType":"Bounce","ID":1,"Type":"SoftBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, "", false},
 		{"a transient bounce", `{"RecordType":"Bounce","ID":1,"Type":"Transient","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, "", false},
 		{"a spam complaint", `{"RecordType":"SpamComplaint","MessageStream":"broadcast","ID":42,"Type":"SpamComplaint","TypeCode":512,"Tag":"leaders",
-			"MessageID":"00000000-0000-0000-0000-000000000000","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z","Inactive":true}`, Complaint, false},
+			"MessageID":"00000000-0000-0000-0000-000000000000","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z","Inactive":true}`, Complaint, true},
+		{"a hard bounce on the broadcast stream", `{"RecordType":"Bounce","MessageStream":"broadcast","ID":5,"Type":"HardBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, true},
+		{"a hard bounce on no stream said", `{"RecordType":"Bounce","ID":6,"Type":"HardBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, false},
 		// R103: the person's own unsubscribe on the broadcast stream, and
 		// that stream sending to them again.
 		{"an unsubscribe on the broadcast stream", `{"RecordType":"SubscriptionChange","MessageID":"883953f4","ServerID":123456,"MessageStream":"broadcast",

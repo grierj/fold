@@ -31,8 +31,9 @@ func TestClearBounceFromTheServer(t *testing.T) {
 	defer ln.Close()
 	go c.serve(ln)
 	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES (1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0)`)
-	env.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (1, 'bounce', 'pat@cloverdale.example', 0), (1, 'complaint', 'pat@cloverdale.example', 0),
-		(1, 'broadcast', 'pat@cloverdale.example', 0)`)
+	env.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'bounce', 'transactional', 'pat@cloverdale.example', 0),
+		(1, 'bounce', 'broadcast', 'pat@cloverdale.example', 0), (1, 'complaint', 'transactional', 'pat@cloverdale.example', 0),
+		(1, 'broadcast', 'broadcast', 'pat@cloverdale.example', 0)`)
 	clear := func(email string) bool {
 		t.Helper()
 		var out Cleared

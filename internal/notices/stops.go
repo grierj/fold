@@ -52,7 +52,7 @@ func MayEmail(ctx context.Context, q db.Querier, address string, s policy.Switch
 type Stops struct{ Bouncing, Complained, BroadcastStopped time.Time }
 
 func StopsOf(ctx context.Context, q db.Querier, personID int64) (Stops, error) {
-	rows, err := q.QueryContext(ctx, `SELECT kind, since FROM live_mail_stops WHERE person_id = ?`, personID)
+	rows, err := q.QueryContext(ctx, `SELECT kind, min(since) FROM live_mail_stops WHERE person_id = ? GROUP BY kind`, personID)
 	if err != nil {
 		return Stops{}, err
 	}
@@ -79,8 +79,8 @@ func StopsOf(ctx context.Context, q db.Querier, personID int64) (Stops, error) {
 // Report is the mail service telling Fold about an address: a hard bounce
 // or a spam complaint stops email to it, the person's own unsubscribe on
 // the broadcast stream stops announcements and reminders (R103), and the
-// service sending to it again clears those stops (R70), the broadcast
-// stream's only from a change there. It is the system acting,
+// service sending to it again on a stream clears the stops that came from
+// that stream (R70), as Postmark keeps its own. It is the system acting,
 // and explains why someone's email stopped, so it is audited (R20) with
 // the person's id alone. An address that is nobody's now, a soft bounce
 // or a change already made changes nothing; a record that changed
@@ -116,9 +116,9 @@ func (c Report) Apply(tx *write.Tx) error {
 		kind := map[mail.ReportKind]string{mail.HardBounce: StopBounce, mail.Complaint: StopComplaint, mail.BroadcastStopped: StopBroadcast}[c.Kind]
 		// A stop already in force keeps the day it began; one left from an
 		// address since changed starts again.
-		res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (?, ?, ?, ?)
-			ON CONFLICT (person_id, kind) DO UPDATE SET address = excluded.address, since = excluded.since WHERE address <> excluded.address`,
-			id, kind, strings.ToLower(c.Address), tx.Now.Unix())
+		res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (person_id, kind, stream) DO UPDATE SET address = excluded.address, since = excluded.since WHERE address <> excluded.address`,
+			id, kind, streamOf(c.Broadcast), strings.ToLower(c.Address), tx.Now.Unix())
 		if err != nil {
 			return err
 		}
@@ -137,12 +137,20 @@ func (c Report) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// clearStops deletes the stops on a person's address, bounce and complaint
-// alike, and with broadcast their stop on the broadcast stream too, which
-// Postmark lifts only there; it says whether there were any.
+// streamOf is how mail_stops names the stream a stop came from.
+func streamOf(broadcast bool) string {
+	if broadcast {
+		return "broadcast"
+	}
+	return "transactional"
+}
+
+// clearStops deletes the stops on a person's address that came from one
+// stream, the broadcast stream's or the transactional one's, and says
+// whether there were any.
 func clearStops(tx *write.Tx, personID int64, address string, broadcast bool) (bool, error) {
-	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND (kind <> ? OR ?)`,
-		personID, strings.ToLower(address), StopBroadcast, broadcast)
+	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND stream = ?`,
+		personID, strings.ToLower(address), streamOf(broadcast))
 	if err != nil {
 		return false, err
 	}
@@ -175,12 +183,14 @@ func (c *ClearAddress) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if c.Cleared, err = clearStops(tx, id, c.Address, false); err != nil || !c.Cleared {
-		if err == nil {
-			err = write.ErrNothing
-		}
+	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND kind <> ?`, id, strings.ToLower(c.Address), StopBroadcast)
+	if err != nil {
 		return err
 	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return write.ErrNothing
+	}
+	c.Cleared = true
 	tx.Subject(uid)
 	tx.Detail("from", "server")
 	return nil
@@ -275,9 +285,9 @@ func (c BroadcastStillOff) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (?, ?, ?, ?)
-		ON CONFLICT (person_id, kind) DO UPDATE SET address = excluded.address, since = excluded.since WHERE address <> excluded.address`,
-		c.PersonID, StopBroadcast, strings.ToLower(c.Address), c.Since)
+	res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (person_id, kind, stream) DO UPDATE SET address = excluded.address, since = excluded.since WHERE address <> excluded.address`,
+		c.PersonID, StopBroadcast, streamOf(true), strings.ToLower(c.Address), c.Since)
 	if err != nil {
 		return err
 	}

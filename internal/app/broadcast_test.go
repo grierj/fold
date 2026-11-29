@@ -289,6 +289,53 @@ func TestAFailedTurnBackOnTellsThem(t *testing.T) {
 	}
 }
 
+// R70, narrowed: Postmark keeps its stops per stream, and so does the site.
+// Turning announcements and reminders back on, and Postmark's record of
+// the lift on the broadcast stream, leave a bounce from the transactional
+// stream, which keeps sign-in links from going until that stream sends
+// again. A bounce on the broadcast stream is lifted there.
+func TestAReactivationClearsOnlyItsStream(t *testing.T) {
+	s := newSite(t)
+	admin, mel, ann, _ := studyGroup(t, s)
+	user, password, _ := s.hookSecret(admin, "")
+	s.hook(user, password, hardBounce(1, "ann@example.org"))
+	s.hook(user, password, unsubscribed(2, "ann@example.org"))
+	ann.post("/email", "/email/broadcast", nil)
+	s.work()
+	s.hook(user, password, subscriptionChange(3, "ann@example.org", "broadcast", "", "Customer", false))
+	if got := s.stops("ann@example.org"); strings.Join(got, " ") != "bounce" {
+		t.Fatalf("after turning them back on and the lift's record: %v", got)
+	}
+	if r := admin.get("/admin/people/" + personUID(s, "ann@example.org")); !strings.Contains(r.body, "Email bouncing since") {
+		t.Fatal("the bounce isn't shown")
+	}
+	sent := len(s.outbox.All())
+	s.browser().post("/signin", "/signin", url.Values{"email": {"ann@example.org"}})
+	s.work()
+	if len(s.outbox.All()) != sent {
+		t.Fatal("a sign-in link went to an address the transactional stream still stops")
+	}
+	s.hook(user, password, subscriptionChange(4, "ann@example.org", "outbound", "", "Customer", false))
+	if got := s.stops("ann@example.org"); len(got) != 0 {
+		t.Fatalf("the transactional stream sending again: %v", got)
+	}
+
+	// A bounce on each stream is two stops; each stream lifts its own.
+	s.hook(user, password, hardBounce(5, "mel@example.org"))
+	s.hook(user, password, subscriptionChange(6, "mel@example.org", "broadcast", "HardBounce", "Recipient", true))
+	s.hook(user, password, subscriptionChange(7, "mel@example.org", "broadcast", "SpamComplaint", "Recipient", true))
+	s.hook(user, password, subscriptionChange(8, "mel@example.org", "broadcast", "", "Customer", false))
+	if got := s.stops("mel@example.org"); strings.Join(got, " ") != "bounce" {
+		t.Fatalf("the broadcast stream sending again: %v", got)
+	}
+	s.hook(user, password, subscriptionChange(9, "mel@example.org", "broadcast", "HardBounce", "Recipient", true))
+	s.hook(user, password, subscriptionChange(10, "mel@example.org", "outbound", "", "Customer", false))
+	if got := s.stops("mel@example.org"); strings.Join(got, " ") != "bounce" {
+		t.Fatalf("the transactional stream sending again: %v", got)
+	}
+	_ = mel
+}
+
 // Guests get the same on their Email settings page (R57).
 func TestAGuestTurnsThemBackOn(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")

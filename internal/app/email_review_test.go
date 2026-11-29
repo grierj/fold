@@ -101,7 +101,7 @@ func TestEmailChangeWhileTheCurrentAddressBounces(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
 	mia := s.member("Mia Member", "mia@example.org")
-	if _, err := s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', 'mia@example.org', 0 FROM people WHERE email = 'mia@example.org'`); err != nil {
+	if _, err := s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) SELECT id, 'bounce', 'transactional', 'mia@example.org', 0 FROM people WHERE email = 'mia@example.org'`); err != nil {
 		t.Fatal(err)
 	}
 	before := len(s.outbox.All())

@@ -463,7 +463,7 @@ func TestNewAddressStartsClean(t *testing.T) {
 	miaUID := personUID(s, "mia@example.org")
 	current := s.askEmail(mia, "mia@example.org", "mia.new@example.org")
 	s.proveEmail(current)
-	if _, err := s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, address, since) SELECT id, 'bounce', 'mia@example.org', 0 FROM people WHERE uid = ?`, miaUID); err != nil {
+	if _, err := s.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) SELECT id, 'bounce', 'transactional', 'mia@example.org', 0 FROM people WHERE uid = ?`, miaUID); err != nil {
 		t.Fatal(err)
 	}
 	if r := admin.get("/admin/people/" + miaUID); !strings.Contains(r.body, "Email bouncing since") {

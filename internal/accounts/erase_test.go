@@ -232,7 +232,7 @@ func load(t *testing.T) loaded {
 	exec(`INSERT INTO notices (person_id, kind, actor_id, group_id, created_at) VALUES (?, 'member.added', ?, ?, ?)`, l.wendy, l.sam, g2, now)
 	exec(`INSERT INTO mail_off (person_id, kind) VALUES (?, 'group')`, l.sam)
 	exec(`INSERT INTO unsubscribes (person_id, kind, token_hash, created_at) VALUES (?, 'group', x'20', ?)`, l.sam, now)
-	exec(`INSERT INTO mail_stops (person_id, kind, address, since) VALUES (?, 'bounce', ?, ?)`, l.sam, samEmail, now)
+	exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, 'bounce', 'transactional', ?, ?)`, l.sam, samEmail, now)
 	exec(`INSERT INTO invitations (uid, inviter_id, group_id, person_id, created_at, expires_at) VALUES ('i1', ?, ?, ?, ?, ?)`, l.pat, g2, l.sam, now, now+3600)
 	byEmail := exec(`INSERT INTO invitations (uid, inviter_id, name, email, token_hash, created_at, expires_at) VALUES ('i2', ?, ?, ?, x'30', ?, ?)`, l.pat, samName, samEmail, now, now+3600)
 	exec(`INSERT INTO invitations (uid, inviter_id, name, email, token_hash, created_at, expires_at) VALUES ('i3', ?, 'Xavier', 'x@example.org', x'31', ?, ?)`, l.sam, now, now+3600)
