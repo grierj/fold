@@ -78,3 +78,31 @@ func TestProfileChangesAreLimited(t *testing.T) {
 		t.Fatal("the name isn't limited with the rest of the profile")
 	}
 }
+
+// Setup and the church's settings choose the church's zone with the same
+// control as a profile: one select over the full list, which on a fresh
+// setup starts on an empty choice rather than a zone nobody picked.
+func TestOneTimeZoneControl(t *testing.T) {
+	s := newSite(t)
+	b := s.browser()
+	b.unlock()
+	r := b.get("/setup")
+	if !strings.Contains(r.body, `<select class="input" id="zone" name="zone"`) || !strings.Contains(r.body, `<option value="" selected>Choose a time zone</option>`) || strings.Contains(r.body, "<datalist") {
+		t.Fatal("setup's zone isn't the select, starting on no zone")
+	}
+	form := setupForm("pat@cloverdale.example")
+	form.Set("zone", "")
+	if r := b.post("/setup", "/setup", form); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "Choose your church&#39;s time zone.") {
+		t.Fatalf("no zone chosen: %d", r.status)
+	}
+	b.post("/setup", "/setup", setupForm("pat@cloverdale.example"))
+	if r := b.get("/setup?edit=1"); !strings.Contains(r.body, `<option value="America/Boise" selected>`) || strings.Contains(r.body, "Choose a time zone") {
+		t.Fatal("Change the settings doesn't show the zone chosen")
+	}
+	s.work()
+	b.post("/signin", "/l/"+s.linkIn("pat@cloverdale.example"), nil)
+	b.setUpSecondFactor("pat@cloverdale.example")
+	if r := b.get("/admin/settings"); !strings.Contains(r.body, `<select class="input" id="church-zone" name="zone"`) || !strings.Contains(r.body, `<option value="America/Boise" selected>`) {
+		t.Fatal("the church's settings don't use the same select")
+	}
+}

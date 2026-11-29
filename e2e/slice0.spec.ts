@@ -50,7 +50,7 @@ test("setup, sign in and out, with every page through the gates", async ({ page,
   await gate(page, "setup form errors");
 
   await page.getByLabel("Church name").fill("Cloverdale Church of God");
-  await page.getByLabel("Time zone").fill("America/Boise");
+  await page.getByLabel("Time zone").selectOption("America/Boise");
   await page.getByLabel("Your name").fill("Pat Admin");
   await page.getByLabel("Your email").fill(admin);
   await page.getByLabel("I am 18 or older").check();

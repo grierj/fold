@@ -147,13 +147,14 @@ func (a *App) postSetupCode(w http.ResponseWriter, r *http.Request) {
 
 // setupFormData is the setup form's fields.
 type setupFormData struct {
-	ChurchName, Zone, Name, Email, From Field
-	PostmarkToken, Broadcast            Field
-	SMTPHost, SMTPPort                  Field
-	SMTPUsername, SMTPPassword          Field
-	Adult                               Choice
-	Providers                           []Choice
-	Errors                              []FieldError
+	ChurchName, Name, Email, From Field
+	Zone                          Select
+	PostmarkToken, Broadcast      Field
+	SMTPHost, SMTPPort            Field
+	SMTPUsername, SMTPPassword    Field
+	Adult                         Choice
+	Providers                     []Choice
+	Errors                        []FieldError
 }
 
 const (
@@ -164,7 +165,6 @@ const (
 )
 
 func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken, hasPassword, adult bool) setupFormData {
-	zoneDefault := in.Zone
 	port := ""
 	if in.Mail.SMTPPort != 0 {
 		port = strconv.Itoa(in.Mail.SMTPPort)
@@ -177,11 +177,10 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 	}
 	d := setupFormData{
 		ChurchName: Field{ID: "church_name", Name: "church_name", Label: "Church name", Value: in.ChurchName, MaxLength: maxName, Required: true, Autocomplete: "organization"},
-		Zone: Field{ID: "zone", Name: "zone", Label: "Time zone", Hint: "Where your church meets, so event times are right. Start typing a city, for example Boise, then choose from the list.",
-			Value: zoneDefault, List: "zones", Options: zoneNames, MaxLength: 64, Required: true, Autocomplete: "off"},
-		Name:  Field{ID: "name", Name: "name", Label: "Your name", Hint: "As people at church know you.", Value: in.Name, MaxLength: maxName, Required: true, Autocomplete: "name"},
-		Email: Field{ID: "email", Name: "email", Label: "Your email", Hint: "You sign in with it. The test message goes here.", Type: "email", Value: in.Email, MaxLength: maxEmail, Required: true, Autocomplete: "email"},
-		Adult: Choice{ID: "adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "I am 18 or older", Hint: "The first administrator must be an adult.", Checked: adult},
+		Zone:       zoneSelect("zone", "Time zone", "Where your church meets, so event times are right.", in.Zone, errs["zone"]),
+		Name:       Field{ID: "name", Name: "name", Label: "Your name", Hint: "As people at church know you.", Value: in.Name, MaxLength: maxName, Required: true, Autocomplete: "name"},
+		Email:      Field{ID: "email", Name: "email", Label: "Your email", Hint: "You sign in with it. The test message goes here.", Type: "email", Value: in.Email, MaxLength: maxEmail, Required: true, Autocomplete: "email"},
+		Adult:      Choice{ID: "adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "I am 18 or older", Hint: "The first administrator must be an adult.", Checked: adult},
 		From: Field{ID: "from", Name: "from", Label: "Send email from", Hint: "The address your church's email comes from, for example office@yourchurch.org. Your mail service must allow it.",
 			Type: "email", Value: in.Mail.From, MaxLength: maxEmail, Required: true, Autocomplete: "off"},
 		PostmarkToken: Field{ID: "postmark_token", Name: "postmark_token", Label: "Postmark server token", Type: "password", Autocomplete: "off", MaxLength: maxToken,
@@ -206,14 +205,14 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 			Label: "Development outbox", Hint: "Keeps mail on this computer at /dev/outbox.", Checked: provider == "outbox"})
 	}
 	set := func(f *Field) { f.Error = errs[f.Name] }
-	for _, f := range []*Field{&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword} {
+	for _, f := range []*Field{&d.ChurchName, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword} {
 		set(f)
 	}
 	d.Adult.Error = errs["adult"]
 	if e := errs["provider"]; e != "" {
 		d.Providers[0].Error = e
 	}
-	d.Errors = errorSummary(d.ChurchName, d.Zone, d.Name, d.Email)
+	d.Errors = errorSummary(d.ChurchName, Field{ID: d.Zone.ID, Error: d.Zone.Error}, d.Name, d.Email)
 	if d.Adult.Error != "" {
 		d.Errors = append(d.Errors, FieldError{ID: d.Adult.ID, Message: d.Adult.Error})
 	}
@@ -221,7 +220,7 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 	if errs == nil {
 		d.ChurchName.Autofocus = true
 	} else {
-		focusFirstError(&d.ChurchName, &d.Zone, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword)
+		focusFirstError(&d.ChurchName, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword)
 	}
 	return d
 }
