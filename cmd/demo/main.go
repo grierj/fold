@@ -236,6 +236,16 @@ func (s *seeder) build() {
 			s.run(m, a)
 		}
 	}
+	// Five members came to the past breakfast, and two visitors.
+	kick := groupNamed(pastEvent.group)
+	past := &events.Create{GroupUID: uids[kick.name], Input: events.Input{Title: pastEvent.title, Place: pastEvent.place, Visibility: kick.vis,
+		Pattern: events.Pattern{Start: today.AddDate(0, 0, -2).Format(events.DayLayout) + "T" + pastEvent.at, Minutes: pastEvent.minutes, Repeat: events.Once}}}
+	s.run(email(kick.leader), past)
+	met, came := s.nthDate(past.UID, 0), s.members(uids[kick.name])
+	for _, m := range came[:min(5, len(came))] {
+		s.run(email(kick.leader), &events.MarkPresent{DateUID: met, PersonUID: s.person(m).UID, Present: true})
+	}
+	s.run(email(kick.leader), events.SetVisitors{DateUID: met, Count: 2})
 	// One date cancelled by hand, and one date of an invite-only group's
 	// event opened to the church (P7, DEC-28).
 	s.run(email(groupList[0].leader), events.CancelDate{UID: s.nthDate(made[eventList[0].title], 2)})

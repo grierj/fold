@@ -88,8 +88,12 @@ func TestSeed(t *testing.T) {
 				t.Errorf("%s has %d unread notices (%v), want some", name, n, err)
 			}
 		}
-		if n := count(q, `SELECT count(*) FROM events`); n != len(eventList)+1 {
-			t.Errorf("%d events, want %d", n, len(eventList)+1)
+		if n := count(q, `SELECT count(*) FROM events`); n != len(eventList)+2 {
+			t.Errorf("%d events, want %d", n, len(eventList)+2)
+		}
+		if n := count(q, `SELECT count(*) FROM dates d WHERE d.ends_at < ? AND d.visitors = 2
+			AND (SELECT count(*) FROM attendance t WHERE t.date_id = d.id) = 5`, time.Now().Unix()); n != 1 {
+			t.Errorf("%d past dates with attendance taken, want 1", n)
 		}
 		if n := count(q, `SELECT count(*) FROM event_hosts h JOIN events e ON e.id = h.event_id WHERE e.group_id IS NULL`); n != len(churchHosts) {
 			t.Errorf("%d church-wide hosts", n)
