@@ -76,7 +76,8 @@ export async function slice4m2(page: Page, browser: Browser) {
   await second.getByLabel("Code", { exact: true }).fill(wrongCode(ivy));
   await second.getByRole("button", { name: "Continue" }).click();
   await expect(second.getByText("Code entry is paused", { exact: true })).toBeVisible();
-  await expect(second.getByText(/You can try again after \d+:\d\d (am|pm)\./)).toBeVisible();
+  // Near midnight the lock ends tomorrow, and the time has the day's name.
+  await expect(second.getByText(/You can try again after (\w+ at )?\d+:\d\d (am|pm)\./)).toBeVisible();
   await gate(second, "authenticator locked");
 
   // Pat resets it, giving his own code again first if it was a while ago.
