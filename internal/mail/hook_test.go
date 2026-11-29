@@ -17,6 +17,8 @@ func TestParsePostmark(t *testing.T) {
 			"Name":"Hard bounce","Tag":"event","MessageID":"883953f4-6105-42a2-a16a-77a8eac79483","ServerID":23,"Description":"The server was unable to deliver your message",
 			"Details":"Test bounce details","Email":" Mia@Example.org ","From":"office@cloverdale.example","BouncedAt":"2026-11-25T16:33:54.9070259Z",
 			"DumpAvailable":true,"Inactive":true,"CanActivate":true,"Subject":"Test subject","Content":"..."}`, HardBounce, "event"},
+		{"a badly formed address (R72)", `{"RecordType":"Bounce","ID":3,"Type":"BadEmailAddress","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, ""},
+		{"deactivated by hand (R72)", `{"RecordType":"Bounce","ID":4,"Type":"ManuallyDeactivated","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, ""},
 		{"a soft bounce", `{"RecordType":"Bounce","ID":1,"Type":"SoftBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, "", ""},
 		{"a transient bounce", `{"RecordType":"Bounce","ID":1,"Type":"Transient","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, "", ""},
 		{"a spam complaint", `{"RecordType":"SpamComplaint","MessageStream":"broadcast","ID":42,"Type":"SpamComplaint","TypeCode":512,"Tag":"leaders",
@@ -28,6 +30,12 @@ func TestParsePostmark(t *testing.T) {
 			"Recipient":"mia@example.org","Origin":"Recipient","SuppressSending":true,"SuppressionReason":"HardBounce"}`, HardBounce, ""},
 		{"Postmark's own suppression after a complaint", `{"RecordType":"SubscriptionChange","MessageID":"m","ChangedAt":"2026-11-25T10:53:34Z",
 			"Recipient":"mia@example.org","SuppressSending":true,"SuppressionReason":"SpamComplaint"}`, Complaint, ""},
+		{"suppressed in Postmark's pages (R72)", `{"RecordType":"SubscriptionChange","MessageID":"","ChangedAt":"2026-11-25T10:53:34Z",
+			"Recipient":"mia@example.org","Origin":"Customer","SuppressSending":true,"SuppressionReason":"ManualSuppression","Tag":"event"}`, HardBounce, "event"},
+		{"suppressed through the API", `{"RecordType":"SubscriptionChange","ChangedAt":"2026-11-25T10:53:34Z","Recipient":"mia@example.org","Origin":"Admin",
+			"SuppressSending":true,"SuppressionReason":"ManualSuppression"}`, HardBounce, ""},
+		{"a manual suppression from nobody said", `{"RecordType":"SubscriptionChange","ChangedAt":"2026-11-25T10:53:34Z","Recipient":"mia@example.org",
+			"SuppressSending":true,"SuppressionReason":"ManualSuppression"}`, HardBounce, ""},
 		{"sending again", `{"RecordType":"SubscriptionChange","ChangedAt":"2026-11-25T10:53:34Z","Recipient":"mia@example.org","Origin":"Customer","SuppressSending":false}`, Resubscribed, ""},
 		{"a change that says neither", `{"RecordType":"SubscriptionChange","ChangedAt":"2026-11-25T10:53:34Z","Recipient":"mia@example.org"}`, "", ""},
 		{"a delivery", `{"RecordType":"Delivery","MessageID":"m","Recipient":"mia@example.org","DeliveredAt":"2026-11-25T10:53:34Z"}`, "", ""},
@@ -53,7 +61,10 @@ func TestParsePostmark(t *testing.T) {
 	}
 }
 
-// The same record sent again has the same key; another record has another.
+// The same record sent again has the same key; another record has
+// another, even two changes made in Postmark's pages in the same instant,
+// which have no id or message (they differ only by address, which the key
+// holds hashed).
 func TestPostmarkKeys(t *testing.T) {
 	one := `{"RecordType":"Bounce","ID":1,"Type":"HardBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`
 	a, _ := ParsePostmark([]byte(one))
@@ -61,6 +72,12 @@ func TestPostmarkKeys(t *testing.T) {
 	c, _ := ParsePostmark([]byte(strings.Replace(one, `"ID":1`, `"ID":2`, 1)))
 	if a.Key != b.Key || a.Key == c.Key {
 		t.Fatalf("keys %q %q %q", a.Key, b.Key, c.Key)
+	}
+	page := `{"RecordType":"SubscriptionChange","ChangedAt":"2026-11-25T10:53:34Z","Recipient":"mia@example.org","Origin":"Customer","SuppressSending":false}`
+	d, _ := ParsePostmark([]byte(page))
+	e, _ := ParsePostmark([]byte(strings.Replace(page, "mia@", "bo@", 1)))
+	if d.Key == e.Key || strings.Contains(d.Key, "mia") {
+		t.Fatalf("keys %q %q", d.Key, e.Key)
 	}
 }
 
