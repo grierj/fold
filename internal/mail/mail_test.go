@@ -17,7 +17,8 @@ func TestHeadersCannotBeInjected(t *testing.T) {
 	if oneLine("a\r\nb") != "a  b" {
 		t.Fatal("oneLine")
 	}
-	for _, bad := range []string{"", "a@b", "a@b.org, c@d.org", "Pat <a@b.org>", "a@b.org\r\nBcc: x@y.org"} {
+	for _, bad := range []string{"", "a@b", "a@b.org, c@d.org", "Pat <a@b.org>", "a@b.org\r\nBcc: x@y.org",
+		"erased-abc@erased.invalid", "pat@Example.INVALID"} { // an erased person's placeholder, and its domain
 		if ValidAddress(bad) {
 			t.Errorf("ValidAddress(%q)", bad)
 		}

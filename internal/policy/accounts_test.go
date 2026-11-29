@@ -105,3 +105,53 @@ func TestAdmins(t *testing.T) {
 		}
 	}
 }
+
+func TestErase(t *testing.T) {
+	ready := Erasure{Fresh: true, Account: true, OtherAdmins: 1}
+	with := func(f func(*Erasure)) Erasure { e := ready; f(&e); return e }
+	self := with(func(e *Erasure) { e.Self = true })
+	for _, c := range []struct {
+		name   string
+		p      *Person
+		target int64
+		e      Erasure
+		want   bool
+	}{
+		{"a member deletes their own account", adult, adult.ID, self, true},
+		{"only their own", adult, adult2.ID, self, false},
+		{"not without a fresh sign-in", adult, adult.ID, with(func(e *Erasure) { e.Self, e.Fresh = true, false }), false},
+		{"not while they alone lead a group", adult, adult.ID, with(func(e *Erasure) { e.Self, e.SoleLed = true, 1 }), false},
+		{"an admin, while another admin is left", admin, admin.ID, with(func(e *Erasure) { e.Self, e.Admin = true, true }), true},
+		{"never the last admin", admin, admin.ID, with(func(e *Erasure) { e.Self, e.Admin, e.OtherAdmins = true, true, 0 }), false},
+		{"a turned-off account can't delete itself", &Person{ID: adult.ID, Inactive: true}, adult.ID, self, false},
+		{"a guest has no profile to do it from", nil, adult.ID, self, false},
+		{"an admin deletes a member", admin, adult.ID, ready, true},
+		{"or a guest, or a turned-off account", admin, 77, ready, true},
+		{"not without a fresh code", admin, adult.ID, with(func(e *Erasure) { e.Fresh = false }), false},
+		{"not their own account from someone else's page", admin, admin.ID, ready, false},
+		{"not a sole leader", admin, adult.ID, with(func(e *Erasure) { e.SoleLed = 2 }), false},
+		{"not the last admin", admin, 6, with(func(e *Erasure) { e.Admin, e.OtherAdmins = true, 0 }), false},
+		{"another admin, while one is left", admin, 6, with(func(e *Erasure) { e.Admin = true }), true},
+		{"not a waiting request or a tombstone", admin, adult.ID, with(func(e *Erasure) { e.Account = false }), false},
+		{"a member can't delete someone else", adult, adult2.ID, ready, false},
+		{"nor can nobody", nil, adult.ID, ready, false},
+	} {
+		if got := CanErase(c.p, c.target, c.e); got != c.want {
+			t.Errorf("CanErase: %s: %v", c.name, got)
+		}
+	}
+	for _, c := range []struct {
+		typed, name string
+		want        bool
+	}{
+		{"Sam Member", "Sam Member", true},
+		{"  sam   member ", "Sam Member", true},
+		{"Sam", "Sam Member", false},
+		{"", "", false},
+		{"a former member", "", false},
+	} {
+		if got := NameConfirms(c.typed, c.name); got != c.want {
+			t.Errorf("NameConfirms(%q, %q) = %v", c.typed, c.name, got)
+		}
+	}
+}
