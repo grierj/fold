@@ -131,7 +131,7 @@ func TestErase(t *testing.T) {
 		{"not their own account from someone else's page", admin, admin.ID, ready, false},
 		{"not a sole leader", admin, adult.ID, with(func(e *Erasure) { e.SoleLed = 2 }), false},
 		{"not the last admin", admin, 6, with(func(e *Erasure) { e.Admin, e.OtherAdmins = true, 0 }), false},
-		{"another admin, while one is left", admin, 6, with(func(e *Erasure) { e.Admin = true }), true},
+		{"nor another admin, who is removed as one first", admin, 6, with(func(e *Erasure) { e.Admin = true }), false},
 		{"not a waiting request or a tombstone", admin, adult.ID, with(func(e *Erasure) { e.Account = false }), false},
 		{"a member can't delete someone else", adult, adult2.ID, ready, false},
 		{"nor can nobody", nil, adult.ID, ready, false},

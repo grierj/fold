@@ -168,8 +168,8 @@ func TestInventoryIsComplete(t *testing.T) {
 	}
 }
 
-// loaded is a church where Sam, an admin and a group's co-leader, has a
-// row of every kind, ready for Pat to erase him.
+// loaded is a church where Sam, once an admin and now a group's co-leader,
+// has a row of every kind, ready for Pat to erase him.
 type loaded struct {
 	env                     *testenv.Env
 	pat, sam, wendy         int64
@@ -199,7 +199,7 @@ func load(t *testing.T) loaded {
 			VALUES (?, ?, ?, 'active', ?, 'America/Boise', 1, ?, ?, ?)`, uid, name, email, admin, []byte(uid), now, now)
 	}
 	l.pat = person("p"+strings.Repeat("a", 25), "Pat Admin", "pat@example.org", 1)
-	l.sam = person(l.samUID, samName, samEmail, 1)
+	l.sam = person(l.samUID, samName, samEmail, 0)
 	l.wendy = person("w"+strings.Repeat("a", 25), "Wendy Waiting", "wendy@example.org", 0)
 	exec(`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at, code_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		Hash(l.patToken), l.pat, now, now, now+3600, now)

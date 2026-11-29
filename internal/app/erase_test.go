@@ -261,3 +261,37 @@ func TestRestoreErasesThemAgain(t *testing.T) {
 		t.Fatalf("the chain: %v %+v", err, rep)
 	}
 }
+
+// An admin deletes their own account with their code given just now, and
+// every other admin is told; another admin's page offers no delete until
+// they are removed as an admin, which tells them (R77).
+func TestAnAdminDeletesTheirOwnAccount(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.member("Mia Member", "mia@example.org")
+	mia := personUID(s, "mia@example.org")
+	pat.post("/admin/people/"+mia, "/admin/people/"+mia+"/admin/make", nil)
+	if r := pat.get("/admin/people/" + mia); strings.Contains(r.body, `id="erase"`) || !strings.Contains(r.body, "Remove them as one first") {
+		t.Fatal("an admin was offered to delete another admin")
+	}
+	if r := pat.post("/admin/people/"+mia, "/admin/people/"+mia+"/delete", nil); r.status != http.StatusUnprocessableEntity || s.erased(mia) {
+		t.Fatalf("an admin deleted another: %d", r.status)
+	}
+	b := s.sessionFor("mia@example.org")
+	b.setUpSecondFactor("mia@example.org")
+	s.Clock.Advance(11 * time.Minute)
+	if r := b.get("/profile/delete"); !strings.Contains(r.body, "enter the code from your authenticator app first") {
+		t.Fatal("a stale code was offered the form")
+	}
+	if r := b.post("/profile/delete", "/profile/delete", url.Values{"name": {"Mia Member"}}); !strings.HasPrefix(r.header.Get("Location"), "/second-factor?next=") || s.erased(mia) {
+		t.Fatalf("a stale code: %d %s", r.status, r.header.Get("Location"))
+	}
+	b.giveCode("mia@example.org")
+	if r := b.post("/profile/delete", "/profile/delete", url.Values{"name": {"Mia Member"}}); r.status != http.StatusOK || !s.erased(mia) {
+		t.Fatalf("delete: %d", r.status)
+	}
+	s.work()
+	if r := pat.get("/notices"); !strings.Contains(r.body, "An administrator deleted their own account") {
+		t.Error("Pat was not told")
+	}
+}

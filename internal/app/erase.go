@@ -107,6 +107,8 @@ func (a *App) eraseRole(r *http.Request, f pageFacts, p people.Person, soleLeade
 	const label = "Delete this person"
 	text := "Deleting them erases their name, email, groups, RSVPs, attendance and sign-ins from the site, and can't be undone."
 	switch {
+	case p.IsAdmin:
+		return eraseRole{Text: "They're an administrator. Remove them as one first, which tells them; then they can be deleted."}
 	case soleLeader:
 		return eraseRole{Text: "They're the only leader of a group, so they can't be deleted yet. Choose who leads it next as you turn their account off, or make someone else a leader on the group's members page."}
 	case !policy.FreshCode(f.session.CodeAt, a.clock.Now()):

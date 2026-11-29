@@ -60,6 +60,8 @@ type Erasure struct {
 // CanErase: a member deletes their own account, and an admin deletes a
 // member's or a guest's, each just after proving it is them (Fresh). Never
 // the last admin, and never while a group has nobody else to lead it.
+// Another admin is removed as one first, which tells them (R77), so no
+// admin can make another vanish unheard.
 func CanErase(p *Person, targetID int64, e Erasure) bool {
 	if !e.Account || !e.Fresh || e.SoleLed > 0 || (e.Admin && e.OtherAdmins == 0) {
 		return false
@@ -67,7 +69,7 @@ func CanErase(p *Person, targetID int64, e Erasure) bool {
 	if e.Self {
 		return p != nil && !p.Inactive && p.ID == targetID
 	}
-	return IsAdmin(p) && p.ID != targetID
+	return IsAdmin(p) && p.ID != targetID && !e.Admin
 }
 
 // NameConfirms: deleting your own account is confirmed by typing your name
