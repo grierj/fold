@@ -39,6 +39,7 @@ type control struct {
 	reader *db.Reader
 	app    *app.App
 	log    *slog.Logger
+	unlock func(personUID string) // lifts an account's code lock, in the server's memory (R88)
 }
 
 func (c *control) listen() (net.Listener, error) {
@@ -101,14 +102,18 @@ func (c *control) serve(ln net.Listener) {
 		reply(w, struct{}{}, err)
 	})
 	// As change-email: the address in the body, and the same answer
-	// whether or not anyone has a second factor under it (R84).
+	// whether or not anyone has an authenticator app under it (R84).
 	mux.HandleFunc("POST /reset-second-factor", func(w http.ResponseWriter, r *http.Request) {
 		var in ClearBounce
 		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
 			reply(w, nil, errors.New("the request could not be read"))
 			return
 		}
-		err := c.exec.Run(r.Context(), write.System(), accounts.ServerResetSecondFactor{Email: in.Email})
+		cmd := &accounts.ServerResetSecondFactor{Email: in.Email}
+		err := c.exec.Run(r.Context(), write.System(), cmd)
+		if err == nil && cmd.UID != "" {
+			c.unlock(cmd.UID)
+		}
 		reply(w, struct{}{}, err)
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}

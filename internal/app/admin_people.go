@@ -181,7 +181,7 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 		"made-admin":                       "Saved. They're an administrator now, and every administrator has been told.",
 		"removed-admin":                    "Saved. They're no longer an administrator, and every administrator has been told.",
 		"email-started":                    "Sent. Nothing changes until they open the link we emailed to the new address. Every administrator has been told.",
-		"second-factor-reset":              "Reset. They've been signed out everywhere and set it up again the next time they open an admin page. They and every administrator have been told.",
+		"second-factor-reset":              "Reset. They've been signed out everywhere and set up their authenticator app again the next time they open an admin page. They and every administrator have been told.",
 	}[r.URL.Query().Get("done")]}
 	a.render(w, r, status, "admin_person", "", f.page)
 }

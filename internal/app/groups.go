@@ -83,7 +83,7 @@ func (a *App) loadGroup(w http.ResponseWriter, r *http.Request, extra func(q *sq
 		return f, false
 	}
 	if !visible {
-		a.notFound(w, r)
+		a.hidden(w, r, f.pageFacts)
 		return f, false
 	}
 	return f, true

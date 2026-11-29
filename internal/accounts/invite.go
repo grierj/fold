@@ -339,7 +339,7 @@ func (c *RedeemInvitation) Apply(tx *write.Tx) error {
 	if err := decide(tx, i.ID, "accepted"); err != nil {
 		return err
 	}
-	c.SessionToken, err = startSession(tx, p.ID)
+	c.SessionToken, err = startSession(tx, p.ID, nil)
 	return err
 }
 

@@ -251,8 +251,12 @@ func (restored) Action() string { return "backup.restored" }
 
 func (c restored) Apply(tx *write.Tx) error {
 	now := tx.Now.Unix()
-	// Sessions and links from the backup's day must not come back to life.
+	// Sessions, links and browsers remembered for the authenticator app's
+	// code (R89) from the backup's day must not come back to life.
 	if _, err := tx.Exec(`UPDATE sessions SET ended_at = ? WHERE ended_at IS NULL`, now); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM remembered_browsers`); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE links SET cancelled_at = ? WHERE used_at IS NULL AND cancelled_at IS NULL`, now); err != nil {

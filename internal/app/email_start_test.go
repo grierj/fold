@@ -19,8 +19,9 @@ import (
 func TestAdminStartsAnEmailChange(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
-	ann := s.member("Ann Admin", "ann@example.org")
+	s.member("Ann Admin", "ann@example.org")
 	pat.post("/admin/people/"+personUID(s, "ann@example.org"), "/admin/people/"+personUID(s, "ann@example.org")+"/admin/make", nil)
+	ann := s.sessionFor("ann@example.org")
 	ann.setUpSecondFactor("ann@example.org")
 	mia := s.member("Mia Member", "mia@example.org")
 	miaUID, patUID := personUID(s, "mia@example.org"), personUID(s, "pat@cloverdale.example")
@@ -172,9 +173,10 @@ func TestAdminsEmailIsNotStartedByAnotherAdmin(t *testing.T) {
 func TestEmailChangeStartedIsAlwaysEmailed(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
-	ann := s.member("Ann Admin", "ann@example.org")
+	s.member("Ann Admin", "ann@example.org")
 	annUID := personUID(s, "ann@example.org")
 	pat.post("/admin/people/"+annUID, "/admin/people/"+annUID+"/admin/make", nil)
+	ann := s.sessionFor("ann@example.org")
 	for _, b := range []*browser{pat, ann} {
 		b.post("/email", "/email", url.Values{"set": {"admin.off"}})
 		b.post("/email", "/email", url.Values{"set": {"all.off"}})

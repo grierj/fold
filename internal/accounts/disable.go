@@ -87,6 +87,7 @@ func (c Disable) Apply(tx *write.Tx) error {
 		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
 		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND used_at IS NULL AND cancelled_at IS NULL`,
 		`DELETE FROM unsubscribes WHERE person_id = ?2`,
+		`DELETE FROM remembered_browsers WHERE person_id = ?2`,
 	} {
 		if _, err := tx.Exec(q, now, target.ID); err != nil {
 			return err

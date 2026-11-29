@@ -12,7 +12,7 @@
 //	                        start a change of email for someone whose old
 //	                        inbox is gone, admins included (R86)
 //	fold reset-second-factor EMAIL
-//	                        reset an admin's second factor when no other
+//	                        reset an admin's authenticator app when no other
 //	                        admin can (R84)
 //	fold verify             check the audit log's chain
 //	fold healthcheck        exit 0 if the site answers (for Docker)
@@ -206,8 +206,8 @@ func changeEmail(args []string) error {
 	return nil
 }
 
-// resetSecondFactor asks the running server to reset an admin's second
-// factor (R84). Like changeEmail it never prints the address, and it says
+// resetSecondFactor asks the running server to reset an admin's
+// authenticator app (R84). Like changeEmail it never prints the address, and it says
 // the same whether or not anyone has one under it.
 func resetSecondFactor(args []string) error {
 	var addr string
@@ -224,7 +224,7 @@ func resetSecondFactor(args []string) error {
 	return nil
 }
 
-const resetSecondFactorMessage = "If that address has a second factor set up, it was reset: its authenticator app's codes and recovery codes no longer work,\n" +
+const resetSecondFactorMessage = "If that address has an authenticator app set up, it was reset: its codes and recovery codes no longer work,\n" +
 	"they were signed out everywhere, and they and every administrator have been told. They set it up again the next time they open an admin page.\n"
 
 const changeEmailMessage = "If an active account has the first address, a link to confirm the new one is on its way there, and every administrator has been told.\n" +

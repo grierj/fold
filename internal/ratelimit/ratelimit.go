@@ -189,3 +189,10 @@ func (l *Lockout) Locked(key string) (bool, time.Time) {
 	}
 	return false, time.Time{}
 }
+
+// Clear forgets key's tries and lifts its lock.
+func (l *Lockout) Clear(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.seen, key)
+}

@@ -34,9 +34,11 @@ func (c RequestSignIn) Apply(tx *write.Tx) error {
 	return err
 }
 
-// UseSignInLink is the sign-in page's button.
+// UseSignInLink is the sign-in page's button. Remember is the hash of the
+// browser's remembered-browser cookie, if it has one (R89).
 type UseSignInLink struct {
 	Token        string
+	Remember     []byte
 	SessionToken string // set on success
 }
 
@@ -64,7 +66,7 @@ func (c *UseSignInLink) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(p.UID)
-	c.SessionToken, err = startSession(tx, p.ID)
+	c.SessionToken, err = startSession(tx, p.ID, c.Remember)
 	return err
 }
 
@@ -89,7 +91,7 @@ func (RenewSession) Apply(tx *write.Tx) error {
 }
 
 // SignOut ends every session of the account, so a copied cookie dies too
-// (Fold M7.2).
+// (Fold M7.2), and forgets every browser remembered for its code (R89).
 type SignOut struct{}
 
 func (SignOut) Action() string { return "session.end_all" }
@@ -97,6 +99,9 @@ func (SignOut) Action() string { return "session.end_all" }
 func (SignOut) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`UPDATE sessions SET ended_at = ? WHERE person_id = ? AND ended_at IS NULL`,
 		tx.Now.Unix(), tx.Actor.Person.ID); err != nil {
+		return err
+	}
+	if err := forgetBrowsers(tx, tx.Actor.Person.ID); err != nil {
 		return err
 	}
 	tx.Subject(tx.Actor.Person.UID)

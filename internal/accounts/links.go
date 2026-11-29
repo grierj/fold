@@ -163,9 +163,20 @@ func useLink(tx *write.Tx, id int64) error {
 }
 
 // startSession creates a session and returns its token, for the cookie.
-func startSession(tx *write.Tx, personID int64) (string, error) {
+// remember is the hash of the browser's remembered-browser cookie, if any:
+// one of this person's still in date marks the session as signed in by a
+// browser where the code was given (R89).
+func startSession(tx *write.Tx, personID int64, remember []byte) (string, error) {
+	var rid sql.NullInt64
+	if remember != nil {
+		err := tx.QueryRow(`SELECT id FROM remembered_browsers WHERE token_hash = ? AND person_id = ? AND expires_at > ?`,
+			remember, personID, tx.Now.Unix()).Scan(&rid)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return "", err
+		}
+	}
 	token := NewToken()
-	_, err := tx.Exec(`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
-		Hash(token), personID, tx.Now.Unix(), tx.Now.Unix(), tx.Now.Add(SessionLife).Unix())
+	_, err := tx.Exec(`INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at, remembered_id) VALUES (?, ?, ?, ?, ?, ?)`,
+		Hash(token), personID, tx.Now.Unix(), tx.Now.Unix(), tx.Now.Add(SessionLife).Unix(), rid)
 	return token, err
 }

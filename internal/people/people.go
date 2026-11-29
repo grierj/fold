@@ -81,38 +81,41 @@ func notFound(err error) error {
 
 // Session is a signed-in visit: the person and the session row. Its
 // person is an admin (IsAdmin) only once the second factor's code is given
-// in this session (policy.AdminPowers); Admin is the role itself, for
-// sending an admin to give it.
+// in this session, or in the remembered browser that signed it in
+// (policy.AdminPowers); Admin is the role itself, for sending an admin to
+// give it.
 type Session struct {
-	ID        int64
-	Person    Person
-	Admin     bool
-	Live      bool      // the person has a second factor set up
-	CodeAt    time.Time // when its code was last given here; zero if not since it was set up
-	RenewedAt time.Time
-	ExpiresAt time.Time
+	ID         int64
+	Person     Person
+	Admin      bool
+	Live       bool      // the person has a second factor set up
+	CodeAt     time.Time // when its code was last given here; zero if not since it was set up
+	Remembered bool      // signed in by a browser where the code was given within 30 days (R89)
+	RenewedAt  time.Time
+	ExpiresAt  time.Time
 }
 
 // SecondFactor is the session in policy's terms.
 func (s Session) SecondFactor() policy.SecondFactor {
-	return policy.SecondFactor{Admin: s.Admin, Live: s.Live, Given: !s.CodeAt.IsZero()}
+	return policy.SecondFactor{Admin: s.Admin, Live: s.Live, Given: !s.CodeAt.IsZero() || s.Remembered}
 }
 
 // BySession loads the person behind a live session. An ended or expired
 // session, or a person who is neither active nor a guest, is ErrNotFound.
-// A code given before the second factor went live counts for nothing, so
-// one set up again needs its code in every session.
+// A code given, or a browser remembered, before the second factor went
+// live counts for nothing, so one set up again needs its code everywhere.
 func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Time) (Session, error) {
 	row := q.QueryRowContext(ctx, `SELECT s.id, s.renewed_at, s.expires_at, f.live_at IS NOT NULL,
-		CASE WHEN s.code_at >= f.live_at THEN s.code_at END, `+columns+`
+		CASE WHEN s.code_at >= f.live_at THEN s.code_at END, rb.id IS NOT NULL, `+columns+`
 		FROM sessions s JOIN people p ON p.id = s.person_id
 		LEFT JOIN second_factors f ON f.person_id = p.id AND f.live_at IS NOT NULL
-		WHERE s.token_hash = ? AND s.ended_at IS NULL AND s.expires_at > ? AND p.status IN ('active', 'guest')`,
+		LEFT JOIN remembered_browsers rb ON rb.id = s.remembered_id AND rb.person_id = p.id AND rb.expires_at > ?2 AND rb.created_at >= f.live_at
+		WHERE s.token_hash = ?1 AND s.ended_at IS NULL AND s.expires_at > ?2 AND p.status IN ('active', 'guest')`,
 		tokenHash, now.Unix())
 	var s Session
 	var renewed, expires int64
 	var codeAt sql.NullInt64
-	err := row.Scan(&s.ID, &renewed, &expires, &s.Live, &codeAt, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
+	err := row.Scan(&s.ID, &renewed, &expires, &s.Live, &codeAt, &s.Remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
 		&s.Person.Status, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint)
 	if err != nil {
 		return Session{}, notFound(err)

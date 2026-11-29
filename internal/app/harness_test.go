@@ -196,6 +196,10 @@ func (s *site) finishSetup() *browser {
 		s.t.Fatalf("finish: %d %s", r.status, r.body)
 	}
 	b.setUpSecondFactor("pat@cloverdale.example")
+	// Setting it up tells every admin (R87), Pat himself here: that email
+	// goes, and its notice is read, so a test starts with an empty bell.
+	s.work()
+	b.post("/notices", "/notices/read", nil)
 	return b
 }
 

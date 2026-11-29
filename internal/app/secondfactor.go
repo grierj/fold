@@ -67,10 +67,38 @@ func localNext(s string) string {
 		return home
 	}
 	out := u.String()
-	if !strings.HasPrefix(out, "/") || strings.HasPrefix(out, "//") {
+	// These pages themselves would send the admin round in a circle.
+	if !strings.HasPrefix(out, "/") || strings.HasPrefix(out, "//") || u.Path == "/second-factor" || strings.HasPrefix(u.Path, "/second-factor/") {
 		return home
 	}
 	return out
+}
+
+// ClearCodeLock lifts an account's code lock: a reset does (R88).
+func (a *App) ClearCodeLock(personUID string) { a.limits.codeTries.Clear(personUID) }
+
+// remembered is the hash of the browser's remembered-browser cookie (R89),
+// or nil.
+func (a *App) remembered(r *http.Request) []byte {
+	if t := a.cookie(r, "remember"); accounts.ValidTokenShape(t) {
+		return accounts.Hash(t)
+	}
+	return nil
+}
+
+// remember keeps the browser where the code was just given (R89).
+func (a *App) remember(w http.ResponseWriter, token string) {
+	a.setCookie(w, "remember", token, accounts.RememberFor)
+}
+
+// hidden answers a page the viewer may not see. An admin who has not given
+// the code yet, opening it from a notice or an email, may be able to once
+// they do, so they are asked for it first, whether the page exists or not.
+func (a *App) hidden(w http.ResponseWriter, r *http.Request, f pageFacts) {
+	if r.Method == http.MethodGet && f.session != nil && a.askSecondFactor(w, r, *f.session) {
+		return
+	}
+	a.notFound(w, r)
 }
 
 // needFreshCode is for a POST whose admin must have given the code within
@@ -183,16 +211,24 @@ func (a *App) postCode(w http.ResponseWriter, r *http.Request) {
 		a.showCode(w, r, f, http.StatusTooManyRequests, v)
 		return
 	}
-	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), &accounts.GiveCode{Code: raw})
+	c := &accounts.GiveCode{Code: raw, Replaces: a.remembered(r)}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	switch {
 	case errors.Is(err, accounts.ErrWrongCode):
 		v := a.codeView(f, next, recovery, "That code didn't work. Check it's the newest one your authenticator app shows for this site, and try again.")
 		if recovery {
 			v.Code.Error = "That recovery code didn't work. Check it against the list you saved; each one works once."
 		}
+		// This try let through, a lock now is one it set.
 		if locked, until := a.limits.codeTries.Locked(who); locked {
 			a.log.Warn("second factor: code entry locked for an account after codes that didn't work")
 			v.Code.Error, v.Locked = "", lockedText(until, a.clock.Now(), viewerZone(f))
+			if until.Sub(a.clock.Now()) > codeTries[0].Per {
+				// Locked for the day: every admin is told (R88).
+				if err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), accounts.NoteCodeLock{}); err != nil {
+					a.log.Error("second factor: telling the admins of a day's lock", "err", err)
+				}
+			}
 		}
 		a.showCode(w, r, f, http.StatusUnprocessableEntity, v)
 		return
@@ -207,6 +243,7 @@ func (a *App) postCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.limits.codeTries.Refund(who)
+	a.remember(w, c.Remember)
 	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
@@ -321,7 +358,7 @@ func (a *App) postConfirmSecondFactor(w http.ResponseWriter, r *http.Request) {
 		a.showSetup(w, r, f, sv, next, http.StatusUnprocessableEntity, "", "Enter the 6-digit code the app shows.")
 		return
 	}
-	c := &accounts.ConfirmSecondFactor{Code: raw}
+	c := &accounts.ConfirmSecondFactor{Code: raw, Replaces: a.remembered(r)}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	if errors.Is(err, accounts.ErrWrongCode) {
 		a.showSetup(w, r, f, sv, next, http.StatusUnprocessableEntity, "",
@@ -331,6 +368,7 @@ func (a *App) postConfirmSecondFactor(w http.ResponseWriter, r *http.Request) {
 	if !a.setupDone(w, r, err, next) {
 		return
 	}
+	a.remember(w, c.Remember)
 	a.showRecoveryCodes(w, r, c.Codes, true, next)
 }
 
@@ -344,7 +382,7 @@ func (a *App) showRecoveryCodes(w http.ResponseWriter, r *http.Request, codes []
 	}{setUp, codes, next, Button{Kind: "secondary", Label: "Print them", Type: "button", ID: "print"}})
 }
 
-// manageView is an admin's own second-factor page.
+// manageView is an admin's own authenticator app page.
 type manageView struct {
 	Since  string
 	Left   int
@@ -382,7 +420,7 @@ func (a *App) postNewRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.limits.codeSetup.Allow(f.session.Person.UID) {
-		a.renderPlain(w, r, http.StatusTooManyRequests, "problem", problem{Title: "That could not be done yet", Text: tooMany, Next: "Back to your second factor", NextHref: back})
+		a.renderPlain(w, r, http.StatusTooManyRequests, "problem", problem{Title: "That could not be done yet", Text: tooMany, Next: "Back to your authenticator app", NextHref: back})
 		return
 	}
 	c := &accounts.NewRecoveryCodes{}
@@ -401,7 +439,7 @@ func (a *App) postNewRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// secondFactorRole is the person page's Second factor section, for an
+// secondFactorRole is the person page's Authenticator app section, for an
 // admin looking at another admin (R84).
 type secondFactorRole struct {
 	Text  string
@@ -416,13 +454,13 @@ func (a *App) secondFactorRole(r *http.Request, f pageFacts, p people.Person, li
 	if !live {
 		return &secondFactorRole{Text: "They haven't set up their authenticator app yet. They're asked to the first time they open an admin page."}
 	}
-	const label = "Reset their second factor"
-	s := &secondFactorRole{Text: "They open the admin pages with a code from an authenticator app. If they lose their phone and their recovery codes, reset it, and they set it up again."}
+	const label = "Reset their authenticator app"
+	s := &secondFactorRole{Text: "They open the admin pages with a code from their authenticator app. If they lose their phone and their recovery codes, reset it, and they set it up again."}
 	if !policy.FreshCode(f.session.CodeAt, a.clock.Now()) {
 		s.Ask = &LinkButton{Kind: "danger-outline", Label: label, Href: "/second-factor?next=" + url.QueryEscape("/admin/people/"+p.UID+"#second-factor")}
 		return s
 	}
-	s.Reset = &Dialog{ID: "second-factor-reset", OpenLabel: label, OpenKind: "danger-outline", Title: "Reset " + p.Name + "'s second factor?",
+	s.Reset = &Dialog{ID: "second-factor-reset", OpenLabel: label, OpenKind: "danger-outline", Title: "Reset " + p.Name + "'s authenticator app?",
 		Text:        "Check who's asking first. The codes from their authenticator app and their recovery codes stop working, and they're signed out everywhere. They set it up again the next time they open an admin page. They and every administrator are told.",
 		CancelLabel: "Keep it", ConfirmLabel: label, ConfirmKind: "danger", Action: "/admin/people/" + p.UID + "/second-factor/reset", CSRF: a.csrfToken(r)}
 	return s
@@ -443,6 +481,8 @@ func (a *App) postResetSecondFactor(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, write.ErrStaleCode):
 		a.askAgain(w, r, back+"#second-factor")
+	case errors.Is(err, accounts.ErrNothingToReset):
+		a.showAdminPerson(w, r, http.StatusUnprocessableEntity, "There was nothing to reset: they haven't set up their authenticator app.", nil)
 	case errors.Is(err, write.ErrNotAllowed):
 		a.showAdminPerson(w, r, http.StatusUnprocessableEntity, "That could not be done. The page shows how things stand now.", nil)
 	case errors.Is(err, write.ErrSignedOut):
@@ -450,6 +490,7 @@ func (a *App) postResetSecondFactor(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, r, err)
 	default:
+		a.ClearCodeLock(uid) // a reset lifts the lock (R88)
 		http.Redirect(w, r, back+"?done=second-factor-reset", http.StatusSeeOther)
 	}
 }

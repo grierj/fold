@@ -23,3 +23,19 @@ CREATE TABLE second_factors (
 -- second factor live by then (people.BySession), so one set up again later
 -- needs the code again in every session.
 ALTER TABLE sessions ADD COLUMN code_at INTEGER;
+
+-- A browser where an admin gave the code is remembered for 30 days (R89):
+-- a session it signs in counts as having given the code (remembered_id).
+-- Only the token's hash is kept. A reset, removing the admin, disabling
+-- the account, signing out and a restore delete the rows, and a row from
+-- before the second factor went live counts for nothing.
+CREATE TABLE remembered_browsers (
+  id         INTEGER PRIMARY KEY,
+  person_id  INTEGER NOT NULL REFERENCES people(id),
+  token_hash BLOB    NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX remembered_browsers_person ON remembered_browsers(person_id);
+
+ALTER TABLE sessions ADD COLUMN remembered_id INTEGER;

@@ -21,16 +21,17 @@ import (
 	"fold/internal/write"
 )
 
-// admin makes a member an admin, as pat, and returns their browser, which
-// has no second factor yet.
+// admin makes a member an admin, as pat, and returns a browser they signed
+// in afresh, which has no authenticator app yet: being made one ends every
+// session they had.
 func (s *site) admin(pat *browser, name, email string) *browser {
 	s.t.Helper()
-	b := s.member(name, email)
+	s.member(name, email)
 	uid := personUID(s, email)
 	if r := pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/admin/make", nil); r.status != http.StatusSeeOther {
 		s.t.Fatalf("make %s an admin: %d", email, r.status)
 	}
-	return b
+	return s.sessionFor(email)
 }
 
 // wrongCode is six digits that are no code of the secret's near now.
@@ -398,24 +399,24 @@ func TestResetTellsEveryoneAndEndsSessions(t *testing.T) {
 		b.post("/email", "/email", url.Values{"set": {"all.off"}})
 	}
 
-	if r := pat.get("/admin/people/" + personUID(s, "mia@example.org")); strings.Contains(r.body, "Reset their second factor") {
+	if r := pat.get("/admin/people/" + personUID(s, "mia@example.org")); strings.Contains(r.body, "Reset their authenticator app") {
 		t.Fatal("offered for a member")
 	}
-	if r := pat.get("/admin/people/" + patUID); strings.Contains(r.body, "Reset their second factor") {
+	if r := pat.get("/admin/people/" + patUID); strings.Contains(r.body, "Reset their authenticator app") {
 		t.Fatal("offered for their own")
 	}
 	if r := pat.post("/admin/people/"+patUID, "/admin/people/"+patUID+"/second-factor/reset", nil); r.status != http.StatusUnprocessableEntity {
 		t.Fatalf("resetting their own: %d", r.status)
 	}
 	page := pat.get("/admin/people/" + annUID)
-	if !strings.Contains(page.body, "Reset Ann Admin&#39;s second factor?") || !strings.Contains(page.body, `action="/admin/people/`+annUID+`/second-factor/reset"`) {
+	if !strings.Contains(page.body, "Reset Ann Admin&#39;s authenticator app?") || !strings.Contains(page.body, `action="/admin/people/`+annUID+`/second-factor/reset"`) {
 		t.Fatal("no reset dialog")
 	}
 	r := pat.post("/admin/people/"+annUID, "/admin/people/"+annUID+"/second-factor/reset", nil)
 	if r.status != http.StatusSeeOther || r.header.Get("Location") != "/admin/people/"+annUID+"?done=second-factor-reset" {
 		t.Fatalf("reset: %d %s", r.status, r.header.Get("Location"))
 	}
-	if r := pat.get(r.header.Get("Location")); !strings.Contains(r.body, "Reset. They&#39;ve been signed out everywhere") || strings.Contains(r.body, "Reset Ann Admin&#39;s second factor?") {
+	if r := pat.get(r.header.Get("Location")); !strings.Contains(r.body, "Reset. They&#39;ve been signed out everywhere") || strings.Contains(r.body, "Reset Ann Admin&#39;s authenticator app?") {
 		t.Fatal("the page after")
 	}
 	for _, b := range []*browser{ann, other} {
@@ -430,14 +431,14 @@ func TestResetTellsEveryoneAndEndsSessions(t *testing.T) {
 		t.Fatal("someone else was signed out")
 	}
 	s.work()
-	if s.mailsTo("ann@example.org", "Your second factor was reset") != 1 || s.mailsTo("pat@cloverdale.example", "An administrator's second factor was reset") != 1 {
+	if s.mailsTo("ann@example.org", "Your authenticator app was reset") != 1 || s.mailsTo("pat@cloverdale.example", "An administrator's authenticator app was reset") != 1 {
 		t.Fatal("not emailed to them and every admin, with optional email off")
 	}
-	if r := pat.get("/notices"); !strings.Contains(r.body, "You reset Ann Admin&#39;s second factor.") {
+	if r := pat.get("/notices"); !strings.Contains(r.body, "You reset Ann Admin&#39;s authenticator app.") {
 		t.Fatal("the admin who reset it isn't told at the bell")
 	}
 	ann = s.sessionFor("ann@example.org")
-	if r := ann.get("/notices"); !strings.Contains(r.body, "Pat Admin reset your second factor.") {
+	if r := ann.get("/notices"); !strings.Contains(r.body, "Pat Admin reset your authenticator app.") {
 		t.Fatal("they aren't told at the bell")
 	}
 	if r := ann.get("/admin/requests"); r.status != http.StatusSeeOther || !strings.HasPrefix(r.header.Get("Location"), "/second-factor/setup") {
@@ -451,7 +452,7 @@ func TestResetTellsEveryoneAndEndsSessions(t *testing.T) {
 	ann.setUpSecondFactor("ann@example.org")
 	s.Clock.Advance(11 * time.Minute)
 	page = pat.get("/admin/people/" + annUID)
-	if strings.Contains(page.body, "Reset Ann Admin&#39;s second factor?") || !strings.Contains(page.body, `href="/second-factor?next=%2Fadmin%2Fpeople%2F`+annUID+`%23second-factor"`) {
+	if strings.Contains(page.body, "Reset Ann Admin&#39;s authenticator app?") || !strings.Contains(page.body, `href="/second-factor?next=%2Fadmin%2Fpeople%2F`+annUID+`%23second-factor"`) {
 		t.Fatal("offered without a fresh code")
 	}
 	r = pat.post("/admin/people/"+annUID, "/admin/people/"+annUID+"/second-factor/reset", nil)
@@ -460,9 +461,10 @@ func TestResetTellsEveryoneAndEndsSessions(t *testing.T) {
 	}
 }
 
-// R73: a code given for one second factor counts for nothing once it is
-// gone. Removed and made an admin again, Ann sets it up in a new browser;
-// her old browser, which gave the old one's code, is asked again.
+// R73: a code given for one authenticator app counts for nothing once it
+// is gone, even in a session that outlived it. Being made an admin ends
+// every session, so the session here outlives it only by the role coming
+// back behind the commands' backs.
 func TestAnOldCodeDoesNotCountForANewSecondFactor(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -471,13 +473,13 @@ func TestAnOldCodeDoesNotCountForANewSecondFactor(t *testing.T) {
 	uid := personUID(s, "ann@example.org")
 	pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/admin/remove", nil)
 	s.Clock.Advance(time.Minute)
-	pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/admin/make", nil)
+	s.Writer.Exec(`UPDATE people SET is_admin = 1 WHERE uid = ?`, uid)
 	if r := old.get("/admin/people"); r.status != http.StatusSeeOther || !strings.HasPrefix(r.header.Get("Location"), "/second-factor/setup") {
-		t.Fatal("made an admin again, the old browser isn't asked to set it up")
+		t.Fatal("an admin again, the old browser isn't asked to set it up")
 	}
 	s.sessionFor("ann@example.org").setUpSecondFactor("ann@example.org")
 	if r := old.get("/admin/people"); r.status != http.StatusSeeOther || !strings.HasPrefix(r.header.Get("Location"), askCode) {
-		t.Fatalf("the old browser's code counted for the new second factor: %d %s", r.status, r.header.Get("Location"))
+		t.Fatalf("the old browser's code counted for the new authenticator app: %d %s", r.status, r.header.Get("Location"))
 	}
 }
 
@@ -588,11 +590,306 @@ func TestTheCodeGoesBackToThisSiteOnly(t *testing.T) {
 		"/%2F%2Fevil.example":       "/%2F%2Fevil.example",
 		"http:/evil.example":        "/admin/requests",
 		"/admin/people\r\nX-Evil:1": "/admin/requests",
+		"/second-factor":            "/admin/requests",
+		"/second-factor/setup?x=1":  "/admin/requests",
+		"/second-factorish":         "/second-factorish",
 	} {
 		b := s.sessionFor("pat@cloverdale.example")
 		r := b.post("/profile", "/second-factor", url.Values{"code": {s.code("pat@cloverdale.example")}, "next": {next}})
 		if r.status != http.StatusSeeOther || r.header.Get("Location") != want {
 			t.Errorf("next %q: %d %q", next, r.status, r.header.Get("Location"))
 		}
+	}
+}
+
+// signInHere signs email in by an emailed link opened in b, which keeps
+// its cookies, an hour after anything before so the form's limits allow it.
+func (b *browser) signInHere(email string) {
+	b.s.t.Helper()
+	b.s.Clock.Advance(time.Hour)
+	b.s.work()
+	b.post("/signin", "/signin", url.Values{"email": {email}})
+	b.s.work()
+	if r := b.get("/l/" + b.s.linkIn(email)); r.status != http.StatusSeeOther {
+		b.s.t.Fatalf("sign in %s: %d", email, r.status)
+	}
+}
+
+// asked reports whether b is asked for the code on an admin page.
+func (b *browser) asked() bool {
+	b.s.t.Helper()
+	r := b.get("/admin/people")
+	if r.status != http.StatusOK && !strings.HasPrefix(r.header.Get("Location"), "/second-factor") {
+		b.s.t.Fatalf("admin page: %d %s", r.status, r.header.Get("Location"))
+	}
+	return r.status != http.StatusOK
+}
+
+// Being made an admin ends every session and cancels every sign-in link
+// the person had, so setting up the authenticator app needs a fresh
+// sign-in by email: an old or copied session cannot race them to it.
+func TestBeingMadeAnAdminEndsSessionsAndLinks(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	old := s.member("Mia Member", "mia@example.org")
+	other := s.browser()
+	other.post("/signin", "/signin", url.Values{"email": {"mia@example.org"}})
+	s.work()
+	waiting := s.linkIn("mia@example.org")
+	uid := personUID(s, "mia@example.org")
+	pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/admin/make", nil)
+	if r := old.get("/second-factor/setup"); r.status != http.StatusSeeOther || r.header.Get("Location") != "/signin" {
+		t.Fatalf("an old session reached setup: %d %s", r.status, r.header.Get("Location"))
+	}
+	if r := old.post("/signin", "/second-factor/setup", nil); r.status == http.StatusSeeOther && strings.HasPrefix(r.header.Get("Location"), "/second-factor/setup") || n(s, `SELECT count(*) FROM second_factors`) != 1 {
+		t.Fatal("an old session started setup")
+	}
+	if r := s.browser().get("/l/" + waiting); !strings.Contains(r.body, deadLink) {
+		t.Fatal("a sign-in link from before still works")
+	}
+	if n := n(s, `SELECT count(*) FROM sessions WHERE person_id = (SELECT id FROM people WHERE uid = ?) AND ended_at IS NULL`, uid); n != 0 {
+		t.Fatalf("%d sessions live", n)
+	}
+	fresh := s.browser()
+	fresh.signInHere("mia@example.org")
+	if r := fresh.get("/admin/people"); r.status != http.StatusSeeOther || !strings.HasPrefix(r.header.Get("Location"), "/second-factor/setup") {
+		t.Fatal("signed in afresh, the new admin isn't sent to set it up")
+	}
+	fresh.setUpSecondFactor("mia@example.org")
+}
+
+// R87: setting up the authenticator app tells every admin, by bell and
+// always by email, the person themselves included.
+func TestSettingUpTellsEveryAdmin(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	pat.post("/email", "/email", url.Values{"set": {"all.off"}})
+	ann := s.admin(pat, "Ann Admin", "ann@example.org")
+	ann.setUpSecondFactor("ann@example.org")
+	s.work()
+	const subject = "An administrator set up their authenticator app"
+	if s.mailsTo("pat@cloverdale.example", subject) != 2 || s.mailsTo("ann@example.org", subject) != 1 {
+		t.Fatalf("emails: Pat %d, Ann %d", s.mailsTo("pat@cloverdale.example", subject), s.mailsTo("ann@example.org", subject))
+	}
+	if r := pat.get("/notices"); !strings.Contains(r.body, "Ann Admin set up their authenticator app. If they didn&#39;t") {
+		t.Fatal("not told at the bell")
+	}
+	if r := ann.get("/notices"); !strings.Contains(r.body, "You set up your authenticator app.") {
+		t.Fatal("not told themselves")
+	}
+}
+
+// R88: a reset lifts the code lock, so the admin, set up again, can give
+// codes at once in another browser.
+func TestAResetLiftsTheLock(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	ann := s.admin(pat, "Ann Admin", "ann@example.org")
+	ann.setUpSecondFactor("ann@example.org")
+	locked := s.sessionFor("ann@example.org")
+	for range 5 {
+		locked.enter(s.wrongCode("ann@example.org"))
+	}
+	if r := locked.enter(s.code("ann@example.org")); r.status != http.StatusTooManyRequests {
+		t.Fatalf("not locked: %d", r.status)
+	}
+	uid := personUID(s, "ann@example.org")
+	pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/second-factor/reset", nil)
+	s.sessionFor("ann@example.org").setUpSecondFactor("ann@example.org")
+	if r := s.sessionFor("ann@example.org").enter(s.code("ann@example.org")); r.status != http.StatusSeeOther {
+		t.Fatalf("after a reset, still locked: %d", r.status)
+	}
+}
+
+// R88: an account locked for the day tells every admin, at the bell and
+// always by email; the fifteen-minute lock tells nobody.
+func TestADayLockTellsEveryAdmin(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	ann := s.admin(pat, "Ann Admin", "ann@example.org")
+	ann.setUpSecondFactor("ann@example.org")
+	pat.post("/email", "/email", url.Values{"set": {"all.off"}})
+	b := s.sessionFor("ann@example.org")
+	const subject = "An administrator's code entry is paused for a day"
+	for i := range 20 {
+		b.enter(s.wrongCode("ann@example.org"))
+		if i == 4 {
+			s.work()
+			if n(s, `SELECT count(*) FROM notices WHERE kind = 'admin.code_locked'`) != 0 {
+				t.Fatal("the fifteen-minute lock told the admins")
+			}
+		}
+		s.Clock.Advance(4 * time.Minute)
+	}
+	s.work()
+	if s.mailsTo("pat@cloverdale.example", subject) != 1 || s.mailsTo("ann@example.org", subject) != 1 {
+		t.Fatal("the day's lock isn't emailed to every admin")
+	}
+	if r := pat.get("/notices"); !strings.Contains(r.body, "code entry for Ann Admin&#39;s authenticator app is paused for a day") {
+		t.Fatal("not told at the bell")
+	}
+	if n := n(s, `SELECT count(*) FROM audit_log WHERE action = 'second_factor.locked'`); n != 1 {
+		t.Fatalf("%d audit rows", n)
+	}
+}
+
+// R84: resetting an admin with no authenticator app set up changes nothing
+// and says so plainly.
+func TestResettingNothingSaysSo(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	s.admin(pat, "Ann Admin", "ann@example.org")
+	uid := personUID(s, "ann@example.org")
+	r := pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/second-factor/reset", nil)
+	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "There was nothing to reset: they haven&#39;t set up their authenticator app.") {
+		t.Fatalf("reset of nothing: %d", r.status)
+	}
+	if n(s, `SELECT count(*) FROM audit_log WHERE action = 'second_factor.reset'`) != 0 || n(s, `SELECT count(*) FROM notices WHERE kind = 'admin.second_factor_reset'`) != 0 {
+		t.Fatal("a reset of nothing was audited or told")
+	}
+}
+
+// R89: a browser where the code was given is remembered for 30 days: a new
+// session it signs in is not asked again. Another browser is, and so is
+// the same one after 30 days. Actions that need a fresh code still ask.
+func TestABrowserIsRememberedFor30Days(t *testing.T) {
+	s := newSite(t)
+	const email = "pat@cloverdale.example"
+	pat := s.finishSetup()
+	r := pat.post("/profile", "/second-factor", url.Values{"code": {s.code(email)}, "next": {"/"}})
+	cookie := r.header.Get("Set-Cookie")
+	if !strings.Contains(cookie, "remember=") || !strings.Contains(cookie, "HttpOnly") || !strings.Contains(cookie, "SameSite=Lax") || !strings.Contains(cookie, "Max-Age=2592000") {
+		t.Fatalf("the remembered browser's cookie: %s", cookie)
+	}
+	if n := n(s, `SELECT count(*) FROM remembered_browsers`); n != 1 {
+		t.Fatalf("%d remembered browsers: giving the code again replaces this browser's", n)
+	}
+	pat.signInHere(email)
+	if pat.asked() {
+		t.Fatal("a new session in a remembered browser was asked for the code")
+	}
+	if r := pat.get("/admin/second-factor"); strings.Contains(r.body, "Make new recovery codes?") {
+		t.Fatal("a remembered browser counts as a fresh code")
+	}
+	other := s.browser()
+	other.signInHere(email)
+	if !other.asked() {
+		t.Fatal("another browser wasn't asked")
+	}
+	s.Clock.Advance(30 * 24 * time.Hour)
+	pat.signInHere(email)
+	if !pat.asked() {
+		t.Fatal("after 30 days the browser is still remembered")
+	}
+}
+
+// R89: resetting the authenticator app, removing the admin, disabling the
+// account and signing out each forget every remembered browser.
+func TestRememberedBrowsersAreForgotten(t *testing.T) {
+	const ann = "ann@example.org"
+	setUpAgain := func(s *site) { s.sessionFor(ann).setUpSecondFactor(ann) }
+	for _, c := range []struct {
+		name  string
+		do    func(s *site, pat *browser, uid string)
+		after func(s *site) // so there is a code to ask for
+	}{
+		{"a reset", func(s *site, pat *browser, uid string) {
+			pat.giveCode("pat@cloverdale.example")
+			pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/second-factor/reset", nil)
+		}, setUpAgain},
+		{"removing the admin", func(s *site, pat *browser, uid string) {
+			pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/admin/remove", nil)
+			pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/admin/make", nil)
+		}, setUpAgain},
+		{"disabling the account", func(s *site, pat *browser, uid string) {
+			pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/disable", nil)
+			pat.post("/admin/people/"+uid, "/admin/people/"+uid+"/enable", nil)
+		}, func(*site) {}},
+		{"signing out", func(s *site, pat *browser, uid string) {
+			s.sessionFor(ann).post("/profile", "/signout", nil)
+		}, func(*site) {}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSite(t)
+			pat := s.finishSetup()
+			b := s.admin(pat, "Ann Admin", ann)
+			b.setUpSecondFactor(ann)
+			b.signInHere(ann)
+			if b.asked() {
+				t.Fatal("not remembered to begin with")
+			}
+			c.do(s, pat, personUID(s, ann))
+			if n := n(s, `SELECT count(*) FROM remembered_browsers WHERE person_id = (SELECT id FROM people WHERE email = ?)`, ann); n != 0 {
+				t.Fatalf("%d remembered browsers kept", n)
+			}
+			c.after(s)
+			b.signInHere(ann)
+			if !b.asked() {
+				t.Fatal("the browser is still remembered")
+			}
+		})
+	}
+}
+
+// The calendar feed is opened by its link alone, so it reads as a member
+// even for an admin: an admin's feed is the one a member with the same
+// groups and answers gets, without the video link of a church-wide event
+// they did not answer, which an admin's sight would add.
+func TestAnAdminsFeedReadsAsAMember(t *testing.T) {
+	s := newSite(t)
+	pat := s.finishSetup()
+	lee := s.member("Lee Leader", "lee@example.org")
+	mia := s.member("Mia Member", "mia@example.org")
+	group := s.start(lee, "Study", "church")
+	pat.post("/admin/groups", "/admin/groups/"+group+"/approve", nil)
+	for _, b := range []*browser{pat, mia} {
+		b.post("/groups/"+group, "/groups/"+group+"/join", nil)
+	}
+	form := eventForm("Study night", "2026-12-02", "19:00", "weekly")
+	form.Set("visibility", "church")
+	form.Set("video", "https://meet.example.org/study")
+	event := s.schedule(lee, group, form)
+	date := firstDate(lee.get("/events/" + event).body)
+	answer(pat, date, "going", "date")
+	answer(mia, date, "going", "date")
+	wide := eventForm("Carol service", "2026-12-06", "18:00", "once")
+	wide.Set("visibility", "church")
+	wide.Set("video", "https://meet.example.org/carols")
+	if r := pat.post("/events/new", "/events/new", wide); r.status != http.StatusSeeOther {
+		t.Fatalf("church-wide event: %d", r.status)
+	}
+	stamp := regexp.MustCompile(`(?m)^DTSTAMP:.*\r\n`)
+	feed := func(b *browser) string {
+		return stamp.ReplaceAllString(unfold(s.browser().get(turnOnFeed(t, b)).body), "")
+	}
+	admins, members := feed(pat), feed(mia)
+	if !strings.Contains(admins, "Carol service") || !strings.Contains(admins, "meet.example.org/study") {
+		t.Fatal("the feed is missing what a member sees")
+	}
+	if strings.Contains(admins, "meet.example.org/carols") || admins != members {
+		t.Fatalf("an admin's feed differs from a member's:\n%s\nmember's:\n%s", admins, members)
+	}
+}
+
+// An admin who has not given the code yet, opening a page from a notice or
+// an email that only an admin may see, is asked for the code and then sees
+// it; one that does not exist asks alike.
+func TestHiddenPagesAskACodelessAdmin(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	lee := s.member("Lee Leader", "lee@example.org")
+	group := s.start(lee, "Elders", "invite_only")
+	b := s.sessionFor("pat@cloverdale.example")
+	for _, path := range []string{"/groups/" + group, "/groups/nosuchgroup", "/events/nosuchevent", "/dates/nosuchdate"} {
+		if r := b.get(path); r.status != http.StatusSeeOther || r.header.Get("Location") != askCode+url.QueryEscape(path) {
+			t.Errorf("%s: %d %s", path, r.status, r.header.Get("Location"))
+		}
+	}
+	b.giveCode("pat@cloverdale.example")
+	if r := b.get("/groups/" + group); r.status != http.StatusOK {
+		t.Fatalf("with the code, the group: %d", r.status)
+	}
+	if r := s.member("Mia Member", "mia@example.org").get("/groups/" + group); r.status != http.StatusNotFound {
+		t.Fatalf("a member: %d", r.status)
 	}
 }

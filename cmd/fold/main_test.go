@@ -53,7 +53,7 @@ func TestResetSecondFactorArguments(t *testing.T) {
 			t.Errorf("%q: %v", args, err)
 		}
 	}
-	if strings.Contains(resetSecondFactorMessage, "@") || !strings.HasPrefix(resetSecondFactorMessage, "If that address has a second factor set up") {
+	if strings.Contains(resetSecondFactorMessage, "@") || !strings.HasPrefix(resetSecondFactorMessage, "If that address has an authenticator app set up") {
 		t.Errorf("the answer: %q", resetSecondFactorMessage)
 	}
 }

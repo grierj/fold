@@ -158,3 +158,27 @@ func TestLockoutDaily(t *testing.T) {
 		t.Fatal("the daily lock did not lift")
 	}
 }
+
+// A cleared key starts again with no tries and no lock.
+func TestLockoutClear(t *testing.T) {
+	l := NewLockout(clock.NewFake(time.Unix(0, 0)), Rule{N: 5, Per: 15 * time.Minute})
+	for range 5 {
+		l.Spend("pat")
+	}
+	l.Spend("sam")
+	l.Clear("pat")
+	if locked, _ := l.Locked("pat"); locked {
+		t.Fatal("still locked")
+	}
+	for i := range 4 {
+		if ok, _ := l.Spend("pat"); !ok {
+			t.Fatalf("try %d after clearing", i+1)
+		}
+	}
+	if ok, _ := l.Spend("pat"); !ok {
+		t.Fatal("the count did not start again")
+	}
+	if l.seen["sam"] == nil {
+		t.Fatal("clearing one key cleared another")
+	}
+}

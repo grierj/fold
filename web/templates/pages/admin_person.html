@@ -28,7 +28,7 @@
     {{with .Remove}}{{template "dialog" .}}{{end}}
   </section>{{end}}{{end}}
   {{with .Data.SecondFactor}}<section id="second-factor" class="section mt-10" aria-labelledby="second-factor-h">
-    <h2 id="second-factor-h" class="mb-2 text-xl font-bold">Second factor</h2>
+    <h2 id="second-factor-h" class="mb-2 text-xl font-bold">Authenticator app</h2>
     <p class="mb-4 text-text-muted">{{.Text}}</p>
     {{with .Reset}}{{template "dialog" .}}{{end}}
     {{with .Ask}}{{template "linkbutton" .}}{{end}}

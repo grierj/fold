@@ -124,7 +124,9 @@ func TestChangeEmailFromTheServer(t *testing.T) {
 func TestResetSecondFactorFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
-	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
+	var unlocked []string
+	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil)),
+		unlock: func(uid string) { unlocked = append(unlocked, uid) }}
 	ln, err := c.listen()
 	if err != nil {
 		t.Fatal(err)
@@ -150,9 +152,13 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 			t.Fatalf("call: %v %v", ok, err)
 		}
 	}
+	env.Writer.Exec(`INSERT INTO remembered_browsers (person_id, token_hash, created_at, expires_at) VALUES (1, x'0a', 1, 9999999999), (2, x'0b', 1, 9999999999)`)
 	reset("Pat@Cloverdale.example")
 	if env.Count(t, `SELECT count(*) FROM second_factors WHERE person_id = 1`) != 0 {
 		t.Fatal("the secret was kept")
+	}
+	if env.Count(t, `SELECT count(*) FROM remembered_browsers WHERE person_id = 1`) != 0 || env.Count(t, `SELECT count(*) FROM remembered_browsers`) != 1 {
+		t.Fatal("their remembered browsers, and only theirs, should be forgotten")
 	}
 	if env.Count(t, `SELECT count(*) FROM sessions WHERE person_id = 1 AND ended_at IS NULL`) != 0 || env.Count(t, `SELECT count(*) FROM sessions WHERE person_id = 2 AND ended_at IS NULL`) != 1 {
 		t.Fatal("their sessions, and only theirs, should end")
@@ -174,6 +180,10 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 	reset("pat@cloverdale.example")
 	if env.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'second_factor.reset'`) != 1 || env.Count(t, `SELECT count(*) FROM second_factors`) != 1 {
 		t.Fatal("an address with no second factor changed something")
+	}
+	// The reset lifted that account's code lock (R88), and only that one.
+	if len(unlocked) != 1 || unlocked[0] != "u1" {
+		t.Fatalf("code locks lifted: %v", unlocked)
 	}
 	if strings.Contains(buf.String(), "@") {
 		t.Fatalf("an address in the log:\n%s", buf.String())
@@ -226,7 +236,7 @@ func TestResealKeepsSecondFactors(t *testing.T) {
 	if n := env.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'keys.reseal'`); n != 1 {
 		t.Fatalf("%d reseal rows", n)
 	}
-	if err := at(strings.Repeat("ef", 32), "").Run(ctx, write.System(), Reseal{}); err == nil || !strings.Contains(err.Error(), "second factor") {
+	if err := at(strings.Repeat("ef", 32), "").Run(ctx, write.System(), Reseal{}); err == nil || !strings.Contains(err.Error(), "authenticator app") {
 		t.Fatalf("a secret no key opens: %v", err)
 	}
 }

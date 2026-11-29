@@ -26,15 +26,23 @@ import (
 // memory (app), spent before these commands compare.
 
 const (
+	// RememberFor is how long a browser where the code was given counts as
+	// having given it, for every session it signs in (R89).
+	RememberFor = 30 * 24 * time.Hour
 	// RecoveryCount is how many recovery codes an admin has at a time.
 	RecoveryCount = 10
 	recoveryChars = 10 // 50 bits each
 	recoverySize  = sha256.Size
 )
 
-// ErrWrongCode is a code that is not the app's for now, one already used,
-// or a recovery code that is not one of theirs still unused.
-var ErrWrongCode = errors.New("accounts: that code does not work")
+var (
+	// ErrWrongCode is a code that is not the app's for now, one already
+	// used, or a recovery code that is not one of theirs still unused.
+	ErrWrongCode = errors.New("accounts: that code does not work")
+	// ErrNothingToReset is a reset of an admin with no authenticator app
+	// set up. Nothing is changed.
+	ErrNothingToReset = errors.New("accounts: no authenticator app to reset")
+)
 
 // factor is a person's second_factors row, its secret opened.
 type factor struct {
@@ -78,9 +86,27 @@ func actorFactor(tx *write.Tx) (policy.SecondFactor, factor, error) {
 	return policy.SecondFactor{Admin: admin, Live: f.live, Given: !tx.Actor.CodeAt.IsZero()}, f, err
 }
 
-// codeGiven marks the session as having given the code now.
-func codeGiven(tx *write.Tx) error {
-	_, err := tx.Exec(`UPDATE sessions SET code_at = ? WHERE id = ?`, tx.Now.Unix(), tx.Actor.SessionID)
+// codeGiven marks the session as having given the code now, and remembers
+// the browser for RememberFor (R89): a new remembered-browser token, whose
+// hash replaces the one the browser held (replaces), and the person's out
+// of date ones. It returns the token, for the cookie.
+func codeGiven(tx *write.Tx, replaces []byte) (string, error) {
+	p, now := tx.Actor.Person.ID, tx.Now.Unix()
+	if _, err := tx.Exec(`UPDATE sessions SET code_at = ? WHERE id = ?`, now, tx.Actor.SessionID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(`DELETE FROM remembered_browsers WHERE person_id = ? AND (expires_at <= ? OR token_hash = ?)`, p, now, replaces); err != nil {
+		return "", err
+	}
+	token := NewToken()
+	_, err := tx.Exec(`INSERT INTO remembered_browsers (person_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+		p, Hash(token), now, tx.Now.Add(RememberFor).Unix())
+	return token, err
+}
+
+// forgetBrowsers forgets every browser remembered for a person's code.
+func forgetBrowsers(tx *write.Tx, personID int64) error {
+	_, err := tx.Exec(`DELETE FROM remembered_browsers WHERE person_id = ?`, personID)
 	return err
 }
 
@@ -173,10 +199,14 @@ func (c StartSecondFactor) Apply(tx *write.Tx) error {
 
 // ConfirmSecondFactor is setup's first correct code. It makes the secret
 // live and the recovery codes, set in Codes to be shown once, and counts as
-// the code given in this session.
+// the code given in this session and browser (Remember, the new cookie's
+// token; Replaces, the hash of the one the browser held). Every admin is
+// told, so a setup its admin did not make is seen at once (R87).
 type ConfirmSecondFactor struct {
-	Code  string
-	Codes []string
+	Code     string
+	Replaces []byte
+	Codes    []string
+	Remember string
 }
 
 func (*ConfirmSecondFactor) Action() string { return "second_factor.live" }
@@ -202,20 +232,24 @@ func (c *ConfirmSecondFactor) Apply(tx *write.Tx) error {
 		tx.Now.Unix(), step, stored, tx.Actor.Person.ID); err != nil {
 		return err
 	}
-	if err := codeGiven(tx); err != nil {
+	if c.Remember, err = codeGiven(tx, c.Replaces); err != nil {
 		return err
 	}
 	c.Codes = codes
-	tx.Subject(tx.Actor.Person.UID)
-	return nil
+	p := tx.Actor.Person
+	tx.Subject(p.UID)
+	return notices.ToAdmins(tx, notices.New{Kind: notices.AuthenticatorSetUp, ActorID: p.ID, SubjectID: p.ID})
 }
 
-// GiveCode is the app's code, or a recovery code, given in this session.
-// A recovery code works once, and its admin is told, at the bell and by
+// GiveCode is the app's code, or a recovery code, given in this session
+// and browser (Remember and Replaces as for ConfirmSecondFactor). A
+// recovery code works once, and its admin is told, at the bell and by
 // email.
 type GiveCode struct {
 	Code     string
-	Recovery bool // set on success: it was a recovery code
+	Replaces []byte
+	Recovery bool   // set on success: it was a recovery code
+	Remember string // set on success
 }
 
 func (*GiveCode) Action() string { return "second_factor.given" }
@@ -252,7 +286,8 @@ func (c *GiveCode) Apply(tx *write.Tx) error {
 		}
 	}
 	tx.Subject(p.UID)
-	return codeGiven(tx)
+	c.Remember, err = codeGiven(tx, c.Replaces)
+	return err
 }
 
 // NewRecoveryCodes replaces all ten recovery codes, set in Codes to be
@@ -274,8 +309,12 @@ func (c *NewRecoveryCodes) Apply(tx *write.Tx) error {
 		return err
 	}
 	codes, stored := newRecovery(f.secret)
-	if _, err := tx.Exec(`UPDATE second_factors SET recovery = ? WHERE person_id = ? AND live_at IS NOT NULL`, stored, p.ID); err != nil {
+	res, err := tx.Exec(`UPDATE second_factors SET recovery = ? WHERE person_id = ? AND live_at IS NOT NULL`, stored, p.ID)
+	if err != nil {
 		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return write.ErrNotAllowed
 	}
 	c.Codes = codes
 	tx.Subject(p.UID)
@@ -283,7 +322,8 @@ func (c *NewRecoveryCodes) Apply(tx *write.Tx) error {
 }
 
 // ResetSecondFactor is an admin who gave the code just now resetting
-// another admin's second factor, for one who lost their phone (R84).
+// another admin's authenticator app, for one who lost their phone (R84).
+// One with none set up is ErrNothingToReset.
 type ResetSecondFactor struct{ PersonUID string }
 
 func (ResetSecondFactor) Action() string { return "second_factor.reset" }
@@ -303,18 +343,28 @@ func (c ResetSecondFactor) Apply(tx *write.Tx) error {
 	if err := tx.NeedFreshCode(); err != nil {
 		return err
 	}
+	if live, err := HasSecondFactor(tx.Context(), tx, target.ID); err != nil || !live {
+		if err == nil {
+			err = ErrNothingToReset
+		}
+		return err
+	}
 	return resetSecondFactor(tx, target, p.ID)
 }
 
 // ServerResetSecondFactor is fold reset-second-factor (R84): the person at
-// the server resetting an admin's second factor when no other admin can.
-// An address with no second factor changes nothing, and the server's
-// answer is the same either way.
-type ServerResetSecondFactor struct{ Email string }
+// the server resetting an admin's authenticator app when no other admin
+// can. An address with none changes nothing, and the server's answer is
+// the same either way. UID is set on success, so the server can lift the
+// person's code lock.
+type ServerResetSecondFactor struct {
+	Email string
+	UID   string
+}
 
-func (ServerResetSecondFactor) Action() string { return "second_factor.reset" }
+func (*ServerResetSecondFactor) Action() string { return "second_factor.reset" }
 
-func (c ServerResetSecondFactor) Apply(tx *write.Tx) error {
+func (c *ServerResetSecondFactor) Apply(tx *write.Tx) error {
 	if !tx.Actor.IsSystem() {
 		return write.ErrNotAllowed
 	}
@@ -326,12 +376,16 @@ func (c ServerResetSecondFactor) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Detail("from", "server")
-	return resetSecondFactor(tx, p, 0)
+	if err := resetSecondFactor(tx, p, 0); err != nil {
+		return err
+	}
+	c.UID = p.UID
+	return nil
 }
 
-// resetSecondFactor deletes the secret and recovery codes and ends every
-// session of the person; they set it up again after signing in. Every
-// admin, them included, is told.
+// resetSecondFactor deletes the secret and recovery codes, forgets every
+// remembered browser and ends every session of the person; they set it up
+// again after signing in. Every admin, them included, is told.
 func resetSecondFactor(tx *write.Tx, p people.Person, actorID int64) error {
 	res, err := tx.Exec(`DELETE FROM second_factors WHERE person_id = ?`, p.ID)
 	if err != nil {
@@ -340,11 +394,30 @@ func resetSecondFactor(tx *write.Tx, p people.Person, actorID int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return write.ErrNothing
 	}
+	if err := forgetBrowsers(tx, p.ID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`UPDATE sessions SET ended_at = ? WHERE person_id = ? AND ended_at IS NULL`, tx.Now.Unix(), p.ID); err != nil {
 		return err
 	}
 	tx.Subject(p.UID)
 	return notices.ToAdmins(tx, notices.New{Kind: notices.SecondFactorReset, ActorID: actorID, SubjectID: p.ID})
+}
+
+// NoteCodeLock tells every admin, at the bell and always by email, that an
+// account's code entry locked for the day (R88): someone may hold that
+// admin's email.
+type NoteCodeLock struct{}
+
+func (NoteCodeLock) Action() string { return "second_factor.locked" }
+
+func (NoteCodeLock) Apply(tx *write.Tx) error {
+	p := tx.Actor.Person
+	if p == nil {
+		return write.ErrNotAllowed
+	}
+	tx.Subject(p.UID)
+	return notices.ToAdmins(tx, notices.New{Kind: notices.CodeEntryLocked, SubjectID: p.ID})
 }
 
 // ResealSecondFactors re-encrypts with the current key every secret sealed
@@ -374,7 +447,7 @@ func ResealSecondFactors(tx *write.Tx) (int, error) {
 	for _, r := range all {
 		plain, previous, err := tx.Open(keys.SecondFactor, r.sealed)
 		if err != nil {
-			return 0, errors.New("accounts: a second factor's secret was sealed with a different SECRET_KEY")
+			return 0, errors.New("accounts: an authenticator app's secret was sealed with a different SECRET_KEY")
 		}
 		if !previous {
 			continue

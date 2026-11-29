@@ -153,6 +153,7 @@ func (s *seeder) build() {
 		s.signedIn(e, r.SessionToken)
 	}
 	s.run(adminEmail, accounts.MakeAdmin{PersonUID: s.person(email(secondAdmin)).UID})
+	s.signIn(email(secondAdmin)) // being made an admin signed them out
 	s.secondFactor(email(secondAdmin))
 	s.run(adminEmail, settings.SaveChurch{Name: church, Zone: churchZone, Office: "office@example.org"})
 	for _, name := range requestedPeople {
@@ -321,7 +322,15 @@ func (s *seeder) run(by string, c write.Command) {
 	}
 }
 
-// secondFactor sets up an admin's second factor from the demo secret, as
+// signIn signs someone in again by an emailed link.
+func (s *seeder) signIn(addr string) {
+	s.run("", accounts.RequestSignIn{Email: addr})
+	l := &accounts.UseSignInLink{Token: s.token(addr)}
+	s.run("", l)
+	s.signedIn(addr, l.SessionToken)
+}
+
+// secondFactor sets up an admin's authenticator app from the demo secret, as
 // the setup page would, which also gives its code in their session.
 func (s *seeder) secondFactor(addr string) {
 	s.run(addr, accounts.StartSecondFactor{Secret: demoSecret})

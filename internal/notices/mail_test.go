@@ -45,6 +45,8 @@ var planned = map[string][2]policy.Switch{
 	EmailChangeStarted:  {policy.Always, policy.Always}, // R86
 	SecondFactorReset:   {policy.Always, policy.Always}, // R84
 	RecoveryCodeUsed:    {policy.Always, policy.Always},
+	AuthenticatorSetUp:  {policy.Always, policy.Always}, // R87
+	CodeEntryLocked:     {policy.Always, policy.Always}, // R88
 }
 
 // selfAlways are the kinds always sent to the person they are about.
