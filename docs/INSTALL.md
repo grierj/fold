@@ -118,8 +118,8 @@ once a month in each browser you use.
 - A backup is taken every night at 3 am, church time. See `docs/OPERATIONS.md` for
   restoring one and for keeping copies off the server.
 - To upgrade, paste step 2 again with the new release's number on the `VERSION` line, then run
-  `docker compose up -d`. It takes about 10 seconds, and everyone stays signed in. Pasting step 2
-  again replaces `docker-compose.yml` and the `Caddyfile` with the release's own, so any changes
-  you made to them by hand are lost, and leaves a new `.env.example` beside your `.env`, which it
-  keeps. Only when a release changes the database does the site copy the database first; see
+  `docker compose up -d`. Everyone stays signed in. Pasting step 2 again replaces
+  `docker-compose.yml` and the `Caddyfile` with the release's own, so any changes you made to
+  them by hand are lost, and leaves a new `.env.example` beside your `.env`, which it keeps.
+  Only when a release changes the database does the site copy the database first; see
   `docs/OPERATIONS.md`, "Upgrading, and going back".

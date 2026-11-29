@@ -512,9 +512,9 @@ it again; and administrators set up since the backup set theirs up again. Everyo
 afresh and every remembered browser is forgotten, so every administrator gives a code again; no
 session from the backup counts as having given one. A restore also
 brings back bounces and spam complaints that were cleared after the backup was taken; clear them
-again. An unsubscribe from announcements and reminders made since is lost on the site while
-Postmark keeps its own, so Postmark still refuses what the site sends them; one turned back on since
-comes back, and they press Turn them back on again. Nothing
+again. An unsubscribe from announcements and reminders made since is lost on the site, but Postmark
+keeps its own stop, so those emails still don't reach them; one turned back on since comes back,
+and they press Turn them back on again. Nothing
 keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
 when it finishes. If you know who turned email off in that time, let them know.
 
@@ -540,10 +540,9 @@ docker compose up -d
 ## Upgrading, and going back
 
 Paste step 2 of `docs/INSTALL.md` again with the new release's number on the `VERSION` line,
-then run `docker compose up -d`. It takes about 10 seconds and keeps everyone signed in. Step 2
-replaces `docker-compose.yml` and the `Caddyfile` with the release's own, so changes made to
-them by hand are lost, and leaves a new `.env.example` beside `.env`, which it keeps, changing
-only its `VERSION`.
+then run `docker compose up -d`. Everyone stays signed in. Step 2 replaces `docker-compose.yml`
+and the `Caddyfile` with the release's own, so changes made to them by hand are lost, and leaves
+a new `.env.example` beside `.env`, which it keeps, changing only its `VERSION`.
 
 Only a release that changes the database takes a copy first, as an ordinary backup, listed by
 `fold backups` as "before upgrading from schema N". Changes to the database only ever go
