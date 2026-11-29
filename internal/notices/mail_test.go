@@ -48,6 +48,8 @@ var planned = map[string][2]policy.Switch{
 	RecoveryCodeUsed:    {policy.Always, policy.Always},
 	AuthenticatorSetUp:  {policy.Always, policy.Always}, // R87
 	CodeEntryLocked:     {policy.Always, policy.Always}, // R88
+	ExportReady:         {policy.Bell, policy.Bell},
+	ExportDownloaded:    {policy.Always, policy.Always}, // R83
 }
 
 // selfAlways are the kinds always sent to the person they are about.

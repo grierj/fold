@@ -50,6 +50,9 @@ const (
 	// Import seals an import's preview: the rows of a spreadsheet as parsed
 	// (R91). It lasts an hour, so a rotation drops one still waiting.
 	Import Purpose = "import/v1"
+	// Export seals the church's data while it waits for its download
+	// (R80). It lasts a day, so a rotation drops one still waiting.
+	Export Purpose = "export/v1"
 )
 
 // Token is 32 random bytes, URL-safe: every emailed link and session.
