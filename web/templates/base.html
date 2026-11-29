@@ -55,7 +55,7 @@
 {{with .Asked}}<div class="page-narrow space-y-2 pb-0">{{range .}}{{template "notice" .}}{{end}}</div>{{end}}
 {{template "content" .}}
 </main>
-<footer class="mx-auto px-4 py-8 text-center text-sm text-text-muted{{if .Viewer}} footer-above-tabs{{end}}">Powered by {{.Product}}</footer>
+<footer class="mx-auto px-4 py-8 text-center text-sm text-text-muted{{if .Viewer}} footer-above-tabs{{end}}">Powered by {{.Product}} · <a class="text-link" href="/privacy">Privacy</a> · <a class="text-link" href="/terms">Terms</a></footer>
 {{if .Viewer}}
 <nav aria-label="Tabs" class="tabbar">
   <a class="tab" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Home</a>

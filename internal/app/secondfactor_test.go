@@ -143,7 +143,7 @@ func TestEveryAdminRouteNeedsTheCode(t *testing.T) {
 	type route struct{ method, path string }
 	routes := []route{{"GET", "/events/new"}, {"POST", "/events/new"}}
 	for _, m := range adminRoute.FindAllStringSubmatch(string(src), -1) {
-		routes = append(routes, route{m[1], strings.NewReplacer("{uid}", "x", "{person}", "x").Replace(m[2])})
+		routes = append(routes, route{m[1], strings.NewReplacer("{uid}", "x", "{person}", "x", "{page}", "terms").Replace(m[2])})
 	}
 	if len(routes) < 25 {
 		t.Fatalf("found %d admin routes", len(routes))

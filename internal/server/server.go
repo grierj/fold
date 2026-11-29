@@ -287,7 +287,7 @@ type JobDeps struct {
 // it too, so they run the same jobs as the server.
 func RegisterJobs(r *write.Runner, d JobDeps) {
 	(&accounts.Mailer{Exec: d.Exec, Reader: d.Reader, Keys: d.Keys, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Clock: d.Clock}).Register(r)
-	(&backup.Jobs{Exec: d.Exec, Reader: d.Reader, DataDir: d.DataDir, Outbox: d.Outbox, Dev: d.Dev, Log: d.Log}).Register(r)
+	(&backup.Jobs{Exec: d.Exec, Reader: d.Reader, DataDir: d.DataDir, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Log: d.Log}).Register(r)
 	r.Handle(notices.JobCleanup, notices.Cleanup(d.Exec))
 	announce.Handlers(d.Exec, r)
 	r.Handle(accounts.JobInvitationCleanup, accounts.CleanupInvitations(d.Exec))

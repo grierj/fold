@@ -1,0 +1,34 @@
+{church} runs this site for its groups and events. This page says what the site keeps about you, how it's used, and what you can change.
+
+What the site keeps
+- Your name, your email address, and the time zone you see times in.
+- The groups you belong to, your RSVPs, and your attendance when a leader takes it.
+- Your email choices, and your calendar feed's link if you turned it on.
+- Notices the site shows you, such as being added to a group. Read ones are deleted after 90 days, unread ones after 180.
+- Announcements sent through the site, and who they went to.
+- If you RSVP to a public event without an account, the name and email address you give.
+- For administrators, the setup of their authenticator app, and the browsers it remembers for 30 days.
+
+How it's used
+Only to run {church}'s groups and events: to show you what's coming up, to show who's coming, and to email you about what you're part of.
+People in your groups see your name on the group's member list. Anyone signed in who can see an event sees the names of the people coming, except on a date an invite-only group opened to more people, where those outside the group see only how many; visitors who aren't signed in see only how many too.
+Leaders of your groups see your email address, unless you turn that off on your profile; they never see a teen's. The church's administrators can see everything on the site.
+
+Where it stays
+Everything is kept on {church}'s own server, with its nightly backups.
+Email goes out through the mail service {church} chose, which sees each email it delivers.
+There's no tracking and no advertising. Nothing is sold, and nothing is shared beyond what this page says. The site loads nothing from other websites, and its cookies are only for signing in and protecting its forms. The server's log notes the internet address each visit comes from, to spot and stop attacks on the site.
+
+The sealed record
+The site keeps a sealed record of what people do on it, including the words of announcements and messages sent through it. Nobody can read it on the site. It's opened only by a formal request, for a safeguarding concern, a legal request or a security incident. Asking for it tells every administrator and the church office at once, and every group leader too when there's no second long-standing administrator.
+
+Your choices
+- Email: choose which emails you get on the Email settings page, or turn one kind off from the link at the foot of any email you can stop. Sign-in links and other account email, and news that changes whether you should show up, always come.
+- Your data: "Download my data" on your profile gives you a copy of what the site keeps about you, as spreadsheets. If you RSVP without an account, it's on the Email settings page.
+- Deleting your account: "Delete my account" on your profile erases your name, email, groups, RSVPs, attendance, notices, email settings and calendar feed at once. If you're the only leader of a group, you hand it over first, and the last administrator can't delete themselves. Announcements you wrote stay on their group's or event's page, from "a former member", and groups and events you started stay for the church. What you sent through the site stays in the sealed record. Nightly backups hold your details for up to {days} days, and are never used to bring your account back.
+If you RSVP without an account, ask {contact} to delete your details.
+
+Questions
+Write to {contact} with any question about this page, or to ask for something to be corrected or deleted.
+
+This page started as a template from the software that runs this site. {church} should check that every line is true for them, and add anything the law where they are asks for. It isn't legal advice.

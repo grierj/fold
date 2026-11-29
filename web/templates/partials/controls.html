@@ -59,7 +59,7 @@
 {{define "textarea"}}<div>
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
-  <textarea class="input min-h-32" id="{{.ID}}" name="{{.Name}}" rows="5"
+  <textarea class="input min-h-32" id="{{.ID}}" name="{{.Name}}" rows="{{or .Rows 5}}"
     {{- with .MaxLength}} maxlength="{{.}}"{{end}}
     {{- if .Required}} required{{end}}
     {{- if .Disabled}} disabled{{end}}

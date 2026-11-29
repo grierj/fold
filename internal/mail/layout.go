@@ -53,8 +53,9 @@ type Button struct {
 	URL   string
 }
 
-// Render makes the text and HTML parts.
-func (e Email) Render() (text, html string, err error) {
+// Render makes the text and HTML parts. site is the site's address, for
+// the privacy and terms links at every email's foot (R78).
+func (e Email) Render(site string) (text, html string, err error) {
 	var t strings.Builder
 	t.WriteString(e.Church + "\n\n")
 	if e.Plain != "" {
@@ -69,7 +70,7 @@ func (e Email) Render() (text, html string, err error) {
 	for _, p := range e.After {
 		t.WriteString(p + "\n\n")
 	}
-	t.WriteString("--\n" + e.Footer + "\n")
+	t.WriteString("--\n" + e.Footer + "\nPrivacy: " + site + "/privacy\nTerms: " + site + "/terms\n")
 	if o := e.Optional; o != nil {
 		t.WriteString(o.Why + "\n" + o.Off + ": " + o.Unsubscribe + "\nEmail settings: " + o.Settings + "\n")
 		if o.Address != "" {
@@ -77,15 +78,19 @@ func (e Email) Render() (text, html string, err error) {
 		}
 	}
 	var h bytes.Buffer
-	if err := layout.Execute(&h, e); err != nil {
+	if err := layout.Execute(&h, struct {
+		Email
+		Site string
+	}{e, site}); err != nil {
 		return "", "", err
 	}
 	return t.String(), h.String(), nil
 }
 
-// Message is the email ready to send to one address.
-func (e Email) Message(to string) (Message, error) {
-	text, html, err := e.Render()
+// Message is the email ready to send to one address, from the site at
+// site, such as https://church.example.org.
+func (e Email) Message(site, to string) (Message, error) {
+	text, html, err := e.Render(site)
 	if err != nil {
 		return Message{}, err
 	}

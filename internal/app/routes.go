@@ -39,6 +39,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /request", http.HandlerFunc(a.postRequest))
 
 	mux.Handle("GET /calendar", http.HandlerFunc(a.getCalendar))
+	mux.Handle("GET /privacy", a.getLegal("privacy"))
+	mux.Handle("GET /terms", a.getLegal("terms"))
 
 	mux.Handle("GET /notices", http.HandlerFunc(a.getNotices))
 	mux.Handle("POST /notices/{id}/open", http.HandlerFunc(a.postNoticeOpen))
@@ -160,6 +162,9 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /admin/settings", http.HandlerFunc(a.postAdminSettings))
 	mux.Handle("POST /admin/settings/webhook", http.HandlerFunc(a.postWebhookSecret))
 	mux.Handle("POST /admin/settings/church", http.HandlerFunc(a.postChurchSettings))
+	mux.Handle("GET /admin/pages/{page}", http.HandlerFunc(a.getLegalForm))
+	mux.Handle("POST /admin/pages/{page}", http.HandlerFunc(a.postLegal))
+	mux.Handle("POST /admin/pages/{page}/reset", http.HandlerFunc(a.postLegalReset))
 	mux.Handle("POST /admin/people/{uid}/email/clear", http.HandlerFunc(a.postClearStop))
 	mux.Handle("POST "+hookPath, httpx.LimitBody(hookBody, http.HandlerFunc(a.postPostmarkHook)))
 

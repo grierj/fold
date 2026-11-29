@@ -84,11 +84,11 @@ func TestPostmarkKeys(t *testing.T) {
 // An optional email carries its kind to Postmark as its tag; required mail
 // carries none, and a tag that is not a kind is refused.
 func TestOptionalEmailIsTagged(t *testing.T) {
-	m, err := Email{Church: "c", Subject: "s", Optional: &Optional{Kind: "leaders", Unsubscribe: "https://example.org/u/x"}}.Message("pat@example.org")
+	m, err := Email{Church: "c", Subject: "s", Optional: &Optional{Kind: "leaders", Unsubscribe: "https://example.org/u/x"}}.Message("https://church.example.org", "pat@example.org")
 	if err != nil || m.Tag != "leaders" {
 		t.Fatalf("%q %v", m.Tag, err)
 	}
-	if m, _ := (Email{Church: "c", Subject: "s"}).Message("pat@example.org"); m.Tag != "" {
+	if m, _ := (Email{Church: "c", Subject: "s"}).Message("https://church.example.org", "pat@example.org"); m.Tag != "" {
 		t.Fatalf("required mail tagged %q", m.Tag)
 	}
 	if err := check(Message{To: "pat@example.org", Tag: "x\r\ny"}); err == nil {

@@ -1,9 +1,11 @@
 package mail
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,7 +32,7 @@ func TestHeadersCannotBeInjected(t *testing.T) {
 
 func TestLayoutEscapes(t *testing.T) {
 	_, html, err := Email{Church: "<script>x</script>", Subject: "s", Before: []string{"<b>hi</b>"},
-		Button: &Button{Label: "Go", URL: "https://example.org/l/abc"}}.Render()
+		Button: &Button{Label: "Go", URL: "https://example.org/l/abc"}}.Render("https://church.example.org")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,9 +47,11 @@ func TestLayoutEscapes(t *testing.T) {
 func TestPostmark(t *testing.T) {
 	var got postmarkEmail
 	var token string
+	var raw []byte
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token = r.Header.Get("X-Postmark-Server-Token")
-		json.NewDecoder(r.Body).Decode(&got)
+		raw, _ = io.ReadAll(r.Body)
+		json.Unmarshal(raw, &got)
 		if got.To == "bad@example.org" {
 			w.WriteHeader(422)
 			w.Write([]byte(`{"ErrorCode":406,"Message":"Inactive recipient"}`))
@@ -61,6 +65,10 @@ func TestPostmark(t *testing.T) {
 	id, err := p.Send(context.Background(), Message{To: "pat@example.org", Subject: "Hi\nthere", Text: "x", FromName: "Cloverdale"})
 	if err != nil || id != "pm-1" || token != "tok" || got.Subject != "Hi there" || got.From != `"Cloverdale" <office@example.org>` {
 		t.Fatalf("send: %v %q %q %+v", err, id, token, got)
+	}
+	// No tracking, whatever the account's defaults.
+	if !bytes.Contains(raw, []byte(`"TrackOpens":false`)) || !bytes.Contains(raw, []byte(`"TrackLinks":"None"`)) {
+		t.Fatalf("the request asks for tracking: %s", raw)
 	}
 	_, err = p.Send(context.Background(), Message{To: "bad@example.org", Subject: "s", Text: "x"})
 	if !IsPermanent(err) {
@@ -160,7 +168,7 @@ func TestOptionalFooter(t *testing.T) {
 	e := Email{Church: "Grace", Subject: "s", Before: []string{"Hi"}, Footer: "Sent by Grace.",
 		Optional: &Optional{Why: "You're getting this because group updates are on in your email settings.", Off: "Turn off group updates",
 			Unsubscribe: "https://church.example/u/abc", Settings: "https://church.example/email", Address: "1 Main St <b>"}}
-	m, err := e.Message("pat@example.org")
+	m, err := e.Message("https://church.example.org", "pat@example.org")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +181,25 @@ func TestOptionalFooter(t *testing.T) {
 		t.Fatalf("the HTML or headers: %q %q", m.HTML, m.Unsubscribe)
 	}
 	e.Optional = nil
-	if m, _ := e.Message("pat@example.org"); m.Unsubscribe != "" || strings.Contains(m.Text, "Email settings") {
+	if m, _ := e.Message("https://church.example.org", "pat@example.org"); m.Unsubscribe != "" || strings.Contains(m.Text, "Email settings") {
 		t.Fatal("required mail has the optional foot")
+	}
+}
+
+// R78: every email's foot links the church's privacy and terms pages, by
+// the site's own address, optional email and required alike.
+func TestFooterLinksLegalPages(t *testing.T) {
+	optional := &Optional{Kind: "groups", Unsubscribe: "https://church.example.org/u/abc", Settings: "https://church.example.org/email"}
+	for _, o := range []*Optional{nil, optional} {
+		m, err := Email{Church: "Grace", Subject: "s", Footer: "Sent by Grace.", Optional: o}.Message("https://church.example.org", "pat@example.org")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(m.Text, "Privacy: https://church.example.org/privacy\nTerms: https://church.example.org/terms\n") ||
+			!strings.Contains(m.HTML, `<a href="https://church.example.org/privacy" style="color:#57534e;">Privacy</a>`) ||
+			!strings.Contains(m.HTML, `<a href="https://church.example.org/terms" style="color:#57534e;">Terms</a>`) {
+			t.Errorf("optional %v: the foot lacks the links:\n%s\n%s", o != nil, m.Text, m.HTML)
+		}
 	}
 }
 

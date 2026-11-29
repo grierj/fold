@@ -37,6 +37,7 @@ type Field struct {
 	List                  string   // the datalist id, when Options is set
 	Options               []string // suggestions
 	MaxLength             int
+	Rows                  int // a textarea's height in lines; 5 when 0
 	Required              bool
 	Disabled              bool
 	ReadOnly              bool

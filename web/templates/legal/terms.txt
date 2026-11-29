@@ -1,0 +1,18 @@
+{church} runs this site for its groups and events. These are the few things it asks of everyone who uses it. There's nothing to sign or tick.
+
+Be kind
+Treat everyone here the way you'd like to be treated, and don't use the site to bother, mislead or hurt anyone. The site keeps a sealed record of what's done on it, described on the privacy page, so misuse can be looked into.
+
+Groups
+Leaders and administrators can remove people from groups. Someone who's removed can't join that group again on their own.
+
+Accounts
+An administrator can turn an account off, for example when it's being misused. While it's off, it can't sign in and its RSVPs are hidden. You can delete your own account from your profile; if you're the only leader of a group, you hand it over first, and the last administrator can't delete themselves.
+
+Who runs the site
+{church} runs this site on its own server and decides how it's used. It does its best to keep the site running and your details safe, but can't promise the site will always be there. When these terms change, the date at the top of this page changes too.
+
+Questions
+Write to {contact} with any question about these terms.
+
+This page started as a template from the software that runs this site. {church} should check that every line is true for them, and add anything the law where they are asks for. It isn't legal advice.
