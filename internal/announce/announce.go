@@ -19,6 +19,7 @@ import (
 	"fold/internal/db"
 	"fold/internal/events"
 	"fold/internal/groups"
+	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
 )
@@ -180,7 +181,8 @@ type Reached struct {
 	ID        int64
 	UID, Name string
 	Guest     bool
-	Gets      bool // their messages from leaders switch is on
+	Gets      bool          // Fold may email them messages from leaders now
+	Why       policy.NoMail // why not, for an admin's eyes only
 }
 
 // Reach is everyone an audience reaches now, by name: what the preview
@@ -235,35 +237,50 @@ func Reach(ctx context.Context, q db.Querier, a Audience, now time.Time) ([]Reac
 			out = append(out, Reached{ID: s.PersonID, UID: s.UID, Name: s.Name, Guest: s.Guest()})
 		}
 	}
-	off, err := switchedOff(ctx, q)
+	mailees, err := mailees(ctx, q)
 	if err != nil {
 		return nil, err
 	}
 	for i := range out {
-		out[i].Gets = policy.MailOn(policy.LeaderMessages, policy.Mailee{Guest: out[i].Guest, Off: off[out[i].ID]})
+		m := mailees[out[i].ID]
+		m.Guest = out[i].Guest
+		out[i].Why = policy.WhyNoMail(policy.LeaderMessages, m)
+		out[i].Gets = out[i].Why == policy.Sends
 	}
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
 }
 
-// switchedOff is everyone's choices that bear on messages from leaders.
-func switchedOff(ctx context.Context, q db.Querier) (map[int64]map[policy.Switch]bool, error) {
-	rows, err := q.QueryContext(ctx, `SELECT person_id, kind FROM mail_off WHERE kind IN (?, ?)`, string(policy.LeaderMessages), string(policy.AllOptional))
+// mailees is everyone's choices and stops that bear on messages from
+// leaders, in one read for a whole list, as notices.MaileeOf reads them
+// for one person.
+func mailees(ctx context.Context, q db.Querier) (map[int64]policy.Mailee, error) {
+	rows, err := q.QueryContext(ctx, `SELECT person_id, kind FROM mail_off WHERE kind IN (?, ?)
+		UNION ALL SELECT person_id, kind FROM live_mail_stops`, string(policy.LeaderMessages), string(policy.AllOptional))
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64]map[policy.Switch]bool{}
+	out := map[int64]policy.Mailee{}
 	for rows.Next() {
 		var id int64
 		var kind string
 		if err := rows.Scan(&id, &kind); err != nil {
 			return nil, err
 		}
-		if out[id] == nil {
-			out[id] = map[policy.Switch]bool{}
+		m := out[id]
+		switch kind {
+		case notices.StopBounce:
+			m.Bouncing = true
+		case notices.StopComplaint:
+			m.Complained = true
+		default:
+			if m.Off == nil {
+				m.Off = map[policy.Switch]bool{}
+			}
+			m.Off[policy.Switch(kind)] = true
 		}
-		out[id][policy.Switch(kind)] = true
+		out[id] = m
 	}
 	return out, rows.Err()
 }

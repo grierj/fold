@@ -1,11 +1,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -17,13 +19,14 @@ import (
 	"fold/internal/app"
 	"fold/internal/backup"
 	"fold/internal/db"
+	"fold/internal/notices"
 	"fold/internal/settings"
 	"fold/internal/write"
 )
 
 // The control socket lets the operator's commands (fold backup, fold
-// restore, fold setup-code) reach the running server, so a restore happens
-// inside the one writer. It is a Unix socket in the data folder, readable
+// restore, fold setup-code, fold clear-bounce) reach the running server,
+// so a restore happens inside the one writer. It is a Unix socket in the data folder, readable
 // only by the server's own user: reaching it already means being on the
 // server with the data folder's owner's rights.
 
@@ -73,6 +76,18 @@ func (c *control) serve(ln net.Listener) {
 		code, err := c.setupCode(r.Context())
 		reply(w, code, err)
 	})
+	// The address comes in the body, so it is in no path, and is written
+	// to no log (R69).
+	mux.HandleFunc("POST /clear-bounce", func(w http.ResponseWriter, r *http.Request) {
+		var in ClearBounce
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
+			reply(w, nil, errors.New("the request could not be read"))
+			return
+		}
+		cmd := &notices.ClearAddress{Address: in.Email}
+		err := c.exec.Run(r.Context(), write.System(), cmd)
+		reply(w, Cleared{Cleared: cmd.Cleared}, err)
+	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	srv.Serve(ln)
 }
@@ -111,14 +126,26 @@ func (c *control) setupCode(ctx context.Context) (string, error) {
 	return c.app.SetupCode(), nil
 }
 
-// Call sends one command to the running server. ok is false when no server
-// is listening.
-func Call(dataDir, method, path string, out any) (bool, error) {
+// ClearBounce is fold clear-bounce's request, and Cleared its answer.
+type ClearBounce struct{ Email string }
+type Cleared struct{ Cleared bool }
+
+// Call sends one command to the running server, with in as its JSON body
+// when it is not nil. ok is false when no server is listening.
+func Call(dataDir, method, path string, in, out any) (bool, error) {
 	client := &http.Client{Timeout: 10 * time.Minute, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socketPath(dataDir))
 		}}}
-	req, _ := http.NewRequest(method, "http://server"+path, nil)
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return false, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, _ := http.NewRequest(method, "http://server"+path, body)
 	resp, err := client.Do(req)
 	if err != nil {
 		var ne *net.OpError

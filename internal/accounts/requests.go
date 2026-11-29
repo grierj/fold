@@ -120,8 +120,10 @@ func (c DecideAccount) Apply(tx *write.Tx) error {
 		return err
 	}
 	// A waiting person cannot sign in, so has no session or link; the deletes
-	// say so rather than assume it. Their notices go with them (CASCADE).
-	for _, q := range []string{`DELETE FROM sessions WHERE person_id = ?`, `DELETE FROM links WHERE person_id = ?`, `DELETE FROM people WHERE id = ?`} {
+	// say so rather than assume it. Their notices go with them (CASCADE). A
+	// bounce on their request's email goes too, with its address (R27).
+	for _, q := range []string{`DELETE FROM sessions WHERE person_id = ?`, `DELETE FROM links WHERE person_id = ?`,
+		`DELETE FROM mail_stops WHERE person_id = ?`, `DELETE FROM people WHERE id = ?`} {
 		if _, err := tx.Exec(q, id); err != nil {
 			return err
 		}
@@ -135,6 +137,9 @@ type Request struct {
 	Name  string
 	Email string
 	At    time.Time
+	// Bouncing is an address that hard bounced, the "we got your request"
+	// email's perhaps, so the approval email won't reach it either.
+	Bouncing bool
 }
 
 // asking are the people waiting for an admin: requests, and guests who
@@ -153,8 +158,9 @@ func Waiting(ctx context.Context, q db.Querier, limit int) ([]Request, int, erro
 }
 
 func waiting(ctx context.Context, q db.Querier, limit int) ([]Request, error) {
-	rows, err := q.QueryContext(ctx, `SELECT uid, name, email, coalesce(requested_at, created_at) FROM people WHERE `+asking+`
-		ORDER BY coalesce(requested_at, created_at), id LIMIT ?`, limit)
+	rows, err := q.QueryContext(ctx, `SELECT uid, name, email, coalesce(requested_at, created_at),
+		EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = people.id AND s.kind = 'bounce')
+		FROM people WHERE `+asking+` ORDER BY coalesce(requested_at, created_at), id LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -163,7 +169,7 @@ func waiting(ctx context.Context, q db.Querier, limit int) ([]Request, error) {
 	for rows.Next() {
 		var r Request
 		var at int64
-		if err := rows.Scan(&r.UID, &r.Name, &r.Email, &at); err != nil {
+		if err := rows.Scan(&r.UID, &r.Name, &r.Email, &at, &r.Bouncing); err != nil {
 			return nil, err
 		}
 		r.At = time.Unix(at, 0)

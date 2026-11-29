@@ -6,6 +6,8 @@
 //	fold backups            list backups
 //	fold restore NAME       restore a backup (ends every session)
 //	fold setup-code         print the setup code while setup is unfinished
+//	fold clear-bounce EMAIL let the site email an address again after a
+//	                        bounce or a spam complaint (R69)
 //	fold verify             check the audit log's chain
 //	fold healthcheck        exit 0 if the site answers (for Docker)
 package main
@@ -20,6 +22,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // every IANA zone, whatever the image carries
@@ -28,6 +31,7 @@ import (
 	"fold/internal/backup"
 	"fold/internal/clock"
 	"fold/internal/db"
+	"fold/internal/mail"
 	"fold/internal/server"
 )
 
@@ -103,10 +107,12 @@ func run(cmd string, args []string) error {
 		}
 		fmt.Println(code)
 		return nil
+	case "clear-bounce":
+		return clearBounce(args)
 	case "verify":
 		return verify()
 	}
-	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, verify)", cmd)
+	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, verify)", cmd)
 }
 
 func dataDir() string {
@@ -117,7 +123,11 @@ func dataDir() string {
 }
 
 func callServer(method, path string, out any) error {
-	ok, err := server.Call(dataDir(), method, path, out)
+	return callServerWith(method, path, nil, out)
+}
+
+func callServerWith(method, path string, in, out any) error {
+	ok, err := server.Call(dataDir(), method, path, in, out)
 	if !ok && err == nil {
 		return errors.New("the server is not running; start it first (docker compose up -d)")
 	}
@@ -131,7 +141,7 @@ func restore(args []string) error {
 		return errors.New("name the backup to restore, for example: fold restore 20261125-100000 (fold backups lists them)")
 	}
 	var m backup.Meta
-	ok, err := server.Call(dataDir(), "POST", "/restore?name="+args[0], &m)
+	ok, err := server.Call(dataDir(), "POST", "/restore?name="+args[0], nil, &m)
 	if !ok && err == nil {
 		env, err := server.ReadEnv(os.Getenv)
 		if err != nil {
@@ -151,6 +161,29 @@ func restore(args []string) error {
 	}
 	fmt.Print(restoredMessage(m))
 	return nil
+}
+
+// clearBounce asks the running server to clear the stops on one address
+// (R69). It never prints the address: the terminal's output may be kept.
+func clearBounce(args []string) error {
+	if len(args) != 1 || !mail.ValidAddress(strings.ToLower(strings.TrimSpace(args[0]))) {
+		return errors.New("name the email address, for example: fold clear-bounce pat@example.org")
+	}
+	var c server.Cleared
+	if err := callServerWith("POST", "/clear-bounce", server.ClearBounce{Email: strings.ToLower(strings.TrimSpace(args[0]))}, &c); err != nil {
+		return err
+	}
+	fmt.Print(clearedMessage(c.Cleared))
+	return nil
+}
+
+func clearedMessage(cleared bool) string {
+	if cleared {
+		return "Cleared. The site emails that address again, sign-in links included.\n" +
+			"If Postmark also stopped sending to it, reactivate it there too (under the stream, Suppressions).\n"
+	}
+	return "Nothing to clear: the site isn't holding back email to that address.\n" +
+		"If they still get nothing, check it is the address on their account, and Postmark's Suppressions.\n"
 }
 
 // restoredMessage is what a restore says it did, and what it lost (R65).

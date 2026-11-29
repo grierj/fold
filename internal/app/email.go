@@ -42,10 +42,18 @@ type choicesView struct {
 	AllOff   bool
 	Status   string
 	Error    string
+	Stopped  string // why their email is stopped, if it is (R71)
+}
+
+// stoppedLines say to a person why their email is stopped, and what to do.
+var stoppedLines = map[policy.NoMail]string{
+	policy.Bouncing:   "We can't reach your email address right now (it bounced). Ask an admin to check it.",
+	policy.Complained: "Optional email to you is paused, because one of our emails was marked as spam. Sign-in links and news about dates you're going to still come. To get the rest again, ask an admin.",
 }
 
 func choicesOf(m policy.Mailee, status, problem string) choicesView {
-	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem}
+	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem,
+		Stopped: stoppedLines[policy.WhyNoMail(policy.LeaderMessages, m)]}
 	for _, s := range m.Switches() {
 		on := !m.Off[s]
 		name := policy.SwitchName[s]
@@ -209,6 +217,7 @@ type emailSettings struct {
 	Postmark                    bool
 	Errors                      []FieldError
 	Status                      string
+	Hook                        hookView
 }
 
 func emailSettingsForm(address, replyTo, broadcast string, postmark bool, errs map[string]string, status string) emailSettings {
@@ -230,8 +239,10 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s := f.setup
-	f.Data = emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark",
+	v := emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark",
 		nil, map[string]string{"saved": "Saved."}[r.URL.Query().Get("done")])
+	v.Hook = a.hookSection(r, s)
+	f.Data = v
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }
 
@@ -276,6 +287,8 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin/settings?done=saved", http.StatusSeeOther)
 		return
 	}
-	f.Data = emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
+	v := emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
+	v.Hook = a.hookSection(r, f.setup)
+	f.Data = v
 	a.render(w, r, http.StatusUnprocessableEntity, "admin_settings", "", f.page)
 }

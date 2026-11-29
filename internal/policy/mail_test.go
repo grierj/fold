@@ -88,3 +88,66 @@ func TestUnsubscribeWorks(t *testing.T) {
 		}
 	}
 }
+
+// DEC-112, DEC-113: a hard bounce stops every email, sign-in links
+// included; a spam complaint stops optional email only; each says why.
+func TestWhyNoMail(t *testing.T) {
+	bouncing, complained := Mailee{Bouncing: true}, Mailee{Complained: true}
+	both := Mailee{Bouncing: true, Complained: true}
+	off := Mailee{Off: map[Switch]bool{LeaderMessages: true}}
+	cases := []struct {
+		name string
+		s    Switch
+		m    Mailee
+		want NoMail
+	}{
+		{"always sent", Always, Mailee{}, Sends},
+		{"a switch that is on", LeaderMessages, Mailee{}, Sends},
+		{"a switch that is off", LeaderMessages, off, SwitchedOff},
+		{"not their switch", AdminNotices, Mailee{}, SwitchedOff},
+		{"bouncing: account mail", Always, bouncing, Bouncing},
+		{"bouncing: optional mail", EventUpdates, bouncing, Bouncing},
+		{"bouncing a guest", LeaderMessages, Mailee{Guest: true, Bouncing: true}, Bouncing},
+		{"complained: account mail still goes", Always, complained, Sends},
+		{"complained: announcements stop", LeaderMessages, complained, Complained},
+		{"complained: reminders stop", EventUpdates, complained, Complained},
+		{"complained: admin notices stop", AdminNotices, Mailee{Admin: true, Complained: true}, Complained},
+		{"complained with a switch off", LeaderMessages, Mailee{Complained: true, Off: off.Off}, Complained},
+		{"both: the bounce is the reason", Always, both, Bouncing},
+		{"bouncing with a switch off", LeaderMessages, Mailee{Bouncing: true, Off: off.Off}, Bouncing},
+	}
+	for _, c := range cases {
+		got := WhyNoMail(c.s, c.m)
+		if got != c.want || MailOn(c.s, c.m) != (c.want == Sends) {
+			t.Errorf("%s: got %q", c.name, got)
+		}
+	}
+}
+
+// An unsubscribe through the mail service's own link turns off the kind of
+// the email it came on, when Fold tagged it with one of theirs, and
+// otherwise messages from leaders.
+func TestProviderUnsubscribe(t *testing.T) {
+	cases := []struct {
+		m    Mailee
+		kind Switch
+		want Switch
+	}{
+		{Mailee{}, EventUpdates, EventUpdates},
+		{Mailee{}, LeaderMessages, LeaderMessages},
+		{Mailee{}, GroupUpdates, GroupUpdates},
+		{Mailee{}, Switch(""), LeaderMessages},
+		{Mailee{}, Switch("nonsense"), LeaderMessages},
+		{Mailee{}, Always, LeaderMessages},
+		{Mailee{}, AllOptional, LeaderMessages},
+		{Mailee{}, AdminNotices, LeaderMessages},
+		{Mailee{Admin: true}, AdminNotices, AdminNotices},
+		{Mailee{Guest: true}, GroupUpdates, LeaderMessages},
+		{Mailee{Guest: true}, EventUpdates, EventUpdates},
+	}
+	for _, c := range cases {
+		if got := ProviderUnsubscribe(c.m, c.kind); got != c.want {
+			t.Errorf("%+v %q: got %q", c.m, c.kind, got)
+		}
+	}
+}

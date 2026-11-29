@@ -9,6 +9,7 @@
       <div class="min-w-0">
         <p class="font-semibold wrap-anywhere">{{.Name}}</p>
         <p class="text-sm text-text-muted wrap-anywhere">{{.Email}}</p>
+        {{if .Bouncing}}<p class="mt-1 text-sm"><span class="tag">Bouncing</span> We can't email this address (it bounced), so the approval email won't reach them.</p>{{end}}
       </div>
       <div class="flex flex-wrap gap-2">
         <form method="post" action="/admin/requests/{{.UID}}/approve">{{template "csrf" $}}{{template "button" (button "primary" "Approve")}}</form>

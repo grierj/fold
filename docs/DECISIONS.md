@@ -89,6 +89,10 @@ the code or the pull request.
 | R66 | **"Your group was deleted" is always emailed to members who had an upcoming Going or Maybe** on one of its dates, like a cancelled date (R59). Other members follow their group updates switch. | 2026-11-28. Chose "Yes, always for them" over always for every member and over following the switch. |
 | R67 | **Announcements and reminders go on Postmark's broadcast stream**; everything else stays transactional. Setup and the admin email settings ask for the broadcast stream's name (Postmark's default is "broadcast"). | 2026-11-28. Chose "Broadcast stream, one setup step" over sending everything as transactional. |
 | R68 | **A date is reminded once**: the people signed up when its reminder time comes get it; someone who answers after that gets no reminder of their own. | 2026-11-28. Chose "No, once per date" over reminding later sign-ups at the next sweep. |
+| R69 | **A bounce stop can be cleared from the server** with `fold clear-bounce <email>`, so a church whose only admin's address bounced is never locked out. | 2026-11-28. Chose "Server command" over sign-in links ignoring bounces and over restoring a backup. |
+| R70 | **Reactivating an address in Postmark also clears Fold's stop**, so an admin clears it once, in either place. | 2026-11-28. Chose "Yes, keep them in step". |
+| R71 | **A person whose email is stopped sees it on their own email settings page**, with what to do ("We can't reach your email address right now. Ask an admin to check it."). | 2026-11-28. Chose "Yes, with what to do". |
+| R72 | **Postmark's other stops (a badly formed address, one deactivated by hand in Postmark) count as a bounce** in Fold, shown on the person and cleared the same way. | 2026-11-28. Chose "Yes, treat as a bounce" over hard bounces only. |
 
 Standing yardsticks, in Grier's words from the Fold work. They apply to every design choice.
 

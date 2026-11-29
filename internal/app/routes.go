@@ -10,7 +10,8 @@ import (
 // in AGENTS.md is one grep. A route that writes is a POST, except GET
 // /l/{token} in the browser that asked for the link (R26). /l/, /invite/,
 // /g/, /feed/ and /u/ carry secrets, which the access log never writes.
-// POST /u/{token} alone carries no CSRF token (App.guard).
+// POST /u/{token} and POST /hooks/postmark alone carry no CSRF token
+// (csrfExempt).
 func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /{$}", http.HandlerFunc(a.home))
 	mux.Handle("GET /static/", a.static())
@@ -121,6 +122,9 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /announcements/{uid}/retry", http.HandlerFunc(a.postRetryAnnouncement))
 	mux.Handle("GET /admin/settings", http.HandlerFunc(a.getAdminSettings))
 	mux.Handle("POST /admin/settings", http.HandlerFunc(a.postAdminSettings))
+	mux.Handle("POST /admin/settings/webhook", http.HandlerFunc(a.postWebhookSecret))
+	mux.Handle("POST /admin/people/{uid}/email/clear", http.HandlerFunc(a.postClearStop))
+	mux.Handle("POST "+hookPath, httpx.LimitBody(hookBody, http.HandlerFunc(a.postPostmarkHook)))
 
 	mux.Handle("GET /admin/gallery", http.HandlerFunc(a.gallery))
 	mux.Handle("POST /admin/gallery/toggle", http.HandlerFunc(a.galleryToggle))

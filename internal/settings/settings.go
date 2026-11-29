@@ -4,7 +4,10 @@ package settings
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"strconv"
@@ -39,6 +42,9 @@ const (
 	// PostmarkBroadcast names the Postmark stream announcements and
 	// reminders go on (R67); "" is Postmark's own default.
 	PostmarkBroadcast = "mail.postmark.broadcast"
+	// PostmarkHook verifies the webhook's secret (R60): the SHA-256 of its
+	// "username:password", in hex. The secret itself is kept nowhere.
+	PostmarkHook = "mail.postmark.hook"
 )
 
 // Settings is every stored value, sealed ones still sealed.
@@ -167,6 +173,79 @@ func (c SaveEmail) Apply(tx *write.Tx) error {
 		return write.ErrNothing
 	}
 	tx.Detail("changed", strings.Join(changed, "+"))
+	return nil
+}
+
+// Webhook reports whether the church's mail service reports bounces to the
+// site: Postmark does; the development outbox stands in for it, so the
+// webhook can be tried locally; SMTP gets them in the church's own mailbox
+// (R60).
+func (s Settings) Webhook() bool { return s[MailProvider] == "postmark" || s[MailProvider] == "outbox" }
+
+// HookPrint names the webhook's secret without revealing it, for a page to
+// say which one it means to replace; "" is none.
+func (s Settings) HookPrint() string {
+	if v := s[PostmarkHook]; len(v) == 2*sha256.Size {
+		return v[:8]
+	}
+	return ""
+}
+
+// HookAllows: a webhook request's basic-auth credential is the secret,
+// compared by its hash in constant time.
+func (s Settings) HookAllows(user, password string) bool {
+	want, err := hex.DecodeString(s[PostmarkHook])
+	if err != nil || len(want) != sha256.Size {
+		return false
+	}
+	got := sha256.Sum256([]byte(user + ":" + password))
+	return subtle.ConstantTimeCompare(got[:], want) == 1
+}
+
+// NewHook is an admin making the webhook's secret: a random username and
+// password Postmark sends as HTTP basic auth (R60). With Replaces it makes
+// a new one, and the old stops working at once. Only the hash is kept, so
+// the page that made it shows it once; User and Password are set on
+// success for that page and written nowhere else, the audit row included.
+// Like a feed link it does what it says once: making the first when there
+// is one, or replacing one already replaced, is ErrHookUnchanged, so a
+// page sent again never kills the secret just pasted into Postmark.
+type NewHook struct {
+	Replaces       string // HookPrint of the secret to replace; "" for the first
+	User, Password string
+	Replaced       bool
+}
+
+// ErrHookUnchanged is a webhook secret already as the request would leave it.
+var ErrHookUnchanged = errors.New("settings: the webhook secret is already so")
+
+func (*NewHook) Action() string { return "settings.webhook" }
+
+func (c *NewHook) Apply(tx *write.Tx) error {
+	if p := tx.Actor.Person; p == nil || !policy.IsAdmin(p.Policy()) {
+		return write.ErrNotAllowed
+	}
+	s, err := Load(tx.Context(), tx)
+	if err != nil {
+		return err
+	}
+	if !s.Webhook() {
+		return write.ErrNotAllowed
+	}
+	had := s.HookPrint()
+	if had != c.Replaces {
+		return ErrHookUnchanged
+	}
+	// base64url: letters, digits, - and _, safe in an address's user part.
+	user, password := keys.Token()[:16], keys.Token()
+	sum := sha256.Sum256([]byte(user + ":" + password))
+	if err := Save(tx, PostmarkHook, hex.EncodeToString(sum[:])); err != nil {
+		return err
+	}
+	if had != "" {
+		tx.Detail("replaced", "yes")
+	}
+	c.User, c.Password, c.Replaced = user, password, had != ""
 	return nil
 }
 

@@ -488,7 +488,8 @@ func (ReadAll) Apply(tx *write.Tx) error {
 
 // JobCleanup deletes old notices daily: read ones after 90 days, unread ones
 // after 180 (DEC-45). It also deletes unsubscribe links older than
-// UnsubscribeLife, which then answer as any dead link.
+// UnsubscribeLife, which then answer as any dead link, and the mail
+// service's records older than ReportLife.
 const JobCleanup = "notices.cleanup"
 
 type cleanup struct{}
@@ -506,6 +507,7 @@ func (cleanup) Apply(tx *write.Tx) error {
 		{`DELETE FROM notices WHERE (read_at IS NOT NULL AND read_at < ?) OR (read_at IS NULL AND created_at < ?)`,
 			[]any{now.Add(-90 * 24 * time.Hour).Unix(), now.Add(-180 * 24 * time.Hour).Unix()}},
 		{`DELETE FROM unsubscribes WHERE created_at < ?`, []any{now.Add(-UnsubscribeLife).Unix()}},
+		{`DELETE FROM mail_reports WHERE at < ?`, []any{now.Add(-ReportLife).Unix()}},
 	} {
 		res, err := tx.Exec(q.sql, q.args...)
 		if err != nil {
