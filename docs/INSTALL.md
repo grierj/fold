@@ -66,7 +66,7 @@ The first time you open an admin page, the site asks you to set up an authentica
 your phone (Google Authenticator, Microsoft Authenticator, 1Password, or the iPhone's
 Passwords app): scan the QR code, enter the code it shows, and print or save the ten recovery
 codes. It takes about two minutes. From then on the admin pages ask for a code from the app
-once each time you sign in.
+once a month in each browser you use.
 
 If the test message does not arrive, the page says why it could not be sent. Change the
 settings and send it again. A new Postmark account can only send to addresses at the same
