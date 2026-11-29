@@ -125,7 +125,9 @@ const MaxChurchName = 100
 // ValidChurchName: one line of text, never empty. It goes into every
 // email's subject and From, so nothing in it can start a header
 // (docs/HAZARDS.md section 6).
-func ValidChurchName(s string) bool { return s != "" && s == strings.TrimSpace(s) && oneLine(s, MaxChurchName) }
+func ValidChurchName(s string) bool {
+	return s != "" && s == strings.TrimSpace(s) && oneLine(s, MaxChurchName)
+}
 
 func oneLine(s string, max int) bool {
 	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > max {
