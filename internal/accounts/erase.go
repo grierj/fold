@@ -74,7 +74,7 @@ var inventory = []step{
 
 // tombstone is the person's own row as erasure leaves it, which the
 // people table's CHECK holds blank.
-const tombstone = "people.name people.email people.status people.is_admin people.zone people.contact_hidden people.requested_at people.disabled_from people.feed_hash"
+const tombstone = "people.name people.email people.status people.is_admin people.admin_since people.zone people.contact_hidden people.requested_at people.disabled_from people.feed_hash"
 
 // kept is what erasure leaves, and why.
 var kept = map[string]string{
@@ -90,6 +90,8 @@ var kept = map[string]string{
 	"jobs.last_error":    "addresses are scrubbed before it is stored",
 	"settings":           "the church's; Reply-To or the office email, when it was their address, is cleared above",
 	"mail_reports":       "the mail service's record ids, never an address",
+	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id": "R30: a request to open the sealed log names ids it keeps, and goes on",
+	"notices.request_id": "a request to open the audit log, about no one person",
 }
 
 // erasedJobs are the jobs about one person, by kind, with the rows their
@@ -239,7 +241,7 @@ func (c Erase) allowed(tx *write.Tx, target people.Person, self bool) error {
 // each step changed.
 func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 	mac := tx.MAC(keys.GuestAddress, []byte(p.Email))
-	if _, err := tx.Exec(`UPDATE people SET status = 'erased', name = '', email = 'erased-' || uid || '@erased.invalid', is_admin = 0, zone = '',
+	if _, err := tx.Exec(`UPDATE people SET status = 'erased', name = '', email = 'erased-' || uid || '@erased.invalid', is_admin = 0, admin_since = NULL, zone = '',
 		contact_hidden = 0, requested_at = NULL, disabled_from = NULL, feed_hash = NULL, version = version + 1, updated_at = ? WHERE id = ?`,
 		tx.Now.Unix(), p.ID); err != nil {
 		return nil, err

@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"fold/internal/httpx"
+	"fold/internal/policy"
 )
 
 // routes registers every route, here and nowhere else, so the budget count
@@ -115,6 +116,13 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET "+exportPath, http.HandlerFunc(a.getExport))
 	mux.Handle("POST "+exportPath, http.HandlerFunc(a.postAskExport))
 	mux.Handle("POST "+exportPath+"/download", http.HandlerFunc(a.postDownloadExport))
+	mux.Handle("GET "+auditPath, http.HandlerFunc(a.getAudit))
+	mux.Handle("POST "+auditPath, http.HandlerFunc(a.postAudit))
+	mux.Handle("GET "+auditPath+"/{uid}", http.HandlerFunc(a.getAuditRequest))
+	mux.Handle("POST "+auditPath+"/{uid}/approve", a.postAuditStep(policy.AuditApproved))
+	mux.Handle("POST "+auditPath+"/{uid}/refuse", a.postAuditStep(policy.AuditRefused))
+	mux.Handle("POST "+auditPath+"/{uid}/withdraw", a.postAuditStep(policy.AuditWithdrawn))
+	mux.Handle("POST "+auditPath+"/{uid}/download", http.HandlerFunc(a.postAuditDownload))
 
 	mux.Handle("GET /profile", http.HandlerFunc(a.getProfile))
 	mux.Handle("POST /profile/name", http.HandlerFunc(a.postProfileName))

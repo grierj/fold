@@ -78,6 +78,16 @@ var mailing = map[string]mailRule{
 	AdminMadeFromServer: both(policy.Always),
 	SettingCleared:      both(policy.Bell),
 	ExportCleanupFailed: both(policy.Bell),
+	// A request to open the audit log: the bell here, and its own email,
+	// sent whatever anyone's switches and caps (AuditTold).
+	AuditAsked:      both(policy.Bell),
+	AuditApproved:   both(policy.Bell),
+	AuditRefused:    both(policy.Bell),
+	AuditWithdrawn:  both(policy.Bell),
+	AuditLapsed:     both(policy.Bell),
+	AuditReady:      both(policy.Bell),
+	AuditDownloaded: both(policy.Bell),
+	AuditStopped:    both(policy.Bell),
 }
 
 // MailSwitch is the switch a notice's email follows.

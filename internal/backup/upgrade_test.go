@@ -270,3 +270,48 @@ func TestUpgradeToErasure(t *testing.T) {
 		t.Fatal("a tombstone was changed")
 	}
 }
+
+// Migration 22 dates each admin (R99) from their latest promotion in the
+// sealed log, setup's for the first admin, or the migration itself.
+func TestUpgradeDatesAdmins(t *testing.T) {
+	ctx := context.Background()
+	w, err := db.OpenWriter(filepath.Join(t.TempDir(), "app.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	if err := db.MigrateTo(ctx, w, 21); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES
+		(1, 'a', 'A', 'a@x.org', 'active', 1, 0, 0), (2, 'b', 'B', 'b@x.org', 'active', 1, 0, 0),
+		(3, 'c', 'C', 'c@x.org', 'active', 1, 0, 0), (4, 'd', 'D', 'd@x.org', 'active', 0, 0, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []struct {
+		at      int64
+		action  string
+		subject string
+	}{{100, "setup.finish", "a"}, {200, "admin.make", "b"}, {300, "admin.remove", "b"}, {400, "admin.make", "b"}, {500, "admin.make", "d"}, {600, "admin.remove", "d"}} {
+		tx, _ := w.BeginTx(ctx, nil)
+		if _, err := audit.Append(ctx, tx, time.Unix(e.at, 0), audit.Entry{Action: e.action, Actor: audit.System, Subjects: []string{e.subject}}); err != nil {
+			t.Fatal(err)
+		}
+		tx.Commit()
+	}
+	if err := db.Migrate(ctx, w); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	since := map[string]int64{}
+	rows, _ := w.Query(`SELECT uid, coalesce(admin_since, -1) FROM people`)
+	for rows.Next() {
+		var uid string
+		var at int64
+		rows.Scan(&uid, &at)
+		since[uid] = at
+	}
+	rows.Close()
+	if since["a"] != 100 || since["b"] != 400 || since["d"] != -1 || time.Since(time.Unix(since["c"], 0)) > time.Minute {
+		t.Fatalf("dated %v", since)
+	}
+}

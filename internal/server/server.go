@@ -23,6 +23,7 @@ import (
 	"fold/internal/accounts"
 	"fold/internal/announce"
 	"fold/internal/app"
+	"fold/internal/auditreq"
 	"fold/internal/backup"
 	"fold/internal/clock"
 	"fold/internal/db"
@@ -290,10 +291,13 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	r.Handle(notices.JobCleanup, notices.Cleanup(d.Exec))
 	announce.Handlers(d.Exec, r)
 	r.Handle(accounts.JobInvitationCleanup, accounts.CleanupInvitations(d.Exec))
-	// The hourly cleanup also deletes the church's data once its day is up.
+	// The hourly cleanup also deletes the church's data once its day is up,
+	// and moves on any request for the audit log that is due.
 	store, links := export.NewStore(d.DataDir, d.Keys), accounts.CleanupLinks(d.Exec)
+	audits := auditreq.Jobs{Exec: d.Exec, Reader: d.Reader, Store: auditreq.NewStore(d.DataDir, d.Keys)}
+	audits.Register(r)
 	r.Handle(accounts.JobLinkCleanup, func(ctx context.Context, j write.Job) error {
-		return errors.Join(store.Sweep(d.Clock.Now()), store.ClearOwed(ctx, d.Exec), links(ctx, j))
+		return errors.Join(store.Sweep(d.Clock.Now()), store.ClearOwed(ctx, d.Exec), audits.Hourly(ctx), links(ctx, j))
 	})
 	export.Jobs{Exec: d.Exec, Reader: d.Reader, Store: store}.Register(r)
 	accounts.ImportHandlers(d.Exec, r)

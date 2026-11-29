@@ -53,6 +53,9 @@ const (
 	// Export seals the church's data while it waits for its download
 	// (R80). It lasts a day, so a rotation drops one still waiting.
 	Export Purpose = "export/v1"
+	// AuditRelease seals a released audit log while it waits for its one
+	// download (P17). It lasts a day, so a rotation drops one waiting.
+	AuditRelease Purpose = "audit-release/v1"
 	// Inbox keys the rate limits counted per inbox, so the process holds a
 	// MAC of each address and never the address.
 	Inbox Purpose = "inbox/v1"

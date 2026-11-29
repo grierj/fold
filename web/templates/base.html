@@ -52,6 +52,7 @@
   </div>
 </header>
 <main id="main" tabindex="-1">
+{{with .Asked}}<div class="page-narrow space-y-2 pb-0">{{range .}}{{template "notice" .}}{{end}}</div>{{end}}
 {{template "content" .}}
 </main>
 <footer class="mx-auto px-4 py-8 text-center text-sm text-text-muted{{if .Viewer}} footer-above-tabs{{end}}">Powered by {{.Product}}</footer>

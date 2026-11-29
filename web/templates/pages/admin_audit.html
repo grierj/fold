@@ -1,0 +1,25 @@
+{{define "title"}}Ask for the audit log{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Ask for the audit log</h1></div>
+  {{template "adminnav" "settings"}}
+  <p>The site keeps a sealed record of every change people make: who did what and when, and the words of the announcements and messages they send. Nobody can read it on the site. It's opened only for a serious reason, by asking here.</p>
+  <p class="mt-2">Asking tells everyone at once. Every administrator and the church office are emailed who asked, when and why, and every admin page says so for 30 days. Another administrator who has been one for 30 days or more then approves or refuses it within 7 days. If there's no such administrator, every group leader is emailed too, and it's released once those emails have gone.</p>
+  <p class="mt-2">What's released is one file of the entries you ask for, with a check of whether the record is whole. Only you can download it, once, within 24 hours.</p>
+  <p class="mt-2 text-text-muted">{{.Data.Limit}}</p>
+  <div class="mt-6">
+  {{with .Data.Refused}}{{template "notice" .}}
+  {{else}}{{with .Data.Code}}<p>To ask, enter the code from your authenticator app again first.</p><p class="mt-4">{{template "linkbutton" .}}</p>
+  {{else}}
+  <form class="form-stack" method="post" action="/admin/audit" novalidate>
+    {{template "csrf" .}}
+    {{template "errorsummary" .Data.Errors}}
+    <fieldset><legend class="label">Why you're asking</legend>{{range .Data.Purposes}}{{template "choice" .}}{{end}}</fieldset>
+    <fieldset><legend class="label">What you're asking for</legend>{{range .Data.Scopes}}{{template "choice" .}}{{end}}</fieldset>
+    {{template "select" .Data.Person}}
+    {{template "field" .Data.From}}
+    {{template "field" .Data.To}}
+    {{template "button" (button "primary" "Ask for the audit log")}}
+  </form>
+  {{end}}{{end}}
+  </div>
+</div>{{end}}

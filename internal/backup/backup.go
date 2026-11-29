@@ -7,8 +7,9 @@
 //
 // A restore is staged: the backup is copied to a staging file, checked,
 // migrated, and finished there (sessions ended, links expired, calendar feeds
-// turned off, pending mail dropped, the "restored" audit row written, and
-// everyone on the erased list erased again). Only then is it copied over
+// turned off, pending mail dropped, the "restored" audit row written, a
+// request for the audit log whose mail was dropped stopped, and everyone
+// on the erased list erased again). Only then is it copied over
 // the live database in one step, so a crash leaves either the old database or
 // the finished one (docs/HAZARDS.md section 5).
 package backup
@@ -30,6 +31,7 @@ import (
 
 	"fold/internal/accounts"
 	"fold/internal/audit"
+	"fold/internal/auditreq"
 	"fold/internal/clock"
 	"fold/internal/db"
 	"fold/internal/keys"
@@ -236,6 +238,11 @@ func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.K
 		return "", fmt.Errorf("backup: %s does not match its checkpoint file", name)
 	}
 	if err := e.Run(ctx, write.System(), restored{meta}); err != nil {
+		return "", err
+	}
+	// The restore cancelled the emails telling of a request for the audit
+	// log, so one open or approved is stopped, never released.
+	if err := e.Run(ctx, write.System(), auditreq.StopForRestore{}); err != nil {
 		return "", err
 	}
 	// The erased list is outside every backup, so whoever it names is

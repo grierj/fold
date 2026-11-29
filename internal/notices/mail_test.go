@@ -55,6 +55,15 @@ var planned = map[string][2]policy.Switch{
 	AdminMadeFromServer: {policy.Always, policy.Always}, // fold make-admin
 	SettingCleared:      {policy.Bell, policy.Bell},
 	ExportCleanupFailed: {policy.Bell, policy.Bell},
+	// P17: the bell here, and their own email, always sent (AuditTold).
+	AuditAsked:      {policy.Bell, policy.Bell},
+	AuditApproved:   {policy.Bell, policy.Bell},
+	AuditRefused:    {policy.Bell, policy.Bell},
+	AuditWithdrawn:  {policy.Bell, policy.Bell},
+	AuditLapsed:     {policy.Bell, policy.Bell},
+	AuditReady:      {policy.Bell, policy.Bell},
+	AuditDownloaded: {policy.Bell, policy.Bell},
+	AuditStopped:    {policy.Bell, policy.Bell},
 }
 
 // selfAlways are the kinds always sent to the person they are about.
