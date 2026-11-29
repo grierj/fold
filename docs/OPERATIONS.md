@@ -207,6 +207,20 @@ After an upgrade that brings reminders, the first check reminds every date alrea
 reminder time, all at once. A restore from a backup taken before a date was reminded reminds it
 again.
 
+## Attendance
+
+From a date's page, its group's leaders, a church-wide event's hosts and the administrators
+open "Take attendance" once the date has begun (R75). The list starts with everyone who said
+Going or Maybe, guests marked "Guest"; each tap on a name saves at once. "Add someone who
+came" finds any active member by name, and "Visitors without an account" is a number from 0
+to 500, with nothing else kept about them. Leaders and hosts can take it until a week after
+the date ends; after that they see only the count, and an administrator can still correct it.
+Nobody takes it on a cancelled date. The date page shows the count ("12 came · 2 visitors")
+to those running the event and to administrators, and to nobody else; names show only on the
+attendance page. Once a date has ended it drops off the lists of what's coming up: open it
+from the calendar's Week or Month view. Each tap is written to the audit log by the date's
+and the person's ids.
+
 ## Bounces and spam complaints
 
 With Postmark, the site hears about bounces and spam complaints from Postmark's webhook
