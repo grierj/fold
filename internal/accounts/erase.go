@@ -90,6 +90,8 @@ var kept = map[string]string{
 	"jobs.last_error":    "addresses are scrubbed before it is stored",
 	"settings":           "the church's; Reply-To or the office email, when it was their address, is cleared above",
 	"mail_reports":       "the mail service's record ids, never an address",
+	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id": "R30: a request to open the sealed log names ids it keeps, and goes on",
+	"notices.request_id": "a request to open the audit log, about no one person",
 }
 
 // erasedJobs are the jobs about one person, by kind, with the rows their
