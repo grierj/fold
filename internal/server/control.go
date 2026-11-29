@@ -25,9 +25,9 @@ import (
 )
 
 // The control socket lets the operator's commands (fold backup, fold
-// restore, fold setup-code, fold clear-bounce, fold change-email) reach the
-// running server,
-// so a restore happens inside the one writer. It is a Unix socket in the data folder, readable
+// restore, fold setup-code, fold clear-bounce, fold change-email, fold
+// reset-second-factor) reach the running server, so a restore happens
+// inside the one writer. It is a Unix socket in the data folder, readable
 // only by the server's own user: reaching it already means being on the
 // server with the data folder's owner's rights.
 
@@ -100,6 +100,17 @@ func (c *control) serve(ln net.Listener) {
 		err := c.exec.Run(r.Context(), write.System(), accounts.ServerEmailChange{Old: in.Old, New: in.New})
 		reply(w, struct{}{}, err)
 	})
+	// As change-email: the address in the body, and the same answer
+	// whether or not anyone has a second factor under it (R84).
+	mux.HandleFunc("POST /reset-second-factor", func(w http.ResponseWriter, r *http.Request) {
+		var in ClearBounce
+		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
+			reply(w, nil, errors.New("the request could not be read"))
+			return
+		}
+		err := c.exec.Run(r.Context(), write.System(), accounts.ServerResetSecondFactor{Email: in.Email})
+		reply(w, struct{}{}, err)
+	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	srv.Serve(ln)
 }
@@ -138,7 +149,8 @@ func (c *control) setupCode(ctx context.Context) (string, error) {
 	return c.app.SetupCode(), nil
 }
 
-// ClearBounce is fold clear-bounce's request, and Cleared its answer.
+// ClearBounce is fold clear-bounce's request, and Cleared its answer. Fold
+// reset-second-factor sends the same request.
 type ClearBounce struct{ Email string }
 type Cleared struct{ Cleared bool }
 
@@ -179,8 +191,8 @@ func Call(dataDir, method, path string, in, out any) (bool, error) {
 	return true, json.NewDecoder(resp.Body).Decode(out)
 }
 
-// Reseal re-encrypts every sealed setting with the current secret after a
-// rotation (SECRET_KEY_PREVIOUS set).
+// Reseal re-encrypts every sealed setting and second-factor secret with the
+// current secret after a rotation (SECRET_KEY_PREVIOUS set).
 type Reseal struct{}
 
 func (Reseal) Action() string { return "keys.reseal" }
@@ -190,7 +202,11 @@ func (Reseal) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	m, err := accounts.ResealSecondFactors(tx)
+	if err != nil {
+		return err
+	}
+	if n += m; n == 0 {
 		return write.ErrNothing
 	}
 	tx.Detail("count", fmt.Sprint(n))

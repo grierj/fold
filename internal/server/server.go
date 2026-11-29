@@ -195,7 +195,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		if err := o.Exec.Run(ctx, write.System(), Reseal{}); err != nil {
 			return fmt.Errorf("resealing settings with the new secret: %w", err)
 		}
-		log.Info("settings resealed with the new SECRET_KEY; SECRET_KEY_PREVIOUS can be removed")
+		log.Info("settings and second-factor secrets resealed with the new SECRET_KEY; SECRET_KEY_PREVIOUS can be removed")
 	}
 	var outbox *mail.Outbox
 	if env.Dev {

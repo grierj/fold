@@ -11,6 +11,9 @@
 //	fold change-email OLD NEW
 //	                        start a change of email for someone whose old
 //	                        inbox is gone, admins included (R86)
+//	fold reset-second-factor EMAIL
+//	                        reset an admin's second factor when no other
+//	                        admin can (R84)
 //	fold verify             check the audit log's chain
 //	fold healthcheck        exit 0 if the site answers (for Docker)
 package main
@@ -114,10 +117,12 @@ func run(cmd string, args []string) error {
 		return clearBounce(args)
 	case "change-email":
 		return changeEmail(args)
+	case "reset-second-factor":
+		return resetSecondFactor(args)
 	case "verify":
 		return verify()
 	}
-	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, change-email, verify)", cmd)
+	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, change-email, reset-second-factor, verify)", cmd)
 }
 
 func dataDir() string {
@@ -200,6 +205,27 @@ func changeEmail(args []string) error {
 	fmt.Print(changeEmailMessage)
 	return nil
 }
+
+// resetSecondFactor asks the running server to reset an admin's second
+// factor (R84). Like changeEmail it never prints the address, and it says
+// the same whether or not anyone has one under it.
+func resetSecondFactor(args []string) error {
+	var addr string
+	if len(args) == 1 {
+		addr = strings.ToLower(strings.TrimSpace(args[0]))
+	}
+	if !mail.ValidAddress(addr) {
+		return errors.New("name the administrator's email address, for example: fold reset-second-factor pat@example.org")
+	}
+	if err := callServerWith("POST", "/reset-second-factor", server.ClearBounce{Email: addr}, &struct{}{}); err != nil {
+		return err
+	}
+	fmt.Print(resetSecondFactorMessage)
+	return nil
+}
+
+const resetSecondFactorMessage = "If that address has a second factor set up, it was reset: its authenticator app's codes and recovery codes no longer work,\n" +
+	"they were signed out everywhere, and they and every administrator have been told. They set it up again the next time they open an admin page.\n"
 
 const changeEmailMessage = "If an active account has the first address, a link to confirm the new one is on its way there, and every administrator has been told.\n" +
 	"Nothing changes until the person opens it. It works once, within 24 hours; then they sign in with the new address.\n"

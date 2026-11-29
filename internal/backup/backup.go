@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"fold/internal/accounts"
 	"fold/internal/audit"
 	"fold/internal/clock"
 	"fold/internal/db"
@@ -269,6 +270,10 @@ func (c restored) Apply(tx *write.Tx) error {
 	// the church unable to send a sign-in link once everyone is signed out.
 	// Refuse before anything goes live; reseal any that need the old key.
 	if _, err := settings.Reseal(tx); err != nil {
+		return fmt.Errorf("backup: %w. Set SECRET_KEY_PREVIOUS to the key in use when %s was taken, then restore again (docs/OPERATIONS.md)", err, c.m.Name)
+	}
+	// So are the admins' second factors, without which no admin page opens.
+	if _, err := accounts.ResealSecondFactors(tx); err != nil {
 		return fmt.Errorf("backup: %w. Set SECRET_KEY_PREVIOUS to the key in use when %s was taken, then restore again (docs/OPERATIONS.md)", err, c.m.Name)
 	}
 	tx.Detail("from", c.m.Name)
