@@ -42,10 +42,18 @@ type choicesView struct {
 	AllOff   bool
 	Status   string
 	Error    string
+	Stopped  string // why their email is stopped, if it is (R71)
+}
+
+// stoppedLines say to a person why their email is stopped, and what to do.
+var stoppedLines = map[policy.NoMail]string{
+	policy.Bouncing:   "We can't reach your email address right now (it bounced). Ask an admin to check it.",
+	policy.Complained: "Optional email to you is paused, because one of our emails was marked as spam. Sign-in links and news about dates you're going to still come. To get the rest again, ask an admin.",
 }
 
 func choicesOf(m policy.Mailee, status, problem string) choicesView {
-	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem}
+	v := choicesView{AllOff: m.Off[policy.AllOptional], Status: status, Error: problem,
+		Stopped: stoppedLines[policy.WhyNoMail(policy.LeaderMessages, m)]}
 	for _, s := range m.Switches() {
 		on := !m.Off[s]
 		name := policy.SwitchName[s]
