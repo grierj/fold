@@ -139,13 +139,14 @@ var groupStatuses = map[string]string{
 // zone.
 type groupItem struct {
 	groups.Listed
-	Next string
+	Next   string
+	Banner Banner
 }
 
 func groupItems(list []groups.Listed, loc *time.Location, now time.Time) []groupItem {
 	out := make([]groupItem, 0, len(list))
 	for _, g := range list {
-		it := groupItem{Listed: g}
+		it := groupItem{Listed: g, Banner: bannerFor(g.UID)}
 		if !g.NextAt.IsZero() {
 			it.Next = meetingWords(g.NextAt, g.NextZone, loc, now)
 		}
@@ -436,8 +437,10 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		Coming                       []dateItem
 		CanSchedule                  bool
 		News                         newsBlock
+		Banner                       Banner
 	}{
 		News:        news,
+		Banner:      heroBanner(f.group.UID),
 		Coming:      dateItems(coming, viewerZone(f.pageFacts), now, true),
 		CanSchedule: policy.CanScheduleEvent(p, g, f.rel),
 		Group:       f.group, Visibility: visibilityLabels[f.group.Visibility], Leaders: leaders,

@@ -1,7 +1,8 @@
 {{define "title"}}Groups{{end}}
-{{define "content"}}<div class="page-narrow">
+{{define "content"}}<div class="page">
   <div class="page-header">
-    <h1 class="text-2xl font-bold sm:text-3xl">Groups</h1>
+    <div><h1 class="text-2xl font-bold sm:text-3xl">Groups</h1>
+    <p class="mt-1 text-text-muted">Find a group that fits your week.</p></div>
     {{if .Viewer}}{{template "linkbutton" (linkbutton "primary" "Start a group" "/groups/new")}}{{end}}
   </div>
   <form class="mb-6 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end" method="get" action="/groups" role="search">
@@ -11,7 +12,7 @@
     {{template "button" (button "secondary" "Search")}}
   </form>
   {{if .Data.Groups}}
-  <ul class="divide-y divide-border border-y border-border">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
+  <ul class="grid gap-4 sm:grid-cols-2">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
   {{else if and .Data.Filtered .Data.Query}}
   {{template "empty" (empty "not-found.svg" "No groups match that search on those days and times" "Try fewer words, or clear the day and time to search every group." (linkbutton "secondary" "Clear filters" .Data.Clear))}}
   {{else if .Data.Filtered}}

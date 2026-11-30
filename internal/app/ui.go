@@ -137,6 +137,33 @@ type Notice struct {
 
 type FieldError struct{ ID, Message string }
 
+// Banner is a group's or event's made face (docs/UI-PLAN.md): a hue and a
+// pattern derived from its UID, never from words a person wrote.
+type Banner struct {
+	Hue, Pattern int
+	Small        bool
+}
+
+// Medal is one date as a calendar block: weekday, day number, month, and
+// a note such as "Tonight" when it helps.
+type Medal struct {
+	Weekday, Num, Month, Note string
+}
+
+// People is who is coming at a glance: initial avatars and a count in
+// words. Names stay in the disclosure that follows (DEC-63).
+type People struct {
+	Initials []Avatar
+	Words    string
+}
+
+// Avatar is one person's initials on a banner-soft ground.
+type Avatar struct {
+	Initials string
+	Hue      int
+	Name     string
+}
+
 // Hidden is a value a form carries back unchanged.
 type Hidden struct{ Name, Value string }
 

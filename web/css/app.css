@@ -14,13 +14,21 @@
   --color-white: #ffffff;
   --color-black: #000000;
 
-  /* Primary: Fold Violet */
+  /* Primary: Fold Violet, warmed toward plum (docs/UI-PLAN.md). The old
+     bright violet stays only so the gallery can show the two side by side. */
   --color-violet-50:  #f8f5ff;
   --color-violet-100: #f0e8ff;
   --color-violet-200: #e2d4ff;
   --color-violet-600: #7f47c7;
   --color-violet-700: #6938a7;
   --color-violet-800: #522c83;
+
+  --color-plum-50:  #fdf5fa;
+  --color-plum-100: #f7e8f2;
+  --color-plum-200: #eccfe0;
+  --color-plum-600: #8a3d6b;
+  --color-plum-700: #713257;
+  --color-plum-800: #572745;
 
   /* Warm neutrals */
   --color-stone-50:  #faf8f5;
@@ -38,13 +46,22 @@
   --color-sky-50: #f0f9ff;   --color-sky-200: #bae6fd;  --color-sky-800: #075985;
 
   /* Semantic roles: templates use only these. */
-  --color-primary: var(--color-violet-600);
-  --color-primary-hover: var(--color-violet-700);
-  --color-primary-active: var(--color-violet-800);
+  --color-primary: var(--color-plum-600);
+  --color-primary-hover: var(--color-plum-700);
+  --color-primary-active: var(--color-plum-800);
   --color-primary-foreground: var(--color-white);
-  --color-primary-subtle: var(--color-violet-100);
-  --color-primary-on-subtle: var(--color-violet-700);
-  --color-primary-border: var(--color-violet-600);
+  --color-primary-subtle: var(--color-plum-100);
+  --color-primary-on-subtle: var(--color-plum-700);
+  --color-primary-border: var(--color-plum-600);
+
+  /* Banner hues: decoration only, never status (DEC-60). Each has a light
+     ground with a dark partner for avatar initials at 4.5:1. */
+  --color-banner-0: #8a3d6b; --color-banner-0-soft: #f7e8f2; --color-banner-0-ink: #713257;
+  --color-banner-1: #9a5b2e; --color-banner-1-soft: #fbf0e2; --color-banner-1-ink: #7c481f;
+  --color-banner-2: #3f6d4e; --color-banner-2-soft: #e6f2e9; --color-banner-2-ink: #2f553c;
+  --color-banner-3: #3d5a80; --color-banner-3-soft: #e6edf5; --color-banner-3-ink: #2f4768;
+  --color-banner-4: #8a6d2f; --color-banner-4-soft: #f7f0d8; --color-banner-4-ink: #6d561f;
+  --color-banner-5: #6d4a7a; --color-banner-5-soft: #efe8f3; --color-banner-5-ink: #573b63;
 
   --color-page: var(--color-stone-50);
   --color-surface: var(--color-white);
@@ -76,7 +93,7 @@
   --color-info-border: var(--color-sky-200);
   --color-info-on-subtle: var(--color-sky-800);
 
-  --color-focus: var(--color-violet-700);
+  --color-focus: var(--color-plum-700);
 
   --radius-sm: 0.25rem;
   --radius-md: 0.5rem;
@@ -285,6 +302,13 @@
 
   .cal-week { @apply mt-4 grid gap-4 sm:grid-cols-7 sm:gap-2; }
   .cal-week-empty { @apply hidden sm:block; }
+  /* Seven day columns have no room for a medallion beside the words: the
+     day heading above each column already says the date, and the medal
+     only repeats it. Phones stack the days, so it stays there. */
+  @media (width >= 40rem) {
+    .cal-week .medal { display: none; }
+    .cal-week .cal-row { @apply px-2; }
+  }
 
   .cal-month { @apply mt-4 w-full table-fixed border-collapse; }
   .cal-month th { @apply pb-2 text-sm font-semibold text-text-muted; }
@@ -307,4 +331,56 @@
   .cal-chips .going a { @apply border-l-4 border-primary-border bg-primary-subtle; }
   .cal-chips .ghost a { @apply border-dashed border-border-strong bg-page; }
   .cal-more > a { @apply inline-flex min-h-6 items-center px-1 text-sm font-semibold text-primary underline; }
+}
+
+/* Made banners (docs/UI-PLAN.md): a group's or event's face, derived from
+   its UID in Go. Decoration only; no words sit on a banner. Patterns are
+   pale overlays so any hue stays quiet. */
+@layer components {
+  .banner { @apply block h-20 w-full shrink-0 rounded-t-lg sm:h-24; }
+  .banner-sm { @apply h-12 sm:h-12; }
+  .banner-hue-0 { background-color: var(--color-banner-0); }
+  .banner-hue-1 { background-color: var(--color-banner-1); }
+  .banner-hue-2 { background-color: var(--color-banner-2); }
+  .banner-hue-3 { background-color: var(--color-banner-3); }
+  .banner-hue-4 { background-color: var(--color-banner-4); }
+  .banner-hue-5 { background-color: var(--color-banner-5); }
+  .banner-pat-0 { background-image: repeating-linear-gradient(45deg, rgb(255 255 255 / 0.08) 0 20px, transparent 20px 40px); }
+  .banner-pat-1 { background-image: radial-gradient(circle at 18% 120%, rgb(255 255 255 / 0.28) 0 52px, transparent 53px), radial-gradient(circle at 82% 120%, rgb(255 255 255 / 0.18) 0 72px, transparent 73px); }
+  .banner-pat-2 { background-image: repeating-conic-gradient(from -90deg at 50% 130%, rgb(255 255 255 / 0.13) 0deg 10deg, transparent 10deg 20deg); }
+
+  .card { @apply overflow-hidden rounded-lg border border-border bg-surface shadow-sm; }
+  .card-body { @apply p-4; }
+  .card-link { @apply block text-text no-underline hover:bg-sunken; }
+
+  .medal { @apply flex w-16 shrink-0 flex-col items-center justify-center rounded-lg border border-border bg-page px-1 py-2 text-center; }
+  .medal-day { @apply text-xs font-semibold tracking-wide text-text-muted uppercase; }
+  .medal-num { @apply text-2xl leading-none font-bold text-text; }
+  .medal-mon { @apply text-xs font-semibold text-text-muted; }
+  .medal-note { @apply mt-1 rounded-sm bg-primary-subtle px-1 text-xs font-semibold text-primary-on-subtle; }
+
+  .avatars { @apply flex flex-wrap items-center gap-1; }
+  .avatar { @apply inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold; }
+  .avatar-0 { background-color: var(--color-banner-0-soft); color: var(--color-banner-0-ink); }
+  .avatar-1 { background-color: var(--color-banner-1-soft); color: var(--color-banner-1-ink); }
+  .avatar-2 { background-color: var(--color-banner-2-soft); color: var(--color-banner-2-ink); }
+  .avatar-3 { background-color: var(--color-banner-3-soft); color: var(--color-banner-3-ink); }
+  .avatar-4 { background-color: var(--color-banner-4-soft); color: var(--color-banner-4-ink); }
+  .avatar-5 { background-color: var(--color-banner-5-soft); color: var(--color-banner-5-ink); }
+
+  .hero { @apply overflow-hidden rounded-xl border border-border bg-surface shadow-sm; }
+  .hero-body { @apply p-4 sm:p-6; }
+
+  .swatch { @apply flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-semibold text-white; }
+
+  /* The date page's answer is a clear card in flow. A sticky bar was tried
+     and covered its own heading while scrolling, so prominence comes from
+     the card, not from following the reader. */
+  .answer-bar { @apply rounded-lg border border-border bg-surface p-3 shadow-sm; }
+
+  @media print {
+    .site-header, .tabbar, .no-print { display: none; }
+    .banner { display: none; }
+    body { background-color: #ffffff; }
+  }
 }

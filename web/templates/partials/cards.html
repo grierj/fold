@@ -1,0 +1,9 @@
+{{/* Made faces for groups and dates (docs/UI-PLAN.md). A banner carries
+     no words; a medal repeats the date already in words beside it, so
+     neither is the only way anything is said (DEC-60). */}}
+
+{{define "banner"}}<span class="banner banner-hue-{{.Hue}} banner-pat-{{.Pattern}}{{if .Small}} banner-sm{{end}}" aria-hidden="true"></span>{{end}}
+
+{{define "medal"}}<span class="medal" aria-hidden="true"><span class="medal-day">{{.Weekday}}</span><span class="medal-num">{{.Num}}</span><span class="medal-mon">{{.Month}}</span>{{with .Note}}<span class="medal-note">{{.}}</span>{{end}}</span>{{end}}
+
+{{define "people"}}{{if or .Initials .Words}}<span class="flex flex-wrap items-center gap-2">{{with .Initials}}<span class="avatars" aria-hidden="true">{{range .}}<span class="avatar avatar-{{.Hue}}">{{.Initials}}</span>{{end}}</span>{{end}}{{with .Words}}<span class="text-sm text-text-muted">{{.}}</span>{{end}}</span>{{end}}{{end}}
