@@ -1,6 +1,8 @@
 {{define "title"}}{{.Data.Group.Name}}{{end}}
 {{define "content"}}<div class="page-narrow">
-  <div class="page-header">
+  <div class="hero mb-6">
+    {{template "banner" .Data.Banner}}
+    <div class="hero-body flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
     <div class="min-w-0">
       <h1 class="text-2xl font-bold wrap-anywhere sm:text-3xl">{{.Data.Group.Name}}</h1>
       <p class="mt-1 text-sm text-text-muted">{{.Data.Visibility}}{{with .Data.Leaders}} · Led by {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>
@@ -9,6 +11,7 @@
       {{if .Data.CanJoin}}<form method="post" action="/groups/{{.Data.Group.UID}}/join">{{template "csrf" .}}{{template "button" (button "primary" "Join")}}</form>
       {{else if and (not .Viewer) (eq .Data.Group.Status "active")}}{{template "linkbutton" (linkbutton "primary" "Sign in to join" "/signin")}}{{end}}
       {{if .Data.CanManage}}{{template "linkbutton" (linkbutton "secondary" "Edit" (print "/groups/" .Data.Group.UID "/edit"))}}{{end}}
+    </div>
     </div>
   </div>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}

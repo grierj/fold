@@ -92,7 +92,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	}
 	var meeting []soonGroup
 	for _, g := range soon {
-		meeting = append(meeting, soonGroup{UID: g.UID, Name: g.Name, Next: meetingWords(g.Next, g.Zone, loc, now)})
+		meeting = append(meeting, soonGroup{UID: g.UID, Name: g.Name, Next: meetingWords(g.Next, g.Zone, loc, now), Banner: bannerFor(g.UID)})
 	}
 	f.Data = struct {
 		Status   string
@@ -107,7 +107,10 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 }
 
 // soonGroup is a group meeting soon that a person in no group may join.
-type soonGroup struct{ UID, Name, Next string }
+type soonGroup struct {
+	UID, Name, Next string
+	Banner          Banner
+}
 
 // greeting is "Good morning" before noon, "Good afternoon" before 5 pm,
 // and "Good evening" after, on the viewer's clock.

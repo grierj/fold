@@ -105,6 +105,8 @@ type calRow struct {
 	Mark                           string // going, ghost or "": how its answer is drawn (DEC-71)
 	Label                          string // its answer in words, in the viewer's own scope
 	Dot                            string // the phone month's dot: going, ghost, cant or other
+	Medal                          Medal
+	Banner                         Banner
 }
 
 type calDay struct {
@@ -341,7 +343,13 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 
 func calendarRow(c events.CalDate, own bool, loc *time.Location, now time.Time) calRow {
 	start, end := c.StartsAt.In(loc), c.EndsAt.In(loc)
-	row := calRow{UID: c.UID, Title: c.Title, When: timeSpan(start, end, now), Starts: clockWords(start), Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Dot: "other"}
+	key := c.GroupUID
+	if c.ChurchWide {
+		key = "church-wide"
+	} else if key == "" {
+		key = c.UID
+	}
+	row := calRow{UID: c.UID, Title: c.Title, When: timeSpan(start, end, now), Starts: clockWords(start), Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Dot: "other", Medal: medalFor(start, now.In(loc)), Banner: bannerFor(key)}
 	if !own {
 		return row
 	}

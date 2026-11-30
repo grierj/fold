@@ -147,6 +147,7 @@ type answerBlock struct {
 	Counts, Seats               string
 	Names, ShowCant, Open       bool
 	Going, Maybe, Cant, Waiting []nameRow
+	Coming                      People
 	Video                       string
 	Confirm                     *answerConfirm
 	CSRF                        string
@@ -223,6 +224,13 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		return out
 	}
 	b.Going, b.Waiting, b.Maybe, b.Cant = rows(af.going), rows(af.waiting), rows(af.maybe), rows(af.cant)
+	if b.Names {
+		var going []string
+		for _, n := range b.Going {
+			going = append(going, n.Name)
+		}
+		b.Coming = peopleOf(going, "")
+	}
 	full := !policy.HasSeat(f.event.Seats, af.counts.Going)
 	b.SignIn = f.someone() == nil && !f.date.Cancelled && !ended
 	b.Guest = a.guestOpen(f)
@@ -372,8 +380,10 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Share                Field
 		News                 newsBlock
 		Attended             *attendedBlock
+		Banner               Banner
+		Medal                Medal
 	}{
-		News: af.news, Attended: af.attended,
+		News: af.news, Attended: af.attended, Banner: heroBanner(f.event.UID), Medal: medalFor(start, now.In(loc)),
 		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
 		Cancelled:  f.date.Cancelled, BySeries: f.date.BySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),

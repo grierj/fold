@@ -125,6 +125,8 @@ type dateItem struct {
 	UID, Title, When string
 	Mine             string // the viewer's own answer, in words
 	Moved, Cancelled bool
+	Medal            Medal
+	Banner           Banner
 }
 
 // mineWords is a person's own answer as a list shows it.
@@ -134,7 +136,7 @@ var mineWords = map[string]string{policy.AnswerGoing: "You're going", policy.Ans
 func dateItems(list []events.Listed, loc *time.Location, now time.Time, titled bool) []dateItem {
 	out := make([]dateItem, 0, len(list))
 	for _, d := range list {
-		it := dateItem{UID: d.UID, When: span(d.StartsAt, d.EndsAt, loc, now), Moved: d.Moved, Cancelled: d.Cancelled, Mine: mineWords[d.Mine]}
+		it := dateItem{UID: d.UID, When: span(d.StartsAt, d.EndsAt, loc, now), Moved: d.Moved, Cancelled: d.Cancelled, Mine: mineWords[d.Mine], Medal: medalFor(d.StartsAt.In(loc), now.In(loc)), Banner: bannerFor(d.Event)}
 		if titled {
 			it.Title = d.Title
 		}
@@ -240,10 +242,12 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		Status               string
 		Delete               Dialog
 		News                 newsBlock
+		Banner               Banner
 	}{
-		News:  news,
-		Video: map[bool]string{true: f.event.VideoURL}[f.event.VideoURL != "" && policy.CanSeeVideo(f.canManage(), map[bool]string{true: policy.AnswerGoing}[coming])],
-		Event: f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
+		News:   news,
+		Banner: heroBanner(f.event.UID),
+		Video:  map[bool]string{true: f.event.VideoURL}[f.event.VideoURL != "" && policy.CanSeeVideo(f.canManage(), map[bool]string{true: policy.AnswerGoing}[coming])],
+		Event:  f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
 		Visibility: visibilityLabels[f.event.Visibility], GroupName: groupName, GroupHref: groupHref,
 		ChurchWide: f.event.ChurchWide(), Hosts: hostNames,
 		Maps: events.MapsLink(f.event.Place), Dates: dateItems(list, loc, now, false), Recent: dateItems(recent, loc, now, false), More: more, All: all,

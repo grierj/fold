@@ -29,6 +29,23 @@
     <section class="section" id="pick" aria-labelledby="g-pick-h"><h2 id="g-pick-h" class="mb-4 text-xl font-bold">Links that pick a page</h2>
       {{template "pick" .Data.Pick}}
     </section>
+    <section class="section" aria-labelledby="g-colour-h"><h2 id="g-colour-h" class="mb-4 text-xl font-bold">Colour: plum and the old violet</h2>
+      <p class="mb-3 max-w-xl text-text-muted">Buttons and links now use plum. The old bright violet is shown once, for comparison. White on plum is 7.1:1; white on the old violet is 5.8:1.</p>
+      <div class="grid max-w-xl grid-cols-2 gap-3">
+        <span class="swatch bg-plum-600">Plum (now)</span>
+        <span class="swatch bg-violet-600">Old violet</span>
+        <span class="swatch bg-plum-700">Plum, pressed</span>
+        <span class="swatch bg-violet-700">Violet, pressed</span>
+      </div>
+    </section>
+    <section class="section" aria-labelledby="g-banners-h"><h2 id="g-banners-h" class="mb-4 text-xl font-bold">Made banners</h2>
+      <p class="mb-3 max-w-xl text-text-muted">Every hue in every pattern. A group keeps the one its UID makes. No words sit on a banner.</p>
+      <div class="grid gap-3 sm:grid-cols-3">{{range .Data.Banners}}<div class="card">{{template "banner" .}}<p class="card-body text-sm">Hue {{.Hue}} · pattern {{.Pattern}}</p></div>{{end}}</div>
+    </section>
+    <section class="section" aria-labelledby="g-medals-h"><h2 id="g-medals-h" class="mb-4 text-xl font-bold">Date medallions and people</h2>
+      <div class="flex flex-wrap gap-3">{{range .Data.Medals}}{{template "medal" .}}{{end}}</div>
+      <div class="mt-4 space-y-3">{{range .Data.Peoples}}<p>{{template "people" .}}</p>{{end}}</div>
+    </section>
     <section class="section" aria-labelledby="g-cal-h"><h2 id="g-cal-h" class="mb-4 text-xl font-bold">Calendar rows</h2>
       <ul class="max-w-md space-y-2">{{range .Data.CalRows}}<li>{{template "calrow" .}}</li>{{end}}</ul>
     </section>

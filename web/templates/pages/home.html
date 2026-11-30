@@ -26,15 +26,15 @@
       <h2 id="mine" class="text-xl font-bold">Your groups</h2>
       {{template "linkbutton" (linkbutton "ghost" "Find a group" "/groups")}}
     </div>
-    <ul class="divide-y divide-border border-y border-border">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
+    <ul class="grid gap-4 sm:grid-cols-2">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
   </section>
   {{else if .Data.Soon}}
   <section class="section mt-8" aria-labelledby="soon">
     <h2 id="soon" class="mb-2 text-xl font-bold">Groups meeting soon</h2>
     <p class="text-text-muted">You're not in any groups yet. These meet soon, and you can join them.</p>
-    <ul class="mt-2 divide-y divide-border border-y border-border">{{range .Data.Soon}}<li class="py-3">
-      <a class="text-link text-lg" href="/groups/{{.UID}}">{{.Name}}</a>
-      <p class="text-sm text-text-muted">Meets next {{.Next}}</p>
+    <ul class="mt-3 grid gap-4 sm:grid-cols-2">{{range .Data.Soon}}<li class="card">
+      {{template "banner" .Banner}}<div class="card-body"><a class="text-link text-lg" href="/groups/{{.UID}}">{{.Name}}</a>
+      <p class="text-sm text-text-muted">Meets next {{.Next}}</p></div>
     </li>{{end}}</ul>
     <p class="mt-4">{{template "linkbutton" (linkbutton "secondary" "See every group" "/groups")}}</p>
   </section>
@@ -58,7 +58,7 @@
   {{if .Data.Groups}}
   <section class="section mt-8" aria-labelledby="public">
     <h2 id="public" class="mb-2 text-xl font-bold">Groups you can join</h2>
-    <ul class="divide-y divide-border border-y border-border">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
+    <ul class="grid gap-4 sm:grid-cols-2">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
     <p class="mt-4">{{template "linkbutton" (linkbutton "secondary" "See every group" "/groups")}}</p>
   </section>
   {{end}}
