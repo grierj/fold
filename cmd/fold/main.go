@@ -5,6 +5,8 @@
 //	fold backup             take a backup now
 //	fold backups            list backups
 //	fold restore NAME       restore a backup (ends every session)
+//	fold discard-restore-copies
+//	                        delete offline recovery copies after a legacy rollback
 //	fold setup-code         print the setup code while setup is unfinished
 //	fold clear-bounce EMAIL let the site email an address again after a
 //	                        bounce or a spam complaint (R69)
@@ -102,6 +104,18 @@ func run(cmd string, args []string) error {
 		return nil
 	case "restore":
 		return restore(args)
+	case "discard-restore-copies":
+		if len(args) != 0 {
+			return errors.New("fold discard-restore-copies takes no arguments")
+		}
+		if err := verify(); err != nil {
+			return err
+		}
+		if err := backup.DiscardRestoreCopies(dataDir()); err != nil {
+			return err
+		}
+		fmt.Println("Removed any saved copies from offline restores.")
+		return nil
 	case "setup-code":
 		var code string
 		if err := callServer("GET", "/setup-code", &code); err != nil {
@@ -124,7 +138,7 @@ func run(cmd string, args []string) error {
 	case "verify":
 		return verify()
 	}
-	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, setup-code, clear-bounce, change-email, reset-second-factor, make-admin, verify)", cmd)
+	return fmt.Errorf("unknown command %q (try serve, backup, backups, restore, discard-restore-copies, setup-code, clear-bounce, change-email, reset-second-factor, make-admin, verify)", cmd)
 }
 
 func dataDir() string {

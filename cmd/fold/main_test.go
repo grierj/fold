@@ -1,13 +1,58 @@
 package main
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"fold/internal/audit"
 	"fold/internal/backup"
+	"fold/internal/testenv"
 )
+
+func TestDiscardRestoreCopiesAfterRollback(t *testing.T) {
+	env := testenv.New(t)
+	t.Setenv("DATA_DIR", env.Dir)
+	ctx := t.Context()
+	m, err := backup.Take(ctx, env.Exec, env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.Reader.Close()
+	env.Writer.Close()
+	if _, err := backup.RestoreOffline(ctx, env.Dir, env.Path, m.Name, env.Clock, env.Keys); err != nil {
+		t.Fatal(err)
+	}
+	copy := filepath.Join(env.Dir, "before-restore-"+m.Name)
+	parked := env.Path + ".parked"
+	if err := os.Rename(env.Path, parked); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("discard-restore-copies", nil); err == nil {
+		t.Fatal("discarded recovery copies without a working database")
+	}
+	if _, err := os.Stat(copy); err != nil {
+		t.Fatal("the recovery copy was lost without a working database:", err)
+	}
+	if err := os.Rename(parked, env.Path); err != nil {
+		t.Fatal(err)
+	}
+	if err := run("discard-restore-copies", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(copy); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the rollback copy is still on disk (stat error: %v)", err)
+	}
+	if _, err := backup.ReadMeta(env.Dir, m.Name); err != nil {
+		t.Fatal("the regular backup was removed:", err)
+	}
+	if err := verify(); err != nil {
+		t.Fatal("the restored database was damaged:", err)
+	}
+}
 
 // R65: a restore says plainly that email choices made since the backup
 // are lost. It gives the checkpoint as seq:hash, as fold backup does.
