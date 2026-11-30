@@ -71,6 +71,15 @@ func TestRestoreRefusesABrokenChain(t *testing.T) {
 	if _, err := backup.Restore(ctx, env.Exec, env.Dir, m.Name); err == nil {
 		t.Fatal("restored a backup whose log was changed")
 	}
+	entries, err := os.ReadDir(env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), "restore-staging.db") {
+			t.Fatalf("the refused restore left %s on disk", entry.Name())
+		}
+	}
 }
 
 func TestRestoreTheOldestOfAFullSet(t *testing.T) {

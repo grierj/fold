@@ -562,8 +562,11 @@ a new `.env.example` beside `.env`, which it keeps, changing only its `VERSION`.
 Only a release that changes the database takes a copy first, as an ordinary backup, listed by
 `fold backups` as "before upgrading from schema N".
 
-To go back to an older release, paste step 2 again with the older release's number on the
-`VERSION` line. That puts back the older release's `docker-compose.yml` and `Caddyfile` too.
+Use 0.6.0 or later for a rollback. Earlier versions can bring deleted accounts back because
+they do not reapply the erased list.
+
+Paste step 2 again with the older release's number on the `VERSION` line. That puts back the
+older release's `docker-compose.yml` and `Caddyfile` too.
 
 If the upgrade did not change the database schema, run `docker compose up -d --wait`.
 
@@ -573,12 +576,12 @@ Replace `20261125-100000` below with the name of that backup.
 
 ```sh
 # after pasting step 2 with the older VERSION:
-docker compose stop app
-docker compose run --rm app restore 20261125-100000
+docker compose stop app &&
+docker compose run --rm app restore 20261125-100000 &&
 docker compose up -d --wait
 ```
 
-If you went back to 0.6.3 or earlier, open the site and check that your data is there.
+If you went back to 0.6.0 through 0.6.3, open the site and check that your data is there.
 Then run the command below. It uses 0.6.4 to check the running database's audit log and
 delete every offline restore copy from the data volume. Regular backups stay available.
 These older releases have no automatic cleanup for offline restore copies. Run the same

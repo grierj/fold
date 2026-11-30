@@ -199,6 +199,9 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		return err
 	}
 	defer o.Close()
+	if err := backup.ClearRestoreStaging(env.DataDir); err != nil {
+		log.Error("could not delete files left by an interrupted restore", "err", err)
+	}
 	if env.Keys.Rotating() {
 		if err := o.Exec.Run(ctx, write.System(), Reseal{}); err != nil {
 			return fmt.Errorf("resealing settings with the new secret: %w", err)

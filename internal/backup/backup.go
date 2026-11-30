@@ -45,6 +45,7 @@ const Keep = 14
 const (
 	timestampLayout   = "20060102-150405"
 	restoreCopyPrefix = "before-restore-"
+	restoreStagingDB  = "restore-staging.db"
 )
 
 // Meta is the checkpoint file written beside each backup.
@@ -202,14 +203,21 @@ func prune(dir string) error {
 }
 
 // Prepare stages a backup for restoring and returns the staging file's path.
-func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.Keys) (string, error) {
+func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.Keys) (_ string, err error) {
 	meta, err := ReadMeta(dataDir, name)
 	if err != nil {
 		return "", fmt.Errorf("backup: no backup named %s: %w", name, err)
 	}
 	src, _ := paths(Dir(dataDir), name)
-	staging := filepath.Join(dataDir, "restore-staging.db")
-	removeDB(staging)
+	staging := filepath.Join(dataDir, restoreStagingDB)
+	if err := removeDB(staging); err != nil {
+		return "", err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, removeDB(staging))
+		}
+	}()
 	if err := copyFile(src, staging); err != nil {
 		return "", err
 	}
@@ -393,10 +401,19 @@ func removeRestoreCopies(dataDir string, discard func(time.Time) bool) error {
 	return err
 }
 
-func removeDB(p string) {
+// ClearRestoreStaging deletes files left by an interrupted restore. Call it
+// with the server lock, before the server accepts restore commands.
+func ClearRestoreStaging(dataDir string) error {
+	return removeDB(filepath.Join(dataDir, restoreStagingDB))
+}
+
+func removeDB(p string) (err error) {
 	for _, s := range []string{"", "-wal", "-shm"} {
-		os.Remove(p + s)
+		if removeErr := os.Remove(p + s); !errors.Is(removeErr, os.ErrNotExist) {
+			err = errors.Join(err, removeErr)
+		}
 	}
+	return err
 }
 
 func exists(dir, name string) bool {
