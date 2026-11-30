@@ -25,14 +25,17 @@ type ReportKind string
 
 const (
 	// HardBounce is the service no longer delivering to an address: it
-	// bounced for good, is badly formed, or was deactivated by hand in the
-	// service's own pages (R72).
+	// bounced for good, is badly formed, or, on the transactional stream,
+	// was deactivated by hand in the service's own pages (R72).
 	HardBounce ReportKind = "bounce"
 	Complaint  ReportKind = "complaint"
 	// BroadcastStopped is the recipient's own unsubscribe on the broadcast
 	// stream, through Postmark's link or their inbox's button: Postmark
 	// sends nothing more on that stream to them until it is lifted (R103).
 	BroadcastStopped ReportKind = "broadcast"
+	// BroadcastBlocked is the church blocking an address on the broadcast
+	// stream, in Postmark's pages or its API (R104).
+	BroadcastBlocked ReportKind = "blocked"
 	// Resubscribed is the service sending to an address again, which clears
 	// Fold's stops on it too (R70).
 	Resubscribed ReportKind = "resubscribe"
@@ -85,6 +88,8 @@ func ParsePostmark(body []byte, broadcast string) (r Report, ok bool) {
 	at, address := p.BouncedAt, p.Email
 	r.Broadcast = p.MessageStream == broadcast
 	switch {
+	case p.RecordType == "Bounce" && p.Type == "ManuallyDeactivated" && r.Broadcast:
+		r.Kind = BroadcastBlocked
 	case p.RecordType == "Bounce" && (p.Type == "HardBounce" || p.Type == "BadEmailAddress" || p.Type == "ManuallyDeactivated"):
 		r.Kind = HardBounce
 	case (p.RecordType == "Bounce" || p.RecordType == "SpamComplaint") && p.Type == "SpamComplaint":
@@ -93,17 +98,22 @@ func ParsePostmark(body []byte, broadcast string) (r Report, ok bool) {
 		at, address = p.ChangedAt, p.Recipient
 		// Postmark also reports, this way, the suppression that follows its
 		// own hard bounce or complaint, and one made by hand in its pages or
-		// its API; those are stops an admin clears (R72). Only the person's
-		// own unsubscribe is theirs to lift (R103).
-		own := p.SuppressionReason == "ManualSuppression" && p.Origin == "Recipient"
+		// its API. On the broadcast stream any block but a bounce or a
+		// complaint is the person's own unsubscribe (R103) or the church's
+		// (R104); on the transactional stream, the church's is a bounce
+		// (R72).
 		switch {
 		case !*p.SuppressSending:
 			r.Kind = Resubscribed
 		case p.SuppressionReason == "SpamComplaint":
 			r.Kind = Complaint
-		case own && r.Broadcast:
+		case p.SuppressionReason == "HardBounce":
+			r.Kind = HardBounce
+		case r.Broadcast && p.Origin == "Recipient":
 			r.Kind = BroadcastStopped
-		case own:
+		case r.Broadcast:
+			r.Kind = BroadcastBlocked
+		case p.SuppressionReason == "ManualSuppression" && p.Origin == "Recipient":
 			// On a stream the site no longer sends on, such as the one it
 			// used before its broadcast stream's id was changed: it stops
 			// nothing the site sends.

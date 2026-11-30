@@ -24,7 +24,8 @@ import (
 const (
 	StopBounce    = "bounce"
 	StopComplaint = "complaint"
-	StopBroadcast = "broadcast"
+	StopBroadcast = "broadcast" // the person's own, on the broadcast stream (R103)
+	StopBlocked   = "blocked"   // the church's, on the broadcast stream (R104)
 )
 
 // ReportLife is how long a webhook record's key is kept: far longer than
@@ -48,11 +49,40 @@ func MayEmail(ctx context.Context, q db.Querier, address string, s policy.Switch
 	return err == nil && policy.MailOn(s, on, m), err
 }
 
-// Stops is when each stop in force on a person began; zero is none.
-type Stops struct{ Bouncing, Complained, BroadcastStopped time.Time }
+// AddStop adds one stop in force, by its kind and the stream it came
+// from as live_mail_stops has them, to m, and says whether kind is a
+// stop's. A bounce or a complaint from the broadcast stream holds only the
+// mail that goes on it (R104).
+func AddStop(m *policy.Mailee, kind, stream string) bool {
+	b := stream == streamOf(true)
+	switch kind {
+	case StopBounce:
+		m.Bouncing, m.Broadcast.Bouncing = m.Bouncing || !b, m.Broadcast.Bouncing || b
+	case StopComplaint:
+		m.Complained, m.Broadcast.Complained = m.Complained || !b, m.Broadcast.Complained || b
+	case StopBroadcast:
+		m.Broadcast.Unsubscribed = true
+	case StopBlocked:
+		m.Broadcast.Blocked = true
+	default:
+		return false
+	}
+	return true
+}
+
+// Stop is one kind of stop in force on a person: when it began, zero for
+// none, and whether it came from the broadcast stream alone, so holds only
+// the mail that goes on it (R104).
+type Stop struct {
+	Since         time.Time
+	BroadcastOnly bool
+}
+
+// Stops are a person's stops in force, by kind.
+type Stops struct{ Bouncing, Complained, Unsubscribed, Blocked Stop }
 
 func StopsOf(ctx context.Context, q db.Querier, personID int64) (Stops, error) {
-	rows, err := q.QueryContext(ctx, `SELECT kind, min(since) FROM live_mail_stops WHERE person_id = ? GROUP BY kind`, personID)
+	rows, err := q.QueryContext(ctx, `SELECT kind, min(since), min(stream = 'broadcast') FROM live_mail_stops WHERE person_id = ? GROUP BY kind`, personID)
 	if err != nil {
 		return Stops{}, err
 	}
@@ -60,17 +90,21 @@ func StopsOf(ctx context.Context, q db.Querier, personID int64) (Stops, error) {
 	var s Stops
 	for rows.Next() {
 		var kind string
+		var st Stop
 		var since int64
-		if err := rows.Scan(&kind, &since); err != nil {
+		if err := rows.Scan(&kind, &since, &st.BroadcastOnly); err != nil {
 			return s, err
 		}
+		st.Since = time.Unix(since, 0)
 		switch kind {
 		case StopBounce:
-			s.Bouncing = time.Unix(since, 0)
+			s.Bouncing = st
 		case StopComplaint:
-			s.Complained = time.Unix(since, 0)
+			s.Complained = st
 		case StopBroadcast:
-			s.BroadcastStopped = time.Unix(since, 0)
+			s.Unsubscribed = st
+		case StopBlocked:
+			s.Blocked = st
 		}
 	}
 	return s, rows.Err()
@@ -112,8 +146,9 @@ func (c Report) Apply(tx *write.Tx) error {
 	}
 	var changed bool
 	switch c.Kind {
-	case mail.HardBounce, mail.Complaint, mail.BroadcastStopped:
-		kind := map[mail.ReportKind]string{mail.HardBounce: StopBounce, mail.Complaint: StopComplaint, mail.BroadcastStopped: StopBroadcast}[c.Kind]
+	case mail.HardBounce, mail.Complaint, mail.BroadcastStopped, mail.BroadcastBlocked:
+		kind := map[mail.ReportKind]string{mail.HardBounce: StopBounce, mail.Complaint: StopComplaint,
+			mail.BroadcastStopped: StopBroadcast, mail.BroadcastBlocked: StopBlocked}[c.Kind]
 		// A stop already in force keeps the day it began; one left from an
 		// address since changed starts again.
 		res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, ?, ?, ?, ?)
@@ -183,7 +218,7 @@ func (c *ClearAddress) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND kind <> ?`, id, strings.ToLower(c.Address), StopBroadcast)
+	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND kind IN (?, ?)`, id, strings.ToLower(c.Address), StopBounce, StopComplaint)
 	if err != nil {
 		return err
 	}
@@ -233,9 +268,10 @@ type BroadcastOn struct {
 
 // TurnBroadcastOn is a person turning announcements and reminders back on
 // from their own Email settings page (R103). It is their own choice, so it
-// acts on whoever is signed in and names nobody else. It lifts the site's
-// stop now and queues the job that lifts Postmark's after the commit. On
-// says whether there was a stop to lift.
+// acts on whoever is signed in, names nobody else, and lifts only their
+// own unsubscribe (policy.MayTurnBroadcastOn). It lifts the site's stop now
+// and queues the job that lifts Postmark's after the commit. On says
+// whether there was a stop to lift.
 type TurnBroadcastOn struct{ On bool }
 
 func (*TurnBroadcastOn) Action() string { return "email.broadcast_on" }
@@ -245,12 +281,21 @@ func (c *TurnBroadcastOn) Apply(tx *write.Tx) error {
 	if p == nil {
 		return write.ErrNotAllowed
 	}
-	on := BroadcastOn{Address: p.Email}
-	err := tx.QueryRow(`SELECT since FROM live_mail_stops WHERE person_id = ? AND kind = ?`, p.ID, StopBroadcast).Scan(&on.Since)
-	if errors.Is(err, sql.ErrNoRows) {
+	m, err := MaileeOf(tx.Context(), tx, p.ID)
+	switch {
+	case err != nil:
+		return err
+	case policy.MayTurnBroadcastOn(m):
+	case policy.BroadcastHeld(m) == policy.Sends:
 		return write.ErrNothing
+	default:
+		// The church's block, or a bounce or complaint there, which only
+		// the church lifts, in Postmark (R104); lifting Postmark's stop
+		// would undo it.
+		return write.ErrNotAllowed
 	}
-	if err != nil {
+	on := BroadcastOn{Address: p.Email}
+	if err := tx.QueryRow(`SELECT since FROM live_mail_stops WHERE person_id = ? AND kind = ?`, p.ID, StopBroadcast).Scan(&on.Since); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND kind = ?`, p.ID, StopBroadcast); err != nil {

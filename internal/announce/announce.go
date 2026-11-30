@@ -255,8 +255,8 @@ func Reach(ctx context.Context, q db.Querier, a Audience, now time.Time) ([]Reac
 // leaders, in one read for a whole list, as notices.MaileeOf reads them
 // for one person.
 func mailees(ctx context.Context, q db.Querier) (map[int64]policy.Mailee, error) {
-	rows, err := q.QueryContext(ctx, `SELECT person_id, kind FROM mail_off WHERE kind IN (?, ?)
-		UNION ALL SELECT person_id, kind FROM live_mail_stops`, string(policy.LeaderMessages), string(policy.AllOptional))
+	rows, err := q.QueryContext(ctx, `SELECT person_id, kind, '' FROM mail_off WHERE kind IN (?, ?)
+		UNION ALL SELECT person_id, kind, stream FROM live_mail_stops`, string(policy.LeaderMessages), string(policy.AllOptional))
 	if err != nil {
 		return nil, err
 	}
@@ -264,19 +264,12 @@ func mailees(ctx context.Context, q db.Querier) (map[int64]policy.Mailee, error)
 	out := map[int64]policy.Mailee{}
 	for rows.Next() {
 		var id int64
-		var kind string
-		if err := rows.Scan(&id, &kind); err != nil {
+		var kind, stream string
+		if err := rows.Scan(&id, &kind, &stream); err != nil {
 			return nil, err
 		}
 		m := out[id]
-		switch kind {
-		case notices.StopBounce:
-			m.Bouncing = true
-		case notices.StopComplaint:
-			m.Complained = true
-		case notices.StopBroadcast:
-			m.BroadcastStopped = true
-		default:
+		if !notices.AddStop(&m, kind, stream) {
 			if m.Off == nil {
 				m.Off = map[policy.Switch]bool{}
 			}

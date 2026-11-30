@@ -193,11 +193,10 @@ func OptionalToday(tx *write.Tx, personID int64) (int, error) {
 func MaileeOf(ctx context.Context, q db.Querier, personID int64) (policy.Mailee, error) {
 	var m policy.Mailee
 	var off string
+	var stops string
 	err := q.QueryRowContext(ctx, `SELECT p.status = 'guest', p.is_admin, coalesce((SELECT group_concat(kind) FROM mail_off WHERE person_id = p.id), ''),
-		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'bounce'),
-		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'complaint'),
-		EXISTS (SELECT 1 FROM live_mail_stops WHERE person_id = p.id AND kind = 'broadcast')
-		FROM people p WHERE p.id = ?`, personID).Scan(&m.Guest, &m.Admin, &off, &m.Bouncing, &m.Complained, &m.BroadcastStopped)
+		coalesce((SELECT group_concat(kind || ' ' || stream) FROM live_mail_stops WHERE person_id = p.id), '')
+		FROM people p WHERE p.id = ?`, personID).Scan(&m.Guest, &m.Admin, &off, &stops)
 	if err != nil {
 		return m, err
 	}
@@ -206,6 +205,10 @@ func MaileeOf(ctx context.Context, q db.Querier, personID int64) (policy.Mailee,
 		if k != "" {
 			m.Off[policy.Switch(k)] = true
 		}
+	}
+	for st := range strings.SplitSeq(stops, ",") {
+		kind, stream, _ := strings.Cut(st, " ")
+		AddStop(&m, kind, stream)
 	}
 	return m, nil
 }

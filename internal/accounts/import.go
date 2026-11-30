@@ -151,7 +151,7 @@ func accountFor(ctx context.Context, q db.Querier, open map[int64]bool, email st
 			a.groups = append(a.groups, g)
 		}
 	}
-	err := q.QueryRowContext(ctx, `SELECT p.id, p.uid, p.status, EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = p.id AND s.kind = 'bounce')
+	err := q.QueryRowContext(ctx, `SELECT p.id, p.uid, p.status, EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = p.id AND s.kind = 'bounce' AND s.stream = 'transactional')
 		FROM people p WHERE p.email = ?`, email).Scan(&a.id, &a.uid, &a.status, &a.facts.Bouncing)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, nil

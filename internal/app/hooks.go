@@ -143,7 +143,8 @@ func (a *App) postWebhookSecret(w http.ResponseWriter, r *http.Request) {
 }
 
 // stopView is one stop on the admin person page: a bounce or complaint,
-// with Clear, or their own unsubscribe, which only they turn back on.
+// with Clear; their own unsubscribe, which only they turn back on; or the
+// church's block in Postmark, lifted there.
 type stopView struct {
 	Title, Text string
 	Clear       *Dialog
@@ -156,20 +157,38 @@ func (a *App) stopViews(r *http.Request, f pageFacts, uid string, s notices.Stop
 			CancelLabel: "Keep it", ConfirmLabel: "Clear", ConfirmKind: "primary", Action: "/admin/people/" + uid + "/email/clear?kind=" + kind, CSRF: a.csrfToken(r)}
 	}
 	var out []stopView
-	if !s.Bouncing.IsZero() {
-		out = append(out, stopView{Title: "Email bouncing since " + day(s.Bouncing),
+	switch b := s.Bouncing; {
+	case b.Since.IsZero():
+	case b.BroadcastOnly:
+		out = append(out, stopView{Title: "Announcements and reminders bouncing since " + day(b.Since),
+			Text: "Their address bounced on Postmark's broadcast stream, so the site has stopped sending them announcements and reminders. Sign-in links and notices still go. Once their mailbox works again, clear this.",
+			Clear: clear(notices.StopBounce, "Clear the bounce?",
+				"The site sends them announcements and reminders again. If Postmark stopped sending to this address too, reactivate it there as well.")})
+	default:
+		out = append(out, stopView{Title: "Email bouncing since " + day(b.Since),
 			Text: "Their address bounced, or Postmark stopped sending to it, so the site has stopped emailing them, sign-in links included. Once their mailbox works again, clear this.",
 			Clear: clear(notices.StopBounce, "Clear the bounce?",
 				"The site starts emailing them again, sign-in links included. If Postmark stopped sending to this address too, reactivate it there as well.")})
 	}
-	if !s.Complained.IsZero() {
-		out = append(out, stopView{Title: "Marked our email as spam on " + day(s.Complained),
+	switch c := s.Complained; {
+	case c.Since.IsZero():
+	case c.BroadcastOnly:
+		out = append(out, stopView{Title: "Marked an announcement or reminder as spam on " + day(c.Since),
+			Text: "So the site sends them no more announcements or reminders. Sign-in links and notices still go. If they ask for them back, clear this.",
+			Clear: clear(notices.StopComplaint, "Clear the spam mark?",
+				"They get announcements and reminders again, as their email settings allow.")})
+	default:
+		out = append(out, stopView{Title: "Marked our email as spam on " + day(c.Since),
 			Text: "So the site sends them only the email they need, such as sign-in links and news about dates they're going to. If they ask for the rest back, clear this.",
 			Clear: clear(notices.StopComplaint, "Clear the spam mark?",
 				"They get notices, announcements and reminders again, as their email settings allow.")})
 	}
-	if !s.BroadcastStopped.IsZero() {
-		out = append(out, stopView{Title: "Unsubscribed from announcements and reminders through their email app since " + day(s.BroadcastStopped),
+	if !s.Blocked.Since.IsZero() {
+		out = append(out, stopView{Title: "Blocked from announcements and reminders in Postmark since " + day(s.Blocked.Since),
+			Text: "Their address is blocked on Postmark's broadcast stream, so the site sends them no announcements or reminders. Sign-in links and notices still go. To lift it, reactivate the address there, under the broadcast stream's Suppressions."})
+	}
+	if !s.Unsubscribed.Since.IsZero() {
+		out = append(out, stopView{Title: "Unsubscribed from announcements and reminders through their email app since " + day(s.Unsubscribed.Since),
 			Text: "It's their choice, so only they can turn them back on, from their own Email settings page."})
 	}
 	return out
