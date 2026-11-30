@@ -205,6 +205,9 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		}
 		log.Info("settings and second-factor secrets resealed with the new SECRET_KEY; SECRET_KEY_PREVIOUS can be removed")
 	}
+	if err := backup.PruneRestoreCopies(env.DataDir, c.Now()); err != nil {
+		log.Error("could not delete expired copies from offline restores. The hourly cleanup tries again", "err", err)
+	}
 	clearExportsOwed(ctx, o.Exec, env.DataDir, env.Keys, log)
 	var outbox *mail.Outbox
 	if env.Dev {
@@ -294,13 +297,15 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	r.Handle(notices.JobCleanup, notices.Cleanup(d.Exec))
 	announce.Handlers(d.Exec, r)
 	r.Handle(accounts.JobInvitationCleanup, accounts.CleanupInvitations(d.Exec))
-	// The hourly cleanup also deletes the church's data once its day is up,
+	// The hourly cleanup also expires offline restore copies and downloads,
 	// and moves on any request for the audit log that is due.
 	store, links := export.NewStore(d.DataDir, d.Keys), accounts.CleanupLinks(d.Exec)
 	audits := auditreq.Jobs{Exec: d.Exec, Reader: d.Reader, Store: auditreq.NewStore(d.DataDir, d.Keys)}
 	audits.Register(r)
 	r.Handle(accounts.JobLinkCleanup, func(ctx context.Context, j write.Job) error {
-		return errors.Join(store.Sweep(d.Clock.Now()), store.ClearOwed(ctx, d.Exec), audits.Hourly(ctx), links(ctx, j))
+		now := d.Clock.Now()
+		return errors.Join(backup.PruneRestoreCopies(d.DataDir, now), store.Sweep(now),
+			store.ClearOwed(ctx, d.Exec), audits.Hourly(ctx), links(ctx, j))
 	})
 	export.Jobs{Exec: d.Exec, Reader: d.Reader, Store: store}.Register(r)
 	accounts.ImportHandlers(d.Exec, r)

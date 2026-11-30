@@ -538,13 +538,19 @@ someone was deleted brings that person back. Delete them again afterwards. When 
 backups somewhere else, copy `erased.list` with them, and put it back in the data volume
 before restoring them on a new server.
 
-If the site will not start, stop it and restore without it:
+If the site will not start, stop the app and restore the backup:
 
 ```sh
 docker compose stop app
 docker compose run --rm app restore 20261125-100000
 docker compose up -d
 ```
+
+With the app stopped, the restore moves the old database files to a private
+`before-restore-<time>` folder in the data volume. This keeps the files available even if
+the old database is damaged or came from a newer release. These folders do not appear in
+`fold backups`. Fold removes them once they are 14 days old, during hourly cleanup or when
+the app starts.
 
 ## Upgrading, and going back
 
@@ -557,17 +563,18 @@ Only a release that changes the database takes a copy first, as an ordinary back
 `fold backups` as "before upgrading from schema N".
 
 To go back to an older release, paste step 2 again with the older release's number on the
-`VERSION` line, then run `docker compose up -d`. That puts back the older release's
-`docker-compose.yml` and `Caddyfile` too.
+`VERSION` line. That puts back the older release's `docker-compose.yml` and `Caddyfile` too.
 
-Changes to the database only ever go forward, so an older release does not start on a database
-a newer one changed. To go back past a release that changed the database, restore the "before
-upgrading" copy it took as well, which loses everything done on the site since:
+If the upgrade did not change the database schema, run `docker compose up -d`.
+
+If the upgrade changed the database schema, restore its "before upgrading" backup before
+starting the older release. This loses everything done on the site since that backup.
+Replace `20261125-100000` below with the name of that backup.
 
 ```sh
 # after pasting step 2 with the older VERSION:
 docker compose stop app
-docker compose run --rm app restore <the "before upgrading" backup>
+docker compose run --rm app restore 20261125-100000
 docker compose up -d
 ```
 

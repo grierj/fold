@@ -42,6 +42,11 @@ import (
 // Keep is how many backups are kept; older ones are deleted.
 const Keep = 14
 
+const (
+	timestampLayout   = "20060102-150405"
+	restoreCopyPrefix = "before-restore-"
+)
+
 // Meta is the checkpoint file written beside each backup.
 type Meta struct {
 	Name       string           `json:"name"`
@@ -91,9 +96,10 @@ func snapshot(ctx context.Context, dataDir string, now time.Time, schema int, no
 	now = now.UTC()
 	// Two backups in one second (the copy kept before a restore, say) get
 	// distinct names; a backup is never overwritten.
-	name := now.Format("20060102-150405")
+	stamp := now.Format(timestampLayout)
+	name := stamp
 	for i := 2; exists(dir, name); i++ {
-		name = fmt.Sprintf("%s-%d", now.Format("20060102-150405"), i)
+		name = fmt.Sprintf("%s-%d", stamp, i)
 	}
 	dbPath, metaPath := paths(dir, name)
 	tmp := dbPath + ".partial"
@@ -343,8 +349,8 @@ func RestoreOffline(ctx context.Context, dataDir, livePath, name string, c clock
 		return Meta{}, err
 	}
 	defer removeDB(staging)
-	aside := filepath.Join(dataDir, "before-restore-"+c.Now().UTC().Format("20060102-150405"))
-	if err := os.MkdirAll(aside, 0o700); err != nil {
+	aside := filepath.Join(dataDir, restoreCopyPrefix+c.Now().UTC().Format(timestampLayout))
+	if err := os.Mkdir(aside, 0o700); err != nil {
 		return Meta{}, err
 	}
 	for _, suffix := range []string{"", "-wal", "-shm"} {
@@ -354,6 +360,27 @@ func RestoreOffline(ctx context.Context, dataDir, livePath, name string, c clock
 		}
 	}
 	return meta, os.Rename(staging, livePath)
+}
+
+// PruneRestoreCopies expires the raw recovery copies left by offline restores.
+// Their timestamps are in the directory names, even for copies from older releases.
+func PruneRestoreCopies(dataDir string, now time.Time) error {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return err
+	}
+	cutoff := now.Add(-Keep * 24 * time.Hour)
+	for _, entry := range entries {
+		stamp, ok := strings.CutPrefix(entry.Name(), restoreCopyPrefix)
+		if !ok || len(stamp) != len(timestampLayout) || !entry.IsDir() {
+			continue
+		}
+		at, parseErr := time.Parse(timestampLayout, stamp)
+		if parseErr == nil && !at.After(cutoff) {
+			err = errors.Join(err, os.RemoveAll(filepath.Join(dataDir, entry.Name())))
+		}
+	}
+	return err
 }
 
 func removeDB(p string) {
