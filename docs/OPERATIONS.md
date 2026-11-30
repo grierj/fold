@@ -565,7 +565,7 @@ Only a release that changes the database takes a copy first, as an ordinary back
 To go back to an older release, paste step 2 again with the older release's number on the
 `VERSION` line. That puts back the older release's `docker-compose.yml` and `Caddyfile` too.
 
-If the upgrade did not change the database schema, run `docker compose up -d`.
+If the upgrade did not change the database schema, run `docker compose up -d --wait`.
 
 If the upgrade changed the database schema, restore its "before upgrading" backup before
 starting the older release. This loses everything done on the site since that backup.
@@ -575,7 +575,17 @@ Replace `20261125-100000` below with the name of that backup.
 # after pasting step 2 with the older VERSION:
 docker compose stop app
 docker compose run --rm app restore 20261125-100000
-docker compose up -d
+docker compose up -d --wait
+```
+
+If you went back to 0.6.3 or earlier, open the site and check that your data is there.
+Then run the command below. It uses 0.6.4 to check the running database's audit log and
+delete every offline restore copy from the data volume. Regular backups stay available.
+These older releases have no automatic cleanup for offline restore copies. Run the same
+command after any further offline restore while you are on one of those releases.
+
+```sh
+VERSION=0.6.4 docker compose run --rm --no-deps app discard-restore-copies
 ```
 
 ## Checking the audit log

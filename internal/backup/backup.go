@@ -365,18 +365,28 @@ func RestoreOffline(ctx context.Context, dataDir, livePath, name string, c clock
 // PruneRestoreCopies expires the raw recovery copies left by offline restores.
 // Their timestamps are in the directory names, even for copies from older releases.
 func PruneRestoreCopies(dataDir string, now time.Time) error {
+	cutoff := now.Add(-Keep * 24 * time.Hour)
+	return removeRestoreCopies(dataDir, func(at time.Time) bool { return !at.After(cutoff) })
+}
+
+// DiscardRestoreCopies removes all offline recovery copies after a verified
+// rollback to a release without automatic cleanup.
+func DiscardRestoreCopies(dataDir string) error {
+	return removeRestoreCopies(dataDir, func(time.Time) bool { return true })
+}
+
+func removeRestoreCopies(dataDir string, discard func(time.Time) bool) error {
 	entries, err := os.ReadDir(dataDir)
 	if err != nil {
 		return err
 	}
-	cutoff := now.Add(-Keep * 24 * time.Hour)
 	for _, entry := range entries {
 		stamp, ok := strings.CutPrefix(entry.Name(), restoreCopyPrefix)
 		if !ok || len(stamp) != len(timestampLayout) || !entry.IsDir() {
 			continue
 		}
 		at, parseErr := time.Parse(timestampLayout, stamp)
-		if parseErr == nil && !at.After(cutoff) {
+		if parseErr == nil && discard(at) {
 			err = errors.Join(err, os.RemoveAll(filepath.Join(dataDir, entry.Name())))
 		}
 	}
