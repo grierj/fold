@@ -142,3 +142,29 @@ func TestTeenExportAndGuardianErasureDuringSuspension(t *testing.T) {
 		t.Fatal("deleting the waiting teen retained personal data")
 	}
 }
+
+func TestTeenInvitationLosesDemotedAdminsAgreement(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	const leaderAddr = "mel@example.org"
+	leader := s.member("Mel Leader", leaderAddr)
+	group := s.approvedGroup(admin, leader, "Youth group")
+	person := "/admin/people/" + personUID(s, leaderAddr)
+	admin.post(person, person+"/admin/make", nil)
+	leader = s.sessionFor(leaderAddr)
+	leader.setUpSecondFactor(leaderAddr)
+	teen := s.member("Skye Young", teenAddr)
+	markTeen(t, s, teenAddr)
+	roster := "/groups/" + group + "/members"
+	leader.post(roster, roster+"/ask", url.Values{"person": {personUID(s, teenAddr)}})
+	var uid string
+	if err := s.Writer.QueryRow("SELECT uid FROM invitations WHERE teen_agreement='admin'").Scan(&uid); err != nil {
+		t.Fatal(err)
+	}
+	admin.post(person, person+"/admin/remove", nil)
+	path := "/invitations/" + uid
+	teen.post(path, path+"/accept", nil)
+	if s.inGroup(teenAddr, "Youth group") || !strings.Contains(admin.get("/admin/requests").body, "Skye Young accepted an invitation") {
+		t.Fatal("the former admin's invitation should now need administrator approval")
+	}
+}

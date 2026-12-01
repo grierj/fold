@@ -131,6 +131,11 @@ func endAdmin(tx *write.Tx, personID int64) error {
 	if _, err := tx.Exec(`UPDATE people SET is_admin = 0, admin_since = NULL, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), personID); err != nil {
 		return err
 	}
+	// An open invitation can still be a leader's invitation. The teen
+	// needs a current administrator's agreement before joining from it.
+	if _, err := tx.Exec(`UPDATE invitations SET teen_agreement=NULL WHERE inviter_id=? AND state='open' AND teen_agreement='admin'`, personID); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM second_factors WHERE person_id = ?`, personID); err != nil {
 		return err
 	}

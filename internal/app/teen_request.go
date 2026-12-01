@@ -18,7 +18,7 @@ type teenRequestForm struct {
 func newTeenRequestForm(token, birthDate, guardianEmail, dateError, emailError string) teenRequestForm {
 	birth := Field{ID: "birth-date", Name: "birth_date", Label: "Your birth date", Type: "date", Autocomplete: "bday", Value: birthDate, Required: true, Error: dateError}
 	guardian := Field{ID: "guardian-email", Name: "guardian_email", Label: "Your parent or guardian's email", Type: "email", Value: guardianEmail, MaxLength: maxEmail,
-		Hint: "Use the email address they use at church.", Required: true, Error: emailError}
+		Hint: "Use the email they sign in with here. If they need an account, ask them to request one first.", Required: true, Error: emailError}
 	focusFirstError(&birth, &guardian)
 	return teenRequestForm{"/l/" + token, birth, guardian, errorSummary(birth, guardian)}
 }

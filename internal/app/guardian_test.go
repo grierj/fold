@@ -114,3 +114,22 @@ func TestTeenBirthdayUsesChurchDate(t *testing.T) {
 		t.Fatal("birthday failed or lifted independent suspension")
 	}
 }
+
+func TestBirthdayRestoresPriorStanding(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	for _, item := range []struct{ uid, prior, want string }{
+		{"new", "", "pending"}, {"returning", "active", "active"}, {"visitor", "guest", "guest"},
+	} {
+		_, err := s.Writer.Exec(`INSERT INTO people(uid,name,email,status,disabled_from,teen_birth_date,created_at,updated_at) VALUES(?, 'Young adult',?,'pending',nullif(?,''),'2008-11-25',0,0)`, item.uid, item.uid+"@example.org", item.prior)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Exec.Run(context.Background(), write.System(), accounts.Birthdays{}); err != nil {
+			t.Fatal(err)
+		}
+		if s.Count(t, `SELECT count(*) FROM people WHERE uid=? AND status=? AND disabled_from IS NULL AND teen_birth_date IS NULL AND ((requested_at IS NOT NULL)=(status='guest'))`, item.uid, item.want) != 1 {
+			t.Errorf("%s did not regain its prior standing", item.uid)
+		}
+	}
+}

@@ -21,7 +21,7 @@ func (a *App) requestForm(name, email, age string, errs map[string]string) any {
 	ages := []Choice{
 		{ID: "age-adult", Name: "age", Type: "radio", Value: "adult", Label: "I am 18 or older", Checked: age == "adult", Error: errs["age"]},
 		{ID: "age-teen", Name: "age", Type: "radio", Value: "teen", Label: "I am 13 to 17", Checked: age == "teen"},
-		{ID: "age-under13", Name: "age", Type: "radio", Value: "under13", Label: "I am under 13", Hint: "Choose this and press the button below. You can leave your name and email blank.", Checked: age == "under13"},
+		{ID: "age-under13", Name: "age", Type: "radio", Value: "under13", Label: "I am under 13", Hint: "You can leave the other fields blank.", Checked: age == "under13"},
 	}
 	focusFirstError(&nameF, &emailF)
 	sum := errorSummary(nameF, emailF)
