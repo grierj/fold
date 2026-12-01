@@ -204,7 +204,7 @@ func (s *seeder) build() {
 		}
 	}
 
-	zone, _ := events.LoadZone(churchZone)
+	zone, _ := clock.LoadZone(churchZone)
 	today := time.Now().In(zone)
 	made := map[string]string{} // event uids by title
 	pattern := func(e demoEvent) events.Pattern {

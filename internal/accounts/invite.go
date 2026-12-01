@@ -65,7 +65,7 @@ func (c InviteByName) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if prel.Member {
+	if prel.Member() {
 		return groups.ErrUnchanged
 	}
 	var open int
@@ -116,7 +116,7 @@ func (c InviteByEmail) Apply(tx *write.Tx) error {
 			return err
 		}
 		pg := g.Policy()
-		target, leadsTarget, groupID = &pg, rel.Leader, g.ID
+		target, leadsTarget, groupID = &pg, rel.Leader(), g.ID
 		tx.Subject(g.UID)
 	}
 	leadsAnywhere, err := groups.LeadsActive(tx.Context(), tx, tx.Actor.Person.ID)
@@ -159,10 +159,10 @@ func (c InviteByEmail) Apply(tx *write.Tx) error {
 func groupFor(tx *write.Tx, uid string, actorID int64) (groups.Group, policy.Rel, error) {
 	g, err := groups.ByUID(tx.Context(), tx, uid)
 	if errors.Is(err, groups.ErrNotFound) {
-		return groups.Group{}, policy.Rel{}, write.ErrNotAllowed
+		return groups.Group{}, policy.NoMembership, write.ErrNotAllowed
 	}
 	if err != nil {
-		return groups.Group{}, policy.Rel{}, err
+		return groups.Group{}, policy.NoMembership, err
 	}
 	rel, err := groups.RelOf(tx.Context(), tx, g.ID, actorID)
 	return g, rel, err

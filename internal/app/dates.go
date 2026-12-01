@@ -29,25 +29,6 @@ var dateStatuses = map[string]string{
 	"many":      "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
 
-// seriesMakes reports whether the event's repeat still makes the date's day,
-// so a date cancelled by hand can come back.
-func seriesMakes(e events.Event, d events.Row, now time.Time) bool {
-	loc, err := events.LoadZone(e.Zone)
-	if err != nil {
-		return false
-	}
-	ds, err := events.Ahead(e.Pattern(), loc, now)
-	if err != nil {
-		return false
-	}
-	for _, x := range ds {
-		if x.Day == d.Day {
-			return x.StartsAt.After(now)
-		}
-	}
-	return false
-}
-
 // answerFacts are what the date page shows about answers, read in the
 // page's one read. Can't go is read only for those who may see it (DEC-64).
 type answerFacts struct {
@@ -99,7 +80,7 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 		if af.counts, err = answers.CountsFor(ctx, q, f.date.ID, cants); err != nil {
 			return err
 		}
-		if f.canManage() && !f.date.Cancelled {
+		if f.canManage() && !f.date.Cancelled() {
 			if af.telling, err = events.Telling(ctx, q, f.event, f.group, f.date.ID, a.clock.Now(), f.session.Person.ID); err != nil {
 				return err
 			}
@@ -205,7 +186,7 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 	p, ev, g := f.viewer(), f.ev(), f.group.Policy()
 	ended := !f.date.EndsAt.After(now)
 	b := answerBlock{UID: f.date.UID, Status: status, CSRF: a.csrfToken(r), Confirm: confirm,
-		CanAnswer: policy.CanAnswer(p, ev, f.date.Visibility, g, f.rel, f.date.Cancelled, ended),
+		CanAnswer: policy.CanAnswer(p, ev, f.date.Visibility, g, f.rel, f.date.Cancelled(), ended),
 		Names:     policy.CanSeeAttendeeNames(p, ev, f.date.Visibility, g, f.rel),
 		ShowCant:  policy.CanSeeCantGo(p, ev, g, f.rel), Open: af.open}
 	remove := policy.CanRemoveAnswer(f.canManage(), f.date.State(now).Started)
@@ -233,17 +214,17 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		b.Coming = peopleOf(going, "")
 	}
 	full := !policy.HasSeat(f.event.Seats, af.counts.Going)
-	b.SignIn = f.someone() == nil && !f.date.Cancelled && !ended
+	b.SignIn = f.someone() == nil && !f.date.Cancelled() && !ended
 	b.Guest = a.guestOpen(f)
 	if f.guest != nil {
-		b.GuestCancel = policy.GuestCanCancel(af.mine, ended) && !f.date.Cancelled
-		b.GuestGoing = !b.GuestCancel && policy.GuestCanAnswer(ev, f.date.Visibility, g, f.date.Cancelled, ended)
+		b.GuestCancel = policy.GuestCanCancel(af.mine, ended) && !f.date.Cancelled()
+		b.GuestGoing = !b.GuestCancel && policy.GuestCanAnswer(ev, f.date.Visibility, g, f.date.Cancelled(), ended)
 		if af.mine == policy.AnswerGoing && status == "" {
 			b.Mine = "You're going."
 		}
 	}
 	b.Heading = "Who's coming"
-	if af.mine == policy.AnswerWaiting && !f.date.Cancelled {
+	if af.mine == policy.AnswerWaiting && !f.date.Cancelled() {
 		b.Waitlist = "You're on the waitlist, number " + strconv.Itoa(af.place) + ". If a seat opens, you'll move up and we'll tell you."
 	}
 	if b.CanAnswer {
@@ -329,8 +310,8 @@ func (a *App) doneLine(f eventFacts, af answerFacts, done string) string {
 		return "Your RSVP is cancelled."
 	case done == "guest", done == "guest-cancelled":
 		return ""
-	case done == "cancelled" && !f.date.Cancelled,
-		done == "restored" && f.date.Cancelled,
+	case done == "cancelled" && !f.date.Cancelled(),
+		done == "restored" && f.date.Cancelled(),
 		done == "opened" && !policy.MoreOpen(f.date.Visibility, f.event.Visibility),
 		done == "closed" && f.date.Visibility != "":
 		return ""
@@ -354,6 +335,10 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	}
 	manages := f.canManage()
 	state := f.date.State(now)
+	var stillOn bool
+	if manages && !state.Started && state.Cancellation == policy.DateCancelledByPerson {
+		_, stillOn, _ = f.event.FutureDateOn(f.date.Day, now)
+	}
 	groupName, groupHref := groupLink(f)
 	opened := ""
 	if f.date.Visibility != "" && policy.MoreOpen(f.date.Visibility, f.event.Visibility) && manages {
@@ -387,12 +372,12 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		News: af.news, Attended: af.attended, Banner: heroBanner(f.event.UID), Medal: medalFor(start, now.In(loc)),
 		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
-		Cancelled:  f.date.Cancelled, BySeries: f.date.BySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),
+		Cancelled:  f.date.Cancelled(), BySeries: state.Cancellation == policy.DateCancelledBySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),
 		GroupName: groupName, GroupHref: groupHref, Maps: events.MapsLink(f.event.Place),
 		Status:     pageStatus,
 		CanCancel:  policy.CanCancelDate(manages, state),
 		CanOpen:    policy.CanOpenDate(manages, state),
-		CanRestore: policy.CanRestoreDate(manages, state, manages && f.date.Cancelled && !f.date.BySeries && seriesMakes(f.event, f.date, now)),
+		CanRestore: policy.CanRestoreDate(manages, state, stillOn),
 		UID:        f.date.UID,
 		Cancel: Dialog{ID: "cancel-date", OpenLabel: "Cancel this date", OpenKind: "danger-outline",
 			Title: "Cancel " + dayWords(start, now) + "?", Text: "Only this date is cancelled; the rest of the event stays as it is. " + willTell(af.telling) +
@@ -430,11 +415,11 @@ func (a *App) getDateICS(w http.ResponseWriter, r *http.Request) {
 		about = f.event.About
 	}
 	// A cancelled date's page shows no answers, so no video link either.
-	if !f.date.Cancelled && policy.CanSeeVideo(f.canManage(), mine) {
+	if !f.date.Cancelled() && policy.CanSeeVideo(f.canManage(), mine) {
 		video = f.event.VideoURL
 	}
 	e := a.dateEvent(events.CalDate{UID: f.date.UID, Title: f.event.Title, Place: f.event.Place, Zone: f.event.Zone, StartsAt: f.date.StartsAt,
-		EndsAt: f.date.EndsAt, About: about, Video: video, Answer: mine, Cancelled: f.date.Cancelled, Sequence: f.date.Sequence, UpdatedAt: f.date.UpdatedAt})
+		EndsAt: f.date.EndsAt, About: about, Video: video, Answer: mine, Cancelled: f.date.Cancelled(), Sequence: f.date.Sequence, UpdatedAt: f.date.UpdatedAt})
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="event.ics"`)
 	w.Write(events.ICS("", 0, []events.ICSEvent{e}))

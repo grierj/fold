@@ -8,7 +8,6 @@ import (
 	"errors"
 	"strings"
 	"time"
-	_ "time/tzdata" // every IANA zone, so tests and the binary agree on the rules
 )
 
 // Repeats (R33). A repeat is stored as these parts, never as a rule string.
@@ -41,21 +40,7 @@ var (
 	ErrBadUntil     = errors.New("events: the last day must be YYYY-MM-DD, on or after the first")
 	ErrWeekMismatch = errors.New("events: the first date is not on that week of its month")
 	ErrTooManyDates = errors.New("events: that repeat makes too many dates")
-	ErrBadZone      = errors.New("events: unknown time zone")
 )
-
-// LoadZone reads an IANA zone name. It refuses "" and "Local", which
-// time.LoadLocation reads as UTC and as the server's own zone.
-func LoadZone(name string) (*time.Location, error) {
-	if name == "" || name == "Local" || len(name) > 64 {
-		return nil, ErrBadZone
-	}
-	loc, err := time.LoadLocation(name)
-	if err != nil {
-		return nil, ErrBadZone
-	}
-	return loc, nil
-}
 
 // Pattern is when an event happens, in its zone's wall clock.
 type Pattern struct {

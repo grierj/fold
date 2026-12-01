@@ -58,10 +58,10 @@ func (c *Answer) Apply(tx *write.Tx) error {
 		}
 	}
 	ev := e.Policy(host)
-	if !policy.CanSeeDate(p, ev, d.Visibility, g.Policy(), rel) || rel.Removed {
+	if !policy.CanSeeDate(p, ev, d.Visibility, g.Policy(), rel) || rel == policy.RemovedFromGroup {
 		return write.ErrNotAllowed
 	}
-	if !policy.CanAnswer(p, ev, d.Visibility, g.Policy(), rel, d.Cancelled, !d.EndsAt.After(tx.Now)) {
+	if !policy.CanAnswer(p, ev, d.Visibility, g.Policy(), rel, d.Cancelled(), !d.EndsAt.After(tx.Now)) {
 		return ErrDateGone
 	}
 	ids := []int64{d.ID}
@@ -115,10 +115,10 @@ func (c *Answer) Apply(tx *write.Tx) error {
 // asGuest is a signed-in guest's answer: Going, for this date alone, on a
 // date a signed-out visitor may answer (DEC-56, R15).
 func (c *Answer) asGuest(tx *write.Tx, d Row, e Event, g groups.Group) error {
-	if !policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.Rel{}) || c.Status != policy.AnswerGoing || c.Scope != policy.ScopeDate {
+	if !policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.NoMembership) || c.Status != policy.AnswerGoing || c.Scope != policy.ScopeDate {
 		return write.ErrNotAllowed
 	}
-	if !policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled, !d.EndsAt.After(tx.Now)) {
+	if !policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), !d.EndsAt.After(tx.Now)) {
 		return ErrDateGone
 	}
 	tx.Subject(d.UID)

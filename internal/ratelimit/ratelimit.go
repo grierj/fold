@@ -46,7 +46,6 @@ func New(c clock.Clock, rules ...Rule) *Limiter {
 	return &Limiter{clock: c, rules: rules, seen: map[string][]window{}, maxKeys: 100_000}
 }
 
-// Keys is every key the limiter is counting.
 func (l *Limiter) Keys() []string {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -67,7 +66,7 @@ func (l *Limiter) AllowN(key string, n int) bool {
 	ws, ok := l.seen[key]
 	if !ok {
 		if len(l.seen) >= l.maxKeys {
-			for k := range l.seen { // map order is unpredictable: a random key
+			for k := range l.seen {
 				delete(l.seen, k)
 				break
 			}
@@ -101,6 +100,7 @@ func (l *Limiter) sweep(now time.Time) {
 		for i, r := range l.rules {
 			if now.Sub(ws[i].start) < r.Per {
 				live = true
+				break
 			}
 		}
 		if !live {
@@ -160,7 +160,6 @@ func (l *Lockout) Spend(key string) (ok bool, until time.Time) {
 	return true, time.Time{}
 }
 
-// lockedUntil is when a lock the tries reach lifts, or zero for none.
 func (l *Lockout) lockedUntil(at []time.Time, now time.Time) time.Time {
 	var until time.Time
 	for _, r := range l.rules {
@@ -203,7 +202,6 @@ func (l *Lockout) Locked(key string) (bool, time.Time) {
 	return false, time.Time{}
 }
 
-// Clear forgets key's tries and lifts its lock.
 func (l *Lockout) Clear(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()

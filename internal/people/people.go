@@ -113,24 +113,19 @@ func notFound(err error) error {
 // Session is a signed-in visit: the person and the session row. Its
 // person is an admin (IsAdmin) only once the second factor's code is given
 // in this session, or in the remembered browser that signed it in
-// (policy.AdminPowers); Admin is the role itself, for sending an admin to
-// give it.
+// (R89).
 type Session struct {
-	ID         int64
-	Person     Person
-	Admin      bool
-	Live       bool      // the person has a second factor set up
-	CodeAt     time.Time // when its code was last given here; zero if not since it was set up
-	Remembered bool      // signed in by a browser where the code was given within 30 days (R89)
-	SignedInAt time.Time
-	RenewedAt  time.Time
-	ExpiresAt  time.Time
+	ID           int64
+	Person       Person
+	SecondFactor policy.SecondFactor
+	CodeAt       time.Time // when its code was last given in this session
+	SignedInAt   time.Time
+	RenewedAt    time.Time
+	ExpiresAt    time.Time
 }
 
-// SecondFactor is the session in policy's terms.
-func (s Session) SecondFactor() policy.SecondFactor {
-	return policy.SecondFactor{Admin: s.Admin, Live: s.Live, Given: !s.CodeAt.IsZero() || s.Remembered}
-}
+// HasAdminRole includes admins whose session still needs a code.
+func (s Session) HasAdminRole() bool { return s.SecondFactor != policy.SecondFactorNotAdmin }
 
 // BySession loads the person behind a live session. An ended or expired
 // session, or a person who is neither active nor a guest, is ErrNotFound.
@@ -148,8 +143,9 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 	var created, renewed, expires int64
 	var codeAt sql.NullInt64
 	var since int64
-	err := row.Scan(&s.ID, &created, &renewed, &expires, &s.Live, &codeAt, &s.Remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
-		&s.Person.Status, &s.Person.Teen, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
+	var admin, live, remembered bool
+	err := row.Scan(&s.ID, &created, &renewed, &expires, &live, &codeAt, &remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
+		&s.Person.Status, &s.Person.Teen, &admin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
 	if err != nil {
 		return Session{}, notFound(err)
 	}
@@ -158,8 +154,8 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 	if codeAt.Valid {
 		s.CodeAt = time.Unix(codeAt.Int64, 0)
 	}
-	s.Admin = s.Person.IsAdmin
-	s.Person.IsAdmin = policy.AdminPowers(s.SecondFactor())
+	s.SecondFactor = policy.SecondFactorFor(admin, live, !s.CodeAt.IsZero() || remembered)
+	s.Person.IsAdmin = s.SecondFactor == policy.SecondFactorVerified
 	return s, nil
 }
 

@@ -22,11 +22,6 @@ import (
 	"fold/internal/write"
 )
 
-// Announcements (R54, R55, R61, R63): the composer with its preview and who
-// it will reach, the author's and admins' list, the page each one has, and
-// the lists on group, event and date pages.
-
-// newsItem is one announcement in a page's list.
 type newsItem struct{ UID, Subject, When string }
 
 // newsBlock is a page's announcements and, for someone who may write to its
@@ -36,8 +31,6 @@ type newsBlock struct {
 	Write, WriteLabel string
 }
 
-// newsFor reads a page's news block: what the viewer may read, and whether
-// they may write to the audience.
 func (a *App) newsFor(ctx context.Context, q db.Querier, f pageFacts, aud announce.Audience, uid, label string) (newsBlock, error) {
 	var b newsBlock
 	var err error
@@ -80,7 +73,6 @@ func (a *App) news(ctx context.Context, q db.Querier, f pageFacts, groupID, even
 	return out, nil
 }
 
-// mayWrite asks whether the signed-in person may write to an audience.
 func (a *App) mayWrite(ctx context.Context, q db.Querier, f pageFacts, aud announce.Audience) (bool, error) {
 	if f.session == nil {
 		return false, nil
@@ -92,7 +84,6 @@ func (a *App) mayWrite(ctx context.Context, q db.Querier, f pageFacts, aud annou
 	return policy.CanAnnounce(f.session.Person.Policy(), facts), nil
 }
 
-// writeHref is the composer for an audience.
 func writeHref(kind, uid string) string {
 	if kind == policy.AudienceChurch {
 		return "/announcements/new?to=church"
@@ -100,28 +91,37 @@ func writeHref(kind, uid string) string {
 	return "/announcements/new?" + kind + "=" + uid
 }
 
-// composeFacts is what the composer reads: the audience, its name, where
-// it came from, and what a preview shows.
+type composeAccess uint8
+
+const (
+	composeHidden composeAccess = iota
+	composeSignIn
+	composeReadOnly
+	composeAllowed
+)
+
+type previewLimit uint8
+
+const (
+	previewNotLimited previewLimit = iota
+	previewRateLimited
+	previewDailyLimited
+)
+
 type composeFacts struct {
 	pageFacts
-	audience announce.Audience
-	name     string
-	back     string
-	from     url.Values // the audience's own fields, carried by the form
-	message  announce.Message
-	sentDay  int // announcements the author sent these people in the last day
-	reach    []announce.Reached
-	tooMany  bool // the composer's own limit, spent before the list is built
+	audience      announce.Audience
+	name          string
+	back          string
+	audienceField Hidden
+	message       announce.Message
+	reach         []announce.Reached
+	previewLimit  previewLimit
 }
 
-// loadCompose reads the composer's audience from a group, event or date uid
-// (or the church), or from the announcement being edited, and asks policy;
-// anyone who may not write to it gets the not-found page, and an author
-// editing one that has gone goes to its page. With preview set it spends
-// the composer's limit and counts R61's, and within both builds the list.
-func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, preview bool, answers []string) (composeFacts, bool) {
+func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, preview bool, answers []string) (composeFacts, bool) {
 	var c composeFacts
-	allowed, gone := false, false
+	access := composeHidden
 	vals := r.URL.Query()
 	if r.Method == http.MethodPost {
 		vals = r.PostForm
@@ -129,27 +129,33 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		ctx := r.Context()
 		var err error
-		if c.pageFacts, err = a.load(ctx, r, q); err != nil || c.session == nil {
+		if c.pageFacts, err = a.load(ctx, r, q); err != nil {
 			return err
 		}
-		if editing {
-			c.message, err = announce.ByUID(ctx, q, r.PathValue("uid"))
+		if c.session == nil {
+			access = composeSignIn
+			return nil
+		}
+		if uid := r.PathValue("uid"); uid != "" {
+			c.message, err = announce.ByUID(ctx, q, uid)
 			if errors.Is(err, announce.ErrNotFound) || (err == nil && c.message.AuthorID != c.session.Person.ID) {
 				return nil
 			}
-			if gone = err == nil && c.message.State != "scheduled"; gone {
+			if err == nil && c.message.State != "scheduled" {
+				access = composeReadOnly
 				return nil
 			}
 			c.audience = c.message.Audience
-		} else if c.audience, c.back, c.from, err = audienceOf(ctx, q, vals); errors.Is(err, announce.ErrNotFound) {
+		} else if c.audience, c.back, c.audienceField, err = audienceOf(ctx, q, vals); errors.Is(err, announce.ErrNotFound) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		if allowed, err = a.mayWrite(ctx, q, c.pageFacts, c.audience); err != nil || !allowed {
+		if allowed, err := a.mayWrite(ctx, q, c.pageFacts, c.audience); err != nil || !allowed {
 			return err
 		}
+		access = composeAllowed
 		if c.name, err = announce.Name(ctx, q, c.audience, c.Church); err != nil {
 			return err
 		}
@@ -162,11 +168,18 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 		if !preview || !c.audience.ValidAnswers() {
 			return nil
 		}
-		if c.tooMany = !a.limits.announce.Allow(c.session.Person.UID); c.tooMany {
+		// Spend the preview budget before building the recipient list.
+		if !a.limits.announce.Allow(c.session.Person.UID) {
+			c.previewLimit = previewRateLimited
 			return nil
 		}
-		if c.sentDay, err = announce.SentToday(ctx, q, c.session.Person.ID, c.audience, true, a.clock.Now()); err != nil || !policy.WithinAnnounceLimit(c.session.Person.Policy(), c.sentDay) {
+		sentDay, err := announce.SentToday(ctx, q, c.session.Person.ID, c.audience, true, a.clock.Now())
+		if err != nil {
 			return err
+		}
+		if !policy.WithinAnnounceLimit(c.session.Person.Policy(), sentDay) {
+			c.previewLimit = previewDailyLimited
+			return nil
 		}
 		c.reach, err = announce.Reach(ctx, q, c.audience, a.clock.Now())
 		return err
@@ -175,61 +188,57 @@ func (a *App) loadCompose(w http.ResponseWriter, r *http.Request, editing, previ
 		a.serverError(w, r, err)
 		return c, false
 	}
-	switch {
-	case c.session == nil:
+	switch access {
+	case composeSignIn:
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
-	case gone:
+	case composeReadOnly:
 		http.Redirect(w, r, "/announcements/"+c.message.UID, http.StatusSeeOther)
-	case !allowed:
+	case composeHidden:
 		a.notFound(w, r)
-	default:
+	case composeAllowed:
 		return c, true
 	}
 	return c, false
 }
 
-// audienceOf is the audience a composer's address names, where it came
-// from, and the fields that carry it.
-func audienceOf(ctx context.Context, q db.Querier, vals url.Values) (announce.Audience, string, url.Values, error) {
+func audienceOf(ctx context.Context, q db.Querier, vals url.Values) (announce.Audience, string, Hidden, error) {
 	switch {
 	case vals.Get("group") != "":
 		g, err := groups.ByUID(ctx, q, vals.Get("group"))
 		if errors.Is(err, groups.ErrNotFound) {
 			err = announce.ErrNotFound
 		}
-		return announce.Audience{Kind: policy.AudienceGroup, GroupID: g.ID}, "/groups/" + g.UID, url.Values{"group": {g.UID}}, err
+		return announce.Audience{Kind: policy.AudienceGroup, GroupID: g.ID}, "/groups/" + g.UID, Hidden{Name: "group", Value: g.UID}, err
 	case vals.Get("event") != "":
 		e, err := events.ByUID(ctx, q, vals.Get("event"))
 		if errors.Is(err, events.ErrNotFound) {
 			err = announce.ErrNotFound
 		}
-		return announce.Audience{Kind: policy.AudienceEvent, EventID: e.ID}, "/events/" + e.UID, url.Values{"event": {e.UID}}, err
+		return announce.Audience{Kind: policy.AudienceEvent, EventID: e.ID}, "/events/" + e.UID, Hidden{Name: "event", Value: e.UID}, err
 	case vals.Get("date") != "":
 		d, e, err := events.DateByUID(ctx, q, vals.Get("date"))
 		if errors.Is(err, events.ErrNotFound) {
 			err = announce.ErrNotFound
 		}
-		return announce.Audience{Kind: policy.AudienceDate, EventID: e.ID, DateID: d.ID}, "/dates/" + d.UID, url.Values{"date": {d.UID}}, err
+		return announce.Audience{Kind: policy.AudienceDate, EventID: e.ID, DateID: d.ID}, "/dates/" + d.UID, Hidden{Name: "date", Value: d.UID}, err
 	case vals.Get("to") == "church":
-		return announce.Audience{Kind: policy.AudienceChurch}, "/announcements", url.Values{"to": {"church"}}, nil
+		return announce.Audience{Kind: policy.AudienceChurch}, "/announcements", Hidden{Name: "to", Value: "church"}, nil
 	}
-	return announce.Audience{}, "", nil, announce.ErrNotFound
+	return announce.Audience{}, "", Hidden{}, announce.ErrNotFound
 }
 
-// composer is the composer's page: the form, and after Preview, the email
-// as it will look and who it will reach.
 type composer struct {
-	Title, To, Action string
-	Hidden            []Hidden
-	Subject, Body     Field
-	Answers           []Choice
-	Day, Time         Field
-	ZoneLine          string
-	Errors            []FieldError
-	Status, Problem   string
-	Preview           *preview
-	Editing           bool
-	Back              string
+	Title, Action   string
+	Hidden          []Hidden
+	Subject, Body   Field
+	Answers         []Choice
+	Day, Time       Field
+	ZoneLine        string
+	Errors          []FieldError
+	Status, Problem string
+	Preview         *preview
+	Editing         bool
+	Back            string
 }
 
 type preview struct {
@@ -240,16 +249,15 @@ type preview struct {
 	Count, OffLine string
 }
 
-// draft is what the composer's form holds.
 type draft struct {
 	subject, body, day, clock string
 	answers                   []string
 	version                   int64
 }
 
-func (a *App) composerView(r *http.Request, c composeFacts, d draft, errs map[string]string) composer {
+func composerView(c composeFacts, d draft, errs map[string]string) composer {
 	loc := churchZone(c.pageFacts)
-	v := composer{Title: "Write to " + c.name, To: c.name, Action: "/announcements/new", Back: c.back, Editing: c.message.UID != "",
+	v := composer{Title: "Write to " + c.name, Action: "/announcements/new", Back: c.back, Editing: c.message.UID != "",
 		ZoneLine: "Times are in " + events.ZoneCity(loc.String()) + " time.",
 		Subject:  Field{ID: "subject", Name: "subject", Label: "Subject", Value: d.subject, MaxLength: announce.MaxSubject, Required: true, Error: errs["subject"]},
 		Body: Field{ID: "body", Name: "body", Label: "Message", Value: d.body, MaxLength: announce.MaxBody, Required: true, Error: errs["body"],
@@ -261,13 +269,17 @@ func (a *App) composerView(r *http.Request, c composeFacts, d draft, errs map[st
 		v.Title, v.Action = "Change your announcement", "/announcements/"+c.message.UID+"/edit"
 		v.Hidden = append(v.Hidden, Hidden{Name: "version", Value: strconv.FormatInt(d.version, 10)})
 	}
-	for k, vs := range c.from {
-		v.Hidden = append(v.Hidden, Hidden{Name: k, Value: vs[0]})
+	if c.audienceField.Name != "" {
+		v.Hidden = append(v.Hidden, c.audienceField)
 	}
 	if c.audience.Kind == policy.AudienceEvent || c.audience.Kind == policy.AudienceDate {
-		for _, x := range []struct{ value, label string }{{policy.AnswerGoing, "Going"}, {policy.AnswerMaybe, "Maybe"}, {policy.AnswerWaiting, "On the waitlist"}} {
+		for _, x := range []struct{ value, label, problem string }{
+			{policy.AnswerGoing, "Going", errs["answer"]},
+			{policy.AnswerMaybe, "Maybe", ""},
+			{policy.AnswerWaiting, "On the waitlist", ""},
+		} {
 			v.Answers = append(v.Answers, Choice{ID: "answer-" + x.value, Name: "answer", Type: "checkbox", Value: x.value, Label: x.label,
-				Checked: slices.Contains(d.answers, x.value), Error: map[bool]string{true: errs["answer"]}[x.value == policy.AnswerGoing]})
+				Checked: slices.Contains(d.answers, x.value), Error: x.problem})
 		}
 	}
 	focusFirstError(&v.Subject, &v.Body, &v.Day, &v.Time)
@@ -325,36 +337,25 @@ func sendAt(d draft, loc *time.Location, now time.Time, errs map[string]string) 
 }
 
 func (a *App) getCompose(w http.ResponseWriter, r *http.Request) {
-	c, ok := a.loadCompose(w, r, false, false, nil)
+	c, ok := a.loadCompose(w, r, false, nil)
 	if !ok {
 		return
 	}
-	c.Data = a.composerView(r, c, draft{answers: announce.DefaultAnswers}, nil)
-	a.render(w, r, http.StatusOK, "compose", "", c.page)
-}
-
-func (a *App) getEditCompose(w http.ResponseWriter, r *http.Request) {
-	c, ok := a.loadCompose(w, r, true, false, nil)
-	if !ok {
-		return
+	d := draft{answers: announce.DefaultAnswers}
+	if m := c.message; m.UID != "" {
+		at := m.SendAt.In(churchZone(c.pageFacts))
+		d = draft{subject: m.Subject, body: m.Body, answers: m.Answers, version: m.Version,
+			day: at.Format(events.DayLayout), clock: at.Format("15:04")}
 	}
-	m := c.message
-	at := m.SendAt.In(churchZone(c.pageFacts))
-	c.Data = a.composerView(r, c, draft{subject: m.Subject, body: m.Body, answers: m.Answers, version: m.Version,
-		day: at.Format(events.DayLayout), clock: at.Format("15:04")}, nil)
+	c.Data = composerView(c, d, nil)
 	a.render(w, r, http.StatusOK, "compose", "", c.page)
 }
 
-func (a *App) postCompose(w http.ResponseWriter, r *http.Request)     { a.compose(w, r, false) }
-func (a *App) postEditCompose(w http.ResponseWriter, r *http.Request) { a.compose(w, r, true) }
-
-// compose is the composer's buttons: Preview, Send a test to me, Send now,
-// and Schedule it.
-func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
+func (a *App) postCompose(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	action := r.PostFormValue("action")
 	d, errs := readDraft(r)
-	c, ok := a.loadCompose(w, r, editing, action == "preview" && len(errs) == 0, d.answers)
+	c, ok := a.loadCompose(w, r, action == "preview" && len(errs) == 0, d.answers)
 	if !ok {
 		return
 	}
@@ -374,11 +375,11 @@ func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
 		a.render(w, r, code, "compose", "", c.page)
 	}
 	if len(errs) > 0 {
-		show(http.StatusUnprocessableEntity, a.composerView(r, c, d, errs))
+		show(http.StatusUnprocessableEntity, composerView(c, d, errs))
 		return
 	}
-	v := a.composerView(r, c, d, nil)
-	if c.tooMany || (action != "preview" && !a.limits.announce.Allow(c.session.Person.UID)) {
+	v := composerView(c, d, nil)
+	if c.previewLimit == previewRateLimited || (action != "preview" && !a.limits.announce.Allow(c.session.Person.UID)) {
 		v.Problem = tooMany
 		show(http.StatusUnprocessableEntity, v)
 		return
@@ -386,12 +387,12 @@ func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
 	limited := "You've sent five announcements to these people today, so you can send this one tomorrow, or schedule it for then."
 	switch action {
 	case "preview":
-		if !policy.WithinAnnounceLimit(c.session.Person.Policy(), c.sentDay) {
+		if c.previewLimit == previewDailyLimited {
 			v.Problem = limited
 			show(http.StatusOK, v)
 			return
 		}
-		v.Preview = a.previewOf(c, d)
+		v.Preview = previewOf(c, d)
 		show(http.StatusOK, v)
 		return
 	case "test":
@@ -417,7 +418,7 @@ func (a *App) compose(w http.ResponseWriter, r *http.Request, editing bool) {
 		return
 	case errors.Is(err, announce.ErrPast), errors.Is(err, announce.ErrDateOver):
 		problem := map[bool]string{true: "Choose a time that's still to come.", false: "The date is over by then. Choose a time before it ends."}[errors.Is(err, announce.ErrPast)]
-		show(http.StatusUnprocessableEntity, a.composerView(r, c, d, map[string]string{"day": problem}))
+		show(http.StatusUnprocessableEntity, composerView(c, d, map[string]string{"day": problem}))
 		return
 	case errors.Is(err, write.ErrConflict):
 		v.Problem = "This announcement changed in another window while you were editing, so your change could not be saved. Open it again to see it as it is now."
@@ -448,7 +449,7 @@ func (a *App) composeDone(w http.ResponseWriter, r *http.Request, err error) boo
 // previewOf is the email as its people will see it, and who it will reach:
 // everyone by name, and a count of those who won't get it, the reason only
 // to an admin.
-func (a *App) previewOf(c composeFacts, d draft) *preview {
+func previewOf(c composeFacts, d draft) *preview {
 	p := &preview{Subject: d.subject, From: c.session.Person.Name + " via " + c.Church, Body: mail.Paragraphs(d.body), Reach: c.reach,
 		Count: "Nobody, right now."}
 	if len(c.reach) > 0 {

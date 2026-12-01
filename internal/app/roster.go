@@ -64,13 +64,12 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 	rows := make([]rosterRow, 0, len(roster))
 	for _, m := range roster {
 		target := &policy.Person{ID: m.ID, Admin: m.Admin, Teen: m.Teen}
-		trel := policy.Rel{Member: true, Leader: m.Leader}
 		row := rosterRow{RosterRow: m, GroupUID: f.group.UID, CSRF: a.csrfToken(r),
-			CanPromote: !m.Leader && policy.CanChangeRole(viewer, g, f.rel, target, trel, true, leaders),
-			CanDemote:  m.Leader && m.ID != viewer.ID && policy.CanChangeRole(viewer, g, f.rel, target, trel, false, leaders),
-			CanRemove:  policy.CanRemoveMember(viewer, g, f.rel, target, trel, leaders),
+			CanPromote: !m.Leader() && policy.CanChangeRole(viewer, g, f.rel, target, m.Rel, true, leaders),
+			CanDemote:  m.Leader() && m.ID != viewer.ID && policy.CanChangeRole(viewer, g, f.rel, target, m.Rel, false, leaders),
+			CanRemove:  policy.CanRemoveMember(viewer, g, f.rel, target, m.Rel, leaders),
 		}
-		if m.ID == viewer.ID || !policy.CanSeeEmail(viewer, f.rel.Leader, target, m.ContactHidden) {
+		if m.ID == viewer.ID || !policy.CanSeeEmail(viewer, f.rel.Leader(), target, m.ContactHidden) {
 			row.Email = ""
 		}
 		row.Teen = m.Teen && policy.CanManageGroup(viewer, g, f.rel)
@@ -81,7 +80,7 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 	canAdd := policy.CanAddToGroup(viewer, g, f.rel) && policy.CanSearchPeople(viewer, leadsActive)
-	canInvite := policy.CanInvite(viewer, &g, f.rel.Leader, leadsActive)
+	canInvite := policy.CanInvite(viewer, &g, f.rel.Leader(), leadsActive)
 	f.Data = struct {
 		Group             groups.Group
 		Rows              []rosterRow

@@ -37,7 +37,7 @@ func TestClearBounceFromTheServer(t *testing.T) {
 	clear := func(email string) bool {
 		t.Helper()
 		var out Cleared
-		ok, err := Call(c.env.DataDir, "POST", "/clear-bounce", ClearBounce{Email: email}, &out)
+		ok, err := Call(c.env.DataDir, "POST", "/clear-bounce", EmailAddress{Email: email}, &out)
 		if !ok || err != nil {
 			t.Fatalf("call: %v %v", ok, err)
 		}
@@ -152,7 +152,7 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 	reset := func(email string) {
 		t.Helper()
 		var out struct{}
-		if ok, err := Call(c.env.DataDir, "POST", "/reset-second-factor", ClearBounce{Email: email}, &out); !ok || err != nil {
+		if ok, err := Call(c.env.DataDir, "POST", "/reset-second-factor", EmailAddress{Email: email}, &out); !ok || err != nil {
 			t.Fatalf("call: %v %v", ok, err)
 		}
 	}
@@ -270,7 +270,7 @@ func TestMakeAdminFromTheServer(t *testing.T) {
 	make := func(email string) {
 		t.Helper()
 		var out struct{}
-		if ok, err := Call(c.env.DataDir, "POST", "/make-admin", ClearBounce{Email: email}, &out); !ok || err != nil {
+		if ok, err := Call(c.env.DataDir, "POST", "/make-admin", EmailAddress{Email: email}, &out); !ok || err != nil {
 			t.Fatalf("call: %v %v", ok, err)
 		}
 	}

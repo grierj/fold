@@ -26,10 +26,10 @@ var ErrUnchanged = errors.New("groups: already so")
 func member(tx *write.Tx, groupID int64, personUID string) (people.Person, policy.Rel, error) {
 	p, err := people.ByUID(tx.Context(), tx, personUID)
 	if errors.Is(err, people.ErrNotFound) {
-		return people.Person{}, policy.Rel{}, write.ErrNotAllowed
+		return people.Person{}, policy.NoMembership, write.ErrNotAllowed
 	}
 	if err != nil {
-		return people.Person{}, policy.Rel{}, err
+		return people.Person{}, policy.NoMembership, err
 	}
 	rel, err := RelOf(tx.Context(), tx, groupID, p.ID)
 	return p, rel, err
@@ -57,7 +57,7 @@ func (c Add) Apply(tx *write.Tx) error {
 	if !policy.AdultMember(p.Policy()) {
 		return write.ErrNotAllowed
 	}
-	if prel.Member {
+	if prel.Member() {
 		return ErrUnchanged
 	}
 	tx.Subject(g.UID)
@@ -121,7 +121,7 @@ func (c SetRole) Apply(tx *write.Tx) error {
 	if !policy.CanChangeRole(actor(tx), g.Policy(), rel, p.Policy(), prel, c.Leader, leaders) {
 		return write.ErrNotAllowed
 	}
-	if prel.Leader == c.Leader {
+	if prel.Leader() == c.Leader {
 		return ErrUnchanged
 	}
 	role := map[bool]string{true: "leader", false: "member"}[c.Leader]
@@ -181,14 +181,14 @@ type RosterRow struct {
 	Name          string
 	Email         string
 	ContactHidden bool
-	Leader        bool
-	Admin         bool
-	Teen          bool
+	policy.Rel
+	Admin bool
+	Teen  bool
 }
 
 // Roster lists a group's active members, leaders first, then by name.
 func Roster(ctx context.Context, q db.Querier, groupID int64) ([]RosterRow, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.id, p.uid, p.name, p.email, p.contact_hidden, am.role = 'leader', p.is_admin, p.teen_birth_date IS NOT NULL
+	rows, err := q.QueryContext(ctx, `SELECT p.id, p.uid, p.name, p.email, p.contact_hidden, am.role, p.is_admin, p.teen_birth_date IS NOT NULL
 		FROM active_memberships am JOIN people p ON p.id = am.person_id WHERE am.group_id = ?
 		ORDER BY am.role = 'leader' DESC, p.name COLLATE NOCASE`, groupID)
 	if err != nil {
@@ -198,7 +198,7 @@ func Roster(ctx context.Context, q db.Querier, groupID int64) ([]RosterRow, erro
 	var out []RosterRow
 	for rows.Next() {
 		var r RosterRow
-		if err := rows.Scan(&r.ID, &r.UID, &r.Name, &r.Email, &r.ContactHidden, &r.Leader, &r.Admin, &r.Teen); err != nil {
+		if err := rows.Scan(&r.ID, &r.UID, &r.Name, &r.Email, &r.ContactHidden, &r.Rel, &r.Admin, &r.Teen); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

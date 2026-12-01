@@ -14,6 +14,7 @@ import (
 	"fold/internal/accounts"
 	"fold/internal/announce"
 	"fold/internal/answers"
+	"fold/internal/clock"
 	"fold/internal/events"
 	"fold/internal/groups"
 	"fold/internal/people"
@@ -226,6 +227,14 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	for _, h := range hosts {
 		hostNames = append(hostNames, h.Name)
 	}
+	manages := f.canManage()
+	var video, reminder string
+	if policy.CanSeeEventVideo(manages, coming) {
+		video = f.event.VideoURL
+	}
+	if manages {
+		reminder = reminderLine(f.event.Remind)
+	}
 	f.Data = struct {
 		Event                events.Event
 		Pattern, ZoneLine    string
@@ -247,13 +256,13 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	}{
 		News:   news,
 		Banner: heroBanner(f.event.UID),
-		Video:  map[bool]string{true: f.event.VideoURL}[f.event.VideoURL != "" && policy.CanSeeVideo(f.canManage(), map[bool]string{true: policy.AnswerGoing}[coming])],
+		Video:  video,
 		Event:  f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
 		Visibility: visibilityLabels[f.event.Visibility], GroupName: groupName, GroupHref: groupHref,
 		ChurchWide: f.event.ChurchWide(), Hosts: hostNames,
 		Maps: events.MapsLink(f.event.Place), Dates: dateItems(list, loc, now, false), Recent: dateItems(recent, loc, now, false), More: more, All: all,
-		CanManage: f.canManage(),
-		Reminder:  map[bool]string{true: reminderLine(f.event.Remind)}[f.canManage()],
+		CanManage: manages,
+		Reminder:  reminder,
 		Frozen:    !f.event.ChurchWide() && f.group.Status != policy.GroupActive,
 		CanHosts:  policy.CanFindHosts(f.viewer(), f.ev()),
 		Status:    eventStatuses[r.URL.Query().Get("done")],
@@ -267,7 +276,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 
 // mustZone is an event's stored zone, which was checked when it was saved.
 func mustZone(name string) *time.Location {
-	loc, err := events.LoadZone(name)
+	loc, err := clock.LoadZone(name)
 	if err != nil {
 		return time.UTC
 	}

@@ -12,9 +12,9 @@ var (
 	teen   = &Person{ID: 4, Teen: true}
 	guest  *Person
 
-	none   = Rel{}
-	member = Rel{Member: true}
-	leader = Rel{Member: true, Leader: true}
+	none   = NoMembership
+	member = GroupMember
+	leader = GroupLeader
 
 	pending  = Group{Status: GroupPending, Visibility: Public}
 	archived = Group{Status: GroupArchived, Visibility: Public}
@@ -22,6 +22,26 @@ var (
 )
 
 func active(vis string) Group { return Group{Status: GroupActive, Visibility: vis} }
+
+func TestMembershipRel(t *testing.T) {
+	for _, tc := range []struct {
+		state, role string
+		eligible    bool
+		want        Rel
+	}{
+		{"", "", true, NoMembership},
+		{"active", "member", true, GroupMember},
+		{"active", "leader", true, GroupLeader},
+		{"active", "leader", false, NoMembership},
+		{"left", "leader", true, NoMembership},
+		{"removed", "leader", true, RemovedFromGroup},
+		{"removed", "member", false, RemovedFromGroup},
+	} {
+		if got := MembershipRel(tc.state, tc.role, tc.eligible); got != tc.want {
+			t.Errorf("MembershipRel(%q, %q, %t) = %q, want %q", tc.state, tc.role, tc.eligible, got, tc.want)
+		}
+	}
+}
 
 func TestCanSeeGroup(t *testing.T) {
 	cases := []struct {
@@ -77,8 +97,8 @@ func TestCanJoinGroup(t *testing.T) {
 		{"nobody joins a pending group", adult, pending, none, false},
 		{"nobody joins an archived group", admin, archived, none, false},
 		{"nobody joins a deleted group", admin, deleted, none, false},
-		{"removed people don't rejoin on their own (DEC-35)", adult, active(Public), Rel{Removed: true}, false},
-		{"a removed admin doesn't rejoin on their own either (DEC-35)", admin, active(Public), Rel{Removed: true}, false},
+		{"removed people don't rejoin on their own (DEC-35)", adult, active(Public), RemovedFromGroup, false},
+		{"a removed admin doesn't rejoin on their own either (DEC-35)", admin, active(Public), RemovedFromGroup, false},
 	}
 	for _, c := range cases {
 		if got := CanJoinGroup(c.p, c.g, c.r); got != c.want {
@@ -115,7 +135,7 @@ func TestCanManageGroup(t *testing.T) {
 		{"outsider can't manage", adult, g, none, false},
 		{"guest can't manage", guest, g, none, false},
 		{"signed-out stale leader can't manage", nil, g, leader, false},
-		{"removed leader can't manage", adult, g, Rel{Removed: true}, false},
+		{"removed leader can't manage", adult, g, RemovedFromGroup, false},
 		{"nobody manages a deleted group", admin, deleted, leader, false},
 	}
 	for _, c := range cases {

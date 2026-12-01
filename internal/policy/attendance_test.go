@@ -7,7 +7,7 @@ import (
 
 func TestCanTakeAttendance(t *testing.T) {
 	ends := now.Add(-2 * time.Hour) // a date that started three hours ago and ended two ago
-	on, before, off := DateState{Started: true}, DateState{}, DateState{Started: true, Cancelled: true}
+	on, before, off := DateState{Started: true}, DateState{}, DateState{Started: true, Cancellation: DateCancelledByPerson}
 	ev, wide := event(InviteOnly), Event{Status: EventActive, Visibility: Church, ChurchWide: true}
 	host := wide
 	host.Host = true
@@ -33,7 +33,7 @@ func TestCanTakeAttendance(t *testing.T) {
 		{"member", adult, ev, active(InviteOnly), member, on, now, false},
 		{"guest or signed out", guest, ev, active(Public), none, on, now, false},
 		{"leader of another group", adult, ev, active(InviteOnly), none, on, now, false},
-		{"removed leader", adult, ev, active(InviteOnly), Rel{Removed: true}, on, now, false},
+		{"removed leader", adult, ev, active(InviteOnly), RemovedFromGroup, on, now, false},
 		{"leader of an archived group", adult, ev, archived, leader, on, now, false},
 		{"admin on an archived group's date", admin, ev, archived, none, on, now, true},
 		{"a disabled admin", &Person{ID: 9, Admin: true, Inactive: true}, ev, active(InviteOnly), none, on, now, false},
@@ -62,7 +62,7 @@ func TestCanSeeAttendance(t *testing.T) {
 	}{
 		{"leader", adult, active(Public), leader, on, true},
 		{"leader before it starts", adult, active(Public), leader, DateState{}, false},
-		{"leader on a cancelled date", adult, active(Public), leader, DateState{Started: true, Cancelled: true}, false},
+		{"leader on a cancelled date", adult, active(Public), leader, DateState{Started: true, Cancellation: DateCancelledByPerson}, false},
 		{"admin", admin, active(Public), none, on, true},
 		{"admin on an archived group's event", admin, archived, none, on, true},
 		{"member", adult, active(Public), member, on, false},

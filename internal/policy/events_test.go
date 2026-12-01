@@ -64,7 +64,7 @@ func TestCanScheduleAndManageEvent(t *testing.T) {
 		{"outsider", adult, ev, active(Public), none, false},
 		{"guest", guest, ev, active(Public), none, false},
 		{"signed-out stale leader", nil, ev, active(Public), leader, false},
-		{"removed leader", adult, ev, active(Public), Rel{Removed: true}, false},
+		{"removed leader", adult, ev, active(Public), RemovedFromGroup, false},
 		{"a disabled admin", &Person{ID: 9, Admin: true, Inactive: true}, ev, active(Public), none, false},
 		{"leader of a waiting group (DEC-88)", adult, ev, pending, leader, false},
 		{"admin on a waiting group (DEC-147)", admin, ev, pending, none, false},
@@ -88,7 +88,7 @@ func TestCanScheduleAndManageEvent(t *testing.T) {
 // Everyone who runs an event sees it, so its editor never answers as missing.
 func TestManagersSeeTheirEvents(t *testing.T) {
 	for _, p := range []*Person{admin, adult, teen, guest, {ID: 9, Admin: true, Inactive: true}, {ID: 10, Inactive: true}} {
-		for _, r := range []Rel{none, member, leader, {Removed: true}} {
+		for _, r := range []Rel{none, member, leader, RemovedFromGroup} {
 			for _, status := range []string{GroupPending, GroupActive, GroupArchived, GroupDeleted} {
 				for _, gv := range []string{Public, Church, InviteOnly} {
 					for _, ev := range []string{Public, Church, InviteOnly} {
@@ -230,12 +230,12 @@ func TestChurchWideEvents(t *testing.T) {
 
 func TestDateByDate(t *testing.T) {
 	future, started := DateState{}, DateState{Started: true}
-	byHand, bySeries := DateState{Cancelled: true}, DateState{Cancelled: true, BySeries: true}
+	byHand, bySeries := DateState{Cancellation: DateCancelledByPerson}, DateState{Cancellation: DateCancelledBySeries}
 	if !CanCancelDate(true, future) || CanCancelDate(false, future) || CanCancelDate(true, started) || CanCancelDate(true, byHand) {
 		t.Error("cancel: those who run it, one future date not yet cancelled")
 	}
 	if !CanRestoreDate(true, byHand, true) || CanRestoreDate(true, bySeries, true) || CanRestoreDate(true, byHand, false) ||
-		CanRestoreDate(false, byHand, true) || CanRestoreDate(true, DateState{Cancelled: true, Started: true}, true) {
+		CanRestoreDate(false, byHand, true) || CanRestoreDate(true, DateState{Cancellation: DateCancelledByPerson, Started: true}, true) {
 		t.Error("restore: a future date cancelled by hand, while the series makes that day")
 	}
 	if !CanOpenDate(true, future) || CanOpenDate(true, byHand) || CanOpenDate(true, started) || CanOpenDate(false, future) {

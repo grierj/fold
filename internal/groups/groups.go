@@ -23,13 +23,12 @@ func RelOf(ctx context.Context, q db.Querier, groupID, personID int64) (policy.R
 		JOIN people p ON p.id = m.person_id JOIN groups g ON g.id = m.group_id
 		WHERE m.group_id = ? AND m.person_id = ?`, groupID, personID).Scan(&role, &state, &personStatus, &groupStatus)
 	if errors.Is(err, sql.ErrNoRows) {
-		return policy.Rel{}, nil
+		return policy.NoMembership, nil
 	}
 	if err != nil {
-		return policy.Rel{}, err
+		return policy.NoMembership, err
 	}
-	active := state == "active" && personStatus == "active" && groupStatus != policy.GroupDeleted
-	return policy.Rel{Member: active, Leader: active && role == "leader", Removed: state == "removed"}, nil
+	return policy.MembershipRel(state, role, personStatus == "active" && groupStatus != policy.GroupDeleted), nil
 }
 
 // Group is one group's row.
@@ -88,11 +87,10 @@ func LeaderCount(ctx context.Context, q db.Querier, groupID int64) (int, error) 
 // Listed is a group as a list shows it.
 type Listed struct {
 	Group
-	Members int
-	Mine    bool      // the viewer is a member
-	Leads   bool      // the viewer leads it
-	NextAt   time.Time // its next date the viewer may see; zero for none
-	NextZone string    // that date's event's zone
+	Members    int
+	Membership policy.Rel
+	NextAt     time.Time // its next date the viewer may see; zero for none
+	NextZone   string    // that date's event's zone
 }
 
 // Viewer is who is looking at a list, in the terms the SQL filter needs.
@@ -146,25 +144,20 @@ type Find struct {
 // Both are filtered in the query, before the limit; the tests hold them to
 // policy.
 func Directory(ctx context.Context, q db.Querier, v Viewer, f Find, now time.Time, limit int) ([]Listed, error) {
-	admin := 0
-	if v.Admin {
-		admin = 1
-	}
 	search := ""
 	if s := strings.TrimSpace(f.Search); s != "" {
 		search = "%" + escapeLike(s) + "%"
 	}
 	return listed(ctx, q, `SELECT `+columns+`,
 		(SELECT count(*) FROM active_memberships am WHERE am.group_id = g.id),
-		EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = g.id AND am.person_id = ?1),
-		EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = g.id AND am.person_id = ?1 AND am.role = 'leader'),
+		coalesce((SELECT am.role FROM active_memberships am WHERE am.group_id = g.id AND am.person_id = ?1), ''),
 		`+nextSQL+` AS next, coalesce(`+nextZoneSQL+`, '')
 		FROM groups g WHERE `+visibleSQL+`
 		AND (?4 = '' OR g.name LIKE ?4 ESCAPE '\' OR g.about LIKE ?4 ESCAPE '\')
 		AND (?5 = '' OR EXISTS (SELECT 1 FROM dates d JOIN events e ON e.id = d.event_id, json_each(?5) w
 			WHERE e.group_id = g.id AND d.status = 'scheduled' AND d.starts_at > ?3
 			AND d.starts_at >= json_extract(w.value, '$[0]') AND d.starts_at < json_extract(w.value, '$[1]') AND `+DateVisibleSQL+`))`+
-		byNext+` LIMIT `+strconv.Itoa(limit), v.ID, admin, now.Unix(), search, f.Times)
+		byNext+` LIMIT `+strconv.Itoa(limit), v.ID, v.Admin, now.Unix(), search, f.Times)
 }
 
 func listed(ctx context.Context, q db.Querier, query string, args ...any) ([]Listed, error) {
@@ -178,7 +171,7 @@ func listed(ctx context.Context, q db.Querier, query string, args ...any) ([]Lis
 		var l Listed
 		var next sql.NullInt64
 		if err := rows.Scan(&l.ID, &l.UID, &l.Name, &l.About, &l.Visibility, &l.Status, &l.Version, &l.DecisionReason, &l.DecisionNote,
-			&l.Members, &l.Mine, &l.Leads, &next, &l.NextZone); err != nil {
+			&l.Members, &l.Membership, &next, &l.NextZone); err != nil {
 			return nil, err
 		}
 		if next.Valid {
@@ -192,14 +185,10 @@ func listed(ctx context.Context, q db.Querier, query string, args ...any) ([]Lis
 // Mine lists the groups a person is in, active ones and any waiting or
 // archived ones they lead, by their next meeting as that person sees it.
 func Mine(ctx context.Context, q db.Querier, v Viewer, now time.Time) ([]Listed, error) {
-	admin := 0
-	if v.Admin {
-		admin = 1
-	}
 	return listed(ctx, q, `SELECT `+columns+`,
-		(SELECT count(*) FROM active_memberships x WHERE x.group_id = g.id), 1, am.role = 'leader', `+nextSQL+` AS next, coalesce(`+nextZoneSQL+`, '')
+		(SELECT count(*) FROM active_memberships x WHERE x.group_id = g.id), am.role, `+nextSQL+` AS next, coalesce(`+nextZoneSQL+`, '')
 		FROM active_memberships am JOIN groups g ON g.id = am.group_id
-		WHERE am.person_id = ?1 AND (g.status = 'active' OR am.role = 'leader')`+byNext, v.ID, admin, now.Unix())
+		WHERE am.person_id = ?1 AND (g.status = 'active' OR am.role = 'leader')`+byNext, v.ID, v.Admin, now.Unix())
 }
 
 // DateVisibleSQL is policy.CanSeeDate as SQL, so a list of dates is filtered
@@ -225,7 +214,7 @@ const seenByVisibility = `e.visibility = 'public' OR d.visibility = 'public'
 // Waiting lists the groups waiting for an admin, oldest first, with who
 // asked.
 func Waiting(ctx context.Context, q db.Querier) ([]Listed, error) {
-	return listed(ctx, q, `SELECT `+columns+`, 0, 0, 0, NULL, '' FROM groups g WHERE g.status = 'pending' ORDER BY g.created_at, g.id`)
+	return listed(ctx, q, `SELECT `+columns+`, 0, '', NULL, '' FROM groups g WHERE g.status = 'pending' ORDER BY g.created_at, g.id`)
 }
 
 // Leaders are the names of a group's active leaders, by name.

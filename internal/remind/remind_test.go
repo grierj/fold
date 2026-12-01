@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"fold/internal/clock"
 	"fold/internal/events"
 	"fold/internal/notices"
 	"fold/internal/policy"
@@ -25,7 +26,7 @@ func church(t *testing.T, env *testenv.Env, starts time.Time, n int) int64 {
 			t.Fatal(err)
 		}
 	}
-	boise, _ := events.LoadZone("America/Boise")
+	boise, _ := clock.LoadZone("America/Boise")
 	exec(`INSERT INTO groups (id, uid, name, visibility, status, created_at, updated_at) VALUES (1, 'g1', 'Choir', 'public', 'active', 0, 0)`)
 	exec(`INSERT INTO events (id, uid, group_id, title, visibility, zone, starts_local, minutes, repeat, created_at, updated_at)
 		VALUES (1, 'e1', 1, 'Rehearsal', 'public', 'America/Boise', ?, 90, 'weekly', 0, 0)`, starts.In(boise).Format(events.WallLayout))
@@ -133,7 +134,7 @@ func (c retake) Apply(tx *write.Tx) error {
 func TestASweepTakesAFewDatesAtATime(t *testing.T) {
 	env := testenv.New(t)
 	church(t, env, env.Clock.Now().Add(20*time.Hour), 1)
-	boise, _ := events.LoadZone("America/Boise")
+	boise, _ := clock.LoadZone("America/Boise")
 	for i := 2; i <= SweepDates+5; i++ {
 		starts := env.Clock.Now().Add(time.Duration(i) * 30 * time.Minute)
 		env.Writer.Exec(`INSERT INTO dates (id, uid, event_id, day, starts_at, ends_at, starts_local) VALUES (?, ?, 1, ?, ?, ?, ?)`,

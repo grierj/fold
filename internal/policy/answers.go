@@ -5,24 +5,6 @@ import (
 	"time"
 )
 
-// Answers to dates. Carried from Fold (internal/policy/registration_lifecycle.go,
-// CanRegisterEvent and CanSeeAttendeeNames at the pinned commit in
-// docs/CARRYOVER.md) with its rules. Changes from Fold:
-//   - "declined" is called cant, the button's own words.
-//   - Being removed from a group takes answers back as cancelled, like
-//     leaving; there is no separate removed state, so a removed person who
-//     may still see a date may answer it again.
-//   - A leader removing someone's answer takes it back as cancelled, like
-//     leaving; there is no removed state, so they may answer again while
-//     they may see the date.
-//   - Parties are one person (R37), so a waiting party always fits a free
-//     seat and nobody is skipped.
-//   - Inside the two-hour cutoff nobody moves up; Fold's notice to the
-//     leaders and their one-click promote are not built.
-//   - Guests, household people and a manager adding someone arrive in later
-//     milestones; their moves are not here yet.
-
-// Answer states.
 const (
 	AnswerNone      = ""
 	AnswerGoing     = "going"
@@ -134,7 +116,7 @@ func (m AnswerMove) Allows(from, to string) bool {
 // Someone removed from the group answers none of its dates, public ones
 // included (R42).
 func CanAnswer(p *Person, e Event, dateVisibility string, g Group, r Rel, cancelled, ended bool) bool {
-	return p != nil && !p.Inactive && !r.Removed && !cancelled && !ended && CanSeeDate(p, e, dateVisibility, g, r)
+	return p != nil && !p.Inactive && r != RemovedFromGroup && !cancelled && !ended && CanSeeDate(p, e, dateVisibility, g, r)
 }
 
 // CanSeeAttendeeNames: those running the event see names. Otherwise anyone
@@ -145,10 +127,10 @@ func CanSeeAttendeeNames(p *Person, e Event, dateVisibility string, g Group, r R
 	if p == nil || !CanSeeDate(p, e, dateVisibility, g, r) {
 		return false
 	}
-	if CanManageEvent(p, e, g, r) || IsAdmin(p) || r.Leader {
+	if CanManageEvent(p, e, g, r) || IsAdmin(p) || r.Leader() {
 		return true
 	}
-	return e.ChurchWide || g.Visibility != InviteOnly || r.Member
+	return e.ChurchWide || g.Visibility != InviteOnly || r.Member()
 }
 
 // CanSeeCantGo: only those running the event see who can't go, or how many
@@ -158,8 +140,11 @@ func CanSeeCantGo(p *Person, e Event, g Group, r Rel) bool { return CanManageEve
 // CanSeeVideo: an event's video link is for those running it and for people
 // who said Going or Maybe to the date (R41). Seeing the date is not enough.
 func CanSeeVideo(manages bool, answer string) bool {
-	return manages || answer == AnswerGoing || answer == AnswerMaybe
+	return CanSeeEventVideo(manages, answer == AnswerGoing || answer == AnswerMaybe)
 }
+
+// For a series, a qualifying answer on any current or future date grants access.
+func CanSeeEventVideo(manages, goingOrMaybe bool) bool { return manages || goingOrMaybe }
 
 // SeriesScopes: a series date may be answered just for itself, for it and
 // the dates after, or for all dates still to come (DEC-71). Dates added

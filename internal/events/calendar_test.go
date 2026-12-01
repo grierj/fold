@@ -136,7 +136,7 @@ func TestCalendarSQLMatchesPolicy(t *testing.T) {
 				var answer string
 				env.Writer.QueryRow(`SELECT coalesce((SELECT status FROM answers WHERE date_id = ? AND person_id = ?), '')`, m.id, viewer).Scan(&answer)
 				f := policy.CalendarFacts{Seen: (mode.cancelled || !m.cancelled) && policy.CanSeeDate(p, m.e.Policy(host), m.dvis, m.g, r), Viewer: kind,
-					InGroup: r.Member, ChurchWide: m.gid == 0, Host: host && m.gid == 0, Answer: answer,
+					InGroup: r.Member(), ChurchWide: m.gid == 0, Host: host && m.gid == 0, Answer: answer,
 					Public: policy.Widest(m.e.Visibility, m.dvis) == policy.Public, StartsAt: m.start, EndsAt: m.end}
 				want, _ := policy.InScope(mine, f, now)
 				c, got := listed[m.uid]
@@ -244,7 +244,7 @@ func TestJoinableSoonMatchesPolicy(t *testing.T) {
 		}
 		for i, m := range all {
 			r, _ := groups.RelOf(ctx, env.Writer, m.gid, int64(viewer))
-			want := policy.CanJoinGroup(p, m.g, r) && !r.Member
+			want := policy.CanJoinGroup(p, m.g, r) && !r.Member()
 			next, listed := got[m.uid]
 			if listed != want {
 				t.Errorf("viewer %d, group %+v %+v: listed %v, policy %v", viewer, m.g, r, listed, want)

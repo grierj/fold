@@ -87,34 +87,35 @@ func ByID(ctx context.Context, q db.Querier, id int64) (Event, error) {
 
 // Row is one stored date.
 type Row struct {
-	ID          int64
-	UID         string
-	EventID     int64
-	Day         string
-	StartsAt    time.Time
-	EndsAt      time.Time
-	StartsLocal string
-	Moved       bool
-	Cancelled   bool
-	BySeries    bool
-	Visibility  string // its own when opened wider than its series (P7), else ""
-	OpenReason  string
-	Sequence    int       // goes up with each change a calendar app shows
-	UpdatedAt   time.Time // when that last happened
+	ID           int64
+	UID          string
+	EventID      int64
+	Day          string
+	StartsAt     time.Time
+	EndsAt       time.Time
+	StartsLocal  string
+	Moved        bool
+	Cancellation policy.DateCancellation
+	Visibility   string // its own when opened wider than its series (P7), else ""
+	OpenReason   string
+	Sequence     int       // goes up with each change a calendar app shows
+	UpdatedAt    time.Time // when that last happened
 }
 
-// State is the date in policy's terms.
+func (d Row) Cancelled() bool { return d.Cancellation != policy.DateScheduled }
+
 func (d Row) State(now time.Time) policy.DateState {
-	return policy.DateState{Started: !d.StartsAt.After(now), Cancelled: d.Cancelled, BySeries: d.BySeries}
+	return policy.DateState{Started: !d.StartsAt.After(now), Cancellation: d.Cancellation}
 }
 
-const dateColumns = `d.id, d.uid, d.event_id, d.day, d.starts_at, d.ends_at, d.starts_local, d.moved, d.status = 'cancelled',
-	coalesce(d.cancelled_by, '') = 'series', coalesce(d.visibility, ''), d.open_reason, d.sequence, d.updated_at`
+// The dates CHECK constraint requires a cancellation reason exactly when the date is cancelled.
+const dateColumns = `d.id, d.uid, d.event_id, d.day, d.starts_at, d.ends_at, d.starts_local, d.moved,
+	coalesce(d.cancelled_by, ''), coalesce(d.visibility, ''), d.open_reason, d.sequence, d.updated_at`
 
 func scanDate(row interface{ Scan(...any) error }) (Row, error) {
 	var d Row
 	var starts, ends, updated int64
-	err := row.Scan(&d.ID, &d.UID, &d.EventID, &d.Day, &starts, &ends, &d.StartsLocal, &d.Moved, &d.Cancelled, &d.BySeries, &d.Visibility, &d.OpenReason,
+	err := row.Scan(&d.ID, &d.UID, &d.EventID, &d.Day, &starts, &ends, &d.StartsLocal, &d.Moved, &d.Cancellation, &d.Visibility, &d.OpenReason,
 		&d.Sequence, &updated)
 	d.StartsAt, d.EndsAt, d.UpdatedAt = time.Unix(starts, 0).UTC(), time.Unix(ends, 0).UTC(), time.Unix(updated, 0).UTC()
 	return d, err
@@ -144,20 +145,19 @@ func DateByID(ctx context.Context, q db.Querier, id int64) (Row, error) {
 }
 
 // stored lists every date of an event, for the series edit.
-func stored(ctx context.Context, q db.Querier, eventID int64) ([]Stored, error) {
+func stored(ctx context.Context, q db.Querier, eventID int64) ([]Row, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+dateColumns+` FROM dates d WHERE d.event_id = ? ORDER BY d.day`, eventID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []Stored
+	var out []Row
 	for rows.Next() {
 		d, err := scanDate(rows)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Stored{ID: d.ID, Day: d.Day, StartsAt: d.StartsAt, EndsAt: d.EndsAt, StartsLocal: d.StartsLocal,
-			Moved: d.Moved, Cancelled: d.Cancelled, BySeries: d.BySeries})
+		out = append(out, d)
 	}
 	return out, rows.Err()
 }

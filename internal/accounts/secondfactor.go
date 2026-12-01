@@ -76,14 +76,14 @@ func loadFactor(ctx context.Context, q db.Querier, k opener, personID int64) (fa
 func actorFactor(tx *write.Tx) (policy.SecondFactor, factor, error) {
 	p := tx.Actor.Person
 	if p == nil {
-		return policy.SecondFactor{}, factor{}, write.ErrNotAllowed
+		return policy.SecondFactorNotAdmin, factor{}, write.ErrNotAllowed
 	}
 	var admin bool
 	if err := tx.QueryRow(`SELECT is_admin FROM people WHERE id = ?`, p.ID).Scan(&admin); err != nil {
-		return policy.SecondFactor{}, factor{}, err
+		return policy.SecondFactorNotAdmin, factor{}, err
 	}
 	f, err := loadFactor(tx.Context(), tx, tx, p.ID)
-	return policy.SecondFactor{Admin: admin, Live: f.live, Given: !tx.Actor.CodeAt.IsZero()}, f, err
+	return policy.SecondFactorFor(admin, f.live, !tx.Actor.CodeAt.IsZero()), f, err
 }
 
 // codeGiven marks the session as having given the code now, and remembers
@@ -185,7 +185,7 @@ func (c StartSecondFactor) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !policy.SetUpSecondFactor(sf) || len(c.Secret) != totp.SecretBytes {
+	if sf != policy.SecondFactorNeedsSetup || len(c.Secret) != totp.SecretBytes {
 		return write.ErrNotAllowed
 	}
 	if _, err := tx.Exec(`INSERT INTO second_factors (person_id, sealed, session_id, created_at) VALUES (?, ?, ?, ?)
@@ -216,7 +216,7 @@ func (c *ConfirmSecondFactor) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !policy.SetUpSecondFactor(sf) || !f.found || f.session != tx.Actor.SessionID {
+	if sf != policy.SecondFactorNeedsSetup || !f.found || f.session != tx.Actor.SessionID {
 		return write.ErrNotAllowed
 	}
 	code, ok := totp.Normalize(c.Code)
@@ -259,7 +259,7 @@ func (c *GiveCode) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !policy.GiveCode(sf) {
+	if !sf.CanGiveCode() {
 		return write.ErrNotAllowed
 	}
 	p := tx.Actor.Person

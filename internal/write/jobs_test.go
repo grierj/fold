@@ -82,6 +82,28 @@ func TestPermanentErrorStopsAtOnce(t *testing.T) {
 	}
 }
 
+func TestJobWithUnreadableSecretFailsBeforeNextJobRuns(t *testing.T) {
+	env := testenv.New(t)
+	ctx := context.Background()
+	queue(t, env, write.NewJob{Kind: "mail.test", Ref: 1, Secret: []byte("old-token")})
+	queue(t, env, write.NewJob{Kind: "mail.test", Ref: 2, Secret: []byte("new-token")})
+	if _, err := env.Writer.Exec(`UPDATE jobs SET secret = x'00' WHERE ref = 1`); err != nil {
+		t.Fatal(err)
+	}
+	r := write.NewRunner(env.Exec, env.Log)
+	var got string
+	r.Handle("mail.test", func(_ context.Context, j write.Job) error {
+		got = string(j.Secret)
+		return nil
+	})
+	if n, err := r.RunDue(ctx); n != 1 || err != nil || got != "new-token" {
+		t.Fatalf("RunDue = %d, %v, token = %q", n, err, got)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE ref = 1 AND state = 'failed' AND attempts = 1 AND secret IS NULL`); n != 1 {
+		t.Fatal("unreadable job did not fail permanently")
+	}
+}
+
 func TestRecurringSchedulesItsNextRun(t *testing.T) {
 	env := testenv.New(t)
 	r := write.NewRunner(env.Exec, env.Log)

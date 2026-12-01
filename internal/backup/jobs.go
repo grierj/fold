@@ -17,14 +17,12 @@ import (
 	"fold/internal/write"
 )
 
-// Job kinds.
 const (
 	JobNightly = "backup.nightly"
 	JobCheck   = "audit.check"   // daily: is the chain whole, do recent checkpoints hold
 	JobMonthly = "audit.monthly" // the checkpoint email to every admin
 )
 
-// Jobs runs the backup and audit work in the background.
 type Jobs struct {
 	Exec    *write.Executor
 	Reader  *db.Reader
@@ -35,7 +33,6 @@ type Jobs struct {
 	Log     *slog.Logger
 }
 
-// Register adds the handlers and their schedules to the runner.
 func (j *Jobs) Register(r *write.Runner) {
 	r.Handle(JobNightly, j.nightly)
 	r.Handle(JobCheck, j.check)
@@ -45,8 +42,6 @@ func (j *Jobs) Register(r *write.Runner) {
 	r.Every(write.Recurring{Kind: JobMonthly, Next: j.at(9, true)})
 }
 
-// at is the next given hour on the church's clock: tomorrow's, or the first
-// of next month's.
 func (j *Jobs) at(hour int, monthly bool) func(time.Time) time.Time {
 	return func(now time.Time) time.Time {
 		loc := j.zone()

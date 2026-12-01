@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"fold/internal/clock"
 	"fold/internal/events"
 	"fold/internal/settings"
 )
@@ -17,7 +18,7 @@ import (
 // church's.
 func viewerZone(f pageFacts) *time.Location {
 	if f.session != nil {
-		if loc, err := events.LoadZone(f.session.Person.Zone); err == nil {
+		if loc, err := clock.LoadZone(f.session.Person.Zone); err == nil {
 			return loc
 		}
 	}
@@ -26,7 +27,7 @@ func viewerZone(f pageFacts) *time.Location {
 
 // churchZone is the church's time zone.
 func churchZone(f pageFacts) *time.Location {
-	if loc, err := events.LoadZone(f.setup[settings.ChurchZone]); err == nil {
+	if loc, err := clock.LoadZone(f.setup[settings.ChurchZone]); err == nil {
 		return loc
 	}
 	return time.UTC

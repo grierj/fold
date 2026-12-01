@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"fold/internal/clock"
 )
 
 // Calendar files (RFC 5545), written fresh after Fold's internal/events/ics.go.
@@ -43,7 +45,7 @@ func ICS(name string, refresh time.Duration, list []ICSEvent) []byte {
 	zones := map[string]*time.Location{}
 	spans := map[string][2]time.Time{}
 	for _, e := range list {
-		loc, err := LoadZone(e.Zone)
+		loc, err := clock.LoadZone(e.Zone)
 		if err != nil || loc.String() == "UTC" {
 			continue
 		}

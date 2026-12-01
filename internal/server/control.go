@@ -24,13 +24,7 @@ import (
 	"fold/internal/write"
 )
 
-// The control socket lets the operator's commands (fold backup, fold
-// restore, fold setup-code, fold clear-bounce, fold change-email, fold
-// reset-second-factor, fold make-admin) reach the running server, so a restore happens
-// inside the one writer. It is a Unix socket in the data folder, readable
-// only by the server's own user: reaching it already means being on the
-// server with the data folder's owner's rights.
-
+// The owner-only Unix socket keeps operator commands inside the single writer.
 func socketPath(dataDir string) string { return filepath.Join(dataDir, "control.sock") }
 
 type control struct {
@@ -78,35 +72,26 @@ func (c *control) serve(ln net.Listener) {
 		code, err := c.setupCode(r.Context())
 		reply(w, code, err)
 	})
-	// The address comes in the body, so it is in no path, and is written
-	// to no log (R69).
 	mux.HandleFunc("POST /clear-bounce", func(w http.ResponseWriter, r *http.Request) {
-		var in ClearBounce
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
-			reply(w, nil, errors.New("the request could not be read"))
+		var in EmailAddress
+		if !readRequest(w, r, &in) {
 			return
 		}
 		cmd := &notices.ClearAddress{Address: in.Email}
 		err := c.exec.Run(r.Context(), write.System(), cmd)
 		reply(w, Cleared{Cleared: cmd.Cleared}, err)
 	})
-	// As clear-bounce, the addresses come in the body. The answer is the
-	// same whether or not an account has the old one (R86).
 	mux.HandleFunc("POST /change-email", func(w http.ResponseWriter, r *http.Request) {
 		var in ChangeEmail
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
-			reply(w, nil, errors.New("the request could not be read"))
+		if !readRequest(w, r, &in) {
 			return
 		}
 		err := c.exec.Run(r.Context(), write.System(), accounts.ServerEmailChange{Old: in.Old, New: in.New})
 		reply(w, struct{}{}, err)
 	})
-	// As change-email: the address in the body, and the same answer
-	// whether or not anyone has an authenticator app under it (R84).
 	mux.HandleFunc("POST /reset-second-factor", func(w http.ResponseWriter, r *http.Request) {
-		var in ClearBounce
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
-			reply(w, nil, errors.New("the request could not be read"))
+		var in EmailAddress
+		if !readRequest(w, r, &in) {
 			return
 		}
 		cmd := &accounts.ServerResetSecondFactor{Email: in.Email}
@@ -116,18 +101,24 @@ func (c *control) serve(ln net.Listener) {
 		}
 		reply(w, struct{}{}, err)
 	})
-	// As reset-second-factor: the address in the body, and the same answer
-	// whether or not an active member has it.
 	mux.HandleFunc("POST /make-admin", func(w http.ResponseWriter, r *http.Request) {
-		var in ClearBounce
-		if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(&in); err != nil {
-			reply(w, nil, errors.New("the request could not be read"))
+		var in EmailAddress
+		if !readRequest(w, r, &in) {
 			return
 		}
 		reply(w, struct{}{}, c.exec.Run(r.Context(), write.System(), accounts.ServerMakeAdmin{Email: in.Email}))
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	srv.Serve(ln)
+}
+
+// Addresses travel in the request body so paths and logs never contain them.
+func readRequest(w http.ResponseWriter, r *http.Request, in any) bool {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<10)).Decode(in); err != nil {
+		reply(w, nil, errors.New("the request could not be read"))
+		return false
+	}
+	return true
 }
 
 func reply(w http.ResponseWriter, v any, err error) {
@@ -140,7 +131,6 @@ func reply(w http.ResponseWriter, v any, err error) {
 	json.NewEncoder(w).Encode(v)
 }
 
-// announceSetup prints the setup code to the log while setup is not done.
 func (c *control) announceSetup(ctx context.Context) error {
 	code, err := c.setupCode(ctx)
 	if err != nil || code == "" {
@@ -181,13 +171,9 @@ func (c *control) setupCode(ctx context.Context) (string, error) {
 	return c.app.SetupCode(), nil
 }
 
-// ClearBounce is fold clear-bounce's request, and Cleared its answer. Fold
-// reset-second-factor and fold make-admin send the same request.
-type ClearBounce struct{ Email string }
+type EmailAddress struct{ Email string }
 type Cleared struct{ Cleared bool }
 
-// ChangeEmail is fold change-email's request: the address the account has
-// and the new one.
 type ChangeEmail struct{ Old, New string }
 
 // Call sends one command to the running server, with in as its JSON body

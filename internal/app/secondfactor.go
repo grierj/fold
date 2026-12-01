@@ -31,14 +31,13 @@ const maxCode = 40
 // askSecondFactor sends an admin whose session has not given the code to
 // set it up or give it, and back to where they were going.
 func (a *App) askSecondFactor(w http.ResponseWriter, r *http.Request, s people.Session) bool {
-	sf := s.SecondFactor()
-	to := "/second-factor"
-	switch {
-	case policy.AdminPowers(sf):
-		return false
-	case policy.SetUpSecondFactor(sf):
-		to += "/setup"
-	case !policy.GiveCode(sf):
+	var to string
+	switch s.SecondFactor {
+	case policy.SecondFactorNeedsSetup:
+		to = "/second-factor/setup"
+	case policy.SecondFactorNeedsCode:
+		to = "/second-factor"
+	default:
 		return false
 	}
 	http.Redirect(w, r, to+"?next="+url.QueryEscape(a.cameFrom(r)), http.StatusSeeOther)
@@ -127,7 +126,7 @@ type codeView struct {
 }
 
 func (a *App) codeView(f pageFacts, next string, recovery bool, problem string) codeView {
-	v := codeView{Again: policy.AdminPowers(f.session.SecondFactor()), Recovery: recovery, Next: next,
+	v := codeView{Again: f.session.SecondFactor == policy.SecondFactorVerified, Recovery: recovery, Next: next,
 		Code: Field{ID: "code", Name: "code", Label: "Code", Hint: "Enter the 6-digit code from your authenticator app.",
 			Autocomplete: "one-time-code", Inputmode: "numeric", MaxLength: maxCode, Required: true, Autofocus: true, Error: problem},
 		Switch: LinkButton{Kind: "ghost", Label: "Use a recovery code instead", Href: "/second-factor?recovery=1&next=" + url.QueryEscape(next)}}
@@ -158,16 +157,18 @@ func (a *App) getCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := localNext(r.URL.Query().Get("next"))
-	sf := f.session.SecondFactor()
-	switch {
-	case policy.SetUpSecondFactor(sf):
+	switch f.session.SecondFactor {
+	case policy.SecondFactorNeedsSetup:
 		http.Redirect(w, r, "/second-factor/setup?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
-	case !policy.GiveCode(sf):
+	case policy.SecondFactorNeedsCode:
+	case policy.SecondFactorVerified:
+		if policy.FreshCode(f.session.CodeAt, a.clock.Now()) {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+	default:
 		a.notFound(w, r)
-		return
-	case policy.AdminPowers(sf) && policy.FreshCode(f.session.CodeAt, a.clock.Now()):
-		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
 	v := a.codeView(f, next, r.URL.Query().Get("recovery") == "1", "")
@@ -185,12 +186,12 @@ func (a *App) postCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := localNext(r.PostFormValue("next"))
-	sf := f.session.SecondFactor()
-	if policy.SetUpSecondFactor(sf) {
+	sf := f.session.SecondFactor
+	if sf == policy.SecondFactorNeedsSetup {
 		http.Redirect(w, r, "/second-factor/setup?next="+url.QueryEscape(next), http.StatusSeeOther)
 		return
 	}
-	if !policy.GiveCode(sf) {
+	if !sf.CanGiveCode() {
 		a.notFound(w, r)
 		return
 	}
@@ -268,9 +269,9 @@ func (a *App) setupFacts(w http.ResponseWriter, r *http.Request) (pageFacts, acc
 	if !ok {
 		return f, v, false
 	}
-	sf := f.session.SecondFactor()
-	if !policy.SetUpSecondFactor(sf) {
-		if policy.GiveCode(sf) {
+	sf := f.session.SecondFactor
+	if sf != policy.SecondFactorNeedsSetup {
+		if sf.CanGiveCode() {
 			// Set up already: the code's page, or on to where they were going.
 			http.Redirect(w, r, "/second-factor?next="+url.QueryEscape(localNext(r.FormValue("next"))), http.StatusSeeOther)
 		} else {

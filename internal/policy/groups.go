@@ -2,16 +2,6 @@ package policy
 
 import "time"
 
-// Groups and the people in them. Carried from Fold (internal/policy/policy.go
-// at the pinned commit in docs/CARRYOVER.md) with its table tests. Changes
-// from Fold, each from docs/DECISIONS.md:
-//   - The middle visibility is "church", shown as "Church only" (R28).
-//   - A group can be deleted by an admin; a deleted group is seen by nobody
-//     (R29). Fold's leader requests for deletion are gone.
-//   - Leaders find people by name and add them at once (P6); there is no
-//     request or contact workflow (P5).
-//   - Disabling replaces Fold's delete-or-demote guard; erasure is slice 4.
-
 // Visibility values, shared by groups and events.
 const (
 	Public     = "public"      // anyone, signed out too
@@ -65,15 +55,33 @@ type Group struct {
 	Visibility string
 }
 
-// Rel is a person's membership in one group. Read it with groups.RelOf,
-// which sees removed rows too; never build it from active_memberships,
-// which drops them.
-type Rel struct {
-	Member bool // an active membership, leaders included
-	Leader bool // an active membership with the leader role
-	// Removed: a leader or admin removed this person (DEC-35). They are not a
-	// member and cannot rejoin on their own. Leaving sets neither (DEC-86).
-	Removed bool
+// Rel is the viewer's standing in a group. A removed member cannot rejoin
+// on their own (DEC-35). A member who left has no such restriction.
+type Rel string
+
+const (
+	NoMembership     Rel = ""
+	GroupMember      Rel = "member"
+	GroupLeader      Rel = "leader"
+	RemovedFromGroup Rel = "removed"
+)
+
+func (r Rel) Member() bool { return r == GroupMember || r == GroupLeader }
+func (r Rel) Leader() bool { return r == GroupLeader }
+
+// MembershipRel includes removed rows, which the active_memberships view omits.
+// eligible determines whether the account and group can confer an active role.
+func MembershipRel(state, role string, eligible bool) Rel {
+	switch {
+	case state == "removed":
+		return RemovedFromGroup
+	case state != "active" || !eligible:
+		return NoMembership
+	case role == "leader":
+		return GroupLeader
+	default:
+		return GroupMember
+	}
 }
 
 // CanSeeGroup: public groups are open to all, church-only groups to
@@ -89,9 +97,9 @@ func CanSeeGroup(p *Person, g Group, r Rel) bool {
 		return true
 	}
 	if g.Status != GroupActive {
-		return p != nil && r.Leader
+		return p != nil && r.Leader()
 	}
-	return visibleTo(g.Visibility, p, r.Member)
+	return visibleTo(g.Visibility, p, r.Member())
 }
 
 // visibleTo is the one visibility rule for something whose status allows
@@ -110,7 +118,7 @@ func visibleTo(visibility string, p *Person, member bool) bool {
 // CanSeeRoster: the member list is for people who share the group, and
 // admins.
 func CanSeeRoster(p *Person, g Group, r Rel) bool {
-	return p != nil && CanSeeGroup(p, g, r) && (IsAdmin(p) || r.Member)
+	return p != nil && CanSeeGroup(p, g, r) && (IsAdmin(p) || r.Member())
 }
 
 // CanJoinGroup: signed-in people join public and church-only groups at
@@ -120,10 +128,10 @@ func CanJoinGroup(p *Person, g Group, r Rel) bool {
 	if p == nil || g.Status != GroupActive || !CanSeeGroup(p, g, r) {
 		return false
 	}
-	if r.Removed {
+	if r == RemovedFromGroup {
 		return false // removed people, admins too, come back only when a leader adds them (DEC-35)
 	}
-	return IsAdmin(p) || r.Member || g.Visibility != InviteOnly
+	return IsAdmin(p) || r.Member() || g.Visibility != InviteOnly
 }
 
 // CanCreateGroup: admins and members may propose groups; teens may not.
@@ -141,7 +149,7 @@ func NewGroupStatus(p *Person) string {
 // CanManageGroup covers editing the group and its roster: admins, and the
 // group's leaders. A deleted group is managed by nobody.
 func CanManageGroup(p *Person, g Group, r Rel) bool {
-	return p != nil && g.Status != GroupDeleted && (IsAdmin(p) || r.Leader)
+	return p != nil && g.Status != GroupDeleted && (IsAdmin(p) || r.Leader())
 }
 
 // GroupStatusDecision is what setting a group's status from one value to
@@ -209,16 +217,16 @@ func CanDeleteGroup(p *Person, g Group) bool { return IsAdmin(p) && g.Status != 
 //   - A group can never lose its last leader.
 //   - A leader can't demote an admin; only another admin can (DEC-35).
 func CanChangeRole(p *Person, g Group, r Rel, target *Person, targetRel Rel, makeLeader bool, leaders int) bool {
-	if !CanManageGroup(p, g, r) || target == nil || target.Inactive || !targetRel.Member {
+	if !CanManageGroup(p, g, r) || target == nil || target.Inactive || !targetRel.Member() {
 		return false
 	}
 	if makeLeader {
 		return !target.Teen
 	}
-	if targetRel.Leader && target.Admin && !IsAdmin(p) {
+	if targetRel.Leader() && target.Admin && !IsAdmin(p) {
 		return false
 	}
-	return !targetRel.Leader || leaders > 1
+	return !targetRel.Leader() || leaders > 1
 }
 
 // CanRemoveMember decides taking someone off a group's roster (DEC-35).
@@ -227,25 +235,25 @@ func CanChangeRole(p *Person, g Group, r Rel, target *Person, targetRel Rel, mak
 //   - Nobody removes the group's last leader (hand it on first).
 //   - Removing yourself is leaving (CanLeaveGroup).
 func CanRemoveMember(p *Person, g Group, r Rel, target *Person, targetRel Rel, leaders int) bool {
-	if !CanManageGroup(p, g, r) || target == nil || !targetRel.Member || p.ID == target.ID {
+	if !CanManageGroup(p, g, r) || target == nil || !targetRel.Member() || p.ID == target.ID {
 		return false
 	}
 	if target.Admin && !IsAdmin(p) {
 		return false
 	}
-	return !targetRel.Leader || leaders > 1
+	return !targetRel.Leader() || leaders > 1
 }
 
 // CanBeSuccessor: when an admin disables the only leader of a group, the
 // new leader is an adult active member of that group or any admin (DEC-36).
 func CanBeSuccessor(candidate *Person, candidateRel Rel) bool {
-	return AdultMember(candidate) && (candidate.Admin || candidateRel.Member)
+	return AdultMember(candidate) && (candidate.Admin || candidateRel.Member())
 }
 
 // CanLeaveGroup: anyone may leave, except the last leader, who hands the
 // group to someone else first.
 func CanLeaveGroup(r Rel, leaders int) bool {
-	return r.Member && (!r.Leader || leaders > 1)
+	return r.Member() && (!r.Leader() || leaders > 1)
 }
 
 // CanAddToGroup: a manager adds a person they found by name (P6). Leading a

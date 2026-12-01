@@ -1,19 +1,27 @@
 package events
 
-import "time"
+import (
+	"time"
 
-// Stored is a date row as the series edit needs it.
-type Stored struct {
-	ID          int64
-	Day         string
-	StartsAt    time.Time
-	EndsAt      time.Time
-	StartsLocal string
-	Moved       bool
-	Cancelled   bool
-	// BySeries: an earlier series edit cancelled it, so a later one may
-	// bring it back (DEC-91). A date a person cancelled stays cancelled.
-	BySeries bool
+	"fold/internal/clock"
+	"fold/internal/policy"
+)
+
+func (e Event) FutureDateOn(day string, now time.Time) (Date, bool, error) {
+	loc, err := clock.LoadZone(e.Zone)
+	if err != nil {
+		return Date{}, false, err
+	}
+	dates, err := Ahead(e.Pattern(), loc, now)
+	if err != nil {
+		return Date{}, false, err
+	}
+	for _, d := range dates {
+		if d.Day == day && d.StartsAt.After(now) {
+			return d, true, nil
+		}
+	}
+	return Date{}, false, nil
 }
 
 // Change puts a stored date onto new times.
@@ -35,7 +43,7 @@ type Plan struct {
 // day the repeat puts them on, so a date keeps its row, and in time its
 // answers, while its clock moves. A day gets a new row only when no row has
 // it at all, past or cancelled.
-func PlanSeries(stored []Stored, next []Date, now time.Time) Plan {
+func PlanSeries(stored []Row, next []Date, now time.Time) Plan {
 	byDay := make(map[string]Date, len(next))
 	for _, d := range next {
 		byDay[d.Day] = d
@@ -48,17 +56,19 @@ func PlanSeries(stored []Stored, next []Date, now time.Time) Plan {
 			continue
 		}
 		d, still := byDay[s.Day]
-		switch {
-		case !still:
-			if !s.Cancelled {
+		switch s.Cancellation {
+		case policy.DateScheduled:
+			if !still {
 				p.Cancel = append(p.Cancel, s.ID)
+			} else if !s.StartsAt.Equal(d.StartsAt) || !s.EndsAt.Equal(d.EndsAt) || s.StartsLocal != d.StartsLocal || s.Moved != d.Moved {
+				p.Move = append(p.Move, Change{s.ID, d})
 			}
-		case s.Cancelled:
-			if s.BySeries {
+		case policy.DateCancelledBySeries:
+			if still {
 				p.Restore = append(p.Restore, Change{s.ID, d})
 			}
-		case !s.StartsAt.Equal(d.StartsAt) || !s.EndsAt.Equal(d.EndsAt) || s.StartsLocal != d.StartsLocal || s.Moved != d.Moved:
-			p.Move = append(p.Move, Change{s.ID, d})
+		case policy.DateCancelledByPerson:
+			// Only the restore command brings back a date cancelled by hand (DEC-91).
 		}
 	}
 	for _, d := range next {

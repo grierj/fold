@@ -37,7 +37,7 @@ func (a *App) postTeenRequest(w http.ResponseWriter, r *http.Request, token stri
 	var dateError, emailError string
 	switch {
 	case errors.Is(err, write.ErrNotAllowed):
-		a.showLink(w, r, false)
+		a.showLink(w, r)
 		return
 	case errors.Is(err, accounts.ErrTeenBirthDate):
 		dateError = "Enter a birth date for someone aged 13 to 17."

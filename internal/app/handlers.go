@@ -106,14 +106,11 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "home", "", f.page)
 }
 
-// soonGroup is a group meeting soon that a person in no group may join.
 type soonGroup struct {
 	UID, Name, Next string
 	Banner          Banner
 }
 
-// greeting is "Good morning" before noon, "Good afternoon" before 5 pm,
-// and "Good evening" after, on the viewer's clock.
 func greeting(t time.Time) string {
 	switch {
 	case t.Hour() < 12:
@@ -166,23 +163,34 @@ func (a *App) postSignin(w http.ResponseWriter, r *http.Request) {
 	a.renderPlain(w, r, http.StatusOK, "signin_sent", struct{ Email string }{email})
 }
 
-// The page behind an emailed link. Opened in the browser that asked for the
-// link, it acts at once (R26). Anywhere else opening it changes nothing and
-// only its button's POST acts, because mail scanners open links
-// (docs/HAZARDS.md section 9).
-type linkPage struct {
-	Usable  bool
-	Message bool // a page saying what happened, in place of the link's
+type linkPageState string
 
+const (
+	linkConfirm linkPageState = "confirm"
+	linkExpired linkPageState = "expired"
+	linkOutcome linkPageState = "outcome"
+)
+
+type linkPage struct {
+	State                       linkPageState
 	Title, Text, Button, Action string
-	Next                        *LinkButton // what to do when the link no longer works
+	Next                        *LinkButton
 }
 
-func (a *App) getLink(w http.ResponseWriter, r *http.Request) { a.showLink(w, r, true) }
+func (a *App) getLink(w http.ResponseWriter, r *http.Request) {
+	f, info, ok := a.loadLinkPage(w, r)
+	if !ok {
+		return
+	}
+	// Only a navigation in the requesting browser can act on open (R26).
+	if r.Method == http.MethodGet && personOpened(r) && policy.LinkActsWhenOpened(info.Purpose, info.Usable, a.sameDevice(r, info.Email)) {
+		a.useLink(w, r, r.PathValue("token"), info.Purpose)
+		return
+	}
+	a.renderLink(w, r, f, info)
+}
 
-// showLink draws the link's page; mayAct lets a same-device open act.
-func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
-	token := r.PathValue("token")
+func (a *App) loadLinkPage(w http.ResponseWriter, r *http.Request) (pageFacts, accounts.LinkInfo, bool) {
 	var f pageFacts
 	var info accounts.LinkInfo
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
@@ -190,26 +198,36 @@ func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
 		if f, err = a.load(r.Context(), r, q); err != nil {
 			return err
 		}
-		info, err = accounts.LookUpLink(r.Context(), q, a.keys, token, a.clock.Now())
+		info, err = accounts.LookUpLink(r.Context(), q, a.keys, r.PathValue("token"), a.clock.Now())
 		return err
 	})
 	if err != nil {
 		a.serverError(w, r, err)
-		return
+		return f, info, false
 	}
-	if mayAct && r.Method == http.MethodGet && personOpened(r) && policy.LinkActsWhenOpened(info.Purpose, info.Usable, a.sameDevice(r, info.Email)) {
-		a.useLink(w, r, token, info.Purpose)
-		return
+	return f, info, true
+}
+
+func (a *App) showLink(w http.ResponseWriter, r *http.Request) {
+	if f, info, ok := a.loadLinkPage(w, r); ok {
+		a.renderLink(w, r, f, info)
 	}
-	purpose, usable := info.Purpose, info.Usable
-	if purpose == policy.LinkTeenRequest && usable {
+}
+
+func (a *App) renderLink(w http.ResponseWriter, r *http.Request, f pageFacts, info accounts.LinkInfo) {
+	token := r.PathValue("token")
+	if info.Purpose == policy.LinkTeenRequest && info.Usable {
 		f.Data = newTeenRequestForm(token, "", "", "", "")
 		a.render(w, r, http.StatusOK, "request_teen", "", f.page)
 		return
 	}
-	lp := linkPage{Usable: usable, Action: "/l/" + token,
+	lp := linkPage{State: linkExpired,
 		Next: &LinkButton{Kind: "primary", Label: "Get a new sign-in link", Href: "/signin"}}
-	switch purpose {
+	if info.Usable {
+		lp.State = linkConfirm
+		lp.Action = "/l/" + token
+	}
+	switch info.Purpose {
 	case "setup":
 		lp.Title, lp.Text, lp.Button = "Finish setting up", "Your mail settings work. Press the button to finish setup and sign in as the first administrator.", "Finish setup"
 		// Before setup is done there is no account to sign in to: the way on
@@ -231,8 +249,7 @@ func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
 	case policy.LinkWelcome:
 		lp.Title, lp.Text, lp.Button = "Welcome to "+f.Church, "An administrator made you an account. Press the button to sign in here, in this browser.", "Sign in"
 	default:
-		church := f.Church
-		lp.Title, lp.Text, lp.Button = "Sign in to "+church, "Press the button to sign in here, in this browser.", "Sign in"
+		lp.Title, lp.Text, lp.Button = "Sign in to "+f.Church, "Press the button to sign in here, in this browser.", "Sign in"
 	}
 	f.Data = lp
 	a.render(w, r, http.StatusOK, "link", "", f.page)
@@ -253,8 +270,6 @@ func (a *App) postLink(w http.ResponseWriter, r *http.Request) {
 	a.useLink(w, r, token, info.Purpose)
 }
 
-// useLink runs the link's command: the button's POST, or opening the link in
-// the browser that asked for it.
 func (a *App) useLink(w http.ResponseWriter, r *http.Request, token, purpose string) {
 	var err error
 	var session string
@@ -264,7 +279,6 @@ func (a *App) useLink(w http.ResponseWriter, r *http.Request, token, purpose str
 		err = a.exec.Run(r.Context(), write.Anonymous(), c)
 		session = c.SessionToken
 		if err == nil {
-			// Setup is done; the code is no longer needed.
 			a.setup.mu.Lock()
 			a.setup.code = ""
 			a.setup.mu.Unlock()
@@ -285,9 +299,7 @@ func (a *App) useLink(w http.ResponseWriter, r *http.Request, token, purpose str
 		session = c.SessionToken
 	}
 	if errors.Is(err, write.ErrNotAllowed) {
-		// Used, replaced or expired since the page was drawn: show the page,
-		// which now says so.
-		a.showLink(w, r, false)
+		a.showLink(w, r)
 		return
 	}
 	if err != nil {

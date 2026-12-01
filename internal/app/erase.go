@@ -58,12 +58,12 @@ func (a *App) showDeleteAccount(w http.ResponseWriter, r *http.Request, status i
 		for _, g := range sole {
 			v.Blocked.Links = append(v.Blocked.Links, LinkButton{Label: g.Name, Href: "/groups/" + g.UID + "/members"})
 		}
-	case s.Admin && others == 0:
+	case s.HasAdminRole() && others == 0:
 		v.Blocked = &Notice{Tone: "info", Title: "First, the church needs another administrator",
 			Text: "You're the only administrator, so your account can't be deleted yet. Make someone else an administrator from their page under Admin, People."}
-	case s.Admin && !policy.FreshCode(s.CodeAt, now):
+	case s.HasAdminRole() && !policy.FreshCode(s.CodeAt, now):
 		v.Code = &LinkButton{Kind: "primary", Label: "Enter your code", Href: "/second-factor?next=" + url.QueryEscape(deletePath)}
-	case !s.Admin && !policy.FreshCode(s.SignedInAt, now):
+	case !s.HasAdminRole() && !policy.FreshCode(s.SignedInAt, now):
 		v.SignIn = s.Person.Email
 	}
 	f.Data = v
