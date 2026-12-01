@@ -261,7 +261,7 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		}
 		if policy.CanAnswerSeries(p, ev, g, f.rel, f.event.Repeat != events.Once) {
 			b.Series = true
-			for _, sc := range []struct{ v, label string }{{policy.ScopeDate, "Just this date"}, {policy.ScopeFollowing, "This date and the ones after it"}, {policy.ScopeAll, "All dates still to come"}} {
+			for _, sc := range []struct{ v, label string }{{policy.ScopeDate, "Just this date"}, {policy.ScopeFollowing, "This date and the ones after it"}, {policy.ScopeAll, "All event dates"}} {
 				b.Scopes = append(b.Scopes, Choice{ID: "scope-" + sc.v, Name: "scope", Type: "radio", Value: sc.v, Label: sc.label, Checked: sc.v == policy.ScopeDate})
 			}
 		}

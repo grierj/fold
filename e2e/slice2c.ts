@@ -22,7 +22,7 @@ export async function milestone2a(page: Page) {
   await gate(page, "date answered");
 
   // Can't go for every date to come asks first.
-  await page.getByLabel("All dates still to come").check();
+  await page.getByLabel("All event dates").check();
   await page.getByRole("button", { name: "Can't go" }).click();
   await expect(page.getByText(/Say you can't go to \d+ dates\?/)).toBeVisible();
   await gate(page, "answer can't go confirm");
