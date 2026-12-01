@@ -251,18 +251,20 @@ func suspendConsent(tx *write.Tx, id int64) error {
 }
 
 func guardianGone(tx *write.Tx, guardianID int64) error {
-	rows, err := tx.Query(`SELECT t.id FROM teen_guardians r JOIN people t ON t.id=r.teen_id WHERE r.guardian_id=? AND t.teen_birth_date IS NOT NULL`, guardianID)
+	rows, err := tx.Query(`SELECT t.id,t.uid FROM teen_guardians r JOIN people t ON t.id=r.teen_id WHERE r.guardian_id=? AND t.teen_birth_date IS NOT NULL`, guardianID)
 	if err != nil {
 		return err
 	}
 	var ids []int64
 	for rows.Next() {
 		var id int64
-		if err := rows.Scan(&id); err != nil {
+		var uid string
+		if err := rows.Scan(&id, &uid); err != nil {
 			rows.Close()
 			return err
 		}
 		ids = append(ids, id)
+		tx.Subject(uid)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {

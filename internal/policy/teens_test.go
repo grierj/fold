@@ -18,7 +18,7 @@ func TestGuardianDecisions(t *testing.T) {
 		t.Fatal("sole admin cannot verify")
 	}
 	r.Verified = true
-	if !r.MayGrant(guardian) || r.MayGrant(admin) || !r.MayWithdraw(guardian) {
+	if !r.MayGrant(guardian) || r.MayGrant(admin) || r.MayWithdraw(admin) || !r.MayWithdraw(guardian) {
 		t.Fatal("wrong guardian authority")
 	}
 	for _, p := range []*Person{nil, {ID: 2, Inactive: true}, {ID: 2, Teen: true}} {

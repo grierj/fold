@@ -78,6 +78,9 @@ func TestGuardianApprovalAndWithdrawal(t *testing.T) {
 	if r := teen.get("/profile"); r.status != http.StatusOK {
 		t.Fatal("approved teen did not sign in")
 	}
+	if strings.Contains(admin.get(page).body, "Withdraw consent") || submit(admin, "withdraw", version()).status != http.StatusNotFound {
+		t.Fatal("administrator could withdraw consent for the guardian")
+	}
 	submit(guardian, "withdraw", version())
 	if r := teen.get("/profile"); r.header.Get("Location") != "/signin" {
 		t.Fatal("withdrawal left a live session")

@@ -17,9 +17,9 @@ func (c TeenConsent) MayVerify(p *Person) bool {
 }
 
 func (c TeenConsent) MayGrant(p *Person) bool {
-	return AdultMember(p) && p.ID == c.GuardianID && c.Verified && !c.Granted
+	return c.MayWithdraw(p) && !c.Granted
 }
 
 func (c TeenConsent) MayWithdraw(p *Person) bool {
-	return c.Verified && c.MayReview(p)
+	return c.Verified && AdultMember(p) && p.ID == c.GuardianID
 }

@@ -130,6 +130,9 @@ func TestTeenExportAndGuardianErasureDuringSuspension(t *testing.T) {
 	}
 	admin.post(target, target+"/disable", nil)
 	admin.post(guardian, guardian+"/delete", nil)
+	if s.Count(t, `SELECT count(*) FROM audit_log,json_each(audit_log.subjects) subj WHERE action='person.erase' AND subj.value=?`, personUID(s, teenAddr)) != 1 {
+		t.Fatal("guardian erasure missing from teen’s person-scoped audit trail")
+	}
 	if s.Count(t, "SELECT count(*) FROM teen_guardians") != 0 || s.Count(t, "SELECT count(*) FROM people WHERE email=? AND status='disabled'", teenAddr) != 1 {
 		t.Fatal("guardian erasure removed the independent suspension or kept the relationship")
 	}
