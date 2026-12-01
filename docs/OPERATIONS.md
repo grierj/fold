@@ -544,6 +544,10 @@ and they press Turn them back on again. Nothing
 keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
 when it finishes. If you know who turned email off in that time, let them know.
 
+**Teen consent also returns to the backup date.** If a guardian withdrew consent after that date,
+the restored account can receive a new sign-in link. The guardian can withdraw consent again
+from their profile, or an administrator can turn off the teen’s account.
+
 **Deleted people stay deleted.** Each deleted person's random id is added to `erased.list` in the
 data volume, beside the database and outside `backups/`, before the deletion is saved. On every
 start, and in every restored backup before it goes live, the site erases anyone on that list
