@@ -37,7 +37,7 @@ this, with that release's number on the `VERSION` line:
 
 ```sh
 umask 077   # the files made here, .env above all, are readable by you alone
-VERSION=0.6.4
+VERSION=0.7.0
 mkdir -p ~/fold
 cd ~/fold && (
   set -eu
