@@ -71,11 +71,12 @@ func profileZone(f pageFacts, zoneErr string) Select {
 }
 
 type profilePage struct {
+	Teen        bool
 	Name        Field
 	Version     int64
 	Email       string
 	EmailChange emailChange
-	Contact     Chip
+	Contact     *Chip
 	ContactErr  string
 	ContactDone string // the switch's own "Saved", beside it
 	Status      string
@@ -90,9 +91,12 @@ func (a *App) profileView(r *http.Request, f pageFacts, name string, version int
 	p := f.session.Person
 	nameF := Field{ID: "name", Name: "name", Label: "Your name", Hint: "As people at church know you. It's shown on rosters and notices.",
 		Value: name, MaxLength: maxName, Required: true, Error: nameErr, Autocomplete: "name"}
-	return profilePage{Name: nameF, Version: version, Email: p.Email, EmailChange: a.emailChangeView(r, f, "", ""),
-		// Pressing the switch posts the state it changes to.
-		Contact: Chip{ID: "contact-switch", Label: "Show my email to leaders of my groups", Name: "hide", Value: map[bool]string{true: "0", false: "1"}[p.ContactHidden], Type: "submit", Pressed: !p.ContactHidden},
+	var contact *Chip
+	if policy.AdultMember(p.Policy()) {
+		contact = &Chip{ID: "contact-switch", Label: "Show my email to leaders of my groups", Name: "hide", Value: map[bool]string{true: "0", false: "1"}[p.ContactHidden], Type: "submit", Pressed: !p.ContactHidden}
+	}
+	return profilePage{Teen: p.Teen, Name: nameF, Version: version, Email: p.Email, EmailChange: a.emailChangeView(r, f, "", ""),
+		Contact: contact,
 		Status:  status, Conflict: conflict, Zone: profileZone(f, zoneErr), ZoneStatus: zoneStatus, Feed: a.feedSection(r, p.FeedPrint, "", "")}
 }
 
@@ -150,6 +154,10 @@ func (a *App) postProfileContact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !policy.AdultMember(f.session.Person.Policy()) {
+		a.notFound(w, r)
+		return
+	}
 	hidden := r.PostFormValue("hide") == "1"
 	if !a.limits.profile.Allow(f.session.Person.UID) {
 		d := a.profileView(r, f, f.session.Person.Name, f.session.Person.Version, "", false, "", "", "")
@@ -165,6 +173,10 @@ func (a *App) postProfileContact(w http.ResponseWriter, r *http.Request) {
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), accounts.SetContactHidden{Hidden: hidden})
 	if errors.Is(err, write.ErrSignedOut) {
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		return
+	}
+	if errors.Is(err, write.ErrNotAllowed) {
+		a.notFound(w, r)
 		return
 	}
 	if err != nil {

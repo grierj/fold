@@ -144,7 +144,7 @@ type Request struct {
 
 // asking are the people waiting for an admin: requests, and guests who
 // asked to become members.
-const asking = `(status = 'pending' OR (status = 'guest' AND requested_at IS NOT NULL))`
+const asking = `teen_birth_date IS NULL AND (status = 'pending' OR (status = 'guest' AND requested_at IS NOT NULL))`
 
 // Waiting lists up to limit requests waiting for an admin, oldest first,
 // and how many wait in all.

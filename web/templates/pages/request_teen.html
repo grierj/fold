@@ -1,0 +1,12 @@
+{{define "title"}}Finish your account request{{end}}
+{{define "content"}}<div class="page-form">
+  <h1 class="text-2xl font-bold sm:text-3xl">Finish your account request</h1>
+  <p class="mt-2 text-text-muted">Your parent or guardian and an administrator need to approve your request.</p>
+  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" novalidate>
+    {{template "csrf" .}}
+    {{template "errorsummary" .Data.Errors}}
+    {{template "field" .Data.BirthDate}}
+    {{template "field" .Data.GuardianEmail}}
+    {{template "button" (wide (button "primary" "Send my request"))}}
+  </form>
+</div>{{end}}

@@ -27,6 +27,7 @@ const (
 type ImportAccount struct {
 	Exists    bool
 	Active    bool // an active member's account
+	Teen      bool // the import is for adults only
 	Waiting   bool // an account request waiting for approval
 	Guest     bool
 	Bouncing  bool // email to it hard bounced (R60)
@@ -42,6 +43,8 @@ func ImportOutcome(a ImportAccount) string {
 	switch {
 	case !a.Exists:
 		return ImportCreate
+	case a.Teen:
+		return ImportLeave
 	case a.Waiting:
 		return ImportApprove
 	case a.Guest:

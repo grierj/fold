@@ -37,7 +37,7 @@ func CanStartEmailChange(p, target *Person) bool {
 // CanMakeAdmin: an admin makes an active adult member an admin (R77). A
 // guest is nobody here (nil).
 func CanMakeAdmin(p, target *Person) bool {
-	return IsAdmin(p) && target != nil && !target.Inactive && !target.Teen && !target.Admin
+	return IsAdmin(p) && AdultMember(target) && !target.Admin
 }
 
 // CanRemoveAdmin: an admin removes an admin, themselves included, but never

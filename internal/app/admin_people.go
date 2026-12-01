@@ -100,7 +100,7 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 	found, guest, live := false, false, false
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var id int64
-		err := q.QueryRowContext(r.Context(), `SELECT id, 'guest' IN (status, coalesce(disabled_from, '')) FROM people WHERE uid = ? AND status IN ('active', 'disabled', 'guest')`,
+		err := q.QueryRowContext(r.Context(), `SELECT id, 'guest' IN (status, coalesce(disabled_from, '')) FROM people WHERE uid = ? AND (status IN ('active', 'disabled', 'guest') OR (status='pending' AND teen_birth_date IS NOT NULL))`,
 			r.PathValue("uid")).Scan(&id, &guest)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
@@ -134,7 +134,7 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 				sc.Error = "Choose who leads " + g.Name + " next."
 			}
 			rows, err := q.QueryContext(r.Context(), `SELECT p.uid, p.name, p.is_admin, EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = ? AND am.person_id = p.id)
-				FROM people p WHERE p.status = 'active' AND p.id <> ?
+				FROM people p WHERE p.status = 'active' AND p.teen_birth_date IS NULL AND p.id <> ?
 				AND (p.is_admin = 1 OR EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = ? AND am.person_id = p.id))
 				ORDER BY p.name COLLATE NOCASE`, g.ID, p.ID, g.ID)
 			if err != nil {
@@ -177,6 +177,7 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 		Message      string
 		Status       string
 	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), a.secondFactorRole(r, f, p, live), emailStartField(f, p, newEmail, emailErr), a.eraseRole(r, f, p, len(succession) > 0), self, guest, msg, map[string]string{
+		"waiting":                          "Their account is ready for consent review. They can sign in once their guardian and an administrator have agreed.",
 		"disabled":                         "Disabled. They've been signed out and can't sign in until you turn their account on again. Any seats they held went to the next people waiting.",
 		"enabled":                          "Turned on again. Their groups are back as they were, and their answers too where there's room. If a date they said Going to is full now, they've been told to ask a leader.",
 		"cleared-" + notices.StopBounce:    "Cleared. The site emails them again.",
@@ -246,11 +247,14 @@ func (a *App) postEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := r.PathValue("uid")
-	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), &accounts.Enable{PersonUID: uid})
+	c := &accounts.Enable{PersonUID: uid}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	done := "?done=enabled"
 	switch {
 	case errors.Is(err, write.ErrNotAllowed):
 		done = "" // already on: the page shows how it stands
+	case c.Waiting:
+		done = "?done=waiting"
 	case errors.Is(err, write.ErrSignedOut):
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
 		return

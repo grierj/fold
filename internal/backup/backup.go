@@ -289,6 +289,9 @@ func (c restored) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`UPDATE links SET cancelled_at = ? WHERE used_at IS NULL AND cancelled_at IS NULL`, now); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM links WHERE purpose = 'teen_request'`); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`UPDATE people SET feed_hash = NULL WHERE feed_hash IS NOT NULL`); err != nil {
 		return err
 	}

@@ -270,8 +270,11 @@ var files = map[string]struct {
 	query string
 	cols  []string
 }{
-	"people": {`SELECT name, email, status, is_admin, zone, created_at FROM people WHERE status <> 'erased' AND (?3 = 0 OR id = ?3) ORDER BY name, id`,
-		[]string{"Name", "Email", "Status:person", "Administrator:yes", "Time zone", "Since:at"}},
+	"people": {`SELECT p.name, p.email, p.status, p.is_admin, p.zone, p.created_at, p.teen_birth_date,
+		tg.guardian_at, tg.approved_at, CASE WHEN ?3 = 0 AND tg.approved_at IS NOT NULL THEN guardian.name END
+		FROM people p LEFT JOIN teen_guardians tg ON tg.teen_id = p.id LEFT JOIN people guardian ON guardian.id = tg.guardian_id
+		WHERE p.status <> 'erased' AND (?3 = 0 OR p.id = ?3) ORDER BY p.name, p.id`,
+		[]string{"Name", "Email", "Status:person", "Administrator:yes", "Time zone", "Since:at", "Birth date", "Guardian consent:at", "Admin approval:at", "Confirmed guardian"}},
 	"groups": {`SELECT name, about, visibility, status, created_at FROM groups WHERE status <> 'deleted' ORDER BY name, id`,
 		[]string{"Group", "About", "Who can see it:seen", "Status:group", "Since:at"}},
 	"events": {`SELECT e.title, coalesce(g.name, 'Church-wide'), e.about, e.place, e.visibility, e.repeat, e.minutes, coalesce(e.seats, ''), e.created_at

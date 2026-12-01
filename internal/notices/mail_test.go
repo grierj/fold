@@ -19,43 +19,45 @@ import (
 // planned is docs/PLAN.md slice 3's table: each notice kind's switch for
 // someone who said Going or Maybe, and for someone waiting.
 var planned = map[string][2]policy.Switch{
-	Promoted:            {policy.Always, policy.Always},
-	DateCancelled:       {policy.Always, policy.EventUpdates},
-	DatesDropped:        {policy.Always, policy.EventUpdates},
-	DatesMoved:          {policy.Always, policy.EventUpdates},
-	EventDeleted:        {policy.Always, policy.EventUpdates},
-	AnswerRemoved:       {policy.Always, policy.Always},
-	AnswerRemovedAll:    {policy.Always, policy.Always},
-	NoRoom:              {policy.EventUpdates, policy.EventUpdates},
-	DatesRestored:       {policy.EventUpdates, policy.EventUpdates},
-	DatesRetimed:        {policy.EventUpdates, policy.EventUpdates},
-	EventOpened:         {policy.EventUpdates, policy.EventUpdates},
-	HostNamed:           {policy.EventUpdates, policy.EventUpdates},
-	GroupApproved:       {policy.GroupUpdates, policy.GroupUpdates},
-	GroupRejected:       {policy.GroupUpdates, policy.GroupUpdates},
-	GroupDeleted:        {policy.Always, policy.GroupUpdates}, // R66
-	MemberAdded:         {policy.GroupUpdates, policy.GroupUpdates},
-	MemberImported:      {policy.Bell, policy.Bell}, // R92
-	MadeLeader:          {policy.GroupUpdates, policy.GroupUpdates},
-	Invited:             {policy.GroupUpdates, policy.GroupUpdates},
-	AccountRequested:    {policy.AdminNotices, policy.AdminNotices},
-	GroupRequested:      {policy.AdminNotices, policy.AdminNotices},
-	AnnouncementRefused: {policy.Always, policy.Always},
-	BroadcastNotOn:      {policy.Bell, policy.Bell},                 // R103
-	AdminMade:           {policy.AdminNotices, policy.AdminNotices}, // the person it is about: always (selfAlways)
-	AdminRemoved:        {policy.AdminNotices, policy.AdminNotices},
-	EmailChangeStarted:  {policy.Always, policy.Always}, // R86
-	SecondFactorReset:   {policy.Always, policy.Always}, // R84
-	RecoveryCodeUsed:    {policy.Always, policy.Always},
-	AuthenticatorSetUp:  {policy.Always, policy.Always}, // R87
-	CodeEntryLocked:     {policy.Always, policy.Always}, // R88
-	ExportReady:         {policy.Bell, policy.Bell},
-	ExportStopped:       {policy.Bell, policy.Bell},
-	ExportDownloaded:    {policy.Always, policy.Always}, // R83
-	PersonErased:        {policy.Always, policy.Always}, // slice 4, milestone 6: every admin is told
-	AdminMadeFromServer: {policy.Always, policy.Always}, // fold make-admin
-	SettingCleared:      {policy.Bell, policy.Bell},
-	ExportCleanupFailed: {policy.Bell, policy.Bell},
+	Promoted:              {policy.Always, policy.Always},
+	DateCancelled:         {policy.Always, policy.EventUpdates},
+	DatesDropped:          {policy.Always, policy.EventUpdates},
+	DatesMoved:            {policy.Always, policy.EventUpdates},
+	EventDeleted:          {policy.Always, policy.EventUpdates},
+	AnswerRemoved:         {policy.Always, policy.Always},
+	AnswerRemovedAll:      {policy.Always, policy.Always},
+	NoRoom:                {policy.EventUpdates, policy.EventUpdates},
+	DatesRestored:         {policy.EventUpdates, policy.EventUpdates},
+	DatesRetimed:          {policy.EventUpdates, policy.EventUpdates},
+	EventOpened:           {policy.EventUpdates, policy.EventUpdates},
+	HostNamed:             {policy.EventUpdates, policy.EventUpdates},
+	GroupApproved:         {policy.GroupUpdates, policy.GroupUpdates},
+	GroupRejected:         {policy.GroupUpdates, policy.GroupUpdates},
+	GroupDeleted:          {policy.Always, policy.GroupUpdates}, // R66
+	MemberAdded:           {policy.GroupUpdates, policy.GroupUpdates},
+	MemberImported:        {policy.Bell, policy.Bell}, // R92
+	MadeLeader:            {policy.GroupUpdates, policy.GroupUpdates},
+	Invited:               {policy.GroupUpdates, policy.GroupUpdates},
+	GuardianConsent:       {policy.Always, policy.Always},
+	AccountRequested:      {policy.AdminNotices, policy.AdminNotices},
+	GroupInvitationReview: {policy.AdminNotices, policy.AdminNotices},
+	GroupRequested:        {policy.AdminNotices, policy.AdminNotices},
+	AnnouncementRefused:   {policy.Always, policy.Always},
+	BroadcastNotOn:        {policy.Bell, policy.Bell},                 // R103
+	AdminMade:             {policy.AdminNotices, policy.AdminNotices}, // the person it is about: always (selfAlways)
+	AdminRemoved:          {policy.AdminNotices, policy.AdminNotices},
+	EmailChangeStarted:    {policy.Always, policy.Always}, // R86
+	SecondFactorReset:     {policy.Always, policy.Always}, // R84
+	RecoveryCodeUsed:      {policy.Always, policy.Always},
+	AuthenticatorSetUp:    {policy.Always, policy.Always}, // R87
+	CodeEntryLocked:       {policy.Always, policy.Always}, // R88
+	ExportReady:           {policy.Bell, policy.Bell},
+	ExportStopped:         {policy.Bell, policy.Bell},
+	ExportDownloaded:      {policy.Always, policy.Always}, // R83
+	PersonErased:          {policy.Always, policy.Always}, // slice 4, milestone 6: every admin is told
+	AdminMadeFromServer:   {policy.Always, policy.Always}, // fold make-admin
+	SettingCleared:        {policy.Bell, policy.Bell},
+	ExportCleanupFailed:   {policy.Bell, policy.Bell},
 	// P17: the bell here, and their own email, always sent (AuditTold).
 	AuditAsked:      {policy.Bell, policy.Bell},
 	AuditApproved:   {policy.Bell, policy.Bell},

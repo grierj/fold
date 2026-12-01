@@ -46,6 +46,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobInvitationMail, m.SendInvitation)
 	r.Handle(JobAccountExists, m.toPerson(existsEmail))
 	r.Handle(JobRequestReceived, m.toPerson(receivedEmail))
+	r.Handle(JobTeenRequest, m.sendTeenRequest)
 	r.Handle(notices.JobMail, m.SendNotice)
 	r.Handle(notices.JobOptionalMail, m.SendNotice)
 	r.Handle(JobGuestConfirm, m.SendGuestConfirm)
@@ -303,9 +304,10 @@ func (m *Mailer) SendWelcome(ctx context.Context, j write.Job) error {
 func (m *Mailer) toPerson(f func(church, site string) mail.Email) write.Handler {
 	return func(ctx context.Context, j write.Job) error {
 		var to string
+		var teenWaiting bool
 		var s settings.Settings
 		err := m.Reader.Read(ctx, func(q *sql.Tx) error {
-			if err := q.QueryRowContext(ctx, `SELECT email FROM people WHERE id = ?`, j.Ref).Scan(&to); err != nil {
+			if err := q.QueryRowContext(ctx, `SELECT email, status = 'pending' AND teen_birth_date IS NOT NULL FROM people WHERE id = ? AND status <> 'erased'`, j.Ref).Scan(&to, &teenWaiting); err != nil {
 				return err
 			}
 			var err error
@@ -318,7 +320,11 @@ func (m *Mailer) toPerson(f func(church, site string) mail.Email) write.Handler 
 		if err != nil {
 			return err
 		}
-		return m.sendRequired(ctx, s, to, f(s[settings.ChurchName], m.SiteURL))
+		message := f(s[settings.ChurchName], m.SiteURL)
+		if j.Kind == JobRequestReceived && teenWaiting {
+			message.Before = []string{"Your account needs permission from your parent or guardian and a church administrator before you can sign in. Please contact the church office if you need help."}
+		}
+		return m.sendRequired(ctx, s, to, message)
 	}
 }
 

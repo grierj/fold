@@ -19,7 +19,7 @@
     {{if .Data.Searched}}{{if .Data.Found}}
     <ul class="mt-4 divide-y divide-border border-y border-border">
       {{range .Data.Found}}<li class="flex flex-wrap items-center justify-between gap-3 py-3">
-        <span class="font-semibold wrap-anywhere">{{.Name}}</span>
+        <span class="font-semibold wrap-anywhere">{{.Name}}{{template "teenbadge" .Teen}}</span>
         <form method="post" action="/dates/{{$.Data.UID}}/attendance">{{template "csrf" $}}{{template "hidden" (hidden "person" .UID)}}{{template "hidden" (hidden "present" "1")}}{{template "hidden" (hidden "find" $.Data.Find.Value)}}{{template "button" (button "secondary" "Add")}}</form>
       </li>{{end}}
     </ul>

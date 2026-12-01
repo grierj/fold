@@ -76,8 +76,12 @@ func (c InviteByName) Apply(tx *write.Tx) error {
 	if open > 0 {
 		return ErrInvited
 	}
-	if _, err := tx.Exec(`INSERT INTO invitations (uid, inviter_id, group_id, person_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
-		people.NewUID(), tx.Actor.Person.ID, g.ID, p.ID, tx.Now.Unix(), tx.Now.Add(NameInviteLife).Unix()); err != nil {
+	var agreement any
+	if p.Teen && policy.IsAdmin(actor) {
+		agreement = "admin"
+	}
+	if _, err := tx.Exec(`INSERT INTO invitations (uid, inviter_id, group_id, person_id, created_at, expires_at, teen_agreement) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		people.NewUID(), tx.Actor.Person.ID, g.ID, p.ID, tx.Now.Unix(), tx.Now.Add(NameInviteLife).Unix(), agreement); err != nil {
 		return err
 	}
 	tx.Subject(g.UID)
@@ -164,15 +168,15 @@ type invitation struct {
 	ID, InviterID     int64
 	GroupID, PersonID sql.NullInt64
 	Name, Email       sql.NullString
-	State             string
+	State, Agreement  string
 	ExpiresAt         time.Time
 }
 
 func loadInvitation(ctx context.Context, q db.Querier, where string, arg any) (invitation, error) {
 	var i invitation
 	var expires int64
-	err := q.QueryRowContext(ctx, `SELECT id, inviter_id, group_id, person_id, name, email, state, expires_at FROM invitations WHERE `+where, arg).
-		Scan(&i.ID, &i.InviterID, &i.GroupID, &i.PersonID, &i.Name, &i.Email, &i.State, &expires)
+	err := q.QueryRowContext(ctx, `SELECT id, inviter_id, group_id, person_id, name, email, state, expires_at, coalesce(teen_agreement, '') FROM invitations WHERE `+where, arg).
+		Scan(&i.ID, &i.InviterID, &i.GroupID, &i.PersonID, &i.Name, &i.Email, &i.State, &expires, &i.Agreement)
 	if errors.Is(err, sql.ErrNoRows) {
 		return invitation{}, write.ErrNotAllowed
 	}
@@ -186,33 +190,18 @@ func (i invitation) open(now time.Time) bool { return i.State == "open" && now.B
 // still invite into its group (#155): they are active and, for a group, it
 // is active and they still lead it or are an admin.
 func inviterStillMay(tx *write.Tx, i invitation) (*groups.Group, error) {
-	inviter, err := people.ByID(tx.Context(), tx, i.InviterID)
-	if err != nil {
-		return nil, write.ErrNotAllowed
-	}
-	p := inviter.Policy()
-	if !i.GroupID.Valid {
-		leads, err := groups.LeadsActive(tx.Context(), tx, p.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !policy.CanInvite(p, nil, false, leads) {
-			return nil, write.ErrNotAllowed
-		}
-		return nil, nil
-	}
-	g, err := groups.ByID(tx.Context(), tx, i.GroupID.Int64)
-	if err != nil {
-		return nil, write.ErrNotAllowed
-	}
-	rel, err := groups.RelOf(tx.Context(), tx, g.ID, p.ID)
+	may, err := inviterMay(tx.Context(), tx, i)
 	if err != nil {
 		return nil, err
 	}
-	if !policy.CanAddToGroup(p, g.Policy(), rel) || g.Status != policy.GroupActive {
+	if !may {
 		return nil, write.ErrNotAllowed
 	}
-	return &g, nil
+	if !i.GroupID.Valid {
+		return nil, nil
+	}
+	g, err := groups.ByID(tx.Context(), tx, i.GroupID.Int64)
+	return &g, err
 }
 
 func decide(tx *write.Tx, id int64, state string) error {
@@ -251,13 +240,22 @@ func (c *AnswerInvitation) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
+	tx.Subject(g.UID)
+	tx.Subject(me.UID)
+	if me.Teen && i.Agreement != "admin" {
+		if i.Agreement == "teen" {
+			return write.ErrNotAllowed
+		}
+		if _, err := tx.Exec(`UPDATE invitations SET teen_agreement = 'teen' WHERE id = ?`, i.ID); err != nil {
+			return err
+		}
+		return notices.ToAdmins(tx, notices.New{Kind: notices.GroupInvitationReview, SubjectID: me.ID, GroupID: g.ID})
+	}
 	if err := groups.AddMembership(tx, g.ID, me.ID); err != nil {
 		return err
 	}
 	c.Group = g.UID
-	tx.Subject(g.UID)
-	tx.Subject(me.UID)
-	return decide(tx, i.ID, "accepted")
+	return nil
 }
 
 // RedeemInvitation is the page behind an emailed invitation: the person
@@ -285,10 +283,15 @@ func (c *RedeemInvitation) Apply(tx *write.Tx) error {
 	if !i.Email.Valid || !i.open(tx.Now) {
 		return write.ErrNotAllowed
 	}
-	if !c.Adult {
-		// Accounts for under-18s open with slice 5. Nothing is created, and
-		// the invitation, with the name and address typed into it, is
-		// deleted: nothing about someone who says they are a minor is kept.
+	g, err := inviterStillMay(tx, i)
+	if err != nil {
+		return err
+	}
+	p, err := people.ByEmail(tx.Context(), tx, i.Email.String)
+	if !c.Adult || (err == nil && p.Teen) {
+		c.Adult = false
+		// Email invitations admit adults only. A stored birth date takes precedence
+		// over the form. An underage recipient can still request their own account.
 		if _, err := tx.Exec(`DELETE FROM invitations WHERE id = ?`, i.ID); err != nil {
 			return err
 		}
@@ -298,11 +301,6 @@ func (c *RedeemInvitation) Apply(tx *write.Tx) error {
 		tx.Detail("outcome", "under18")
 		return nil
 	}
-	g, err := inviterStillMay(tx, i)
-	if err != nil {
-		return err
-	}
-	p, err := people.ByEmail(tx.Context(), tx, i.Email.String)
 	switch {
 	case errors.Is(err, people.ErrNotFound):
 		name := c.Name
@@ -347,7 +345,7 @@ func (c *RedeemInvitation) Apply(tx *write.Tx) error {
 type Invitation struct {
 	UID, Inviter, GroupUID, GroupName, GroupAbout, Name, Church string
 	Open                                                        bool
-	ByEmail                                                     bool
+	ByEmail, Waiting                                            bool
 }
 
 // ByUID reads an invitation by name for its invited person; ok is false
@@ -361,7 +359,7 @@ func InvitationForPerson(ctx context.Context, q db.Querier, uid string, personID
 		return Invitation{}, false, err
 	}
 	v, err := describe(ctx, q, i, now)
-	v.UID = uid
+	v.UID, v.Waiting = uid, i.Agreement == "teen"
 	return v, true, err
 }
 
@@ -439,20 +437,12 @@ func inviterMay(ctx context.Context, q db.Querier, i invitation) (bool, error) {
 // if it is still good (for their notice).
 func OpenInvitationFor(ctx context.Context, q db.Querier, groupID, personID int64, now time.Time) (string, bool, error) {
 	var uid string
-	err := q.QueryRowContext(ctx, `SELECT uid FROM invitations WHERE group_id = ? AND person_id = ? AND state = 'open' AND expires_at > ?
+	err := q.QueryRowContext(ctx, `SELECT uid FROM live_group_invitations WHERE group_id = ? AND person_id = ? AND expires_at > ?
 		ORDER BY id DESC LIMIT 1`, groupID, personID, now.Unix()).Scan(&uid)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false, nil
 	}
-	if err != nil {
-		return "", false, err
-	}
-	i, err := loadInvitation(ctx, q, `uid = ?`, uid)
-	if err != nil {
-		return "", false, err
-	}
-	may, err := inviterMay(ctx, q, i)
-	return uid, may, err
+	return uid, err == nil, err
 }
 
 // JobInvitationCleanup deletes finished invitations daily, with the names
@@ -487,8 +477,8 @@ func CleanupInvitations(e *write.Executor) write.Handler {
 // OpenByName lists the names of people with an open invitation by name to
 // a group, for its roster.
 func OpenByName(ctx context.Context, q db.Querier, groupID int64, now time.Time) ([]string, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.name FROM invitations i JOIN people p ON p.id = i.person_id
-		WHERE i.group_id = ? AND i.state = 'open' AND i.expires_at > ? ORDER BY p.name COLLATE NOCASE`, groupID, now.Unix())
+	rows, err := q.QueryContext(ctx, `SELECT invitee_name FROM live_group_invitations
+		WHERE group_id = ? AND expires_at > ? ORDER BY invitee_name COLLATE NOCASE`, groupID, now.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -503,13 +493,65 @@ func OpenByName(ctx context.Context, q db.Querier, groupID int64, now time.Time)
 }
 
 func byUID(tx *write.Tx, uid string) (people.Person, error) {
-	var id int64
-	err := tx.QueryRow(`SELECT id FROM people WHERE uid = ?`, uid).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	p, err := people.ByUID(tx.Context(), tx, uid)
+	if errors.Is(err, people.ErrNotFound) {
 		return people.Person{}, write.ErrNotAllowed
 	}
+	return p, err
+}
+
+// TeenInvitation is a group invitation the teen accepted and an admin still needs to review.
+type TeenInvitation struct{ UID, Name, Group string }
+
+func TeenInvitations(ctx context.Context, q db.Querier, now time.Time) ([]TeenInvitation, error) {
+	rows, err := q.QueryContext(ctx, `SELECT uid, invitee_name, group_name FROM live_group_invitations
+		WHERE teen_agreement = 'teen' AND expires_at > ? ORDER BY id LIMIT 100`, now.Unix())
 	if err != nil {
-		return people.Person{}, err
+		return nil, err
 	}
-	return people.ByID(tx.Context(), tx, id)
+	defer rows.Close()
+	var list []TeenInvitation
+	for rows.Next() {
+		var i TeenInvitation
+		if err := rows.Scan(&i.UID, &i.Name, &i.Group); err != nil {
+			return nil, err
+		}
+		list = append(list, i)
+	}
+	return list, rows.Err()
+}
+
+type DecideTeenInvitation struct {
+	UID     string
+	Approve bool
+}
+
+func (c DecideTeenInvitation) Action() string {
+	if c.Approve {
+		return "invitation.approve"
+	}
+	return "invitation.reject"
+}
+
+func (c DecideTeenInvitation) Apply(tx *write.Tx) error {
+	if !policy.IsAdmin(tx.Actor.Person.Policy()) {
+		return write.ErrNotAllowed
+	}
+	var id, groupID, personID int64
+	var groupUID, personUID string
+	err := tx.QueryRow(`SELECT i.id, i.group_id, g.uid, i.person_id, p.uid FROM live_group_invitations i
+		JOIN people p ON p.id = i.person_id JOIN groups g ON g.id = i.group_id
+		WHERE i.uid = ? AND i.teen_agreement = 'teen' AND i.expires_at > ?`, c.UID, tx.Now.Unix()).Scan(&id, &groupID, &groupUID, &personID, &personUID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return write.ErrNotAllowed
+	}
+	if err != nil {
+		return err
+	}
+	tx.Subject(groupUID)
+	tx.Subject(personUID)
+	if !c.Approve {
+		return decide(tx, id, "declined")
+	}
+	return groups.AddAndNotify(tx, tx.Actor.Person.ID, groupID, personID, false)
 }

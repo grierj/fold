@@ -316,9 +316,7 @@ func (c Join) Apply(tx *write.Tx) error {
 	if !policy.CanJoinGroup(actor(tx), policy.Group{Status: g.Status, Visibility: g.Visibility}, rel) {
 		return write.ErrNotAllowed
 	}
-	if _, err := tx.Exec(`INSERT INTO memberships (group_id, person_id, role, state, created_at, updated_at) VALUES (?, ?, 'member', 'active', ?, ?)
-		ON CONFLICT (group_id, person_id) DO UPDATE SET role = 'member', state = 'active', updated_at = excluded.updated_at`,
-		g.ID, tx.Actor.Person.ID, tx.Now.Unix(), tx.Now.Unix()); err != nil {
+	if err := AddMembership(tx, g.ID, tx.Actor.Person.ID); err != nil {
 		return err
 	}
 	tx.Subject(g.UID)

@@ -1,0 +1,116 @@
+package app_test
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"fold/internal/accounts"
+	"fold/internal/write"
+)
+
+func requestTeen(t *testing.T, s *site, b *browser, email, guardian string) string {
+	t.Helper()
+	b.post("/request", "/request", url.Values{"name": {"Teen Member"}, "email": {email}, "age": {"teen"}})
+	s.work()
+	path := "/l/" + s.linkIn(email)
+	r := b.post(path, path, url.Values{"birth_date": {"2010-02-22"}, "guardian_email": {guardian}})
+	if r.status != http.StatusOK {
+		t.Fatalf("request returned %d", r.status)
+	}
+	return personUID(s, email)
+}
+
+func TestGuardianApprovalAndWithdrawal(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	const guardianEmail = "guardian@example.org"
+	guardian := s.member("Lee Parent", guardianEmail)
+	unrelated := s.member("Other Member", "other@example.org")
+	teen := s.browser()
+	const addr = "young@example.org"
+	uid := requestTeen(t, s, teen, addr, guardianEmail)
+	const page = "/teen-accounts"
+	submit := func(b *browser, decision, version string) resp {
+		return b.post("/signin", page+"/"+uid+"/"+decision, url.Values{"version": {version}})
+	}
+	version := func() string { return strconv.Itoa(s.Count(t, "SELECT version FROM people WHERE uid=?", uid)) }
+	original := version()
+	if strings.Contains(guardian.get(page).body, "Teen Member") {
+		t.Fatal("guardian saw an unverified relationship")
+	}
+	admin.post("/admin/requests", "/admin/requests/"+uid+"/approve", nil)
+	if got := submit(guardian, "verify", original); got.status != http.StatusNotFound {
+		t.Fatalf("guardian verified relationship: %d", got.status)
+	}
+	if r := submit(admin, "verify", original); r.header.Get("Location") != page+"?done=verify" {
+		t.Fatalf("admin verify: %d %v", r.status, r.header)
+	}
+	s.work()
+	if mail, ok := s.outbox.LatestTo(guardianEmail); !ok || !strings.Contains(mail.Text, "Teen Member") {
+		t.Fatal("no guardian review email")
+	}
+	if got := guardian.get(page); !strings.Contains(got.body, "Give guardian consent") || strings.Contains(got.body, addr) {
+		t.Fatal("guardian's consent form or privacy incorrect")
+	}
+	if strings.Contains(unrelated.get(page).body, "Teen Member") {
+		t.Fatal("another member saw relationship")
+	}
+	for _, b := range []*browser{unrelated, admin} {
+		if r := submit(b, "grant", version()); r.status != http.StatusNotFound {
+			t.Fatal("someone else gave guardian consent")
+		}
+	}
+	if s.Count(t, "SELECT count(*) FROM people WHERE uid=? AND status='pending'", uid) != 1 {
+		t.Fatal("one approval unlocked login")
+	}
+	if r := submit(guardian, "grant", original); r.header.Get("Location") != page+"?done=changed" {
+		t.Fatalf("stale grant: %v", r.header)
+	}
+	submit(guardian, "grant", version())
+	s.work()
+	token := s.linkIn(addr)
+	teen.post("/l/"+token, "/l/"+token, nil)
+	if r := teen.get("/profile"); r.status != http.StatusOK {
+		t.Fatal("approved teen did not sign in")
+	}
+	submit(guardian, "withdraw", version())
+	if r := teen.get("/profile"); r.header.Get("Location") != "/signin" {
+		t.Fatal("withdrawal left a live session")
+	}
+	if s.Count(t, "SELECT count(*) FROM people WHERE uid=? AND status='pending'", uid) != 1 {
+		t.Fatal("withdrawal should block sign-in")
+	}
+	if s.Count(t, "SELECT count(*) FROM audit_log WHERE action IN ('teen.verify','teen.grant','teen.withdraw')") != 3 {
+		t.Fatal("missing or duplicate audit rows")
+	}
+}
+
+func TestTeenBirthdayUsesChurchDate(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	_, err := s.Writer.Exec(`INSERT INTO people(uid,name,email,status,teen_birth_date,created_at,updated_at) VALUES('birthday','Teen','t@example.org','disabled','2008-11-26',1,1)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sweep := func() {
+		if err := s.Exec.Run(context.Background(), write.System(), accounts.Birthdays{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.Clock.Advance(8 * time.Hour) // November 26 UTC, still November 25 in Boise
+	sweep()
+	if s.Count(t, "SELECT count(*) FROM people WHERE uid='birthday' AND teen_birth_date IS NOT NULL") != 1 {
+		t.Fatal("aged out before local midnight")
+	}
+	s.Clock.Advance(8 * time.Hour)
+	sweep()
+	sweep()
+	if s.Count(t, "SELECT count(*) FROM people WHERE uid='birthday' AND teen_birth_date IS NULL AND status='disabled'") != 1 {
+		t.Fatal("birthday failed or lifted independent suspension")
+	}
+}

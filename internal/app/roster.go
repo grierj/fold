@@ -18,7 +18,6 @@ import (
 
 type rosterRow struct {
 	groups.RosterRow
-	ShowEmail                        bool
 	CanPromote, CanDemote, CanRemove bool
 	Remove                           Dialog
 	CSRF                             string
@@ -28,7 +27,7 @@ type rosterRow struct {
 func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 	find := searchTerm(r.URL.Query().Get("find"))
 	var roster []groups.RosterRow
-	var found []groups.Found
+	var found []people.Named
 	var leaders int
 	var leadsActive bool
 	var waiting []string
@@ -64,14 +63,17 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 	}
 	rows := make([]rosterRow, 0, len(roster))
 	for _, m := range roster {
-		target := &policy.Person{ID: m.ID, Admin: m.Admin}
+		target := &policy.Person{ID: m.ID, Admin: m.Admin, Teen: m.Teen}
 		trel := policy.Rel{Member: true, Leader: m.Leader}
 		row := rosterRow{RosterRow: m, GroupUID: f.group.UID, CSRF: a.csrfToken(r),
-			ShowEmail:  policy.CanSeeEmail(viewer, f.rel.Leader, target, m.ContactHidden) && m.ID != viewer.ID,
 			CanPromote: !m.Leader && policy.CanChangeRole(viewer, g, f.rel, target, trel, true, leaders),
 			CanDemote:  m.Leader && m.ID != viewer.ID && policy.CanChangeRole(viewer, g, f.rel, target, trel, false, leaders),
 			CanRemove:  policy.CanRemoveMember(viewer, g, f.rel, target, trel, leaders),
 		}
+		if m.ID == viewer.ID || !policy.CanSeeEmail(viewer, f.rel.Leader, target, m.ContactHidden) {
+			row.Email = ""
+		}
+		row.Teen = m.Teen && policy.CanManageGroup(viewer, g, f.rel)
 		row.Remove = Dialog{ID: "remove-" + m.UID, OpenLabel: "Remove", OpenKind: "ghost",
 			Title: "Remove " + m.Name + " from " + f.group.Name + "?", Text: "They won't be able to join again on their own, and they're taken off the group's dates still to come. A leader can add them back.",
 			CancelLabel: "Keep them", ConfirmLabel: "Remove", ConfirmKind: "danger",
@@ -86,7 +88,7 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 		CanAdd, CanInvite bool
 		Find              Field
 		Query             string
-		Found             []groups.Found
+		Found             []people.Named
 		Invite            inviteForm
 		Status            string
 		Waiting           []string
@@ -100,7 +102,7 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 
 var rosterStatuses = map[string]string{
 	"added":   "Added. They've been told and can leave if it isn't for them.",
-	"asked":   "Invited. They'll join once they accept.",
+	"asked":   "Invitation sent.",
 	"waiting": "They already have an invitation waiting.",
 	"leader":  "They're now a leader.",
 	"member":  "They're a member again.",
@@ -181,7 +183,7 @@ func newInviteForm(action, name, email string, adult bool, errs map[string]strin
 	f := inviteForm{Action: action,
 		Name:  Field{ID: "invite-name", Name: "name", Label: "Their name", Value: name, MaxLength: maxName, Required: true, Error: errs["name"]},
 		Email: Field{ID: "invite-email", Name: "email", Label: "Their email", Type: "email", Value: email, MaxLength: maxEmail, Required: true, Error: errs["email"]},
-		Adult: Choice{ID: "invite-adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "They are 18 or older", Hint: "Accounts for under-18s aren't open yet.", Checked: adult, Error: errs["adult"]},
+		Adult: Choice{ID: "invite-adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "They are 18 or older", Hint: "Teens aged 13 to 17 can request an account. Once approved, they can be invited by name.", Checked: adult, Error: errs["adult"]},
 	}
 	f.Errors = errorSummary(f.Name, f.Email)
 	if f.Adult.Error != "" {

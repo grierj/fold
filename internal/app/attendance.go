@@ -11,6 +11,7 @@ import (
 
 	"fold/internal/accounts"
 	"fold/internal/events"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
 )
@@ -46,7 +47,7 @@ type attendanceData struct {
 	Rows     []attendRow
 	Find     Field
 	Searched bool
-	Found    []events.Person
+	Found    []people.Named
 	Visitors visitorsBlock
 	Status   string
 	Row      attendRow // the one a press swaps
@@ -66,6 +67,9 @@ func (a *App) attendRow(r *http.Request, dateUID string, p events.Attendee) atte
 	if p.Guest {
 		c.Tags = append(c.Tags, "Guest")
 	}
+	if p.Teen {
+		c.Tags = append(c.Tags, "Teen")
+	}
 	if p.Waiting {
 		c.Tags = append(c.Tags, "On the waitlist")
 	}
@@ -82,7 +86,7 @@ func visitorsView(dateUID string, n int, status string) visitorsBlock {
 func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 	find := searchTerm(r.URL.Query().Get("find"))
 	var list []events.Attendee
-	var found []events.Person
+	var found []people.Named
 	var visitors int
 	allowed, searched, busy := false, false, false
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {

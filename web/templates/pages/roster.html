@@ -10,8 +10,8 @@
   <ul class="divide-y divide-border border-y border-border">
     {{range .Data.Rows}}<li class="flex flex-wrap items-center justify-between gap-3 py-3">
       <div class="min-w-0">
-        <p class="font-semibold wrap-anywhere">{{.Name}}{{if .Leader}} <span class="tag">Leader</span>{{end}}{{if .Admin}} <span class="tag">Admin</span>{{end}}</p>
-        {{if .ShowEmail}}<p class="text-sm wrap-anywhere"><a class="text-link" href="mailto:{{.Email}}">{{.Email}}</a></p>{{end}}
+        <p class="font-semibold wrap-anywhere">{{.Name}}{{template "teenbadge" .Teen}}{{if .Leader}} <span class="tag">Leader</span>{{end}}{{if .Admin}} <span class="tag">Admin</span>{{end}}</p>
+        {{if .Email}}<p class="text-sm wrap-anywhere"><a class="text-link" href="mailto:{{.Email}}">{{.Email}}</a></p>{{end}}
       </div>
       {{if or .CanPromote .CanDemote .CanRemove}}<div class="flex flex-wrap gap-2">
         {{if .CanPromote}}<form method="post" action="/groups/{{.GroupUID}}/members/{{.UID}}/leader">{{template "hidden" (hidden "csrf" .CSRF)}}{{template "button" (button "ghost" "Make a leader")}}</form>{{end}}
@@ -26,7 +26,7 @@
   {{if .Data.CanAdd}}
   <section class="section mt-10" aria-labelledby="add-h">
     <h2 id="add-h" class="mb-2 text-xl font-bold">Invite someone who has an account</h2>
-    <p class="mb-4 text-text-muted">They get a notice and join once they accept.{{if .Data.CanAddDirectly}} As an administrator you can also add someone at once, for example someone who's away from a computer.{{end}}</p>
+    <p class="mb-4 text-text-muted">They get a notice. A teen and an administrator both need to agree before the teen joins.{{if .Data.CanAddDirectly}} As an administrator you can also add an adult at once, for example someone who's away from a computer.{{end}}</p>
     <form class="flex flex-wrap items-end gap-3" method="get" action="/groups/{{.Data.Group.UID}}/members" role="search">
       <div class="min-w-0 flex-1">{{template "field" .Data.Find}}</div>
       {{template "button" (button "secondary" "Find")}}
@@ -35,10 +35,10 @@
       {{if .Data.Found}}
       <ul class="mt-4 divide-y divide-border border-y border-border">
         {{range .Data.Found}}<li class="flex flex-wrap items-center justify-between gap-3 py-3">
-          <span class="font-semibold wrap-anywhere">{{.Name}}</span>
+          <span class="font-semibold wrap-anywhere">{{.Name}}{{template "teenbadge" .Teen}}</span>
           <div class="flex flex-wrap gap-2">
             <form method="post" action="/groups/{{$.Data.Group.UID}}/members/ask">{{template "csrf" $}}{{template "hidden" (hidden "person" .UID)}}{{template "button" (button "secondary" "Invite")}}</form>
-            {{if $.Data.CanAddDirectly}}<form method="post" action="/groups/{{$.Data.Group.UID}}/members/add">{{template "csrf" $}}{{template "hidden" (hidden "person" .UID)}}{{template "button" (button "ghost" "Add now")}}</form>{{end}}
+            {{if and $.Data.CanAddDirectly (not .Teen)}}<form method="post" action="/groups/{{$.Data.Group.UID}}/members/add">{{template "csrf" $}}{{template "hidden" (hidden "person" .UID)}}{{template "button" (button "ghost" "Add now")}}</form>{{end}}
           </div>
         </li>{{end}}
       </ul>

@@ -239,7 +239,7 @@ func TestInvitationUnder18CreatesNothing(t *testing.T) {
 	mel.post("/groups/"+uid+"/members", "/groups/"+uid+"/invite", url.Values{"name": {"Teen"}, "email": {"teen@example.org"}, "adult": {"yes"}})
 	tok := s.inviteLink("teen@example.org")
 	r := s.browser().post("/invite/"+tok, "/invite/"+tok, url.Values{"name": {"Teen"}, "age": {"young"}})
-	if !strings.Contains(r.body, "under-18s aren") {
+	if r.header.Get("Location") != "/request" {
 		t.Fatalf("under-18 answer: %d", r.status)
 	}
 	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'teen@example.org'`) != 0 {

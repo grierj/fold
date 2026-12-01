@@ -34,12 +34,13 @@ const (
 	Jobs     Purpose = "jobs/v1"
 	Setup    Purpose = "setup/v1"
 	Device   Purpose = "device/v1"
-	// Guest seals a guest's name and email in their confirm link's row, and
-	// GuestAddress keys the MAC that counts those rows per inbox. A rotation
-	// drops confirm links still waiting, as it does mail still queued; each
-	// lasts a day.
+	// Guest seals a guest's name and email. GuestAddress keys the MAC for
+	// links issued to an address before that person is known. A rotation
+	// drops links still waiting, as it does mail still queued.
 	Guest        Purpose = "guest/v1"
 	GuestAddress Purpose = "guest-address/v1"
+	// TeenRequest seals a request until the teen confirms their address.
+	TeenRequest Purpose = "teen-request/v1"
 	// EmailChange seals the address an email change's link is about. A
 	// rotation drops a change still waiting, like a guest's confirm link.
 	EmailChange Purpose = "email-change/v1"

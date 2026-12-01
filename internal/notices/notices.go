@@ -20,17 +20,19 @@ import (
 
 // Kinds. Each has a wording in word below.
 const (
-	AccountRequested = "account.requested" // to every admin; subject: the person asking
-	GroupRequested   = "group.requested"   // to every admin; actor: who asked; group
-	GroupApproved    = "group.approved"    // to the group's leaders
-	GroupRejected    = "group.rejected"    // to the group's leaders
-	GroupDeleted     = "group.deleted"     // to the group's members
-	MemberAdded      = "member.added"      // to the person a leader added (P6)
-	MemberImported   = "member.imported"   // to the person an import added to a group: the bell alone (R92)
-	MadeLeader       = "member.leader"     // to the person made a leader
-	Invited          = "member.invited"    // to the person invited; actor: who invited; group, if any
-	EventOpened      = "event.opened"      // to a group's other leaders and the admins; actor; event, and date if one date
-	HostNamed        = "event.host"        // to the person made a host; actor; event
+	GuardianConsent       = "teen.guardian_consent"
+	AccountRequested      = "account.requested" // to every admin; subject: the person asking
+	GroupInvitationReview = "member.invitation_review"
+	GroupRequested        = "group.requested" // to every admin; actor: who asked; group
+	GroupApproved         = "group.approved"  // to the group's leaders
+	GroupRejected         = "group.rejected"  // to the group's leaders
+	GroupDeleted          = "group.deleted"   // to the group's members
+	MemberAdded           = "member.added"    // to the person a leader added (P6)
+	MemberImported        = "member.imported" // to the person an import added to a group: the bell alone (R92)
+	MadeLeader            = "member.leader"   // to the person made a leader
+	Invited               = "member.invited"  // to the person invited; actor: who invited; group, if any
+	EventOpened           = "event.opened"    // to a group's other leaders and the admins; actor; event, and date if one date
+	HostNamed             = "event.host"      // to the person made a host; actor; event
 
 	// To the people signed up to a date (Going, Maybe or waiting), about
 	// that date; event and date. Where one change touches many dates, each
@@ -331,13 +333,34 @@ func ForMail(ctx context.Context, q db.Querier, id int64, now time.Time) (Notice
 func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, error) {
 	n := Notice{ID: x.id, Kind: x.kind, At: time.Unix(x.at, 0), Read: x.read.Valid}
 	switch x.kind {
+	case GroupInvitationReview:
+		if !r.Admin {
+			return n, false, nil
+		}
+		n.Subject, n.Text, n.Href = "Group invitation", "A group invitation was submitted for your review.", "/admin/requests"
+		return n, true, nil
+	case GuardianConsent:
+		var name string
+		err := q.QueryRowContext(ctx, `SELECT p.name FROM teen_guardians g JOIN people p ON p.id=g.teen_id
+			WHERE g.guardian_id=? AND g.teen_id=? AND g.approved_at IS NOT NULL AND g.guardian_at IS NULL AND p.teen_birth_date IS NOT NULL`, r.ID, x.subjectID).Scan(&name)
+		if errors.Is(err, sql.ErrNoRows) {
+			return n, false, nil
+		}
+		if err != nil {
+			return n, false, err
+		}
+		n.Subject = "Guardian consent requested"
+		n.Text = "Please review the account request for " + name + "."
+		n.Href = "/teen-accounts"
+		return n, true, nil
 	case AccountRequested:
 		if !r.Admin || !x.subjectID.Valid {
 			return n, false, nil
 		}
 		var name, status string
-		err := q.QueryRowContext(ctx, `SELECT name, CASE WHEN status = 'guest' AND requested_at IS NOT NULL THEN 'pending' ELSE status END
-			FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&name, &status)
+		var teen bool
+		err := q.QueryRowContext(ctx, `SELECT name, teen_birth_date IS NOT NULL, CASE WHEN status = 'guest' AND requested_at IS NOT NULL THEN 'pending' ELSE status END
+			FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&name, &teen, &status)
 		if errors.Is(err, sql.ErrNoRows) {
 			return n, false, nil // declined: nothing about them is kept (R27)
 		}
@@ -349,6 +372,9 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		}
 		n.Subject = "New account request"
 		n.Href = "/admin/requests"
+		if teen {
+			n.Href = "/teen-accounts"
+		}
 		if status == "pending" {
 			n.Text = name + " asked for an account."
 		} else {
@@ -804,15 +830,9 @@ func wordMember(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 	quoted := "\u201c" + name + "\u201d"
 	rel := policy.Rel{Member: role != "", Leader: role == "leader"}
 	if x.kind == Invited {
-		// The invitation shows only while its inviter may still invite into
-		// the group: active, and an admin or an active leader of it. This is
-		// accounts.inviterMay in SQL (the packages cannot import each other);
-		// a test holds the two together.
 		var inv string
-		err := q.QueryRowContext(ctx, `SELECT i.uid FROM invitations i JOIN people p ON p.id = i.inviter_id
-			WHERE i.group_id = ? AND i.person_id = ? AND i.state = 'open' AND i.expires_at > ? AND p.status = 'active'
-			AND (p.is_admin = 1 OR EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = i.group_id AND am.person_id = p.id AND am.role = 'leader'))
-			ORDER BY i.id DESC LIMIT 1`, x.group.Int64, r.ID, r.Now.Unix()).Scan(&inv)
+		err := q.QueryRowContext(ctx, `SELECT uid FROM live_group_invitations WHERE group_id = ? AND person_id = ? AND expires_at > ?
+			ORDER BY id DESC LIMIT 1`, x.group.Int64, r.ID, r.Now.Unix()).Scan(&inv)
 		if errors.Is(err, sql.ErrNoRows) || status != policy.GroupActive {
 			return n, false, nil
 		}

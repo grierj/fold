@@ -157,6 +157,7 @@ type answerBlock struct {
 // event (DEC-84).
 type nameRow struct {
 	Name   string
+	Teen   bool
 	Guest  bool // marked "Guest" (R46)
 	Remove *Dialog
 }
@@ -212,7 +213,7 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 	rows := func(list []answers.Named) []nameRow {
 		out := make([]nameRow, 0, len(list))
 		for _, n := range list {
-			row := nameRow{Name: n.Name, Guest: n.Guest}
+			row := nameRow{Name: n.Name, Guest: n.Guest, Teen: n.Teen && policy.RunsAttendance(p, ev, g, f.rel)}
 			if remove {
 				row.Remove = &Dialog{ID: "remove-" + n.UID, OpenLabel: "Remove", OpenKind: "ghost", OpenName: "Remove " + n.Name,
 					Title: "Take " + n.Name + " off " + day + "?", Text: "Their answer to this date is taken off. If that frees a seat, the next person waiting moves up and is told. They can answer again while they can see it.",

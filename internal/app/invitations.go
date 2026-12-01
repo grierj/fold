@@ -51,6 +51,10 @@ func (a *App) postAnswerInvitation(accept bool) http.HandlerFunc {
 			a.serverError(w, r, err)
 			return
 		}
+		if accept && c.Group == "" {
+			http.Redirect(w, r, "/invitations/"+r.PathValue("uid"), http.StatusSeeOther)
+			return
+		}
 		if accept {
 			http.Redirect(w, r, "/groups/"+c.Group+"?done=joined", http.StatusSeeOther)
 			return
@@ -147,7 +151,7 @@ func (a *App) postRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !c.Adult {
-		a.renderPlain(w, r, http.StatusOK, "request_young", nil)
+		http.Redirect(w, r, "/request", http.StatusSeeOther)
 		return
 	}
 	a.setCookie(w, "session", c.SessionToken, accounts.SessionLife)
@@ -156,4 +160,28 @@ func (a *App) postRedeem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/?welcome=1", http.StatusSeeOther)
+}
+
+func (a *App) postDecideInvitation(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.adminPage(w, r, nil); !ok {
+		return
+	}
+	decision := r.PostFormValue("decision")
+	if decision != "approve" && decision != "decline" {
+		a.notFound(w, r)
+		return
+	}
+	approve := decision == "approve"
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), accounts.DecideTeenInvitation{UID: r.PathValue("uid"), Approve: approve})
+	done := "rejected"
+	switch {
+	case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
+		done = "gone"
+	case err != nil:
+		a.serverError(w, r, err)
+		return
+	case approve:
+		done = "joined"
+	}
+	http.Redirect(w, r, "/admin/requests?done="+done, http.StatusSeeOther)
 }

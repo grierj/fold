@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"context"
-	"database/sql"
 	"errors"
 	"fold/internal/answers"
 
@@ -25,19 +24,14 @@ var ErrUnchanged = errors.New("groups: already so")
 // member loads a person by uid and their relation to the group, inside the
 // write.
 func member(tx *write.Tx, groupID int64, personUID string) (people.Person, policy.Rel, error) {
-	var id int64
-	err := tx.QueryRow(`SELECT id FROM people WHERE uid = ?`, personUID).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
+	p, err := people.ByUID(tx.Context(), tx, personUID)
+	if errors.Is(err, people.ErrNotFound) {
 		return people.Person{}, policy.Rel{}, write.ErrNotAllowed
 	}
 	if err != nil {
 		return people.Person{}, policy.Rel{}, err
 	}
-	p, err := people.ByID(tx.Context(), tx, id)
-	if err != nil {
-		return people.Person{}, policy.Rel{}, err
-	}
-	rel, err := RelOf(tx.Context(), tx, groupID, id)
+	rel, err := RelOf(tx.Context(), tx, groupID, p.ID)
 	return p, rel, err
 }
 
@@ -60,7 +54,7 @@ func (c Add) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if p.Status != people.StatusActive {
+	if !policy.AdultMember(p.Policy()) {
 		return write.ErrNotAllowed
 	}
 	if prel.Member {
@@ -68,20 +62,13 @@ func (c Add) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(g.UID)
 	tx.Subject(p.UID)
-	return AddDirect(tx, tx.Actor.Person.ID, g.ID, p.ID, false)
+	return AddAndNotify(tx, tx.Actor.Person.ID, g.ID, p.ID, false)
 }
 
-// AddDirect is the change an admin's direct add makes, once policy has said
-// yes: the person is an active member, any invitation waiting for them to
-// the group is answered by it, and they are told and can leave (R32). The
-// import makes it too, for the admin who confirmed it; then the bell alone
-// tells them, since the welcome email names their groups (R92).
-func AddDirect(tx *write.Tx, adminID, groupID, personID int64, imported bool) error {
-	if err := addMembership(tx, groupID, personID); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`UPDATE invitations SET state = 'accepted', decided_at = ? WHERE group_id = ? AND person_id = ? AND state = 'open'`,
-		tx.Now.Unix(), groupID, personID); err != nil {
+// AddAndNotify completes an admin's approved addition and tells the new member.
+// For an import the welcome email already lists their groups (R92).
+func AddAndNotify(tx *write.Tx, adminID, groupID, personID int64, imported bool) error {
+	if err := AddMembership(tx, groupID, personID); err != nil {
 		return err
 	}
 	kind := notices.MemberAdded
@@ -93,13 +80,13 @@ func AddDirect(tx *write.Tx, adminID, groupID, personID int64, imported bool) er
 
 // AddMembership makes a person an active member, whatever row they had.
 func AddMembership(tx *write.Tx, groupID, personID int64) error {
-	return addMembership(tx, groupID, personID)
-}
-
-func addMembership(tx *write.Tx, groupID, personID int64) error {
-	_, err := tx.Exec(`INSERT INTO memberships (group_id, person_id, role, state, created_at, updated_at) VALUES (?, ?, 'member', 'active', ?, ?)
-		ON CONFLICT (group_id, person_id) DO UPDATE SET role = 'member', state = 'active', updated_at = excluded.updated_at`,
-		groupID, personID, tx.Now.Unix(), tx.Now.Unix())
+	if _, err := tx.Exec(`INSERT INTO memberships (group_id, person_id, role, state, created_at, updated_at) VALUES (?, ?, 'member', 'active', ?, ?)
+		ON CONFLICT (group_id, person_id) DO UPDATE SET role = 'member', state = 'active', updated_at = excluded.updated_at WHERE memberships.state <> 'active'`,
+		groupID, personID, tx.Now.Unix(), tx.Now.Unix()); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`UPDATE invitations SET state = 'accepted', decided_at = ? WHERE group_id = ? AND person_id = ? AND state = 'open'`,
+		tx.Now.Unix(), groupID, personID)
 	return err
 }
 
@@ -196,11 +183,12 @@ type RosterRow struct {
 	ContactHidden bool
 	Leader        bool
 	Admin         bool
+	Teen          bool
 }
 
 // Roster lists a group's active members, leaders first, then by name.
 func Roster(ctx context.Context, q db.Querier, groupID int64) ([]RosterRow, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.id, p.uid, p.name, p.email, p.contact_hidden, am.role = 'leader', p.is_admin
+	rows, err := q.QueryContext(ctx, `SELECT p.id, p.uid, p.name, p.email, p.contact_hidden, am.role = 'leader', p.is_admin, p.teen_birth_date IS NOT NULL
 		FROM active_memberships am JOIN people p ON p.id = am.person_id WHERE am.group_id = ?
 		ORDER BY am.role = 'leader' DESC, p.name COLLATE NOCASE`, groupID)
 	if err != nil {
@@ -210,7 +198,7 @@ func Roster(ctx context.Context, q db.Querier, groupID int64) ([]RosterRow, erro
 	var out []RosterRow
 	for rows.Next() {
 		var r RosterRow
-		if err := rows.Scan(&r.ID, &r.UID, &r.Name, &r.Email, &r.ContactHidden, &r.Leader, &r.Admin); err != nil {
+		if err := rows.Scan(&r.ID, &r.UID, &r.Name, &r.Email, &r.ContactHidden, &r.Leader, &r.Admin, &r.Teen); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -218,30 +206,13 @@ func Roster(ctx context.Context, q db.Querier, groupID int64) ([]RosterRow, erro
 	return out, rows.Err()
 }
 
-// Found is one person a name search found: a name, never contact details
-// (DEC-78).
-type Found struct{ UID, Name string }
-
 // FindPeople searches active people by name who are not active members of
 // the group. The caller has asked policy.CanSearchPeople.
-func FindPeople(ctx context.Context, q db.Querier, groupID int64, name string, limit int) ([]Found, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.uid, p.name FROM people p
+func FindPeople(ctx context.Context, q db.Querier, groupID int64, name string, limit int) ([]people.Named, error) {
+	return people.Names(ctx, q, `FROM people p
 		WHERE p.status = 'active' AND p.name LIKE ? ESCAPE '\'
 		AND NOT EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = ? AND am.person_id = p.id)
 		ORDER BY p.name COLLATE NOCASE LIMIT ?`, "%"+escapeLike(name)+"%", groupID, limit)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Found
-	for rows.Next() {
-		var f Found
-		if err := rows.Scan(&f.UID, &f.Name); err != nil {
-			return nil, err
-		}
-		out = append(out, f)
-	}
-	return out, rows.Err()
 }
 
 // LeadsActive reports whether a person leads any active group: what lets a

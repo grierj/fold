@@ -17,12 +17,22 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await visitor.getByRole("button", { name: "Ask for an account" }).click();
   await expect(visitor.getByText("Check these, then try again")).toBeVisible();
   await gate(visitor, "request form errors");
-  await visitor.getByLabel("Your name").fill("Young Person");
-  await visitor.getByLabel("Your email").fill("young@example.org");
-  await visitor.getByLabel("I am under 18").check();
+  await visitor.getByLabel("I am under 13").check();
   await visitor.getByRole("button", { name: "Ask for an account" }).click();
-  await expect(visitor.getByRole("heading", { name: "Accounts for under-18s aren't open yet" })).toBeVisible();
-  await gate(visitor, "request under 18");
+  await expect(visitor.getByRole("heading", { name: "Accounts are for ages 13 and up" })).toBeVisible();
+  await gate(visitor, "request under 13");
+
+  await visitor.goto("/request");
+  await visitor.getByLabel("I am 13 to 17").check();
+  await visitor.getByLabel("Your name").fill("Teen Person");
+  await visitor.getByLabel("Your email").fill("teen-request@example.org");
+  await visitor.getByRole("button", { name: "Ask for an account" }).click();
+  await expect(visitor.getByText("for a link to finish your request")).toBeVisible();
+  let teenLink = "";
+  await expect.poll(async () => (teenLink = await latestLink(visitor, "teen-request@example.org"))).not.toBe("");
+  await visitor.goto(teenLink);
+  await expect(visitor.getByRole("heading", { name: "Finish your account request" })).toBeVisible();
+  await gate(visitor, "finish teen account request");
 
   await visitor.goto("/request");
   await visitor.getByLabel("Your name").fill("Sam Member");

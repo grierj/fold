@@ -16,6 +16,7 @@ import (
 	"fold/internal/answers"
 	"fold/internal/events"
 	"fold/internal/groups"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
 )
@@ -178,7 +179,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		limit = allEventDates
 	}
 	var list, recent []events.Listed
-	var hosts []events.Person
+	var hosts []people.Named
 	var coming bool
 	var telling int
 	var news newsBlock

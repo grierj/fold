@@ -46,6 +46,9 @@ func (s Signed) Sees(e Event, eventVis, dateVis string) bool {
 	return policy.CanSeeDate(p, ev, dateVis, e.Group, s.rel)
 }
 
+// Teen reports whether the attendee needs a teen badge for event managers.
+func (s Signed) Teen() bool { return s.person.Teen }
+
 // Guest: the person is a guest (R46).
 func (s Signed) Guest() bool { return s.guest }
 
@@ -59,7 +62,7 @@ func SignedUp(ctx context.Context, q db.Querier, e Event, where string, args ...
 }
 
 func signed(ctx context.Context, q db.Querier, e Event, states []string, where, order string, args ...any) ([]Signed, error) {
-	rows, err := q.QueryContext(ctx, `SELECT a.person_id, p.uid, p.name, p.is_admin, p.status = 'guest', a.status, d.id, coalesce(d.visibility, ''), d.starts_at,
+	rows, err := q.QueryContext(ctx, `SELECT a.person_id, p.uid, p.name, p.is_admin, p.teen_birth_date IS NOT NULL, p.status = 'guest', a.status, d.id, coalesce(d.visibility, ''), d.starts_at,
 		coalesce(m.role, ''), coalesce(m.state, ''),
 		EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = d.event_id AND h.person_id = a.person_id)
 		FROM answers a JOIN people p ON p.id = a.person_id JOIN dates d ON d.id = a.date_id
@@ -74,7 +77,7 @@ func signed(ctx context.Context, q db.Querier, e Event, states []string, where, 
 	for rows.Next() {
 		var s Signed
 		var role, state string
-		if err := rows.Scan(&s.PersonID, &s.UID, &s.Name, &s.person.Admin, &s.guest, &s.Answer, &s.DateID, &s.DateVis, &s.StartsAt, &role, &state, &s.host); err != nil {
+		if err := rows.Scan(&s.PersonID, &s.UID, &s.Name, &s.person.Admin, &s.person.Teen, &s.guest, &s.Answer, &s.DateID, &s.DateVis, &s.StartsAt, &role, &state, &s.host); err != nil {
 			return nil, err
 		}
 		s.person.ID = s.PersonID

@@ -10,6 +10,7 @@ import (
 
 	"fold/internal/db"
 	"fold/internal/groups"
+	"fold/internal/people"
 	"fold/internal/policy"
 )
 
@@ -240,37 +241,17 @@ func IsHost(ctx context.Context, q db.Querier, eventID, personID int64) (bool, e
 	return yes, err
 }
 
-// Person is someone named on an event page: a name, never contact details.
-type Person struct{ UID, Name string }
-
-func hostRows(ctx context.Context, q db.Querier, query string, args ...any) ([]Person, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []Person
-	for rows.Next() {
-		var p Person
-		if err := rows.Scan(&p.UID, &p.Name); err != nil {
-			return nil, err
-		}
-		out = append(out, p)
-	}
-	return out, rows.Err()
-}
-
 // Hosts are an event's hosts whose accounts are active, by name.
-func Hosts(ctx context.Context, q db.Querier, eventID int64) ([]Person, error) {
-	return hostRows(ctx, q, `SELECT p.uid, p.name FROM event_hosts h JOIN people p ON p.id = h.person_id
+func Hosts(ctx context.Context, q db.Querier, eventID int64) ([]people.Named, error) {
+	return people.Names(ctx, q, `FROM event_hosts h JOIN people p ON p.id = h.person_id
 		WHERE h.event_id = ? AND p.status = 'active' ORDER BY p.name COLLATE NOCASE`, eventID)
 }
 
 // FindHosts searches active people by name who do not host the event yet.
 // The caller has asked policy.CanFindHosts.
-func FindHosts(ctx context.Context, q db.Querier, eventID int64, name string, limit int) ([]Person, error) {
-	return hostRows(ctx, q, `SELECT p.uid, p.name FROM people p
-		WHERE p.status = 'active' AND p.name LIKE ? ESCAPE '\'
+func FindHosts(ctx context.Context, q db.Querier, eventID int64, name string, limit int) ([]people.Named, error) {
+	return people.Names(ctx, q, `FROM people p
+		WHERE p.status = 'active' AND p.teen_birth_date IS NULL AND p.name LIKE ? ESCAPE '\'
 		AND NOT EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = ? AND h.person_id = p.id)
 		ORDER BY p.name COLLATE NOCASE LIMIT ?`, "%"+groups.EscapeLike(name)+"%", eventID, limit)
 }

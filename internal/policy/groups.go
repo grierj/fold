@@ -48,7 +48,7 @@ func MorePrivate(from, to string) bool { return openness(to) < openness(from) }
 type Person struct {
 	ID    int64
 	Admin bool
-	// Teen is a 13 to 17 account (DEC-8). None exist before slice 5.
+	// Teen is a 13 to 17 account (DEC-8).
 	Teen bool
 	// Inactive is an account that is not active (disabled or waiting). No
 	// rule hands such an account a role.
@@ -127,7 +127,7 @@ func CanJoinGroup(p *Person, g Group, r Rel) bool {
 }
 
 // CanCreateGroup: admins and members may propose groups; teens may not.
-func CanCreateGroup(p *Person) bool { return p != nil && !p.Inactive && !p.Teen }
+func CanCreateGroup(p *Person) bool { return AdultMember(p) }
 
 // NewGroupStatus is the status a group starts in: active at once for an
 // admin, waiting for approval for everyone else (DEC-96).
@@ -239,7 +239,7 @@ func CanRemoveMember(p *Person, g Group, r Rel, target *Person, targetRel Rel, l
 // CanBeSuccessor: when an admin disables the only leader of a group, the
 // new leader is an adult active member of that group or any admin (DEC-36).
 func CanBeSuccessor(candidate *Person, candidateRel Rel) bool {
-	return candidate != nil && !candidate.Inactive && !candidate.Teen && (candidate.Admin || candidateRel.Member)
+	return AdultMember(candidate) && (candidate.Admin || candidateRel.Member)
 }
 
 // CanLeaveGroup: anyone may leave, except the last leader, who hands the
@@ -278,7 +278,7 @@ func LeadsApprovedGroup(statuses []string) bool {
 // any active group. target is nil for an invitation into no group; an
 // invitation names only an active group, since nothing else takes members.
 func CanInvite(p *Person, target *Group, leadsTarget, leadsAnywhere bool) bool {
-	if p == nil || p.Inactive || p.Teen {
+	if !AdultMember(p) {
 		return false
 	}
 	if target != nil {
@@ -291,7 +291,7 @@ func CanInvite(p *Person, target *Group, leadsTarget, leadsAnywhere bool) bool {
 // name to add them (DEC-78, R28). Results show a name, never contact
 // details.
 func CanSearchPeople(p *Person, leadsActiveGroup bool) bool {
-	return p != nil && !p.Inactive && !p.Teen && (IsAdmin(p) || leadsActiveGroup)
+	return AdultMember(p) && (IsAdmin(p) || leadsActiveGroup)
 }
 
 // CanSeeEmail: admins see everyone's address (DEC-5). A leader of a group

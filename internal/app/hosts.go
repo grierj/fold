@@ -7,6 +7,7 @@ import (
 
 	"fold/internal/accounts"
 	"fold/internal/events"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
 )
@@ -44,7 +45,7 @@ var hostStatuses = map[string]string{
 
 func (a *App) getHosts(w http.ResponseWriter, r *http.Request) {
 	find := searchTerm(r.URL.Query().Get("find"))
-	var hosts, found []events.Person
+	var hosts, found []people.Named
 	searched, busy := false, false
 	f, ok := a.loadEvent(w, r, false, func(q *sql.Tx, f *eventFacts) error {
 		if !policy.CanFindHosts(f.viewer(), f.ev()) {
@@ -71,7 +72,7 @@ func (a *App) getHosts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type hostRow struct {
-		events.Person
+		people.Named
 		Remove Dialog
 	}
 	var rows []hostRow
@@ -90,7 +91,7 @@ func (a *App) getHosts(w http.ResponseWriter, r *http.Request) {
 		Hosts    []hostRow
 		Find     Field
 		Searched bool
-		Found    []events.Person
+		Found    []people.Named
 		Status   string
 	}{f.event, rows,
 		Field{ID: "find", Name: "find", Label: "Find someone by name", Hint: "Type at least two letters of their name.", Type: "search", Value: find, MaxLength: 100},

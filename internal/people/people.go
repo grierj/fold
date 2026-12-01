@@ -64,6 +64,7 @@ type Person struct {
 	Name          string
 	Email         string
 	Status        Status
+	Teen          bool
 	IsAdmin       bool // the role; through a session, only once its code is given there (BySession)
 	Zone          string
 	ContactHidden bool // P5: leaders of their groups do not see the address
@@ -79,15 +80,15 @@ func (p Person) Policy() *policy.Person {
 	if p.Guest() {
 		return nil
 	}
-	return &policy.Person{ID: p.ID, Admin: p.IsAdmin, Inactive: p.Status != StatusActive, AdminSince: p.AdminSince}
+	return &policy.Person{ID: p.ID, Admin: p.IsAdmin, Teen: p.Teen, Inactive: p.Status != StatusActive, AdminSince: p.AdminSince}
 }
 
-const columns = `p.id, p.uid, p.name, p.email, p.status, p.is_admin, p.zone, p.contact_hidden, p.version, coalesce(lower(substr(hex(p.feed_hash), 1, 8)), ''), coalesce(p.admin_since, 0)`
+const columns = `p.id, p.uid, p.name, p.email, p.status, p.teen_birth_date IS NOT NULL, p.is_admin, p.zone, p.contact_hidden, p.version, coalesce(lower(substr(hex(p.feed_hash), 1, 8)), ''), coalesce(p.admin_since, 0)`
 
 func scan(row interface{ Scan(...any) error }) (Person, error) {
 	var p Person
 	var since int64
-	err := row.Scan(&p.ID, &p.UID, &p.Name, &p.Email, &p.Status, &p.IsAdmin, &p.Zone, &p.ContactHidden, &p.Version, &p.FeedPrint, &since)
+	err := row.Scan(&p.ID, &p.UID, &p.Name, &p.Email, &p.Status, &p.Teen, &p.IsAdmin, &p.Zone, &p.ContactHidden, &p.Version, &p.FeedPrint, &since)
 	p.AdminSince = unix(since)
 	return p, err
 }
@@ -148,7 +149,7 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 	var codeAt sql.NullInt64
 	var since int64
 	err := row.Scan(&s.ID, &created, &renewed, &expires, &s.Live, &codeAt, &s.Remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
-		&s.Person.Status, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
+		&s.Person.Status, &s.Person.Teen, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
 	if err != nil {
 		return Session{}, notFound(err)
 	}
@@ -176,6 +177,13 @@ func ByEmail(ctx context.Context, q db.Querier, email string) (Person, error) {
 // NormalizeEmail lower-cases and trims an address. SQLite's NOCASE covers
 // ASCII only, so every address is stored and compared in this form.
 func NormalizeEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// InboxAddress identifies the inbox for an address after normalization.
+func InboxAddress(email string) string {
+	local, domain, _ := strings.Cut(email, "@")
+	local, _, _ = strings.Cut(local, "+")
+	return local + "@" + domain
+}
 
 // NewUID is a person's random identifier: 128 bits, so it is never reused.
 func NewUID() string {

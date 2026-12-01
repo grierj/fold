@@ -151,8 +151,8 @@ func accountFor(ctx context.Context, q db.Querier, open map[int64]bool, email st
 			a.groups = append(a.groups, g)
 		}
 	}
-	err := q.QueryRowContext(ctx, `SELECT p.id, p.uid, p.status, EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = p.id AND s.kind = 'bounce' AND s.stream = 'transactional')
-		FROM people p WHERE p.email = ?`, email).Scan(&a.id, &a.uid, &a.status, &a.facts.Bouncing)
+	err := q.QueryRowContext(ctx, `SELECT p.id, p.uid, p.status, p.teen_birth_date IS NOT NULL, EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = p.id AND s.kind = 'bounce' AND s.stream = 'transactional')
+		FROM people p WHERE p.email = ?`, email).Scan(&a.id, &a.uid, &a.status, &a.facts.Teen, &a.facts.Bouncing)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, nil
 	}
@@ -227,6 +227,8 @@ func plan(ctx context.Context, q db.Querier, byName map[string][]PlannedGroup, o
 	}
 	p.Do, p.Why = policy.ImportOutcome(a.facts), ""
 	switch {
+	case a.facts.Teen:
+		p.Why = "teen"
 	case p.Do == policy.ImportLeave && !a.facts.Bouncing:
 		p.Why = a.status
 	case a.facts.Bouncing:
@@ -524,7 +526,7 @@ type welcomeJob struct {
 func joinImported(tx *write.Tx, adminID, personID int64, into []PlannedGroup, welcome bool) error {
 	var joined []int64
 	for _, g := range into {
-		if err := groups.AddDirect(tx, adminID, g.ID, personID, true); err != nil {
+		if err := groups.AddAndNotify(tx, adminID, g.ID, personID, true); err != nil {
 			return err
 		}
 		joined = append(joined, g.ID)

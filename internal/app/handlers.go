@@ -202,6 +202,11 @@ func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
 		return
 	}
 	purpose, usable := info.Purpose, info.Usable
+	if purpose == policy.LinkTeenRequest && usable {
+		f.Data = newTeenRequestForm(token, "", "", "", "")
+		a.render(w, r, http.StatusOK, "request_teen", "", f.page)
+		return
+	}
 	lp := linkPage{Usable: usable, Action: "/l/" + token,
 		Next: &LinkButton{Kind: "primary", Label: "Get a new sign-in link", Href: "/signin"}}
 	switch purpose {
@@ -215,6 +220,8 @@ func (a *App) showLink(w http.ResponseWriter, r *http.Request, mayAct bool) {
 	case "guest":
 		lp.Title, lp.Text, lp.Button = "Confirm your RSVP", "Press the button to say you're going. Until you do, nothing is saved.", "Confirm my RSVP"
 		lp.Next = &LinkButton{Kind: "primary", Label: "See what's coming up", Href: "/groups"}
+	case policy.LinkTeenRequest:
+		lp.Next = &LinkButton{Kind: "primary", Label: "Ask for an account", Href: "/request"}
 	case policy.LinkEmailCurrent:
 		lp.Title, lp.Text, lp.Button = "Confirm you want to change your email", "Press the button to go on. Then we'll email a link to your new address, to make sure it's yours.", "Yes, change my email"
 	case policy.LinkEmailNew:
@@ -265,6 +272,9 @@ func (a *App) useLink(w http.ResponseWriter, r *http.Request, token, purpose str
 		}
 	case "guest":
 		a.useGuestLink(w, r, token)
+		return
+	case policy.LinkTeenRequest:
+		a.postTeenRequest(w, r, token)
 		return
 	case policy.LinkEmailCurrent, policy.LinkEmailNew, policy.LinkEmailUndo:
 		a.useEmailLink(w, r, token, purpose)

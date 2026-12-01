@@ -21,7 +21,7 @@ import (
 // who it is for when it runs.
 var notAboutOnePerson = map[string]bool{
 	"backup.nightly": true, "audit.check": true, "audit.monthly": true, "notices.cleanup": true, "invitations.cleanup": true,
-	"guests.cleanup": true, "announce.batch": true, "import.batch": true, "remind.sweep": true, "remind.batch": true, "events.extend": true,
+	"guests.cleanup": true, "announce.batch": true, "import.batch": true, "remind.sweep": true, "remind.batch": true, "events.extend": true, "teens.birthdays": true,
 	// R95: the erasure itself queues this one, after cancelling the rest.
 	accounts.JobErasedMail: true,
 	// About a request for the audit log, which the log's uids outlive

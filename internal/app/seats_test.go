@@ -162,6 +162,9 @@ func TestMorePrivateAsksWithTheList(t *testing.T) {
 	uid := s.schedule(admin, group, f)
 	date := firstDate(admin.get("/events/" + uid).body)
 	ned := s.member("Ned Outsider", "ned@example.org")
+	if _, err := s.Writer.Exec("UPDATE people SET teen_birth_date = '2011-02-17' WHERE email = 'ned@example.org'"); err != nil {
+		t.Fatal(err)
+	}
 	answer(ned, date, "going", "date")
 	edit := "/events/" + uid + "/edit"
 	narrowed := editForm(eventForm("Supper", "2026-12-01", "18:00", "weekly"), "1")
@@ -169,7 +172,7 @@ func TestMorePrivateAsksWithTheList(t *testing.T) {
 	narrowed.Set("seats", "4")
 	r := admin.post(edit, edit, narrowed)
 	ned404 := "/events/" + uid + "/people/" + s.uidOf("ned@example.org") + "/remove"
-	if r.status != http.StatusOK || !strings.Contains(r.body, "Nobody is removed.") || !strings.Contains(r.body, "Ned Outsider") ||
+	if r.status != http.StatusOK || !strings.Contains(r.body, "Nobody is removed.") || !strings.Contains(r.body, `Ned Outsider <span class="tag">Teen</span>`) ||
 		!strings.Contains(r.body, `action="`+ned404+`"`) || !strings.Contains(r.body, `hx-target="#unseen-`) {
 		t.Fatalf("no R3 list: %d %s", r.status, between(r.body, "<main", "</main>"))
 	}

@@ -110,19 +110,20 @@ func TestAccountRequestAnswersTheSame(t *testing.T) {
 	}
 }
 
-func TestUnder18IsToldAndNothingKept(t *testing.T) {
+func TestUnder13IsToldAndNothingKept(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
 	sent := len(s.outbox.All())
 	form := requestForm("Young Person", "young@example.org")
-	form.Set("age", "young")
+	form.Set("age", "under13")
 	r := s.browser().post("/request", "/request", form)
-	if !strings.Contains(r.body, "under-18s aren't open yet") {
+	if !strings.Contains(r.body, "Accounts are for ages 13 and up") {
 		t.Fatalf("answer: %s", r.body)
 	}
 	s.work()
-	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'young@example.org'`) != 0 || len(s.outbox.All()) != sent {
-		t.Fatal("something was kept or sent for an under-18")
+	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'young@example.org'`) != 0 || len(s.outbox.All()) != sent ||
+		s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'teen_request'`) != 0 {
+		t.Fatal("something was kept or sent for a child under 13")
 	}
 }
 
