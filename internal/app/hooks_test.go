@@ -220,11 +220,17 @@ func TestWebhookRefusesWithoutItsSecret(t *testing.T) {
 		t.Fatalf("before any secret: %d", r.status)
 	}
 	user, password, _ := s.hookSecret(admin, "")
+	wrong := func(value string) string {
+		if value[0] == 'A' {
+			return "B" + value[1:]
+		}
+		return "A" + value[1:]
+	}
 	audit := s.Count(t, `SELECT count(*) FROM audit_log`)
 	for name, r := range map[string]resp{
 		"no credential":    s.hook("", "", hardBounce(1, "mia@example.org")),
-		"a wrong password": s.hook(user, password[:42]+"x", hardBounce(1, "mia@example.org")),
-		"a wrong username": s.hook("x"+user[1:], password, hardBounce(1, "mia@example.org")),
+		"a wrong password": s.hook(user, wrong(password), hardBounce(1, "mia@example.org")),
+		"a wrong username": s.hook(wrong(user), password, hardBounce(1, "mia@example.org")),
 		"them swapped":     s.hook(password, user, hardBounce(1, "mia@example.org")),
 	} {
 		if r.status != http.StatusUnauthorized || r.header.Get("WWW-Authenticate") == "" {
