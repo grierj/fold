@@ -38,8 +38,8 @@ var legalPages = map[string]legalPage{
 // they name, last changed. templatesHash pins both, so a test fails when
 // either changes without the day moving and "Last updated" standing still.
 const (
-	templatesWritten = "2026-11-29"
-	templatesHash    = "3b4cb1f719fb4b0fd16fc57cdb403e7bf9a63b6af95ca45a6742b6cd46fadede"
+	templatesWritten = "2026-11-30"
+	templatesHash    = "50a7adfcd7b46feeba994c45823060055956d5b06e580498f431484d8060de9c"
 )
 
 func legalTemplate(name string) string {

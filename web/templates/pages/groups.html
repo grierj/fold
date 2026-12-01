@@ -3,7 +3,7 @@
   <div class="page-header">
     <div><h1 class="text-2xl font-bold sm:text-3xl">Groups</h1>
     <p class="mt-1 text-text-muted">Find a group that fits your week.</p></div>
-    {{if .Viewer}}{{template "linkbutton" (linkbutton "primary" "Start a group" "/groups/new")}}{{end}}
+    {{with .Data.Start}}{{template "linkbutton" .}}{{end}}
   </div>
   <form class="mb-6 grid gap-3 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end" method="get" action="/groups" role="search">
     <div class="min-w-0">{{template "field" .Data.Search}}</div>
@@ -19,8 +19,8 @@
   {{template "empty" (empty "not-found.svg" "No groups meet then" "Over the next eight weeks, nothing you can see meets at that day or time. Try another." (linkbutton "secondary" "Clear filters" .Data.Clear))}}
   {{else if .Data.Query}}
   {{template "empty" (empty "not-found.svg" "No groups match" "Try fewer words, or a different word." (linkbutton "secondary" "Show every group" "/groups"))}}
-  {{else if .Viewer}}
-  {{template "empty" (empty "all-caught-up.svg" "No groups yet" "Groups appear here once they're started." (linkbutton "primary" "Start a group" "/groups/new"))}}
+  {{else if and .Viewer (not .Viewer.Guest)}}
+  {{template "empty" (empty "all-caught-up.svg" "No groups yet" "Groups appear here once they're started." .Data.Start)}}
   {{else}}
   {{template "empty" (empty "all-caught-up.svg" "No public groups yet" "Sign in to see the groups for members of the church." (linkbutton "primary" "Sign in" "/signin"))}}
   {{end}}

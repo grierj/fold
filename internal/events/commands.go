@@ -2,7 +2,6 @@ package events
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"strconv"
 
@@ -657,10 +656,8 @@ func (c AddHost) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	var id int64
-	var status string
-	err = tx.QueryRow(`SELECT id, status FROM people WHERE uid = ?`, c.PersonUID).Scan(&id, &status)
-	if errors.Is(err, sql.ErrNoRows) {
+	p, err := people.ByUID(tx.Context(), tx, c.PersonUID)
+	if errors.Is(err, people.ErrNotFound) {
 		return write.ErrNotAllowed
 	}
 	if err != nil {
@@ -670,10 +667,10 @@ func (c AddHost) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !policy.CanNameHost(actor(tx), e.Policy(host), &policy.Person{ID: id, Inactive: status != string(people.StatusActive)}) {
+	if !policy.CanNameHost(actor(tx), e.Policy(host), p.Policy()) {
 		return write.ErrNotAllowed
 	}
-	res, err := tx.Exec(`INSERT INTO event_hosts (event_id, person_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, e.ID, id, tx.Now.Unix())
+	res, err := tx.Exec(`INSERT INTO event_hosts (event_id, person_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, e.ID, p.ID, tx.Now.Unix())
 	if err != nil {
 		return err
 	}
@@ -682,10 +679,10 @@ func (c AddHost) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(e.UID)
 	tx.Subject(c.PersonUID)
-	if id == tx.Actor.Person.ID {
+	if p.ID == tx.Actor.Person.ID {
 		return nil
 	}
-	return notices.Add(tx, notices.New{PersonID: id, Kind: notices.HostNamed, ActorID: tx.Actor.Person.ID, EventID: e.ID})
+	return notices.Add(tx, notices.New{PersonID: p.ID, Kind: notices.HostNamed, ActorID: tx.Actor.Person.ID, EventID: e.ID})
 }
 
 // RemoveHost takes a host off a church-wide event. The last may go; admins

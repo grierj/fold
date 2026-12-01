@@ -42,14 +42,17 @@ func FinishSetup(s Setup, l Link, now time.Time) bool {
 // (R74).
 const LinkWelcome = "welcome"
 
+// LinkTeenRequest verifies a teen applicant's inbox when they submit the form.
+const LinkTeenRequest = "teen_request"
+
 // LinkActsWhenOpened: an emailed link acts as soon as it is opened only in the
 // browser that asked for it (R26). Anywhere else, a mail scanner included,
 // it shows a page with a button, so a scanner cannot use it up. A link to a
-// new address, one that undoes a change, or a welcome always shows its
-// button: no browser asked for it from that inbox.
+// new address, one that undoes a change, a welcome, or a teen's account
+// request always needs a POST.
 func LinkActsWhenOpened(purpose string, usable, sameDevice bool) bool {
 	switch purpose {
-	case LinkEmailNew, LinkEmailUndo, LinkWelcome:
+	case LinkEmailNew, LinkEmailUndo, LinkWelcome, LinkTeenRequest:
 		return false
 	}
 	return usable && sameDevice

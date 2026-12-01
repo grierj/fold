@@ -2,6 +2,7 @@
 
 What the site keeps
 - Your name, your email address, and the time zone you see times in.
+- For a teen account, your birth date and the record of your guardian’s consent and an administrator’s approval.
 - The groups you belong to, your RSVPs, and your attendance when a leader takes it.
 - Your email choices, and your calendar feed's link if you turned it on.
 - Notices the site shows you, such as being added to a group. Read ones are deleted after 90 days, unread ones after 180.
@@ -12,7 +13,7 @@ What the site keeps
 How it's used
 Only to run {church}'s groups and events: to show you what's coming up, to show who's coming, and to email you about what you're part of.
 People in your groups see your name on the group's member list. Anyone signed in who can see an event sees the names of the people coming, except on a date an invite-only group opened to more people, where those outside the group see only how many; visitors who aren't signed in see only how many too.
-Leaders of your groups see your email address, unless you turn that off on your profile; they never see a teen's. The church's administrators can see everything on the site.
+Leaders of your groups see your email address, unless you turn that off on your profile; they never see a teen's. People running groups and events see a Teen label on their lists. The church's administrators can see everything on the site.
 
 Where it stays
 Everything is kept on {church}'s own server, with its nightly backups.

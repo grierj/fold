@@ -52,9 +52,9 @@ func ValidTokenShape(s string) bool { return keys.TokenShape(s) }
 
 type linkRow struct {
 	ID       int64
-	PersonID int64  // 0 for a guest's confirm link
+	PersonID int64  // 0 for an email address still to be verified
 	Email    string // "" if the person row is gone
-	sealed   []byte // a guest's confirm link: their name and email
+	sealed   []byte // personal data this link keeps until its owner acts
 	facts    policy.Link
 }
 
@@ -104,6 +104,11 @@ func LookUpLink(ctx context.Context, q db.Querier, k *keys.Keys, token string, n
 		// button deletes it (UseGuestLink).
 		if g, err := openGuest(k, l.sealed); err == nil {
 			l.Email = g.Email
+		}
+	}
+	if l.facts.Purpose == policy.LinkTeenRequest {
+		if _, ok := openTeenRequest(k, l.sealed); !ok {
+			return LinkInfo{Purpose: l.facts.Purpose}, nil
 		}
 	}
 	return LinkInfo{Purpose: l.facts.Purpose, Usable: policy.LinkUsable(l.facts, l.facts.Purpose, now), Email: l.Email}, nil

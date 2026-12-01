@@ -4,11 +4,11 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"net/http"
-	"strings"
 
 	"fold/internal/auditreq"
 	"fold/internal/httpx"
 	"fold/internal/keys"
+	"fold/internal/people"
 	"fold/internal/policy"
 )
 
@@ -121,7 +121,5 @@ func (a *App) allowStrangerMail(r *http.Request, email string) bool {
 // inboxKey is the inbox an address reaches, for counting mail to it, as a
 // MAC: name+anything@example.org reaches name@example.org.
 func (a *App) inboxKey(email string) string {
-	local, domain, _ := strings.Cut(email, "@")
-	local, _, _ = strings.Cut(local, "+")
-	return hex.EncodeToString(a.keys.MAC(keys.Inbox, []byte(local+"@"+domain))[:16])
+	return hex.EncodeToString(a.keys.MAC(keys.Inbox, []byte(people.InboxAddress(email)))[:16])
 }

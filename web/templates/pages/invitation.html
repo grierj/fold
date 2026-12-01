@@ -5,7 +5,8 @@
   <p class="mt-2">{{.Data.Inviter}} invited you.</p>
   {{with .Data.GroupAbout}}<p class="mt-4 whitespace-pre-line wrap-anywhere text-text-muted">{{.}}</p>{{end}}
   <div class="mt-6 flex flex-wrap gap-3">
-    <form method="post" action="/invitations/{{.Data.UID}}/accept">{{template "csrf" .}}{{template "button" (button "primary" "Join")}}</form>
+    {{if .Data.Waiting}}<p>You've accepted. A church administrator will review your invitation.</p>{{else}}
+    <form method="post" action="/invitations/{{.Data.UID}}/accept">{{template "csrf" .}}{{template "button" (button "primary" "Join")}}</form>{{end}}
     <form method="post" action="/invitations/{{.Data.UID}}/decline">{{template "csrf" .}}{{template "button" (button "secondary" "No thanks")}}</form>
   </div>
 {{else}}

@@ -178,11 +178,11 @@ func SentToday(ctx context.Context, q db.Querier, authorID int64, a Audience, du
 
 // Reached is one person an announcement reaches.
 type Reached struct {
-	ID        int64
-	UID, Name string
-	Guest     bool
-	Gets      bool          // Fold may email them messages from leaders now
-	Why       policy.NoMail // why not, for an admin's eyes only
+	ID          int64
+	UID, Name   string
+	Guest, Teen bool
+	Gets        bool          // Fold may email them messages from leaders now
+	Why         policy.NoMail // why not, for an admin's eyes only
 }
 
 // Reach is everyone an audience reaches now, by name: what the preview
@@ -195,9 +195,9 @@ func Reach(ctx context.Context, q db.Querier, a Audience, now time.Time) ([]Reac
 	var out []Reached
 	switch a.Kind {
 	case policy.AudienceChurch, policy.AudienceGroup:
-		query, args := `SELECT id, uid, name FROM people WHERE status = 'active'`, []any{}
+		query, args := `SELECT id, uid, name, teen_birth_date IS NOT NULL FROM people WHERE status = 'active'`, []any{}
 		if a.Kind == policy.AudienceGroup {
-			query, args = `SELECT p.id, p.uid, p.name FROM active_memberships am JOIN people p ON p.id = am.person_id WHERE am.group_id = ?`, []any{a.GroupID}
+			query, args = `SELECT p.id, p.uid, p.name, p.teen_birth_date IS NOT NULL FROM active_memberships am JOIN people p ON p.id = am.person_id WHERE am.group_id = ?`, []any{a.GroupID}
 		}
 		rows, err := q.QueryContext(ctx, query, args...)
 		if err != nil {
@@ -205,7 +205,7 @@ func Reach(ctx context.Context, q db.Querier, a Audience, now time.Time) ([]Reac
 		}
 		for rows.Next() {
 			var r Reached
-			if err := rows.Scan(&r.ID, &r.UID, &r.Name); err != nil {
+			if err := rows.Scan(&r.ID, &r.UID, &r.Name, &r.Teen); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -234,7 +234,7 @@ func Reach(ctx context.Context, q db.Querier, a Audience, now time.Time) ([]Reac
 				continue
 			}
 			seen[s.PersonID] = true
-			out = append(out, Reached{ID: s.PersonID, UID: s.UID, Name: s.Name, Guest: s.Guest()})
+			out = append(out, Reached{ID: s.PersonID, UID: s.UID, Name: s.Name, Guest: s.Guest(), Teen: s.Teen()})
 		}
 	}
 	mailees, err := mailees(ctx, q)

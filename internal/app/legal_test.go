@@ -24,7 +24,7 @@ func TestLegalPagesShowTheTemplate(t *testing.T) {
 		"/terms":   "Cloverdale Church of God runs this site for its groups and events. These are the few things",
 	} {
 		r := stranger.get(path)
-		if r.status != http.StatusOK || !strings.Contains(r.body, want) || !strings.Contains(r.body, "Last updated November 29, 2026") ||
+		if r.status != http.StatusOK || !strings.Contains(r.body, want) || !strings.Contains(r.body, "Last updated November 30, 2026") ||
 			!strings.Contains(r.body, "Write to the church office with any question") || !strings.Contains(r.body, "It isn&#39;t legal advice.") {
 			t.Fatalf("%s signed out: %d %s", path, r.status, between(r.body, "<main", "</main>"))
 		}
@@ -33,11 +33,11 @@ func TestLegalPagesShowTheTemplate(t *testing.T) {
 		t.Fatalf("the template is not filled in: %s", r)
 	}
 	s.office("office@cloverdale.example")
-	s.Clock.Advance(5 * 24 * time.Hour) // November 30
+	s.Clock.Advance(6 * 24 * time.Hour) // December 1
 	admin.post("/admin/settings", "/admin/settings", url.Values{"reply_to": {"replies@cloverdale.example"}})
 	for _, path := range []string{"/privacy", "/terms"} {
 		r := stranger.get(path)
-		if !strings.Contains(r.body, "Write to replies@cloverdale.example with any question") || !strings.Contains(r.body, "Last updated November 30, 2026") {
+		if !strings.Contains(r.body, "Write to replies@cloverdale.example with any question") || !strings.Contains(r.body, "Last updated December 1, 2026") {
 			t.Errorf("%s doesn't name where replies go, from that day", path)
 		}
 		if strings.Contains(r.body, "office@cloverdale.example") {

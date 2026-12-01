@@ -99,5 +99,8 @@ func TestLinkActsWhenOpened(t *testing.T) {
 		if LinkActsWhenOpened(LinkWelcome, c.usable, c.same) {
 			t.Errorf("a welcome link acted when opened (%v, %v)", c.usable, c.same)
 		}
+		if LinkActsWhenOpened(LinkTeenRequest, c.usable, c.same) {
+			t.Errorf("a teen request link acted when opened (%v, %v)", c.usable, c.same)
+		}
 	}
 }

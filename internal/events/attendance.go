@@ -56,15 +56,17 @@ func (c *MarkPresent) Apply(tx *write.Tx) error {
 	}
 	var id int64
 	var status, answer string
-	err = tx.QueryRow(`SELECT p.id, p.name, p.status, coalesce((SELECT a.status FROM counted_answers a WHERE a.date_id = ? AND a.person_id = p.id), '')
-		FROM people p WHERE p.uid = ?`, d.ID, c.PersonUID).Scan(&id, &c.Who.Name, &status, &answer)
+	err = tx.QueryRow(`SELECT p.id, p.name, p.teen_birth_date IS NOT NULL, p.status, coalesce((SELECT a.status FROM counted_answers a WHERE a.date_id = ? AND a.person_id = p.id), '')
+		FROM people p WHERE p.uid = ?`, d.ID, c.PersonUID).Scan(&id, &c.Who.Name, &c.Who.Teen, &status, &answer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return write.ErrNotAllowed
 	}
 	if err != nil {
 		return err
 	}
-	c.Who = Attendee{UID: c.PersonUID, Name: c.Who.Name, Guest: status == string(people.StatusGuest), Waiting: answer == policy.AnswerWaiting, Present: c.Present}
+	c.Who.UID, c.Who.Present = c.PersonUID, c.Present
+	c.Who.Guest = status == string(people.StatusGuest)
+	c.Who.Waiting = answer == policy.AnswerWaiting
 	markable := policy.CanMarkPresent(status == string(people.StatusActive), answer)
 	query := `DELETE FROM attendance WHERE date_id = ? AND person_id = ?`
 	if c.Present {
@@ -120,15 +122,15 @@ func (c SetVisitors) Apply(tx *write.Tx) error {
 
 // Attendee is one person on a date's attendance list.
 type Attendee struct {
-	UID, Name               string
-	Guest, Waiting, Present bool
+	UID, Name                     string
+	Guest, Teen, Waiting, Present bool
 }
 
 // Attendees are a date's attendance list by name: everyone who said Going
 // or Maybe or waits on its list, and everyone marked present. The caller
 // has asked policy.CanTakeAttendance.
 func Attendees(ctx context.Context, q db.Querier, dateID int64) ([]Attendee, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.uid, p.name, p.status = 'guest',
+	rows, err := q.QueryContext(ctx, `SELECT p.uid, p.name, p.status = 'guest', p.teen_birth_date IS NOT NULL,
 		EXISTS (SELECT 1 FROM counted_answers a WHERE a.date_id = ?1 AND a.person_id = p.id AND a.status = 'waiting'),
 		EXISTS (SELECT 1 FROM attendance t WHERE t.date_id = ?1 AND t.person_id = p.id)
 		FROM people p WHERE p.id IN (SELECT person_id FROM counted_answers WHERE date_id = ?1 AND status IN ('going', 'maybe', 'waiting')
@@ -140,7 +142,7 @@ func Attendees(ctx context.Context, q db.Querier, dateID int64) ([]Attendee, err
 	var out []Attendee
 	for rows.Next() {
 		var a Attendee
-		if err := rows.Scan(&a.UID, &a.Name, &a.Guest, &a.Waiting, &a.Present); err != nil {
+		if err := rows.Scan(&a.UID, &a.Name, &a.Guest, &a.Teen, &a.Waiting, &a.Present); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -159,8 +161,8 @@ func Attended(ctx context.Context, q db.Querier, dateID int64) (came, visitors i
 // FindAttendees searches active people by name who are not on a date's
 // list yet: names only (DEC-78). The caller has asked
 // policy.CanTakeAttendance.
-func FindAttendees(ctx context.Context, q db.Querier, dateID int64, name string, limit int) ([]Person, error) {
-	return hostRows(ctx, q, `SELECT p.uid, p.name FROM people p WHERE p.status = 'active' AND p.name LIKE ?1 ESCAPE '\'
+func FindAttendees(ctx context.Context, q db.Querier, dateID int64, name string, limit int) ([]people.Named, error) {
+	return people.Names(ctx, q, `FROM people p WHERE p.status = 'active' AND p.name LIKE ?1 ESCAPE '\'
 		AND NOT EXISTS (SELECT 1 FROM attendance t WHERE t.date_id = ?2 AND t.person_id = p.id)
 		AND NOT EXISTS (SELECT 1 FROM counted_answers a WHERE a.date_id = ?2 AND a.person_id = p.id AND a.status IN ('going', 'maybe', 'waiting'))
 		ORDER BY p.name COLLATE NOCASE LIMIT ?3`, "%"+groups.EscapeLike(name)+"%", dateID, limit)

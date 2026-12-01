@@ -239,7 +239,12 @@ func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
 		{Value: "morning", Label: "Morning, before noon", Selected: part == "morning"},
 		{Value: "afternoon", Label: "Afternoon, noon to 5 pm", Selected: part == "afternoon"},
 		{Value: "evening", Label: "Evening, after 5 pm", Selected: part == "evening"}}}
+	var start *LinkButton
+	if policy.CanCreateGroup(viewerFacts(f.session)) {
+		start = &LinkButton{Kind: "primary", Label: "Start a group", Href: "/groups/new"}
+	}
 	f.Data = struct {
+		Start     *LinkButton
 		Groups    []groupItem
 		Search    Field
 		Day, Time Select
@@ -247,7 +252,7 @@ func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
 		Filtered  bool
 		Clear     string // the same search without the day and time
 		Labels    map[string]string
-	}{groupItems(list, viewerZone(f), now), Field{ID: "q", Name: "q", Label: "Search groups", Type: "search", Value: search, MaxLength: 100},
+	}{start, groupItems(list, viewerZone(f), now), Field{ID: "q", Name: "q", Label: "Search groups", Type: "search", Value: search, MaxLength: 100},
 		days, parts, search, day != "" || part != "", clearFilters(search), visibilityLabels}
 	a.render(w, r, http.StatusOK, "groups", "", f.page)
 }
@@ -314,8 +319,17 @@ func readGroupForm(r *http.Request) (name, about, vis string, errs map[string]st
 	return name, trimLines(about), vis, errs
 }
 
-func (a *App) getNewGroup(w http.ResponseWriter, r *http.Request) {
+func (a *App) groupCreator(w http.ResponseWriter, r *http.Request) (pageFacts, bool) {
 	f, ok := a.signedIn(w, r, nil)
+	if ok && !policy.CanCreateGroup(f.session.Person.Policy()) {
+		a.notFound(w, r)
+		return f, false
+	}
+	return f, ok
+}
+
+func (a *App) getNewGroup(w http.ResponseWriter, r *http.Request) {
+	f, ok := a.groupCreator(w, r)
 	if !ok {
 		return
 	}
@@ -332,7 +346,7 @@ func (a *App) newGroupForm(p *policy.Person, name, about, vis string, errs map[s
 }
 
 func (a *App) postNewGroup(w http.ResponseWriter, r *http.Request) {
-	f, ok := a.signedIn(w, r, nil)
+	f, ok := a.groupCreator(w, r)
 	if !ok {
 		return
 	}

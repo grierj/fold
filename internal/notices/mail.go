@@ -29,12 +29,14 @@ func both(s policy.Switch) mailRule { return mailRule{going: s, other: s} }
 // (docs/PLAN.md, slice 3). Add refuses a kind that is not here, so no kind
 // can be added without one.
 var mailing = map[string]mailRule{
-	AccountRequested: both(policy.AdminNotices),
-	GroupRequested:   both(policy.AdminNotices),
-	GroupApproved:    both(policy.GroupUpdates),
-	GroupRejected:    both(policy.GroupUpdates),
-	GroupDeleted:     {going: policy.Always, other: policy.GroupUpdates},
-	MemberAdded:      both(policy.GroupUpdates),
+	GuardianConsent:       both(policy.Always),
+	AccountRequested:      both(policy.AdminNotices),
+	GroupInvitationReview: both(policy.AdminNotices),
+	GroupRequested:        both(policy.AdminNotices),
+	GroupApproved:         both(policy.GroupUpdates),
+	GroupRejected:         both(policy.GroupUpdates),
+	GroupDeleted:          {going: policy.Always, other: policy.GroupUpdates},
+	MemberAdded:           both(policy.GroupUpdates),
 	// An import's welcome names the groups (R92).
 	MemberImported:   both(policy.Bell),
 	MadeLeader:       both(policy.GroupUpdates),

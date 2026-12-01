@@ -81,20 +81,29 @@ func (c Disable) Apply(tx *write.Tx) error {
 		tx.Subject(h.group.UID)
 		tx.Subject(h.successor.UID)
 	}
-	now := tx.Now.Unix()
+	if _, err := tx.Exec(`UPDATE people SET status='disabled', disabled_from=status, requested_at=NULL,feed_hash=NULL,updated_at=?,version=version+1 WHERE id=?`, tx.Now.Unix(), target.ID); err != nil {
+		return err
+	}
+	tx.Subject(target.UID)
+	if err := guardianGone(tx, target.ID); err != nil {
+		return err
+	}
+	return closeAccountAccess(tx, target.ID)
+}
+
+// closeAccountAccess runs after either a suspension or a withdrawal of guardian consent.
+func closeAccountAccess(tx *write.Tx, id int64) error {
 	for _, q := range []string{
-		`UPDATE people SET status = 'disabled', disabled_from = status, requested_at = NULL, feed_hash = NULL, updated_at = ?1, version = version + 1 WHERE id = ?2`,
-		`UPDATE sessions SET ended_at = ?1 WHERE person_id = ?2 AND ended_at IS NULL`,
-		`UPDATE links SET cancelled_at = ?1 WHERE person_id = ?2 AND used_at IS NULL AND cancelled_at IS NULL`,
-		`DELETE FROM unsubscribes WHERE person_id = ?2`,
-		`DELETE FROM remembered_browsers WHERE person_id = ?2`,
+		`UPDATE sessions SET ended_at=?1 WHERE person_id=?2 AND ended_at IS NULL`,
+		`UPDATE links SET cancelled_at=?1 WHERE person_id=?2 AND used_at IS NULL AND cancelled_at IS NULL`,
+		`DELETE FROM unsubscribes WHERE person_id=?2`,
+		`DELETE FROM remembered_browsers WHERE person_id=?2`,
 	} {
-		if _, err := tx.Exec(q, now, target.ID); err != nil {
+		if _, err := tx.Exec(q, tx.Now.Unix(), id); err != nil {
 			return err
 		}
 	}
-	tx.Subject(target.UID)
-	return answers.Disabled(tx, target.ID)
+	return answers.Disabled(tx, id)
 }
 
 // Enable turns an account on again, as the member or guest it was. Its
@@ -104,7 +113,8 @@ func (c Disable) Apply(tx *write.Tx) error {
 // a leader (DEC-47).
 type Enable struct {
 	PersonUID string
-	Dropped   int // set on success: Going answers that found no room
+	Waiting   bool // re-enabled teen whose consent ended during suspension
+	Dropped   int  // set on success: Going answers that found no room
 }
 
 func (*Enable) Action() string { return "account.enable" }
@@ -120,11 +130,22 @@ func (c *Enable) Apply(tx *write.Tx) error {
 	if target.Status != people.StatusDisabled {
 		return write.ErrNotAllowed
 	}
-	if _, err := tx.Exec(`UPDATE people SET status = coalesce(disabled_from, 'active'), disabled_from = NULL, updated_at = ?, version = version + 1 WHERE id = ?`,
-		tx.Now.Unix(), target.ID); err != nil {
+	restore := true
+	if target.Teen {
+		restore, err = teenConsentCurrent(tx, target.ID)
+		if err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`UPDATE people SET status = CASE WHEN ? THEN coalesce(disabled_from, 'active') ELSE 'pending' END,
+		disabled_from = CASE WHEN ? THEN NULL ELSE disabled_from END, updated_at = ?, version = version + 1 WHERE id = ?`, restore, restore, tx.Now.Unix(), target.ID); err != nil {
 		return err
 	}
 	tx.Subject(target.UID)
+	if !restore {
+		c.Waiting = true
+		return nil
+	}
 	c.Dropped, err = answers.Restored(tx, target.ID)
 	return err
 }
@@ -192,8 +213,8 @@ func (SetContactHidden) Action() string { return "profile.contact" }
 
 func (c SetContactHidden) Apply(tx *write.Tx) error {
 	p := tx.Actor.Person
-	if p.Policy() == nil {
-		return write.ErrNotAllowed // a guest has no profile (R15)
+	if !policy.AdultMember(p.Policy()) {
+		return write.ErrNotAllowed
 	}
 	if p.ContactHidden == c.Hidden {
 		return write.ErrNothing

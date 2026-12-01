@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"fold/internal/accounts"
 	"fold/internal/audit"
 	"fold/internal/backup"
 	"fold/internal/db"
@@ -225,5 +226,31 @@ func TestRestoreDropsImports(t *testing.T) {
 	}
 	if n := env.Count(t, `SELECT count(*) FROM imports`); n != 0 {
 		t.Fatalf("%d imports came back with a restore", n)
+	}
+}
+
+func TestRestoreDropsUnfinishedTeenRequests(t *testing.T) {
+	env := testenv.New(t)
+	ctx := t.Context()
+	if _, err := env.Writer.Exec(`INSERT INTO links (id, purpose, sealed, address_mac, token_hash, created_at, expires_at) VALUES (1, 'teen_request', x'01', x'02', x'03', ?, ?)`,
+		env.Clock.Now().Unix(), env.Clock.Now().Add(accounts.LinkLife).Unix()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := env.Writer.Exec(`INSERT INTO jobs (kind, ref, secret, run_at, created_at) VALUES (?, 1, x'04', ?2, ?2)`,
+		accounts.JobTeenRequest, env.Clock.Now().Unix()); err != nil {
+		t.Fatal(err)
+	}
+	m, err := backup.Take(ctx, env.Exec, env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.Restore(ctx, env.Exec, env.Dir, m.Name); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM links WHERE purpose = 'teen_request'`); n != 0 {
+		t.Fatalf("%d unfinished teen requests came back with a restore", n)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = ? AND state = 'cancelled' AND secret IS NULL`, accounts.JobTeenRequest); n != 1 {
+		t.Fatal("the restore retained the request's pending email")
 	}
 }

@@ -89,7 +89,7 @@ func CanManageEvent(p *Person, e Event, g Group, r Rel) bool {
 		return false
 	}
 	if e.ChurchWide {
-		return IsAdmin(p) || (p != nil && !p.Inactive && !p.Teen && e.Host)
+		return IsAdmin(p) || (AdultMember(p) && e.Host)
 	}
 	return CanScheduleEvent(p, g, r)
 }
@@ -147,7 +147,7 @@ func CanOpenDate(manages bool, d DateState) bool { return manages && !d.Started 
 // active adults (DEC-7, DEC-18). Admins and hosts find them by name; results
 // show names only (DEC-78).
 func CanNameHost(p *Person, e Event, target *Person) bool {
-	return e.ChurchWide && CanManageEvent(p, e, Group{}, Rel{}) && target != nil && !target.Inactive && !target.Teen
+	return e.ChurchWide && CanManageEvent(p, e, Group{}, Rel{}) && AdultMember(target)
 }
 
 // CanFindHosts: the people who may name hosts may search people by name to

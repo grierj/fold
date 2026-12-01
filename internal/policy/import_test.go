@@ -16,6 +16,8 @@ func TestImportOutcome(t *testing.T) {
 		{"an active member in every group listed", ImportAccount{Exists: true, Active: true}, ImportSame},
 		{"turned off", ImportAccount{Exists: true, NewGroups: 1}, ImportLeave},
 		{"an active member whose email bounces", ImportAccount{Exists: true, Active: true, Bouncing: true, NewGroups: 1}, ImportLeave},
+		{"a teen waiting for consent", ImportAccount{Exists: true, Waiting: true, Teen: true}, ImportLeave},
+		{"a teen member with a group to join", ImportAccount{Exists: true, Active: true, Teen: true, NewGroups: 1}, ImportLeave},
 		{"a waiting request", ImportAccount{Exists: true, Waiting: true}, ImportApprove},
 		{"a waiting request whose email bounces", ImportAccount{Exists: true, Waiting: true, Bouncing: true, NewGroups: 1}, ImportApprove},
 		{"a guest", ImportAccount{Exists: true, Guest: true, NewGroups: 1}, ImportAdmit},

@@ -216,6 +216,9 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	if env.Dev {
 		outbox = &mail.Outbox{}
 	}
+	if err := o.Exec.Run(ctx, write.System(), accounts.Birthdays{}); err != nil {
+		return err
+	}
 	queue := accounts.NewQueue(o.Exec, log)
 	a, err := app.New(app.Config{SiteURL: env.SiteURL, Dev: env.Dev, Proxies: env.Proxies},
 		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir})
@@ -321,6 +324,12 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	r.Every(write.Recurring{Kind: notices.JobCleanup, Next: func(now time.Time) time.Time {
 		return now.UTC().Truncate(24 * time.Hour).Add(29 * time.Hour) // 05:00 UTC tomorrow
 	}})
+	// Midnight falls on a quarter hour in all current IANA church zones.
+	const birthdays = "teens.birthdays"
+	r.Handle(birthdays, func(ctx context.Context, _ write.Job) error {
+		return d.Exec.Run(ctx, write.System(), accounts.Birthdays{})
+	})
+	r.Every(write.Recurring{Kind: birthdays, Next: func(now time.Time) time.Time { return now.Truncate(15 * time.Minute).Add(15 * time.Minute) }})
 	remind.Handlers(d.Exec, r)
 	r.Every(write.Recurring{Kind: remind.JobSweep, Next: remind.Next})
 	r.Handle(events.JobExtend, events.Extend(d.Exec))

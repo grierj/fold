@@ -46,6 +46,7 @@ type step struct{ count, cols, sql string }
 // first, while the rows its jobs name still exist.
 var inventory = []step{
 	{"jobs", "jobs.ref jobs.secret", cancelJobs()},
+	{"guardians", "teen_guardians.teen_id teen_guardians.guardian_id", `DELETE FROM teen_guardians WHERE teen_id = ?1 OR guardian_id = ?1`},
 	{"announcements", "", `UPDATE messages SET state = 'cancelled', updated_at = ?2 WHERE author_id = ?1 AND state = 'scheduled'`},
 	{"notices", "notices.person_id", `DELETE FROM notices WHERE person_id = ?1`},
 	{"answers", "answers.person_id", `DELETE FROM answers WHERE person_id = ?1`},
@@ -74,10 +75,11 @@ var inventory = []step{
 
 // tombstone is the person's own row as erasure leaves it, which the
 // people table's CHECK holds blank.
-const tombstone = "people.name people.email people.status people.is_admin people.admin_since people.zone people.contact_hidden people.requested_at people.disabled_from people.feed_hash"
+const tombstone = "people.name people.email people.status people.is_admin people.admin_since people.zone people.contact_hidden people.requested_at people.disabled_from people.feed_hash people.teen_birth_date"
 
 // kept is what erasure leaves, and why.
 var kept = map[string]string{
+	"teen_guardians.admin_id": "the administrator who approved the guardian relationship, whose own row becomes an anonymous tombstone",
 	"people.id people.uid people.version people.created_at people.updated_at":                      "the tombstone itself: ids everywhere point at it, and the uid is what the audit log and the erased list hold",
 	"audit_log.actor audit_log.subjects audit_log.details audit_log.text":                          "R30: the sealed log is never edited",
 	"messages.author_id messages.subject messages.body":                                            "R82: their announcements stay, from a former member; scheduled ones are cancelled",
@@ -110,7 +112,7 @@ var erasedJobs = func() map[string]string {
 		JobChurchExport:         `SELECT id FROM sessions WHERE person_id = ?1`,
 		notices.JobBroadcastOn:  `SELECT ?1`,
 	}
-	for _, k := range []string{JobLinkMail, JobApprovedMail, JobWelcomeMail, JobEmailCurrent, JobEmailNew, JobEmailChanged, JobEmailChangedFeedOff, JobGuestConfirm, JobGuestGoing} {
+	for _, k := range []string{JobLinkMail, JobApprovedMail, JobWelcomeMail, JobEmailCurrent, JobEmailNew, JobEmailChanged, JobEmailChangedFeedOff, JobGuestConfirm, JobGuestGoing, JobTeenRequest} {
 		out[k] = links
 	}
 	return out
@@ -230,7 +232,7 @@ func (c Erase) allowed(tx *write.Tx, target people.Person, self bool) error {
 	if err != nil {
 		return err
 	}
-	e := policy.Erasure{Self: self, Fresh: fresh, Account: target.SignsIn() || target.Status == people.StatusDisabled,
+	e := policy.Erasure{Self: self, Fresh: fresh, Account: target.SignsIn() || target.Status == people.StatusDisabled || (target.Teen && target.Status == people.StatusPending),
 		Admin: target.IsAdmin, OtherAdmins: others, SoleLed: len(sole)}
 	if (self && !policy.NameConfirms(c.Name, target.Name)) || !policy.CanErase(tx.Actor.Person.Policy(), target.ID, e) {
 		return write.ErrNotAllowed
@@ -241,9 +243,12 @@ func (c Erase) allowed(tx *write.Tx, target people.Person, self bool) error {
 // erase makes the person a tombstone and runs the inventory, counting what
 // each step changed.
 func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
+	if err := guardianGone(tx, p.ID); err != nil {
+		return nil, err
+	}
 	mac := tx.MAC(keys.GuestAddress, []byte(p.Email))
 	if _, err := tx.Exec(`UPDATE people SET status = 'erased', name = '', email = 'erased-' || uid || '@erased.invalid', is_admin = 0, admin_since = NULL, zone = '',
-		contact_hidden = 0, requested_at = NULL, disabled_from = NULL, feed_hash = NULL, version = version + 1, updated_at = ? WHERE id = ?`,
+		contact_hidden = 0, teen_birth_date = NULL, requested_at = NULL, disabled_from = NULL, feed_hash = NULL, version = version + 1, updated_at = ? WHERE id = ?`,
 		tx.Now.Unix(), p.ID); err != nil {
 		return nil, err
 	}

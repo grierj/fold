@@ -28,6 +28,23 @@ button is Postmark's instead; see "Announcements". Turning a
 kind back on needs signing in, on the Email settings page. Sign-in links, account email and
 news that changes whether someone should show up are always sent.
 
+## Teen accounts
+
+A teen aged 13 to 17 starts at **Ask for an account**. Their guardian needs an active adult account
+and a separate inbox. The teen opens the link sent to their own inbox, gives their birth date and
+enters the address their guardian uses to sign in. If the guardian joins later or the teen mistypes
+the address, the teen can submit a fresh request.
+
+In **Admin → Account requests → Review teen accounts and guardian consent**, check the birth date
+and the named guardian with the family. Confirming the relationship sends the guardian a request
+to review. A guardian who is an administrator needs another administrator to confirm their own
+relationship, unless they are the only administrator. Once the guardian signs in and gives consent,
+the teen gets their sign-in link.
+
+The guardian can withdraw consent from **Your profile → Guardian consent for teen accounts**.
+Withdrawal signs the teen out and releases their places on upcoming dates. Turning off or deleting
+the guardian's account also ends their consent. At 18, the account follows the adult rules.
+
 ## Administrators
 
 An administrator makes another from that person's page under Admin, People: Make an admin, for
@@ -526,6 +543,10 @@ keeps its own stop, so those emails still don't reach them; one turned back on s
 and they press Turn them back on again. Nothing
 keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
 when it finishes. If you know who turned email off in that time, let them know.
+
+**Teen consent also returns to the backup date.** If a guardian withdrew consent after that date,
+the restored account can receive a new sign-in link. The guardian can withdraw consent again
+from their profile, or an administrator can turn off the teen’s account.
 
 **Deleted people stay deleted.** Each deleted person's random id is added to `erased.list` in the
 data volume, beside the database and outside `backups/`, before the deletion is saved. On every

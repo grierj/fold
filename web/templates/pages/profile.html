@@ -12,8 +12,8 @@
   <section class="section mt-10" aria-labelledby="contact-h">
     <h2 id="contact-h" class="text-xl font-bold">Your email</h2>
     <p class="mt-2 wrap-anywhere">{{.Data.Email}}</p>
-    <p class="mt-2 text-text-muted">You sign in with it. Admins can always see it. Leaders of your groups see it unless you turn this off.</p>
-    <div class="mt-4">{{template "contact" .}}</div>
+    <p class="mt-2 text-text-muted">You sign in with it. Admins can always see it. {{if .Data.Contact}}Leaders of your groups see it unless you turn this off.{{else}}Your email stays private from group leaders.{{end}}</p>
+    {{if .Data.Contact}}<div class="mt-4">{{template "contact" .}}</div>{{end}}
     {{with .Data.EmailChange}}<h3 class="mt-8 font-bold">Change your email</h3>
     {{with .Waiting}}
       <div class="mt-3">{{template "notice" .}}</div>
@@ -68,6 +68,7 @@
     <p class="mt-2 text-text-muted">Your name, email, groups and RSVPs are erased from the site. The next page says what goes and what stays.</p>
     <div class="mt-4">{{template "linkbutton" (linkbutton "danger-outline" "Delete my account" "/profile/delete")}}</div>
   </section>
+  {{if not .Data.Teen}}<p class="mt-6"><a class="text-link" href="/teen-accounts">Guardian consent for teen accounts</a></p>{{end}}
   <section class="section mt-10 flex flex-wrap items-center gap-3" aria-label="More">
     {{if .Viewer.IsAdmin}}{{template "linkbutton" (linkbutton "secondary" "Admin" "/admin/requests")}}{{template "linkbutton" (linkbutton "secondary" "Your authenticator app" "/admin/second-factor")}}{{template "linkbutton" (linkbutton "ghost" "Components" "/admin/gallery")}}{{end}}
     <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>

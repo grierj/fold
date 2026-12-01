@@ -227,6 +227,8 @@ func load(t *testing.T) loaded {
 	exec(`INSERT INTO links (purpose, person_id, sealed, token_hash, created_at, expires_at) VALUES ('email_new', ?, x'aa', x'12', ?, ?)`, l.sam, now, now+3600)
 	guest := exec(`INSERT INTO links (purpose, date_id, sealed, address_mac, token_hash, created_at, expires_at) VALUES ('guest', ?, x'bb', ?, x'13', ?, ?)`,
 		l.date, env.Keys.MAC(keys.GuestAddress, []byte(samEmail)), now, now+3600)
+	teenRequest := exec(`INSERT INTO links (purpose, sealed, address_mac, token_hash, created_at, expires_at) VALUES ('teen_request', x'cc', ?, x'14', ?, ?)`,
+		env.Keys.MAC(keys.GuestAddress, []byte(samEmail)), now, now+3600)
 	notice := exec(`INSERT INTO notices (person_id, kind, actor_id, group_id, created_at) VALUES (?, 'member.leader', ?, ?, ?)`, l.sam, l.pat, g1, now)
 	exec(`INSERT INTO notices (person_id, kind, actor_id, subject_id, created_at) VALUES (?1, 'admin.made', ?1, ?2, ?3)`, l.pat, l.sam, now)
 	exec(`INSERT INTO notices (person_id, kind, actor_id, group_id, created_at) VALUES (?, 'member.added', ?, ?, ?)`, l.wendy, l.sam, g2, now)
@@ -248,7 +250,7 @@ func load(t *testing.T) loaded {
 	recipient := exec(`INSERT INTO recipients (message_id, person_id, state) VALUES (?, ?, 'queued')`, pats, l.sam)
 	var reminder int64
 	env.Writer.QueryRow(`SELECT id FROM reminders WHERE person_id = ?`, l.sam).Scan(&reminder)
-	for kind, ref := range map[string]int64{JobLinkMail: signin, JobGuestConfirm: guest, notices.JobMail: notice, JobAccountExists: l.sam,
+	for kind, ref := range map[string]int64{JobLinkMail: signin, JobGuestConfirm: guest, JobTeenRequest: teenRequest, notices.JobMail: notice, JobAccountExists: l.sam,
 		JobInvitationMail: byEmail, "mail.announcement": recipient, notices.JobReminder: reminder, "announce.send": l.scheduled} {
 		l.jobs = append(l.jobs, exec(`INSERT INTO jobs (kind, ref, secret, run_at, created_at) VALUES (?, ?, x'dd', ?, ?)`, kind, ref, now+60, now))
 	}

@@ -38,6 +38,9 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /request", http.HandlerFunc(a.getRequest))
 	mux.Handle("POST /request", http.HandlerFunc(a.postRequest))
 
+	mux.Handle("GET /teen-accounts", http.HandlerFunc(a.getTeenAccounts))
+	mux.Handle("POST /teen-accounts/{uid}/{decision}", http.HandlerFunc(a.postTeenDecision))
+
 	mux.Handle("GET /calendar", http.HandlerFunc(a.getCalendar))
 	mux.Handle("GET /privacy", a.getLegal("privacy"))
 	mux.Handle("GET /terms", a.getLegal("terms"))
@@ -147,6 +150,7 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /admin/groups", http.HandlerFunc(a.getAdminGroups))
 	mux.Handle("POST /admin/groups/{uid}/approve", a.postDecideGroup(true))
 	mux.Handle("POST /admin/groups/{uid}/reject", a.postDecideGroup(false))
+	mux.Handle("POST /admin/group-invitations/{uid}", http.HandlerFunc(a.postDecideInvitation))
 	mux.Handle("GET /admin/requests", http.HandlerFunc(a.getAdminRequests))
 	mux.Handle("POST /admin/requests/{uid}/approve", a.postDecideRequest(true))
 	mux.Handle("POST /admin/requests/{uid}/decline", a.postDecideRequest(false))

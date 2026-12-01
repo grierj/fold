@@ -24,7 +24,7 @@
       </div>
       <h2 class="mt-6 text-xl font-bold">Who it will reach</h2>
       <p class="mt-1">{{.Count}}{{with .OffLine}} {{.}}{{end}}</p>
-      {{with .Reach}}<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1">{{range .}}<li>{{.Name}}{{if .Guest}} <span class="tag">Guest</span>{{end}}</li>{{end}}</ul>{{end}}
+      {{with .Reach}}<ul class="mt-2 flex flex-wrap gap-x-4 gap-y-1">{{range .}}<li>{{.Name}}{{template "teenbadge" .Teen}}{{if .Guest}} <span class="tag">Guest</span>{{end}}</li>{{end}}</ul>{{end}}
       {{with .More}}<p class="mt-2 text-text-muted">and {{.}} more.</p>{{end}}
       <p class="mt-2 text-sm text-text-muted">The list is taken again when it's sent, so anyone who joins or leaves before then is counted then.</p>
     </section>{{end}}

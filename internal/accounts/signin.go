@@ -26,6 +26,10 @@ func (c RequestSignIn) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
+	if p.Status == people.StatusPending && p.Teen {
+		tx.Subject(p.UID)
+		return tx.Enqueue(write.NewJob{Kind: JobRequestReceived, Ref: p.ID})
+	}
 	if !policy.SendSignInLink(policy.Account{Exists: true, Active: p.SignsIn()}) {
 		return write.ErrNothing
 	}

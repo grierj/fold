@@ -76,6 +76,7 @@ func Telling(ctx context.Context, q db.Querier, e Event, g groups.Group, dateID 
 // the event may remove them.
 type Unseen struct {
 	UID, Name string
+	Teen      bool
 	Guest     bool // marked beside their name (R46)
 	Dates     int  // how many answers Remove would take: Answers on its dates still to come
 }
@@ -91,7 +92,7 @@ func unseen(ctx context.Context, q db.Querier, list []answers.Signed, e Event, g
 			continue
 		}
 		seen[s.PersonID] = true
-		u := Unseen{UID: s.UID, Name: s.Name, Guest: s.Guest(), Dates: 1}
+		u := Unseen{UID: s.UID, Name: s.Name, Guest: s.Guest(), Teen: s.Teen(), Dates: 1}
 		if !oneDate {
 			n, err := Answers(ctx, q, e.ID, s.PersonID, now)
 			if err != nil {

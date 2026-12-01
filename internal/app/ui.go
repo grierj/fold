@@ -111,6 +111,7 @@ type Menu struct {
 type MenuItem struct{ Label, Href string }
 
 type Dialog struct {
+	Hidden              []Hidden
 	ID                  string
 	OpenLabel, OpenKind string
 	OpenName            string // the opener's accessible name, when its label alone is not enough

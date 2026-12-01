@@ -20,13 +20,10 @@ func (a *App) requestForm(name, email, age string, errs map[string]string) any {
 		Type: "email", Value: email, Autocomplete: "email", MaxLength: maxEmail, Required: true, Error: errs["email"]}
 	ages := []Choice{
 		{ID: "age-adult", Name: "age", Type: "radio", Value: "adult", Label: "I am 18 or older", Checked: age == "adult", Error: errs["age"]},
-		{ID: "age-young", Name: "age", Type: "radio", Value: "young", Label: "I am under 18", Checked: age == "young"},
+		{ID: "age-teen", Name: "age", Type: "radio", Value: "teen", Label: "I am 13 to 17", Checked: age == "teen"},
+		{ID: "age-under13", Name: "age", Type: "radio", Value: "under13", Label: "I am under 13", Hint: "You can leave the other fields blank.", Checked: age == "under13"},
 	}
-	if errs == nil {
-		nameF.Autofocus = true
-	} else {
-		focusFirstError(&nameF, &emailF)
-	}
+	focusFirstError(&nameF, &emailF)
 	sum := errorSummary(nameF, emailF)
 	if errs["age"] != "" {
 		sum = append(sum, FieldError{ID: "age-adult", Message: errs["age"]})
@@ -53,10 +50,14 @@ func (a *App) getRequest(w http.ResponseWriter, r *http.Request) {
 // two together cannot flood an inbox, and the account work happens in the
 // queue.
 func (a *App) postRequest(w http.ResponseWriter, r *http.Request) {
+	age := r.PostFormValue("age")
+	if age == "under13" {
+		a.renderPlain(w, r, http.StatusOK, "request_under13", nil)
+		return
+	}
 	name, nameOK := text(r, "name", maxName)
 	raw, emailOK := text(r, "email", maxEmail)
 	email := people.NormalizeEmail(raw)
-	age := r.PostFormValue("age")
 	errs := map[string]string{}
 	switch {
 	case !nameOK:
@@ -67,44 +68,53 @@ func (a *App) postRequest(w http.ResponseWriter, r *http.Request) {
 	if !emailOK || !mail.ValidAddress(email) {
 		errs["email"] = "Enter an email address like name@example.org."
 	}
-	switch age {
-	case "young":
-		// Accounts for under-18s open with slice 5; nothing is stored.
-		a.renderPlain(w, r, http.StatusOK, "request_young", nil)
-		return
-	case "adult":
-	default:
-		errs["age"] = "Choose whether you are 18 or older."
+	if age != "adult" && age != "teen" {
+		errs["age"] = "Choose your age."
 	}
 	if len(errs) > 0 {
 		a.renderPlain(w, r, http.StatusUnprocessableEntity, "request", a.requestForm(name, raw, age, errs))
 		return
 	}
-	a.markDevice(w, email)
+	if age == "adult" {
+		a.markDevice(w, email)
+	}
 	// Requests have their own allowance for the whole site too, since each
 	// new address reaches every admin; past it the form answers as usual.
 	if a.allowStrangerMail(r, email) {
 		if a.limits.requests.Allow("site") {
-			a.queue.Add(accounts.RequestAccount{Name: name, Email: email})
+			if age == "teen" {
+				a.queue.Add(accounts.RequestTeenAccount{Name: name, Email: email})
+			} else {
+				a.queue.Add(accounts.RequestAccount{Name: name, Email: email})
+			}
 		} else {
 			a.log.Warn("account requests: site limit reached; answered as usual")
 		}
 	}
-	a.renderPlain(w, r, http.StatusOK, "request_sent", struct{ Email string }{email})
+	a.renderPlain(w, r, http.StatusOK, "request_sent", struct {
+		Email string
+		Teen  bool
+	}{email, age == "teen"})
 }
 
 func (a *App) getAdminRequests(w http.ResponseWriter, r *http.Request) {
 	var list []accounts.Request
+	var invitations []accounts.TeenInvitation
 	var total int
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var err error
-		list, total, err = accounts.Waiting(r.Context(), q, 100)
+		if list, total, err = accounts.Waiting(r.Context(), q, 100); err != nil {
+			return err
+		}
+		invitations, err = accounts.TeenInvitations(r.Context(), q, a.clock.Now())
 		return err
 	})
 	if !ok {
 		return
 	}
 	status := map[string]string{
+		"joined":   "Approved. They’ve joined the group.",
+		"rejected": "Declined. They haven’t been added to the group.",
 		"approved": "Approved. They've been sent a sign-in link.",
 		"declined": "Declined. Nothing about them was kept.",
 		"gone":     "That request was already decided, so nothing changed.",
@@ -118,17 +128,15 @@ func (a *App) getAdminRequests(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []row
 	for _, req := range list {
-		rows = append(rows, row{Request: req, Decline: Dialog{ID: "decline-" + req.UID, OpenLabel: "Decline", OpenKind: "danger-outline",
-			Title: "Decline " + req.Name + "'s request?", Text: "They won't be told why, and nothing about them is kept. They can ask again later.",
-			CancelLabel: "Keep it", ConfirmLabel: "Decline", ConfirmKind: "danger",
-			Action: "/admin/requests/" + req.UID + "/decline", CSRF: a.csrfToken(r)}})
+		rows = append(rows, row{Request: req, Decline: a.declineApplicationDialog(r, req.Name, req.UID, "/admin/requests/"+req.UID+"/decline")})
 	}
 	f.Data = struct {
-		Requests []row
-		Status   string
-		More     int
-		Invite   inviteForm
-	}{rows, status, total - len(rows), newInviteForm("/admin/invite", "", "", false, nil)}
+		Requests    []row
+		Invitations []accounts.TeenInvitation
+		Status      string
+		More        int
+		Invite      inviteForm
+	}{rows, invitations, status, total - len(rows), newInviteForm("/admin/invite", "", "", false, nil)}
 	a.render(w, r, http.StatusOK, "admin_requests", "", f.page)
 }
 
@@ -155,4 +163,8 @@ func (a *App) postDecideRequest(approve bool) http.HandlerFunc {
 		}
 		http.Redirect(w, r, "/admin/requests?done="+done, http.StatusSeeOther)
 	}
+}
+
+func (a *App) declineApplicationDialog(r *http.Request, name, uid, action string) Dialog {
+	return Dialog{ID: "decline-" + uid, OpenLabel: "Decline", OpenKind: "danger-outline", Title: "Decline " + name + "'s request?", Text: "This deletes their request. They can ask again later.", CancelLabel: "Keep it", ConfirmLabel: "Decline", ConfirmKind: "danger", Action: action, CSRF: a.csrfToken(r)}
 }

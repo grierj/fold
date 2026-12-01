@@ -19,7 +19,7 @@ The only place status is kept. Update the row in the pull request that changes i
 | 2 | Events, dates, RSVP, calendar | Done (R33 to R52). Measured below. Inviting one person to one private date waits (R51); the iPhone feed check is in `docs/FIRST-CHURCH-CHECKS.md` |
 | 3 | Announcements, reminders, email choices | Done (R54 to R72). 24,732 of 35,000 lines after it. The real-Postmark checks are in `docs/FIRST-CHURCH-CHECKS.md` |
 | 4 | First-church readiness. **Pilot goes live.** | Built (R73 to R101): all eight milestones merged. Done when the pilot church is using it; the checks only a person can run are in `docs/FIRST-CHURCH-CHECKS.md` |
-| 5 | Households, children, teens | Waits for the pilot |
+| 5 | Households, children, teens | Teen accounts built ahead of the first install (R106–R108). Release deploy test pending. Households, children and childcare wait for the pilot. |
 | 6 | Rooms | Waits for the pilot |
 | 7 on | Chosen by the pilot church | |
 

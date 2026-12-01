@@ -179,7 +179,7 @@ func (a *App) showImportPreview(w http.ResponseWriter, r *http.Request, status i
 	}
 	d := importPreviewView{UID: v.UID, Problem: problem,
 		Adult: Choice{ID: "adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "Everyone here is 18 or older",
-			Hint: "Accounts for anyone younger aren't open yet.", Error: adultErr},
+			Hint: "Teens request their own accounts so their guardian and an administrator can give consent.", Error: adultErr},
 		Again: LinkButton{Kind: "secondary", Label: "Choose another file", Href: importPath},
 		Kept:  "This check is kept until " + v.ExpiresAt.In(viewerZone(f)).Format("3:04 pm") + ". After that, choose the file again."}
 	for _, row := range v.Rows {
@@ -198,6 +198,7 @@ func (a *App) showImportPreview(w http.ResponseWriter, r *http.Request, status i
 			notes = append(notes, "Nothing to change.")
 		case policy.ImportLeave:
 			notes = append(notes, map[string]string{
+				"teen":     "Skipped. Teen accounts need their own consent process.",
 				"disabled": "Left as they are: their account is turned off.",
 				"bouncing": "Left as they are: email to them bounces.",
 			}[row.Why])
