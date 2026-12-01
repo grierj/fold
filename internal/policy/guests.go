@@ -7,7 +7,7 @@ package policy
 // GuestCanAnswer: a guest says Going, and only Going (DEC-56), to a date a
 // signed-out visitor may see, while it is on and has not ended.
 func GuestCanAnswer(e Event, dateVisibility string, g Group, cancelled, ended bool) bool {
-	return !cancelled && !ended && CanSeeDate(nil, e, dateVisibility, g, Rel{})
+	return !cancelled && !ended && CanSeeDate(nil, e, dateVisibility, g, NoMembership)
 }
 
 // GuestCanCancel: a guest takes back their own Going or place in line on a

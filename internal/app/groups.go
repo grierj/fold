@@ -415,7 +415,7 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		if err = q.QueryRowContext(r.Context(), `SELECT count(*) FROM active_memberships WHERE group_id = ?`, f.group.ID).Scan(&members); err != nil {
 			return err
 		}
-		if f.session != nil && f.rel.Member {
+		if f.session != nil && f.rel.Member() {
 			if standing, err = answers.StandingOnGroup(r.Context(), q, f.group.ID, f.session.Person.ID, now); err != nil {
 				return err
 			}
@@ -459,9 +459,9 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		CanSchedule: policy.CanScheduleEvent(p, g, f.rel),
 		Group:       f.group, Visibility: visibilityLabels[f.group.Visibility], Leaders: leaders,
 		Status:        groupStatuses[r.URL.Query().Get("done")],
-		CanJoin:       policy.CanJoinGroup(p, g, f.rel) && !f.rel.Member,
+		CanJoin:       policy.CanJoinGroup(p, g, f.rel) && !f.rel.Member(),
 		CanLeave:      policy.CanLeaveGroup(f.rel, leaderCount),
-		LastLeader:    f.rel.Leader && leaderCount == 1,
+		LastLeader:    f.rel.Leader() && leaderCount == 1,
 		CanManage:     policy.CanManageGroup(p, g, f.rel),
 		CanArchive:    policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupArchived) == policy.GroupStatusArchive,
 		CanUnarchive:  policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupActive) == policy.GroupStatusUnarchive,

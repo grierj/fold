@@ -8,24 +8,25 @@ import (
 func TestSecondFactorGate(t *testing.T) {
 	for _, c := range []struct {
 		name                  string
-		f                     SecondFactor
-		powers, setUp, prompt bool
+		admin, live, verified bool
+		want                  SecondFactor
+		canGiveCode           bool
 	}{
-		{"a member", SecondFactor{}, false, false, false},
-		{"a member's session with a stray flag", SecondFactor{Live: true, Given: true}, false, false, false},
-		{"an admin before setup: setup is open", SecondFactor{Admin: true}, false, true, false},
-		{"an admin set up, code not given: asked for it", SecondFactor{Admin: true, Live: true}, false, false, true},
-		{"an admin who gave the code", SecondFactor{Admin: true, Live: true, Given: true}, true, false, true},
-		{"a flag without a live second factor counts for nothing", SecondFactor{Admin: true, Given: true}, false, true, false},
+		{"member", false, false, false, SecondFactorNotAdmin, false},
+		{"member with a code", false, false, true, SecondFactorNotAdmin, false},
+		{"member with a live factor", false, true, false, SecondFactorNotAdmin, false},
+		{"member with both", false, true, true, SecondFactorNotAdmin, false},
+		{"admin before setup", true, false, false, SecondFactorNeedsSetup, false},
+		{"admin with a code before setup", true, false, true, SecondFactorNeedsSetup, false},
+		{"admin with a live factor", true, true, false, SecondFactorNeedsCode, true},
+		{"admin with a live factor and code", true, true, true, SecondFactorVerified, true},
 	} {
-		if got := AdminPowers(c.f); got != c.powers {
-			t.Errorf("%s: AdminPowers %v", c.name, got)
+		f := SecondFactorFor(c.admin, c.live, c.verified)
+		if f != c.want {
+			t.Errorf("%s: state %v, want %v", c.name, f, c.want)
 		}
-		if got := SetUpSecondFactor(c.f); got != c.setUp {
-			t.Errorf("%s: SetUpSecondFactor %v", c.name, got)
-		}
-		if got := GiveCode(c.f); got != c.prompt {
-			t.Errorf("%s: GiveCode %v", c.name, got)
+		if got := f.CanGiveCode(); got != c.canGiveCode {
+			t.Errorf("%s: CanGiveCode %v", c.name, got)
 		}
 	}
 }

@@ -1,17 +1,5 @@
 package policy
 
-// Events and their dates. Adapted from Fold (internal/policy/policy.go at the
-// pinned commit in docs/CARRYOVER.md: CanSeeEvent, CanManageEvent,
-// CanSetEventVisibility, MoreOpen, GroupCanSchedule) with its table tests.
-// Changes from Fold:
-//   - A deleted event, or an event of a deleted group, is seen by nobody,
-//     admins included (R29).
-//   - Running a group's event needs its group to be active, as scheduling one
-//     does (DEC-88, DEC-147). An archived group's events stay as they are
-//     until it is active again.
-//   - One date may be opened wider than its series, never narrower (P7);
-//     Fold allowed both.
-
 const (
 	EventActive  = "active"
 	EventDeleted = "deleted"
@@ -55,9 +43,9 @@ func CanSeeEvent(p *Person, e Event, g Group, r Rel) bool {
 		return true
 	}
 	if g.Status != GroupActive {
-		return p != nil && r.Leader
+		return p != nil && r.Leader()
 	}
-	return visibleTo(e.Visibility, p, r.Member)
+	return visibleTo(e.Visibility, p, r.Member())
 }
 
 // CanSeeDate is CanSeeEvent for one date, which may be open wider than its
@@ -124,36 +112,46 @@ func CanSetDateVisibility(eventVisibility, to string, churchWide bool) bool {
 	return CanSetEventVisibility(to, churchWide) && openness(to) > openness(eventVisibility)
 }
 
-// DateState is what the date-by-date rules need to know about one date.
+type DateCancellation string
+
+const (
+	DateScheduled         DateCancellation = ""
+	DateCancelledByPerson DateCancellation = "person"
+	DateCancelledBySeries DateCancellation = "series"
+)
+
 type DateState struct {
-	Started   bool // it has begun: history, never changed
-	Cancelled bool
-	BySeries  bool // a series edit cancelled it, and only a series edit restores it (DEC-91)
+	Started      bool
+	Cancellation DateCancellation
 }
 
 // CanCancelDate: those who run the event cancel one date that has not begun.
-func CanCancelDate(manages bool, d DateState) bool { return manages && !d.Started && !d.Cancelled }
+func CanCancelDate(manages bool, d DateState) bool {
+	return manages && !d.Started && d.Cancellation == DateScheduled
+}
 
 // CanRestoreDate: those who run the event bring back a date cancelled by
 // hand, before it begins, while the series still makes that day (DEC-91).
 func CanRestoreDate(manages bool, d DateState, seriesMakesIt bool) bool {
-	return manages && !d.Started && d.Cancelled && !d.BySeries && seriesMakesIt
+	return manages && !d.Started && d.Cancellation == DateCancelledByPerson && seriesMakesIt
 }
 
 // CanOpenDate: those who run the event open a date that is still to come.
-func CanOpenDate(manages bool, d DateState) bool { return manages && !d.Started && !d.Cancelled }
+func CanOpenDate(manages bool, d DateState) bool {
+	return manages && !d.Started && d.Cancellation == DateScheduled
+}
 
 // CanNameHost: those who run a church-wide event name its hosts, who are
 // active adults (DEC-7, DEC-18). Admins and hosts find them by name; results
 // show names only (DEC-78).
 func CanNameHost(p *Person, e Event, target *Person) bool {
-	return e.ChurchWide && CanManageEvent(p, e, Group{}, Rel{}) && AdultMember(target)
+	return e.ChurchWide && CanManageEvent(p, e, Group{}, NoMembership) && AdultMember(target)
 }
 
 // CanFindHosts: the people who may name hosts may search people by name to
 // do it.
 func CanFindHosts(p *Person, e Event) bool {
-	return e.ChurchWide && CanManageEvent(p, e, Group{}, Rel{})
+	return e.ChurchWide && CanManageEvent(p, e, Group{}, NoMembership)
 }
 
 // CanRemoveHost: those who run a church-wide event remove any of its hosts,

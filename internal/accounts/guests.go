@@ -68,7 +68,7 @@ func dateFacts(ctx context.Context, q db.Querier, d events.Row, e events.Event, 
 			return d, e, g, false, err
 		}
 	}
-	return d, e, g, policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled, !d.EndsAt.After(now)), nil
+	return d, e, g, policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), !d.EndsAt.After(now)), nil
 }
 
 // RequestGuest is the guest form, run from the queue so the form answers
@@ -218,7 +218,7 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 	if err == nil {
 		status = string(p.Status)
 		if p.Status == people.StatusActive {
-			rel, host := policy.Rel{}, false
+			rel, host := policy.NoMembership, false
 			if !e.ChurchWide() {
 				if rel, err = groups.RelOf(tx.Context(), tx, g.ID, p.ID); err != nil {
 					return err
@@ -226,7 +226,7 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 			} else if host, err = events.IsHost(tx.Context(), tx, e.ID, p.ID); err != nil {
 				return err
 			}
-			memberMay = policy.CanAnswer(p.Policy(), e.Policy(host), d.Visibility, g.Policy(), rel, d.Cancelled, !d.EndsAt.After(tx.Now))
+			memberMay = policy.CanAnswer(p.Policy(), e.Policy(host), d.Visibility, g.Policy(), rel, d.Cancelled(), !d.EndsAt.After(tx.Now))
 		}
 	}
 	c.Outcome = policy.ConfirmGuest(open, status, memberMay)
@@ -298,9 +298,9 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 	}
 	ended := !d.EndsAt.After(now)
 	facts := policy.ManageLink{Found: true, Revoked: revoked.Valid, Ended: ended,
-		Visible: policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.Rel{}),
+		Visible: policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.NoMembership),
 		SignsIn: status == string(people.StatusActive) || status == string(people.StatusGuest), Guest: status == string(people.StatusGuest),
-		Open: policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled, ended), Answer: m.Answer}
+		Open: policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), ended), Answer: m.Answer}
 	if !policy.ManageLinkWorks(facts) {
 		if policy.ManageLinkAskAgain(facts) {
 			return Manage{AskAgain: true, DateUID: m.DateUID}, nil
@@ -382,7 +382,7 @@ func (c GuestCancel) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if d.ID == 0 || !policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.Rel{}) {
+	if d.ID == 0 || !policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.NoMembership) {
 		return write.ErrNotAllowed
 	}
 	mine, err := answers.Mine(tx.Context(), tx, d.ID, p.ID)

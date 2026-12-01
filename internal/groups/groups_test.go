@@ -24,19 +24,19 @@ func TestRelOfSeesRemoval(t *testing.T) {
 	ctx := context.Background()
 	g := policy.Group{Status: policy.GroupActive, Visibility: policy.Public}
 	removed, _ := groups.RelOf(ctx, env.Writer, 1, 2)
-	if !removed.Removed || removed.Member || policy.CanJoinGroup(&policy.Person{ID: 2}, g, removed) {
+	if removed != policy.RemovedFromGroup || removed.Member() || policy.CanJoinGroup(&policy.Person{ID: 2}, g, removed) {
 		t.Fatalf("a removed person may rejoin: %+v", removed)
 	}
 	lead, _ := groups.RelOf(ctx, env.Writer, 1, 1)
-	if !lead.Member || !lead.Leader {
+	if !lead.Member() || !lead.Leader() {
 		t.Fatalf("leader: %+v", lead)
 	}
 	disabled, _ := groups.RelOf(ctx, env.Writer, 1, 3)
-	if disabled.Member || disabled.Leader {
+	if disabled.Member() || disabled.Leader() {
 		t.Fatalf("a disabled leader still counts: %+v", disabled)
 	}
 	stranger, _ := groups.RelOf(ctx, env.Writer, 1, 99)
-	if stranger != (policy.Rel{}) {
+	if stranger != policy.NoMembership {
 		t.Fatalf("stranger: %+v", stranger)
 	}
 }

@@ -133,26 +133,26 @@ func nullID(id int64) any {
 // Add writes a notice and queues its email.
 func Add(tx *write.Tx, n New) error { return AddMany(tx, []New{n}) }
 
-// batch is how many notices one INSERT writes.
 const batch = 200
 
-// AddMany writes notices in a few statements, however many people a change
-// tells (docs/HAZARDS.md section 7), and queues one email job for each that
-// its person gets (queueMail). Each job sends one email after the commit.
 func AddMany(tx *write.Tx, ns []New) error {
+	type mailKey struct {
+		personID int64
+		kind     string
+	}
 	for len(ns) > 0 {
 		chunk := ns[:min(batch, len(ns))]
 		ns = ns[len(chunk):]
 		args := make([]any, 0, len(chunk)*10)
 		// RETURNING gives no order, so each row finds its switch by person
 		// and kind; told twice, the always-sent one wins.
-		switches := map[[2]any]policy.Switch{}
+		switches := map[mailKey]policy.Switch{}
 		for _, n := range chunk {
 			s, err := MailSwitch(n)
 			if err != nil {
 				return err
 			}
-			key := [2]any{n.PersonID, n.Kind}
+			key := mailKey{n.PersonID, n.Kind}
 			if switches[key] != policy.Always {
 				switches[key] = s
 			}
@@ -164,13 +164,13 @@ func AddMany(tx *write.Tx, ns []New) error {
 			return err
 		}
 		type added struct {
-			id, person int64
-			kind       string
+			id int64
+			mailKey
 		}
 		var queue []added
 		for rows.Next() {
 			var x added
-			if err := rows.Scan(&x.id, &x.person, &x.kind); err != nil {
+			if err := rows.Scan(&x.id, &x.personID, &x.kind); err != nil {
 				rows.Close()
 				return err
 			}
@@ -181,7 +181,7 @@ func AddMany(tx *write.Tx, ns []New) error {
 			return err
 		}
 		for _, x := range queue {
-			if err := queueMail(tx, x.id, x.person, x.kind, switches[[2]any{x.person, x.kind}]); err != nil {
+			if err := queueMail(tx, x.id, x.personID, x.kind, switches[x.mailKey]); err != nil {
 				return err
 			}
 		}
@@ -817,10 +817,11 @@ func wordMember(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 	if !x.group.Valid {
 		return n, false, nil
 	}
-	var uid, name, status, visibility, role string
+	var uid, name, status, visibility string
+	var rel policy.Rel
 	err := q.QueryRowContext(ctx, `SELECT g.uid, g.name, g.status, g.visibility,
 		coalesce((SELECT am.role FROM active_memberships am WHERE am.group_id = g.id AND am.person_id = ?), '')
-		FROM groups g WHERE g.id = ?`, r.ID, x.group.Int64).Scan(&uid, &name, &status, &visibility, &role)
+		FROM groups g WHERE g.id = ?`, r.ID, x.group.Int64).Scan(&uid, &name, &status, &visibility, &rel)
 	if errors.Is(err, sql.ErrNoRows) {
 		return n, false, nil
 	}
@@ -828,7 +829,6 @@ func wordMember(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 		return n, false, err
 	}
 	quoted := "\u201c" + name + "\u201d"
-	rel := policy.Rel{Member: role != "", Leader: role == "leader"}
 	if x.kind == Invited {
 		var inv string
 		err := q.QueryRowContext(ctx, `SELECT uid FROM live_group_invitations WHERE group_id = ? AND person_id = ? AND expires_at > ?
@@ -842,7 +842,7 @@ func wordMember(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 		n.Text, n.Href, n.Subject = who+" invited you to join "+quoted+".", "/invitations/"+inv, "An invitation"
 		return n, true, nil
 	}
-	if !rel.Member || !policy.CanSeeGroup(&policy.Person{ID: r.ID, Admin: r.Admin}, policy.Group{Status: status, Visibility: visibility}, rel) {
+	if !rel.Member() || !policy.CanSeeGroup(&policy.Person{ID: r.ID, Admin: r.Admin}, policy.Group{Status: status, Visibility: visibility}, rel) {
 		return n, false, nil
 	}
 	n.Href = "/groups/" + uid

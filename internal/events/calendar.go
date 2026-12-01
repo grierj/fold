@@ -52,7 +52,7 @@ type CalDate struct {
 	ChurchWide       bool
 	Public           bool // its widest visibility is public
 	Answer           string
-	InGroup, Leads   bool // the viewer's membership of its group
+	Membership       policy.Rel
 	Host             bool
 	GroupUID         string // "" for a church-wide event or a group the viewer may not see
 	GroupName        string
@@ -68,7 +68,7 @@ type CalDate struct {
 
 // Facts are the row in policy.InScope's terms.
 func (c CalDate) Facts(kind int) policy.CalendarFacts {
-	return policy.CalendarFacts{Seen: true, Viewer: kind, InGroup: c.InGroup, ChurchWide: c.ChurchWide, Host: c.Host,
+	return policy.CalendarFacts{Seen: true, Viewer: kind, InGroup: c.Membership.Member(), ChurchWide: c.ChurchWide, Host: c.Host,
 		Answer: c.Answer, Public: c.Public, StartsAt: c.StartsAt, EndsAt: c.EndsAt}
 }
 
@@ -96,27 +96,16 @@ const scopeSQL = `CASE
 // that start in [from, to) and end after since, soonest first, at most
 // limit. Visibility and scope are filtered in the query, before the limit.
 func Calendar(ctx context.Context, q db.Querier, s Scope, from, to, since, now time.Time, limit int) ([]CalDate, error) {
-	admin, mine, cancelled := 0, 0, 0
-	if s.Viewer.Admin {
-		admin = 1
-	}
-	if s.JustMine {
-		mine = 1
-	}
-	if s.Cancelled {
-		cancelled = 1
-	}
 	rows, err := q.QueryContext(ctx, `SELECT d.uid, d.starts_at, d.ends_at, d.moved, d.status = 'cancelled', d.sequence, d.updated_at, e.title, e.place, e.zone, e.visibility,
 		CASE WHEN ?12 = 1 THEN e.about ELSE '' END, CASE WHEN ?12 = 1 THEN e.video_url ELSE '' END, e.group_id IS NULL, `+publicSQL+`,
-		coalesce(o.status, ''), e.group_id IS NOT NULL AND `+inGroupSQL+`,
-		EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = e.group_id AND am.person_id = ?1 AND am.role = 'leader'),
+		coalesce(o.status, ''), coalesce((SELECT am.role FROM active_memberships am WHERE am.group_id = e.group_id AND am.person_id = ?1), ''),
 		`+hostSQL+`, coalesce(g.status, ''), coalesce(g.visibility, ''), coalesce(g.uid, ''), coalesce(g.name, '')
 		FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id
 		LEFT JOIN answers o ON o.date_id = d.id AND o.person_id = ?3
 		WHERE `+visibleSQL+` AND (d.status = 'scheduled' OR ?11 = 1) AND d.starts_at >= ?7 AND d.starts_at < ?8 AND d.ends_at > ?9
 		AND (?10 = 0 OR e.group_id = ?10) AND `+scopeSQL+`
 		ORDER BY d.starts_at, d.id LIMIT `+strconv.Itoa(limit),
-		s.Viewer.ID, admin, s.Answerer, mine, now.Unix(), now.Add(policy.Window).Unix(), from.Unix(), to.Unix(), since.Unix(), s.GroupID, cancelled, s.Details)
+		s.Viewer.ID, s.Viewer.Admin, s.Answerer, s.JustMine, now.Unix(), now.Add(policy.Window).Unix(), from.Unix(), to.Unix(), since.Unix(), s.GroupID, s.Cancelled, s.Details)
 	if err != nil {
 		return nil, err
 	}
@@ -132,20 +121,19 @@ func Calendar(ctx context.Context, q db.Querier, s Scope, from, to, since, now t
 		var starts, ends, updated int64
 		var visibility, about, video string
 		if err := rows.Scan(&c.UID, &starts, &ends, &c.Moved, &c.Cancelled, &c.Sequence, &updated, &c.Title, &c.Place, &c.Zone, &visibility, &about, &video,
-			&c.ChurchWide, &c.Public, &c.Answer, &c.InGroup, &c.Leads, &c.Host, &g.Status, &g.Visibility, &c.GroupUID, &c.GroupName); err != nil {
+			&c.ChurchWide, &c.Public, &c.Answer, &c.Membership, &c.Host, &g.Status, &g.Visibility, &c.GroupUID, &c.GroupName); err != nil {
 			return nil, err
 		}
 		ev := policy.Event{Status: policy.EventActive, Visibility: visibility, ChurchWide: c.ChurchWide, Host: c.Host}
-		rel := policy.Rel{Member: c.InGroup, Leader: c.Leads}
-		if policy.CanSeeEvent(p, ev, g, rel) {
+		if policy.CanSeeEvent(p, ev, g, c.Membership) {
 			c.About = about
 		}
-		if !c.Cancelled && policy.CanSeeVideo(policy.CanManageEvent(p, ev, g, rel), c.Answer) {
+		if !c.Cancelled && policy.CanSeeVideo(policy.CanManageEvent(p, ev, g, c.Membership), c.Answer) {
 			c.Video = video
 		}
 		// An event can be more open than its group (DEC-48, P7): the row
 		// names the group only to someone who may see it.
-		if c.ChurchWide || !policy.CanSeeGroup(p, g, rel) {
+		if c.ChurchWide || !policy.CanSeeGroup(p, g, c.Membership) {
 			c.GroupUID, c.GroupName = "", ""
 		}
 		c.StartsAt, c.EndsAt, c.UpdatedAt = time.Unix(starts, 0).UTC(), time.Unix(ends, 0).UTC(), time.Unix(updated, 0).UTC()

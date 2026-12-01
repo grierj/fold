@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"fold/internal/answers"
+	"fold/internal/clock"
 	"fold/internal/groups"
 	"fold/internal/notices"
 	"fold/internal/people"
@@ -54,19 +55,19 @@ func actor(tx *write.Tx) *policy.Person {
 // event has none: id 0 gives the zero group.
 func groupOf(tx *write.Tx, groupID int64) (groups.Group, policy.Rel, error) {
 	if groupID == 0 {
-		return groups.Group{}, policy.Rel{}, nil
+		return groups.Group{}, policy.NoMembership, nil
 	}
 	g, err := groups.ByID(tx.Context(), tx, groupID)
 	if errors.Is(err, groups.ErrNotFound) {
-		return groups.Group{}, policy.Rel{}, write.ErrNotAllowed
+		return groups.Group{}, policy.NoMembership, write.ErrNotAllowed
 	}
 	if err != nil {
-		return groups.Group{}, policy.Rel{}, err
+		return groups.Group{}, policy.NoMembership, err
 	}
 	var rel policy.Rel
 	if tx.Actor.Person != nil {
 		if rel, err = groups.RelOf(tx.Context(), tx, g.ID, tx.Actor.Person.ID); err != nil {
-			return groups.Group{}, policy.Rel{}, err
+			return groups.Group{}, policy.NoMembership, err
 		}
 	}
 	return g, rel, nil
@@ -169,7 +170,7 @@ func (c *Create) Apply(tx *write.Tx) error {
 		return err
 	}
 	zone := s[settings.ChurchZone]
-	loc, err := LoadZone(zone)
+	loc, err := clock.LoadZone(zone)
 	if err != nil {
 		return err
 	}
@@ -297,7 +298,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	if !policy.CanSetEventVisibility(c.Visibility, e.ChurchWide()) {
 		return write.ErrNotAllowed
 	}
-	loc, err := LoadZone(e.Zone)
+	loc, err := clock.LoadZone(e.Zone)
 	if err != nil {
 		return err
 	}
@@ -377,7 +378,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		}
 	}
 	for _, id := range plan.Cancel {
-		if _, err := tx.Exec(`UPDATE dates SET status = 'cancelled', cancelled_by = 'series', `+touched+` WHERE id = ?`, tx.Now.Unix(), id); err != nil {
+		if err := cancelDate(tx, id, policy.DateCancelledBySeries); err != nil {
 			return err
 		}
 	}
@@ -461,10 +462,14 @@ func scanDates(tx *write.Tx, query string, args ...any) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// retime puts a date on new times and schedules it.
 func retime(tx *write.Tx, id int64, d Date) error {
 	_, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, status = 'scheduled', cancelled_by = NULL, `+touched+` WHERE id = ?`,
 		d.StartsAt.Unix(), d.EndsAt.Unix(), d.StartsLocal, d.Moved, tx.Now.Unix(), id)
+	return err
+}
+
+func cancelDate(tx *write.Tx, id int64, by policy.DateCancellation) error {
+	_, err := tx.Exec(`UPDATE dates SET status = 'cancelled', cancelled_by = ?, `+touched+` WHERE id = ?`, by, tx.Now.Unix(), id)
 	return err
 }
 
@@ -538,7 +543,7 @@ func (c CancelDate) Apply(tx *write.Tx) error {
 	if !policy.CanCancelDate(true, d.State(tx.Now)) {
 		return ErrDateGone
 	}
-	if _, err = tx.Exec(`UPDATE dates SET status = 'cancelled', cancelled_by = 'person', `+touched+` WHERE id = ?`, tx.Now.Unix(), d.ID); err != nil {
+	if err := cancelDate(tx, d.ID, policy.DateCancelledByPerson); err != nil {
 		return err
 	}
 	list, err := signedUp(tx.Context(), tx, e, g, `d.id = ?`, d.ID)
@@ -561,23 +566,14 @@ func (c RestoreDate) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	var now Date
-	made := false
-	if loc, err := LoadZone(e.Zone); err == nil {
-		ds, err := Ahead(e.Pattern(), loc, tx.Now)
-		if err != nil {
-			return err
-		}
-		for _, x := range ds {
-			if x.Day == d.Day {
-				now, made = x, true
-			}
-		}
+	occurrence, stillOn, err := e.FutureDateOn(d.Day, tx.Now)
+	if err != nil && !errors.Is(err, clock.ErrBadZone) {
+		return err
 	}
-	if !policy.CanRestoreDate(true, d.State(tx.Now), made && now.StartsAt.After(tx.Now)) {
+	if !policy.CanRestoreDate(true, d.State(tx.Now), stillOn) {
 		return ErrDateGone
 	}
-	if err := retime(tx, d.ID, now); err != nil {
+	if err := retime(tx, d.ID, occurrence); err != nil {
 		return err
 	}
 	list, err := signedUp(tx.Context(), tx, e, g, `d.id = ?`, d.ID)
@@ -743,7 +739,7 @@ func (extend) Apply(tx *write.Tx) error {
 	rows.Close()
 	added := int64(0)
 	for _, e := range list {
-		loc, err := LoadZone(e.Zone)
+		loc, err := clock.LoadZone(e.Zone)
 		if err != nil {
 			continue // a zone this build no longer knows keeps the dates it has
 		}

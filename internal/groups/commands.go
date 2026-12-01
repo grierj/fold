@@ -24,15 +24,15 @@ const (
 func target(tx *write.Tx, uid string) (Group, policy.Rel, error) {
 	g, err := ByUID(tx.Context(), tx, uid)
 	if errors.Is(err, ErrNotFound) {
-		return Group{}, policy.Rel{}, write.ErrNotAllowed
+		return Group{}, policy.NoMembership, write.ErrNotAllowed
 	}
 	if err != nil {
-		return Group{}, policy.Rel{}, err
+		return Group{}, policy.NoMembership, err
 	}
 	var rel policy.Rel
 	if tx.Actor.Person != nil {
 		if rel, err = RelOf(tx.Context(), tx, g.ID, tx.Actor.Person.ID); err != nil {
-			return Group{}, policy.Rel{}, err
+			return Group{}, policy.NoMembership, err
 		}
 	}
 	return g, rel, nil
@@ -310,7 +310,7 @@ func (c Join) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if rel.Member {
+	if rel.Member() {
 		return ErrAlreadyMember
 	}
 	if !policy.CanJoinGroup(actor(tx), policy.Group{Status: g.Status, Visibility: g.Visibility}, rel) {
@@ -351,7 +351,7 @@ func (c Leave) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(g.UID)
-	tx.Detail("was", map[bool]string{true: "leader", false: "member"}[rel.Leader])
+	tx.Detail("was", string(rel))
 	if n > 0 {
 		tx.Detail("answers", strconv.Itoa(n))
 	}

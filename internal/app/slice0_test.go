@@ -125,6 +125,18 @@ func TestSetupWaitsForTheTestMessage(t *testing.T) {
 	b.unlock()
 	s.outbox.Fail = errors.New("connection refused")
 	b.post("/setup", "/setup", setupForm("pat@cloverdale.example"))
+	if r := b.get("/setup/status"); r.status != http.StatusOK || !strings.Contains(r.body, "Sending the test message") {
+		t.Fatalf("pending status: %d %s", r.status, r.body)
+	}
+	stranger := s.browser()
+	for _, path := range []string{"/setup/sent", "/setup/status"} {
+		if r := stranger.get(path); r.status != http.StatusSeeOther || r.header.Get("Location") != "/setup" {
+			t.Fatalf("locked %s: %d %s", path, r.status, r.header.Get("Location"))
+		}
+	}
+	if r := stranger.post("/setup", "/setup/resend", nil); r.status != http.StatusSeeOther || r.header.Get("Location") != "/setup" {
+		t.Fatalf("locked resend: %d %s", r.status, r.header.Get("Location"))
+	}
 	// Before the job runs, the token exists only sealed in the job.
 	if n := s.Count(t, `SELECT count(*) FROM jobs WHERE secret IS NOT NULL`); n != 1 {
 		t.Fatalf("%d sealed jobs", n)
@@ -156,6 +168,9 @@ func TestSetupWaitsForTheTestMessage(t *testing.T) {
 	}
 	if r := b.get("/"); !greeted(r.body, "Pat Admin") {
 		t.Fatal("not signed in after setup")
+	}
+	if r := b.get("/setup/status"); r.status != http.StatusSeeOther || r.header.Get("Location") != "/" {
+		t.Fatalf("completed setup status: %d %s", r.status, r.header.Get("Location"))
 	}
 }
 
@@ -573,6 +588,14 @@ func TestPreloadDoesNotUseTheLink(t *testing.T) {
 	b.post("/signin", "/signin", url.Values{"email": {addr}})
 	s.work()
 	tok := s.linkIn(addr)
+	head, err := b.c.Head(s.srv.URL + "/l/" + tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head.Body.Close()
+	if head.StatusCode != http.StatusOK {
+		t.Fatalf("HEAD acted: %d", head.StatusCode)
+	}
 	for _, h := range []http.Header{
 		{"Sec-Purpose": {"prefetch;prerender"}},
 		{"Sec-Purpose": {"prefetch"}},

@@ -8,7 +8,7 @@ func TestCanAnnounce(t *testing.T) {
 	host, teenHost := &Person{ID: 5}, &Person{ID: 6, Teen: true}
 	act := Group{Status: GroupActive, Visibility: Public}
 	archived := Group{Status: GroupArchived, Visibility: Public}
-	lead, mem := Rel{Member: true, Leader: true}, Rel{Member: true}
+	lead, mem := GroupLeader, GroupMember
 	ev := Event{Status: EventActive, Visibility: Public}
 	wide := Event{Status: EventActive, Visibility: Church, ChurchWide: true}
 	hosted := Event{Status: EventActive, Visibility: Church, ChurchWide: true, Host: true}

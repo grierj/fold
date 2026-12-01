@@ -1,5 +1,3 @@
-// The recovery codes' Print button. Without this script there is no
-// button, and the browser's own menu prints the page.
 (() => {
   const row = document.getElementById("print-row");
   const button = document.getElementById("print");

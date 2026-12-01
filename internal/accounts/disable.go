@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"fold/internal/answers"
+	"fold/internal/clock"
 	"fold/internal/db"
-	"fold/internal/events"
 	"fold/internal/groups"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -243,7 +243,7 @@ func (c SetZone) Apply(tx *write.Tx) error {
 	if p.Policy() == nil {
 		return write.ErrNotAllowed // a guest has no profile (R15)
 	}
-	if _, err := events.LoadZone(c.Zone); err != nil {
+	if _, err := clock.LoadZone(c.Zone); err != nil {
 		return write.ErrNotAllowed
 	}
 	if (c.First && p.Zone != "") || p.Zone == c.Zone {

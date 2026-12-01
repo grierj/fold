@@ -1,8 +1,5 @@
-// Package answers is the one place answers to dates change (docs/HAZARDS.md
-// section 7). Every write names its move from policy's table and the dates
-// it touches, inside the caller's command. Seats are counted here, and
-// Settle is the one place anyone moves up the waitlist. It imports neither
-// events nor groups, so both can call it in the same write.
+// Package answers applies RSVP transitions and settles waitlists in the
+// caller's transaction (docs/HAZARDS.md, section 7).
 package answers
 
 import (
@@ -56,17 +53,13 @@ func scanIDs(tx *write.Tx, query string, args ...any) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// Result is what Set wrote.
 type Result struct {
 	Written int // answers changed
 	Waiting int // of them, dates that were full, so the Going waits
 }
 
-// Set records a person's own answer on dates (MoveAnswer). A Going on a
-// date with no seat left waits instead, keeping an earlier place in line; a
-// Going that holds a seat keeps it whatever the limit became. Moving off
-// Going frees the seat, and Settle moves the next person up. The caller has
-// asked policy.CanAnswer for each date.
+// Set expects the caller to have checked policy.CanAnswer for each date.
+// Going keeps its seat if capacity drops. An answer still queued keeps its place.
 func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, error) {
 	if !policy.IsAnswer(to) {
 		return Result{}, ErrNotAnAnswer
@@ -131,15 +124,8 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 	return r, Settle(tx, freed)
 }
 
-// Settle moves the waitlist up on each date: while the date has a free seat
-// and someone is waiting, the earliest waiting person goes (DEC-84). Every
-// change that frees a seat or adds room calls it in the same write, once
-// per command, with every date it touched; on a date with no free seat it
-// moves nobody. Nobody moves up on a date that is cancelled or in a deleted
-// event, or within policy.Cutoff of its start (R45), and nobody who can no
-// longer see the date moves up. Each person moved up is told
-// once, by bell and email (R59), naming their first date; the command's
-// audit row names them and counts the answers moved.
+// Settle runs in the same transaction as changes that free a seat or add
+// capacity. Each promoted person hears about their earliest date (R59).
 func Settle(tx *write.Tx, dateIDs []int64) error {
 	type first struct {
 		eventID, dateID int64
@@ -215,19 +201,14 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 	return notices.AddMany(tx, ns)
 }
 
-// goingOn lists the dates among a query's that a person holds a seat on.
 func goingOn(tx *write.Tx, personID int64, where string, args ...any) ([]int64, error) {
 	return scanIDs(tx, `SELECT a.date_id FROM answers a JOIN dates d ON d.id = a.date_id
 		WHERE a.person_id = ? AND a.status = 'going' AND `+where, append([]any{personID}, args...)...)
 }
 
-// Withdraw takes back a person's answers on a group's dates that have not
-// started, when they leave the group or are removed from it
-// (MoveLeaveGroup, DEC-74). Past answers are history and stay. It also takes
-// back answers on dates cancelled for now, so bringing one back later does
-// not bring back someone who left. Each seat it frees moves the waitlist up.
-// It returns how many dates still on it took them off: the same count the
-// leave confirmation states (StandingOnGroup), whatever else it tidied.
+// Withdraw also clears future answers on cancelled dates so they stay gone
+// if the series restores a date. Its count matches the leave confirmation
+// (StandingOnGroup, DEC-74).
 func Withdraw(tx *write.Tx, groupID, personID int64) (int, error) {
 	n, err := StandingOnGroup(tx.Context(), tx, groupID, personID, tx.Now)
 	if err != nil {
@@ -278,13 +259,10 @@ func Remove(tx *write.Tx, personID int64, dateIDs []int64) (int, int64, error) {
 	return int(n), first, Settle(tx, freed)
 }
 
-// GuestCancel takes back a guest's own Going or place in line on one date
-// (MoveGuestCancel, DEC-55); a seat it frees moves the next person up. The
-// caller has asked policy.GuestCanCancel. It reports whether it changed
-// anything.
+// GuestCancel expects the caller to have checked policy.GuestCanCancel.
 func GuestCancel(tx *write.Tx, personID, dateID int64) (bool, error) {
-	var was string
-	if err := tx.QueryRow(`SELECT coalesce((SELECT status FROM answers WHERE person_id = ? AND date_id = ?), '')`, personID, dateID).Scan(&was); err != nil {
+	was, err := Mine(tx.Context(), tx, dateID, personID)
+	if err != nil {
 		return false, err
 	}
 	if !policy.MoveGuestCancel.Allows(was, policy.AnswerCancelled) {
@@ -365,8 +343,6 @@ func Restored(tx *write.Tx, personID int64) (int, error) {
 	return len(full), Settle(tx, waiting)
 }
 
-// Counts are a date's answers that count: active accounts' own answers, and
-// their places on the waitlist.
 type Counts struct{ Going, Maybe, Cant, Waiting int }
 
 // CountsFor counts a date's answers. Callers show Cant only to those
@@ -380,9 +356,6 @@ func CountsFor(ctx context.Context, q db.Querier, dateID int64, withCant bool) (
 	return c, err
 }
 
-// Named is one person with an answer: their public name, never their
-// address, their id for the people running the event, and whether they are
-// a guest, whose name is their own say-so (R46).
 type Named struct {
 	UID, Name   string
 	Guest, Teen bool

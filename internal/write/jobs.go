@@ -173,67 +173,78 @@ func (r *Runner) RunDue(ctx context.Context) (int, error) {
 }
 
 func (r *Runner) next(ctx context.Context) (Job, bool, error) {
-	var j Job
-	var sealed []byte
-	err := r.e.w.QueryRowContext(ctx, `SELECT id, kind, ref, secret, attempts FROM jobs
-		WHERE state = 'pending' AND run_at <= ? ORDER BY run_at, id LIMIT 1`, r.e.clock.Now().Unix()).
-		Scan(&j.ID, &j.Kind, &j.Ref, &sealed, &j.Attempts)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Job{}, false, nil
-	}
-	if err != nil {
-		return Job{}, false, err
-	}
-	if sealed != nil {
-		if j.Secret, _, err = r.e.keys.Open(keys.Jobs, sealed); err != nil {
-			// A secret from before a key change cannot be used. Nothing
-			// retrying can do; the person asks again.
-			r.finish(ctx, j, permanent{err})
-			return r.next(ctx)
+	for {
+		var j Job
+		var sealed []byte
+		err := r.e.w.QueryRowContext(ctx, `SELECT id, kind, ref, secret, attempts FROM jobs
+			WHERE state = 'pending' AND run_at <= ? ORDER BY run_at, id LIMIT 1`, r.e.clock.Now().Unix()).
+			Scan(&j.ID, &j.Kind, &j.Ref, &sealed, &j.Attempts)
+		if errors.Is(err, sql.ErrNoRows) {
+			return Job{}, false, nil
 		}
+		if err != nil {
+			return Job{}, false, err
+		}
+		if sealed != nil {
+			j.Secret, _, err = r.e.keys.Open(keys.Jobs, sealed)
+			if err != nil {
+				r.finish(ctx, j, Permanent(err))
+				continue
+			}
+		}
+		return j, true, nil
 	}
-	return j, true, nil
 }
 
 func (r *Runner) run(ctx context.Context, j Job) {
 	h, ok := r.handlers[j.Kind]
 	var err error
 	if !ok {
-		err = permanent{fmt.Errorf("no handler for job kind %q", j.Kind)}
+		err = Permanent(fmt.Errorf("no handler for job kind %q", j.Kind))
 	} else {
 		err = h(ctx, j)
 	}
 	r.finish(ctx, j, err)
 }
 
-// finish records the outcome. A failure is retried with a growing wait,
-// up to maxAttempts.
+type jobState string
+
+const (
+	jobPending jobState = "pending"
+	jobDone    jobState = "done"
+	jobFailed  jobState = "failed"
+)
+
 func (r *Runner) finish(ctx context.Context, j Job, jobErr error) {
 	now := r.e.clock.Now()
 	attempts := j.Attempts + 1
+	state := jobDone
+	var lastError string
+	if jobErr != nil {
+		lastError = scrub(jobErr.Error())
+		if j.Last() || IsPermanent(jobErr) {
+			state = jobFailed
+		} else {
+			state = jobPending
+		}
+	}
 	var err error
-	switch {
-	case jobErr == nil:
-		_, err = r.e.w.ExecContext(ctx, `UPDATE jobs SET state = 'done', secret = NULL, attempts = ?, last_error = '', finished_at = ? WHERE id = ?`,
-			attempts, now.Unix(), j.ID)
-		if err == nil {
-			r.scheduleNext(ctx, j.Kind)
-		}
-	case errors.As(jobErr, new(permanent)) || attempts >= maxAttempts:
-		r.log.Warn("jobs: failed", "kind", j.Kind, "id", j.ID, "attempts", attempts, "err", scrub(jobErr.Error()))
-		_, err = r.e.w.ExecContext(ctx, `UPDATE jobs SET state = 'failed', secret = NULL, attempts = ?, last_error = ?, finished_at = ? WHERE id = ?`,
-			attempts, scrub(jobErr.Error()), now.Unix(), j.ID)
-		if err == nil {
-			r.scheduleNext(ctx, j.Kind)
-		}
-	default:
+	if state == jobPending {
 		wait := time.Duration(attempts*attempts) * 30 * time.Second
-		r.log.Info("jobs: will retry", "kind", j.Kind, "id", j.ID, "attempts", attempts, "in", wait, "err", scrub(jobErr.Error()))
+		r.log.Info("jobs: will retry", "kind", j.Kind, "id", j.ID, "attempts", attempts, "in", wait, "err", lastError)
 		_, err = r.e.w.ExecContext(ctx, `UPDATE jobs SET attempts = ?, last_error = ?, run_at = ? WHERE id = ?`,
-			attempts, scrub(jobErr.Error()), now.Add(wait).Unix(), j.ID)
+			attempts, lastError, now.Add(wait).Unix(), j.ID)
+	} else {
+		if state == jobFailed {
+			r.log.Warn("jobs: failed", "kind", j.Kind, "id", j.ID, "attempts", attempts, "err", lastError)
+		}
+		_, err = r.e.w.ExecContext(ctx, `UPDATE jobs SET state = ?, secret = NULL, attempts = ?, last_error = ?, finished_at = ? WHERE id = ?`,
+			state, attempts, lastError, now.Unix(), j.ID)
 	}
 	if err != nil {
 		r.log.Error("jobs: record outcome", "id", j.ID, "err", err)
+	} else if state != jobPending {
+		r.scheduleNext(ctx, j.Kind)
 	}
 }
 

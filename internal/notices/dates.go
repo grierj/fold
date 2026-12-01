@@ -22,9 +22,7 @@ type dateSeen struct {
 // see the date now, by the same rule as the date page. A deleted event, or
 // an event of a deleted group, is asked about as if neither were deleted,
 // so the people it was taken from still read why; nothing else about it is
-// shown. This loads the reader's
-// relation as groups.RelOf does (notices cannot import groups); a test holds
-// the notices to the pages.
+// shown.
 func seeDate(ctx context.Context, q db.Querier, r Reader, eventID, dateID int64, deleted bool) (dateSeen, bool, error) {
 	var d dateSeen
 	var status, vis, dvis, day, groupStatus, groupVis, role, state string
@@ -56,8 +54,8 @@ func seeDate(ctx context.Context, q db.Querier, r Reader, eventID, dateID int64,
 		p = nil
 	}
 	ev := policy.Event{Status: policy.EventActive, Visibility: vis, ChurchWide: !groupID.Valid, Host: host}
-	active := state == "active"
-	g, rel := policy.Group{Status: groupStatus, Visibility: groupVis}, policy.Rel{Member: active, Leader: active && role == "leader", Removed: state == "removed"}
+	g := policy.Group{Status: groupStatus, Visibility: groupVis}
+	rel := policy.MembershipRel(state, role, true)
 	d.seesEvent = policy.CanSeeEvent(p, ev, g, rel)
 	return d, policy.CanSeeDate(p, ev, dvis, g, rel), nil
 }

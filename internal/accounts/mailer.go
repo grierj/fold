@@ -12,6 +12,7 @@ import (
 
 	"fold/internal/announce"
 	"fold/internal/brand"
+	"fold/internal/clock"
 	"fold/internal/db"
 	"fold/internal/events"
 	"fold/internal/keys"
@@ -67,7 +68,7 @@ func (m *Mailer) Register(r *write.Runner) {
 // guestWhen words a date for a guest's email in the event's own zone:
 // "Tuesday, December 8 at 7:00 pm (Boise time)". A guest has no zone.
 func guestWhen(d events.Row, e events.Event) string {
-	loc, err := events.LoadZone(e.Zone)
+	loc, err := clock.LoadZone(e.Zone)
 	if err != nil {
 		loc = time.UTC
 	}

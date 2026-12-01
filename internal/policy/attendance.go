@@ -31,7 +31,7 @@ func CanTakeAttendance(p *Person, e Event, g Group, r Rel, d DateState, ends, no
 // and has begun, to those RunsAttendance allows, after the week too.
 // Everyone else gets nothing about it at all (DEC-63, DEC-64).
 func CanSeeAttendance(p *Person, e Event, g Group, r Rel, d DateState) bool {
-	return d.Started && !d.Cancelled && RunsAttendance(p, e, g, r)
+	return d.Started && d.Cancellation == DateScheduled && RunsAttendance(p, e, g, r)
 }
 
 // CanMarkPresent: anyone who said Going or Maybe to the date or waits on

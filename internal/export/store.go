@@ -37,7 +37,6 @@ func (s Store) path(owner string, ready time.Time) string {
 	return filepath.Join(s.Dir, owner+"-"+strconv.FormatInt(ready.Unix(), 10)+".sealed")
 }
 
-// readyOf reads when a file was ready from its name.
 func readyOf(name string) (time.Time, bool) {
 	base, ok := strings.CutSuffix(name, ".sealed")
 	i := strings.LastIndexByte(base, '-')
@@ -53,14 +52,12 @@ func (s Store) owned(owner string) []string {
 	return paths
 }
 
-// Remove deletes whatever waits for the admin.
 func (s Store) Remove(owner string) {
 	for _, p := range s.owned(owner) {
 		os.Remove(p)
 	}
 }
 
-// Clear deletes every export waiting.
 func (s Store) Clear() error {
 	entries, err := os.ReadDir(s.Dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -107,8 +104,6 @@ type clearOwed struct{ s Store }
 func (clearOwed) Action() string { return "export.cleared" }
 func (clearOwed) Upkeep()        {}
 
-// owed reads the erasure count, and whether deleting the exports waiting
-// is owed for it.
 func owed(tx *write.Tx) (gen int64, due bool, err error) {
 	var cleared int64
 	err = tx.QueryRow(`SELECT coalesce(max(CASE key WHEN ?1 THEN CAST(value AS INTEGER) END), 0), coalesce(max(CASE key WHEN ?2 THEN CAST(value AS INTEGER) END), 0)

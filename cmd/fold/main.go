@@ -1,24 +1,4 @@
-// Command fold is the whole application: the web server and the few commands
-// an operator runs on the server.
-//
-//	fold serve              run the site (the container's default)
-//	fold backup             take a backup now
-//	fold backups            list backups
-//	fold restore NAME       restore a backup (ends every session)
-//	fold discard-restore-copies
-//	                        delete offline recovery copies after a legacy rollback
-//	fold setup-code         print the setup code while setup is unfinished
-//	fold clear-bounce EMAIL let the site email an address again after a
-//	                        bounce or a spam complaint (R69)
-//	fold change-email OLD NEW
-//	                        start a change of email for someone whose old
-//	                        inbox is gone, admins included (R86)
-//	fold reset-second-factor EMAIL
-//	                        reset an admin's authenticator app when no other
-//	                        admin can (R84)
-//	fold make-admin EMAIL   make an active member an admin when none is left
-//	fold verify             check the audit log's chain
-//	fold healthcheck        exit 0 if the site answers (for Docker)
+// Command fold runs the site and its operator commands.
 package main
 
 import (
@@ -33,13 +13,13 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	_ "time/tzdata" // every IANA zone, whatever the image carries
 
 	"fold/internal/audit"
 	"fold/internal/backup"
 	"fold/internal/clock"
 	"fold/internal/db"
 	"fold/internal/mail"
+	"fold/internal/people"
 	"fold/internal/server"
 )
 
@@ -67,11 +47,11 @@ func run(cmd string, args []string) error {
 		return server.Serve(ctx, env, log)
 	case "healthcheck":
 		addr := os.Getenv("LISTEN")
-		if addr == "" || addr[0] == ':' {
+		if addr == "" {
+			addr = ":8080"
+		}
+		if strings.HasPrefix(addr, ":") {
 			addr = "127.0.0.1" + addr
-			if addr == "127.0.0.1" {
-				addr = "127.0.0.1:8080"
-			}
 		}
 		c := &http.Client{Timeout: 3 * time.Second}
 		resp, err := c.Get("http://" + addr + "/healthz")
@@ -189,28 +169,31 @@ func restore(args []string) error {
 	return nil
 }
 
-// clearBounce asks the running server to clear the stops on one address
-// (R69). It never prints the address: the terminal's output may be kept.
+// Operator output may be kept. Never include a supplied address in it.
+func addressArg(args []string) string {
+	if len(args) != 1 {
+		return ""
+	}
+	return people.NormalizeEmail(args[0])
+}
+
 func clearBounce(args []string) error {
-	if len(args) != 1 || !mail.ValidAddress(strings.ToLower(strings.TrimSpace(args[0]))) {
+	addr := addressArg(args)
+	if !mail.ValidAddress(addr) {
 		return errors.New("name the email address, for example: fold clear-bounce pat@example.org")
 	}
 	var c server.Cleared
-	if err := callServerWith("POST", "/clear-bounce", server.ClearBounce{Email: strings.ToLower(strings.TrimSpace(args[0]))}, &c); err != nil {
+	if err := callServerWith("POST", "/clear-bounce", server.EmailAddress{Email: addr}, &c); err != nil {
 		return err
 	}
 	fmt.Print(clearedMessage(c.Cleared))
 	return nil
 }
 
-// changeEmail asks the running server to start a change of email (R86):
-// a link goes to the new address, and the person opens it there. Like
-// clearBounce it never prints an address, and it says the same whether or
-// not an account has the old one.
 func changeEmail(args []string) error {
 	var from, to string
 	if len(args) == 2 {
-		from, to = strings.ToLower(strings.TrimSpace(args[0])), strings.ToLower(strings.TrimSpace(args[1]))
+		from, to = people.NormalizeEmail(args[0]), people.NormalizeEmail(args[1])
 	}
 	if !mail.ValidAddress(from) || !mail.ValidAddress(to) || from == to {
 		return errors.New("name the address they have and the new one, for example: fold change-email pat@old.example pat@new.example")
@@ -222,36 +205,24 @@ func changeEmail(args []string) error {
 	return nil
 }
 
-// resetSecondFactor asks the running server to reset an admin's
-// authenticator app (R84). Like changeEmail it never prints the address, and it says
-// the same whether or not anyone has one under it.
 func resetSecondFactor(args []string) error {
-	var addr string
-	if len(args) == 1 {
-		addr = strings.ToLower(strings.TrimSpace(args[0]))
-	}
+	addr := addressArg(args)
 	if !mail.ValidAddress(addr) {
 		return errors.New("name the administrator's email address, for example: fold reset-second-factor pat@example.org")
 	}
-	if err := callServerWith("POST", "/reset-second-factor", server.ClearBounce{Email: addr}, &struct{}{}); err != nil {
+	if err := callServerWith("POST", "/reset-second-factor", server.EmailAddress{Email: addr}, &struct{}{}); err != nil {
 		return err
 	}
 	fmt.Print(resetSecondFactorMessage)
 	return nil
 }
 
-// makeAdmin asks the running server to make an active member an admin,
-// for a church left with none. Like resetSecondFactor it never prints the
-// address, and says the same whether or not anyone active has it.
 func makeAdmin(args []string) error {
-	var addr string
-	if len(args) == 1 {
-		addr = strings.ToLower(strings.TrimSpace(args[0]))
-	}
+	addr := addressArg(args)
 	if !mail.ValidAddress(addr) {
 		return errors.New("name the member's email address, for example: fold make-admin pat@example.org")
 	}
-	if err := callServerWith("POST", "/make-admin", server.ClearBounce{Email: addr}, &struct{}{}); err != nil {
+	if err := callServerWith("POST", "/make-admin", server.EmailAddress{Email: addr}, &struct{}{}); err != nil {
 		return err
 	}
 	fmt.Print(makeAdminMessage)
@@ -282,7 +253,6 @@ func backupLine(m backup.Meta) string {
 	return strings.TrimSpace(fmt.Sprintf("%s  taken %s  audit row %d  %s", m.Name, m.TakenAt.UTC().Format("Mon 2 Jan 2006 15:04 UTC"), m.Checkpoint.Seq, m.Note))
 }
 
-// restoredMessage is what a restore says it did, and what it lost (R65).
 func restoredMessage(m backup.Meta) string {
 	return fmt.Sprintf("Restored backup %s. Everyone was signed out and every emailed link stopped working, but the unsubscribe links in email already sent, which can only turn email off.\n"+
 		"Email choices made since this backup are lost; people may need to turn them off again.\n"+
@@ -290,7 +260,6 @@ func restoredMessage(m backup.Meta) string {
 		"Audit checkpoint of the backup: %s\n", m.Name, m.Checkpoint)
 }
 
-// verify checks the chain of the live database, read-only.
 func verify() error {
 	r, err := db.OpenReader(server.DBPath(dataDir()))
 	if err != nil {

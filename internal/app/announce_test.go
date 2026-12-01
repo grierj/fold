@@ -175,6 +175,12 @@ func TestAScheduledSendChecksAgain(t *testing.T) {
 		t.Fatal("a member reads one not sent yet")
 	}
 	edit := "/announcements/" + uid + "/edit"
+	if r := mel.get(edit); r.status != http.StatusOK || !strings.Contains(r.body, `value="Tomorrow"`) || !strings.Contains(r.body, `name="version" value="1"`) {
+		t.Fatalf("the author's edit form: %d %s", r.status, between(r.body, "<main", "</main>"))
+	}
+	if r := ann.get(edit); r.status != http.StatusNotFound {
+		t.Fatalf("another member's edit form: %d", r.status)
+	}
 	f.Set("subject", "Tomorrow, changed")
 	f.Set("version", "1")
 	if r := mel.post(edit, edit, f); r.header.Get("Location") != "/announcements/"+uid+"?done=schedule" {

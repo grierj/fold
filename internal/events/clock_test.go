@@ -5,11 +5,13 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"fold/internal/clock"
 )
 
 func zone(t *testing.T, name string) *time.Location {
 	t.Helper()
-	loc, err := LoadZone(name)
+	loc, err := clock.LoadZone(name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,12 +265,7 @@ func TestCheckStart(t *testing.T) {
 	}
 }
 
-func TestLoadZone(t *testing.T) {
-	for _, bad := range []string{"", "Local", "Nowhere/Town", "America/Boise\n"} {
-		if _, err := LoadZone(bad); err == nil {
-			t.Errorf("%q was accepted", bad)
-		}
-	}
+func TestZoneCity(t *testing.T) {
 	if ZoneCity("America/Argentina/Buenos_Aires") != "Buenos Aires" || ZoneCity("UTC") != "UTC" {
 		t.Error("zone names")
 	}

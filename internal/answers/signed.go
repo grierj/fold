@@ -53,7 +53,7 @@ func (s Signed) Teen() bool { return s.person.Teen }
 func (s Signed) Guest() bool { return s.guest }
 
 // Member: the person is an active member of the event's group.
-func (s Signed) Member() bool { return s.rel.Member }
+func (s Signed) Member() bool { return s.rel.Member() }
 
 // SignedUp lists the active accounts signed up (Going, Maybe or waiting) to
 // an event's dates that match where (over dates d), soonest date first.
@@ -81,8 +81,7 @@ func signed(ctx context.Context, q db.Querier, e Event, states []string, where, 
 			return nil, err
 		}
 		s.person.ID = s.PersonID
-		active := state == "active" && e.Group.Status != policy.GroupDeleted
-		s.rel = policy.Rel{Member: active, Leader: active && role == "leader", Removed: state == "removed"}
+		s.rel = policy.MembershipRel(state, role, e.Group.Status != policy.GroupDeleted)
 		out = append(out, s)
 	}
 	return out, rows.Err()

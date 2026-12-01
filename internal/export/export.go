@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"fold/internal/brand"
+	"fold/internal/clock"
 	"fold/internal/db"
-	"fold/internal/events"
 	"fold/internal/groups"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -104,7 +104,7 @@ func newBuild(ctx context.Context, q db.Querier, viewer people.Person, only int6
 	if err != nil {
 		return nil, err
 	}
-	loc, err := events.LoadZone(s[settings.ChurchZone])
+	loc, err := clock.LoadZone(s[settings.ChurchZone])
 	if err != nil {
 		loc = time.UTC
 	}
@@ -128,7 +128,7 @@ func Mine(ctx context.Context, q db.Querier, p people.Person, now time.Time) (Zi
 	if err != nil {
 		return Zip{}, err
 	}
-	if loc, err := events.LoadZone(p.Zone); err == nil {
+	if loc, err := clock.LoadZone(p.Zone); err == nil {
 		b.loc = loc
 	}
 	return b.zip(now, b.sheet("people"), b.memberships(), b.sheet("answers"), b.sheet("attendance"), b.sheet("notices"), b.sheet("email"))
@@ -237,8 +237,7 @@ func (b *build) memberships() *sheet {
 		FROM memberships x JOIN groups g ON g.id = x.group_id JOIN people p ON p.id = x.person_id
 		LEFT JOIN memberships m ON m.group_id = x.group_id AND m.person_id = ?1
 		WHERE g.status <> 'deleted' AND (?3 = 0 OR x.person_id = ?3) ORDER BY g.name, g.id, p.name`, 10, func(v []string) {
-		active := v[8] == "active" // the viewer reads it signed in, so is active
-		rel := policy.Rel{Member: active, Leader: active && v[9] == "leader", Removed: v[8] == "removed"}
+		rel := policy.MembershipRel(v[8], v[9], true)
 		if !policy.CanSeeGroup(b.viewer, policy.Group{Status: v[6], Visibility: v[7]}, rel) {
 			v[0] = "A group you can no longer see"
 		}

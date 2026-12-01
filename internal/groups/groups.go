@@ -23,13 +23,12 @@ func RelOf(ctx context.Context, q db.Querier, groupID, personID int64) (policy.R
 		JOIN people p ON p.id = m.person_id JOIN groups g ON g.id = m.group_id
 		WHERE m.group_id = ? AND m.person_id = ?`, groupID, personID).Scan(&role, &state, &personStatus, &groupStatus)
 	if errors.Is(err, sql.ErrNoRows) {
-		return policy.Rel{}, nil
+		return policy.NoMembership, nil
 	}
 	if err != nil {
-		return policy.Rel{}, err
+		return policy.NoMembership, err
 	}
-	active := state == "active" && personStatus == "active" && groupStatus != policy.GroupDeleted
-	return policy.Rel{Member: active, Leader: active && role == "leader", Removed: state == "removed"}, nil
+	return policy.MembershipRel(state, role, personStatus == "active" && groupStatus != policy.GroupDeleted), nil
 }
 
 // Group is one group's row.
@@ -88,9 +87,9 @@ func LeaderCount(ctx context.Context, q db.Querier, groupID int64) (int, error) 
 // Listed is a group as a list shows it.
 type Listed struct {
 	Group
-	Members int
-	Mine    bool      // the viewer is a member
-	Leads   bool      // the viewer leads it
+	Members  int
+	Mine     bool      // the viewer is a member
+	Leads    bool      // the viewer leads it
 	NextAt   time.Time // its next date the viewer may see; zero for none
 	NextZone string    // that date's event's zone
 }

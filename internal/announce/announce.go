@@ -149,7 +149,7 @@ func Facts(ctx context.Context, q db.Querier, a Audience, personID int64, at tim
 			if d, err = events.DateByID(ctx, q, a.DateID); err == nil && d.EventID != e.ID {
 				err = ErrNotFound
 			}
-			f.DateCancelled, f.DateEnded = d.Cancelled, !d.EndsAt.After(at)
+			f.DateCancelled, f.DateEnded = d.Cancelled(), !d.EndsAt.After(at)
 		}
 	}
 	if err != nil || g.ID == 0 {
@@ -318,7 +318,7 @@ func Readable(ctx context.Context, q db.Querier, m Message, p *people.Person, no
 		if err != nil {
 			return false, err
 		}
-		r.Member, r.Sees = rel.Member, policy.CanSeeGroup(who, g.Policy(), rel)
+		r.Member, r.Sees = rel.Member(), policy.CanSeeGroup(who, g.Policy(), rel)
 	case policy.AudienceEvent, policy.AudienceDate:
 		f, err := Facts(ctx, q, m.Audience, p.ID, now)
 		if err != nil {

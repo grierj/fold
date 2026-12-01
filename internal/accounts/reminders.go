@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"fold/internal/clock"
 	"fold/internal/events"
 	"fold/internal/mail"
 	"fold/internal/notices"
@@ -78,7 +79,7 @@ func (m *Mailer) SendReminder(ctx context.Context, j write.Job) error {
 func reminderEmail(site string, s settings.Settings, r remind.Mail, manage string, now time.Time) mail.Email {
 	church := s[settings.ChurchName]
 	loc := zoneOr(r.Event.Zone, time.UTC)
-	if l, err := events.LoadZone(r.Zone); err == nil {
+	if l, err := clock.LoadZone(r.Zone); err == nil {
 		loc = l
 	} else if !r.Guest {
 		loc = zoneOr(s[settings.ChurchZone], loc)
@@ -148,7 +149,7 @@ func (b *body) link(text, label, url string) {
 }
 
 func zoneOr(name string, or *time.Location) *time.Location {
-	if loc, err := events.LoadZone(name); err == nil {
+	if loc, err := clock.LoadZone(name); err == nil {
 		return loc
 	}
 	return or

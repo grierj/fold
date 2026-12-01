@@ -11,8 +11,6 @@ import (
 	"fold/internal/write"
 )
 
-// The account request form, the bell, and the admin's list of requests.
-
 func (a *App) requestForm(name, email, age string, errs map[string]string) any {
 	nameF := Field{ID: "name", Name: "name", Label: "Your name", Hint: "As people at church know you.", Value: name,
 		Autocomplete: "name", MaxLength: maxName, Required: true, Error: errs["name"]}
@@ -36,13 +34,12 @@ func (a *App) requestForm(name, email, age string, errs map[string]string) any {
 }
 
 func (a *App) getRequest(w http.ResponseWriter, r *http.Request) {
-	if done, ok := a.setupState(w, r); !ok {
-		return
-	} else if !done {
+	switch a.readSetup(w, r, nil) {
+	case setupLocked, setupUnlocked:
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
-		return
+	case setupComplete:
+		a.renderPlain(w, r, http.StatusOK, "request", a.requestForm("", "", "", nil))
 	}
-	a.renderPlain(w, r, http.StatusOK, "request", a.requestForm("", "", "", nil))
 }
 
 // postRequest answers the same for every address (docs/HAZARDS.md section

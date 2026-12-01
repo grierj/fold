@@ -4,7 +4,6 @@
 
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
 
-{{/* hidden: a value a form carries back unchanged. */}}
 {{define "hidden"}}<input type="hidden" name="{{.Name}}" value="{{.Value}}">{{end}}
 
 {{/* button: kind is primary, secondary, danger, danger-outline or ghost. */}}
@@ -20,7 +19,6 @@
 {{- with .Pressed}} aria-pressed="{{.}}"{{end}}
 {{- with .AriaLabel}} aria-label="{{.}}"{{end}}>{{.Label}}</button>{{end}}
 
-{{/* linkbutton: a link drawn as a button, for navigation. */}}
 {{define "linkbutton"}}<a class="btn-{{.Kind}}{{if .Wide}} w-full{{end}} no-underline" href="{{.Href}}"{{with .Name}} aria-label="{{.}}"{{end}}>{{.Label}}</a>{{end}}
 
 {{/* field: label, then hint, then the control, then the error (DEC-65). */}}
@@ -41,7 +39,6 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{/* file: a file sent with its form, laid out like field. */}}
 {{define "file"}}<div>
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
@@ -53,7 +50,6 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{/* textarea: like field, for a few lines of text. */}}
 {{define "textarea"}}<div>
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
@@ -82,7 +78,6 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{/* choice: one checkbox or radio row; the whole row is the label. */}}
 {{define "choice"}}<div>
   <label class="choice-row" for="{{.ID}}">
     <input class="choice-control" id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"
@@ -92,20 +87,16 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{/* chip: a toggle shown as a pill, or with Row as a whole row of a list. */}}
 {{define "chip"}}<button class="chip{{if .Row}} chip-row{{end}}" type="{{or .Type "button"}}"{{with .ID}} id="{{.}}"{{end}} aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}{{range .Tags}} <span class="tag">{{.}}</span>{{end}}</button>{{end}}
 
-{{/* segment: a joined set of choices; the chosen one is pressed. */}}
 {{define "segment"}}<div class="segment-bar" role="group" aria-label="{{.Label}}">
 {{- range .Options}}<button class="segment" type="submit" name="{{$.Name}}" value="{{.Value}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{if .Disabled}} disabled{{end}}>{{.Label}}</button>{{end -}}
 </div>{{end}}
 
-{{/* pick: a joined set of links, the current one marked; each is a page. */}}
 {{define "pick"}}<nav class="pick-bar" aria-label="{{.Label}}">
 {{- range .Options}}<a class="pick" href="{{.Href}}"{{if .Current}} aria-current="true"{{end}}>{{.Label}}</a>{{end -}}
 </nav>{{end}}
 
-{{/* menu: a "More" button opening a popover list of links or form buttons. */}}
 {{define "menu"}}<div class="relative inline-block">
   <button class="btn-secondary" type="button" popovertarget="{{.ID}}" aria-haspopup="true">{{.Label}}</button>
   <div class="menu-panel" id="{{.ID}}" popover>
@@ -144,10 +135,8 @@
   {{with .Links}}<ul class="mt-2 list-disc pl-5">{{range .}}<li><a class="text-link" href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
 </div>{{end}}
 
-{{/* status: the line that stays after an action and says what happened. */}}
 {{define "status"}}<p class="status-line" role="status" aria-live="polite">{{with .}}<span aria-hidden="true">✓</span><span>{{.}}</span>{{end}}</p>{{end}}
 
-{{/* noticeitem: one notice in the list; opening it marks it read. */}}
 {{define "noticeitem"}}<form method="post" action="/notices/{{.ID}}/open">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <button class="notice-item" type="submit">
@@ -157,7 +146,6 @@
   </button>
 </form>{{end}}
 
-{{/* errorsummary: the list at the top of a failed form, each a link to its field. */}}
 {{define "errorsummary"}}{{if .}}<div class="notice notice-danger" role="alert" id="error-summary" tabindex="-1">
   <p class="font-semibold">Check these, then try again:</p>
   <ul class="mt-2 list-disc pl-5">{{range .}}<li><a class="text-link" href="#{{.ID}}">{{.Message}}</a></li>{{end}}</ul>

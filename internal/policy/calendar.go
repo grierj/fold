@@ -2,17 +2,6 @@ package policy
 
 import "time"
 
-// The calendar's scope. Carried from Fold (internal/policy/calendar.go,
-// DecideCalendar at the pinned commit in docs/CARRYOVER.md) with its rules
-// (DEC-67, DEC-71, DEC-72, DEC-73, DEC-77). Changes from Fold:
-//   - Dates kept after leaving (DEC-157) are left behind, as are household
-//     and one-person dates, which arrive in later slices.
-//   - A guest is their own kind of viewer: their answers are theirs, but no
-//     church-wide date invites them (DEC-72 invites members).
-//   - The window keeps a date until it ends, not until it starts, so one
-//     that is underway stays on today.
-//   - A cancelled answer, the system taking one back, counts as no answer.
-
 // Window is how far ahead an unanswered church-wide or public date shows
 // (DEC-77).
 const Window = 30 * 24 * time.Hour

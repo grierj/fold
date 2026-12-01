@@ -21,7 +21,7 @@ import (
 // guestOpen reports whether a date takes guests now: the viewer is signed
 // out and a signed-out visitor may answer it.
 func (a *App) guestOpen(f eventFacts) bool {
-	return f.someone() == nil && policy.GuestCanAnswer(f.ev(), f.date.Visibility, f.group.Policy(), f.date.Cancelled, !f.date.EndsAt.After(a.clock.Now()))
+	return f.someone() == nil && policy.GuestCanAnswer(f.ev(), f.date.Visibility, f.group.Policy(), f.date.Cancelled(), !f.date.EndsAt.After(a.clock.Now()))
 }
 
 type guestForm struct {
@@ -122,13 +122,11 @@ func (a *App) postGuest(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "guest_sent", "", f.page)
 }
 
-// useGuestLink opens a confirm link: the button's POST, or opening it in the
-// browser that asked (R26).
 func (a *App) useGuestLink(w http.ResponseWriter, r *http.Request, token string) {
 	c := &accounts.UseGuestLink{Token: token}
 	err := a.exec.Run(r.Context(), write.Anonymous(), c)
 	if errors.Is(err, write.ErrNotAllowed) {
-		a.showLink(w, r, false)
+		a.showLink(w, r)
 		return
 	}
 	if err != nil {
@@ -138,7 +136,7 @@ func (a *App) useGuestLink(w http.ResponseWriter, r *http.Request, token string)
 	a.setCookie(w, "device", "", -1)
 	switch c.Outcome {
 	case "":
-		a.showLink(w, r, false)
+		a.showLink(w, r)
 		return
 	case policy.ConfirmNew, policy.ConfirmAsThem:
 		a.setCookie(w, "session", c.SessionToken, accounts.SessionLife)
@@ -155,7 +153,7 @@ func (a *App) useGuestLink(w http.ResponseWriter, r *http.Request, token string)
 		return
 	}
 	// Only the owner of the address reads this: only they opened the email.
-	lp := linkPage{Message: true, Title: "Your RSVP could not be saved", Text: "Please get in touch with the church to RSVP to this date.",
+	lp := linkPage{State: linkOutcome, Title: "Your RSVP could not be saved", Text: "Please get in touch with the church to RSVP to this date.",
 		Next: &LinkButton{Kind: "primary", Label: "See what's coming up", Href: "/groups"}}
 	if c.Outcome == policy.ConfirmDateGone {
 		lp.Title, lp.Text = "This date isn't taking RSVPs now", "It changed after you asked, so your RSVP could not be saved. Nothing about you was kept."
@@ -206,7 +204,7 @@ func (a *App) showManage(w http.ResponseWriter, r *http.Request, status string) 
 		Answer, Status      string
 		Cancelled           bool
 		Action              string
-	}{true, e, longDay(start), clockSpan(start, end), "Times are in " + events.ZoneCity(loc.String()) + " time.", answer, status, d.Cancelled, "/g/" + token}
+	}{true, e, longDay(start), clockSpan(start, end), "Times are in " + events.ZoneCity(loc.String()) + " time.", answer, status, d.Cancelled(), "/g/" + token}
 	a.render(w, r, http.StatusOK, "manage", "", f.page)
 }
 
@@ -255,7 +253,7 @@ func (a *App) postManage(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	f.Data = linkPage{Message: true, Title: "Your RSVP is cancelled", Text: "Thanks for letting us know. This link won't work any more; you can RSVP again from the date's page if your plans change.",
+	f.Data = linkPage{State: linkOutcome, Title: "Your RSVP is cancelled", Text: "Thanks for letting us know. This link won't work any more; you can RSVP again from the date's page if your plans change.",
 		Next: &LinkButton{Kind: "primary", Label: "Back to the date", Href: "/dates/" + c.DateUID}}
 	a.render(w, r, http.StatusOK, "link", "", f.page)
 }

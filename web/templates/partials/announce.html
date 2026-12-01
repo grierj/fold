@@ -2,7 +2,6 @@
      (mail.Paragraphs); links open with noopener, nothing is marked safe. */}}
 {{define "plaintext"}}<div class="plain-text">{{range .}}<p>{{range .}}{{if .Break}}<br>{{end}}{{if .URL}}<a href="{{.URL}}" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}</div>{{end}}
 
-{{/* news: a page's announcements (R55, R63), and the way to write one. */}}
 {{define "news"}}{{if or .Items .Write}}<section class="section mt-8" aria-labelledby="news-h">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <h2 id="news-h" class="text-xl font-bold">Announcements</h2>

@@ -12,10 +12,10 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
+	"fold/internal/clock"
 	"fold/internal/db"
 	"fold/internal/keys"
 	"fold/internal/mail"
@@ -167,8 +167,7 @@ func (c SaveChurch) Apply(tx *write.Tx) error {
 	if p := tx.Actor.Person; p == nil || !policy.IsAdmin(p.Policy()) {
 		return write.ErrNotAllowed
 	}
-	// events.LoadZone's rule; events reads settings, so it cannot be called.
-	if _, err := time.LoadLocation(c.Zone); err != nil || c.Zone == "" || c.Zone == "Local" || len(c.Zone) > 64 {
+	if _, err := clock.LoadZone(c.Zone); err != nil {
 		return write.ErrNotAllowed
 	}
 	if !ValidChurchName(c.Name) || (c.Office != "" && !ValidOffice(c.Office)) {

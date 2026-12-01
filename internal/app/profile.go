@@ -346,7 +346,7 @@ func (a *App) postProfileEmailCancel(w http.ResponseWriter, r *http.Request) {
 // session cookie: the browser may be anyone's, and a session the command
 // ended is refused on the next request anyway.
 func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpose string) {
-	lp := linkPage{Message: true, Next: &LinkButton{Kind: "primary", Label: "Go to your profile", Href: "/profile"}}
+	lp := linkPage{State: linkOutcome, Next: &LinkButton{Kind: "primary", Label: "Go to your profile", Href: "/profile"}}
 	var err error
 	switch purpose {
 	case policy.LinkEmailCurrent:
@@ -398,7 +398,7 @@ func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpos
 		}
 	}
 	if errors.Is(err, write.ErrNotAllowed) {
-		a.showLink(w, r, false) // used, cancelled or expired since the page was drawn
+		a.showLink(w, r)
 		return
 	}
 	if err != nil {

@@ -57,42 +57,52 @@ func (a *App) unlockValue() string {
 	return base64.RawURLEncoding.EncodeToString(a.keys.MAC(keys.Setup, []byte("unlocked:"+keys.NormalizeCode(code))))
 }
 
-func (a *App) setupUnlocked(r *http.Request) bool {
+func (a *App) validSetupCookie(r *http.Request) bool {
 	want := a.unlockValue()
 	return want != "" && constantEqual(a.cookie(r, "setup"), want)
 }
 
-// setupDoneOr404 answers setup pages after setup is finished.
-func (a *App) setupState(w http.ResponseWriter, r *http.Request) (done bool, ok bool) {
+type setupAccess uint8
+
+const (
+	setupUnavailable setupAccess = iota
+	setupComplete
+	setupLocked
+	setupUnlocked
+)
+
+func (a *App) readSetup(w http.ResponseWriter, r *http.Request, readUnlocked func(*sql.Tx) error) setupAccess {
+	var access setupAccess
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
-		var err error
-		done, err = accounts.IsSetupDone(r.Context(), q)
-		return err
+		done, err := accounts.IsSetupDone(r.Context(), q)
+		if err != nil {
+			return err
+		}
+		switch {
+		case done:
+			access = setupComplete
+		case !a.validSetupCookie(r):
+			access = setupLocked
+		default:
+			access = setupUnlocked
+			if readUnlocked != nil {
+				return readUnlocked(q)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		a.serverError(w, r, err)
-		return false, false
+		return setupUnavailable
 	}
-	return done, true
+	return access
 }
 
 func (a *App) getSetup(w http.ResponseWriter, r *http.Request) {
-	done, ok := a.setupState(w, r)
-	if !ok {
-		return
-	}
-	if done {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-	if !a.setupUnlocked(r) {
-		a.renderSetupCode(w, r, http.StatusOK, "")
-		return
-	}
 	var in accounts.SetupInput
 	var hasToken, hasPassword bool
 	var st accounts.SetupStatus
-	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
+	access := a.readSetup(w, r, func(q *sql.Tx) error {
 		var err error
 		if in, hasToken, hasPassword, err = accounts.SetupAnswers(r.Context(), q); err != nil {
 			return err
@@ -100,16 +110,19 @@ func (a *App) getSetup(w http.ResponseWriter, r *http.Request) {
 		st, err = accounts.LoadSetupStatus(r.Context(), q)
 		return err
 	})
-	if err != nil {
-		a.serverError(w, r, err)
-		return
+	switch access {
+	case setupComplete:
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case setupLocked:
+		a.renderSetupCode(w, r, http.StatusOK, "")
+	case setupUnlocked:
+		if st.State != "" && r.URL.Query().Get("edit") == "" {
+			http.Redirect(w, r, "/setup/sent", http.StatusSeeOther)
+			return
+		}
+		// Saved answers already included the adult confirmation.
+		a.renderSetupForm(w, r, http.StatusOK, a.setupForm(in, nil, hasToken, hasPassword, in.Email != ""))
 	}
-	if st.State != "" && r.URL.Query().Get("edit") == "" {
-		http.Redirect(w, r, "/setup/sent", http.StatusSeeOther)
-		return
-	}
-	// Saved answers were sent with the box ticked: setup refuses them without.
-	a.renderSetupForm(w, r, http.StatusOK, a.setupForm(in, nil, hasToken, hasPassword, in.Email != ""))
 }
 
 func (a *App) renderSetupCode(w http.ResponseWriter, r *http.Request, status int, problem string) {
@@ -122,31 +135,30 @@ func (a *App) renderSetupCode(w http.ResponseWriter, r *http.Request, status int
 }
 
 func (a *App) postSetupCode(w http.ResponseWriter, r *http.Request) {
-	done, ok := a.setupState(w, r)
-	if !ok {
+	switch a.readSetup(w, r, nil) {
+	case setupUnavailable:
 		return
-	}
-	if done {
+	case setupComplete:
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
+	const wrongCode = "That code does not match. For the current one, run docker compose exec app /fold setup-code on the server; it changes each time the server starts."
 	client := httpx.ClientKey(a.cfg.Proxies.ClientIP(r))
 	if !a.limits.setupCode.Allow(client) {
 		a.log.Warn("setup: too many code attempts", "client", client)
-		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. For the current one, run docker compose exec app /fold setup-code on the server; it changes each time the server starts.")
+		a.renderSetupCode(w, r, http.StatusOK, wrongCode)
 		return
 	}
 	code := a.currentCode()
 	got := r.PostFormValue("code")
 	if code == "" || len(got) > 40 || !constantEqual(keys.NormalizeCode(got), keys.NormalizeCode(code)) {
-		a.renderSetupCode(w, r, http.StatusOK, "That code does not match. For the current one, run docker compose exec app /fold setup-code on the server; it changes each time the server starts.")
+		a.renderSetupCode(w, r, http.StatusOK, wrongCode)
 		return
 	}
 	a.setCookie(w, "setup", a.unlockValue(), 24*time.Hour)
 	http.Redirect(w, r, "/setup", http.StatusSeeOther)
 }
 
-// setupFormData is the setup form's fields.
 type setupFormData struct {
 	ChurchName, Name, Email, From Field
 	Zone                          Select
@@ -205,9 +217,8 @@ func (a *App) setupForm(in accounts.SetupInput, errs map[string]string, hasToken
 		d.Providers = append(d.Providers, Choice{ID: "provider-outbox", Name: "provider", Type: "radio", Value: "outbox",
 			Label: "Development outbox", Hint: "Keeps mail on this computer at /dev/outbox.", Checked: provider == "outbox"})
 	}
-	set := func(f *Field) { f.Error = errs[f.Name] }
 	for _, f := range []*Field{&d.ChurchName, &d.Name, &d.Email, &d.From, &d.PostmarkToken, &d.Broadcast, &d.SMTPHost, &d.SMTPPort, &d.SMTPUsername, &d.SMTPPassword} {
-		set(f)
+		f.Error = errs[f.Name]
 	}
 	d.Adult.Error = errs["adult"]
 	if e := errs["provider"]; e != "" {
@@ -281,15 +292,19 @@ func trimLines(v string) string {
 }
 
 func (a *App) postSetup(w http.ResponseWriter, r *http.Request) {
-	done, ok := a.setupState(w, r)
-	if !ok {
+	var hasToken, hasPassword bool
+	access := a.readSetup(w, r, func(q *sql.Tx) error {
+		var err error
+		_, hasToken, hasPassword, err = accounts.SetupAnswers(r.Context(), q)
+		return err
+	})
+	switch access {
+	case setupUnavailable:
 		return
-	}
-	if done {
+	case setupComplete:
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
-	}
-	if !a.setupUnlocked(r) {
+	case setupLocked:
 		a.renderSetupCode(w, r, http.StatusOK, "Enter the setup code again. It changes each time the server starts.")
 		return
 	}
@@ -324,16 +339,6 @@ func (a *App) postSetup(w http.ResponseWriter, r *http.Request) {
 	m.From = people.NormalizeEmail(field("from", maxEmail, "Enter the address your church's email comes from."))
 	if m.From != "" && errs["from"] == "" && !mail.ValidAddress(m.From) {
 		errs["from"] = "Enter an email address like office@yourchurch.org."
-	}
-	var hasToken, hasPassword bool
-	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
-		var err error
-		_, hasToken, hasPassword, err = accounts.SetupAnswers(r.Context(), q)
-		return err
-	})
-	if err != nil {
-		a.serverError(w, r, err)
-		return
 	}
 	switch m.Provider {
 	case "postmark":
@@ -386,7 +391,7 @@ func (a *App) startSetup(w http.ResponseWriter, r *http.Request, in accounts.Set
 			Next: "Back to setup", NextHref: "/setup/sent"}})
 		return
 	}
-	err := a.exec.Run(r.Context(), write.Anonymous(), accounts.StartSetup{CodeVerified: a.setupUnlocked(r), In: in})
+	err := a.exec.Run(r.Context(), write.Anonymous(), accounts.StartSetup{CodeVerified: a.validSetupCookie(r), In: in})
 	if errors.Is(err, write.ErrNotAllowed) {
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
@@ -400,22 +405,17 @@ func (a *App) startSetup(w http.ResponseWriter, r *http.Request, in accounts.Set
 }
 
 func (a *App) postSetupResend(w http.ResponseWriter, r *http.Request) {
-	done, ok := a.setupState(w, r)
-	if !ok {
-		return
-	}
-	if done || !a.setupUnlocked(r) {
-		http.Redirect(w, r, "/setup", http.StatusSeeOther)
-		return
-	}
 	var in accounts.SetupInput
-	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
+	access := a.readSetup(w, r, func(q *sql.Tx) error {
 		var err error
 		in, _, _, err = accounts.SetupAnswers(r.Context(), q)
 		return err
 	})
-	if err != nil {
-		a.serverError(w, r, err)
+	switch access {
+	case setupUnavailable:
+		return
+	case setupComplete, setupLocked:
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
 	if in.Email == "" {
@@ -426,27 +426,18 @@ func (a *App) postSetupResend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) setupSent(w http.ResponseWriter, r *http.Request, block string) {
-	done, ok := a.setupState(w, r)
-	if !ok {
-		return
-	}
-	if done {
-		http.Redirect(w, r, "/", http.StatusSeeOther)
-		return
-	}
-	if !a.setupUnlocked(r) {
-		http.Redirect(w, r, "/setup", http.StatusSeeOther)
-		return
-	}
 	var st accounts.SetupStatus
-	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
+	access := a.readSetup(w, r, func(q *sql.Tx) error {
 		var err error
 		st, err = accounts.LoadSetupStatus(r.Context(), q)
 		return err
 	})
-	if err != nil {
-		a.serverError(w, r, err)
-		return
+	switch access {
+	case setupComplete:
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	case setupLocked:
+		http.Redirect(w, r, "/setup", http.StatusSeeOther)
+	case setupUnlocked:
+		a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: st})
 	}
-	a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: st})
 }
