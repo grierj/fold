@@ -113,18 +113,19 @@ func notFound(err error) error {
 // Session is a signed-in visit: the person and the session row. Its
 // person is an admin (IsAdmin) only once the second factor's code is given
 // in this session, or in the remembered browser that signed it in
-// (R89). Admin is the account's role, even before the session is verified.
+// (R89).
 type Session struct {
 	ID           int64
 	Person       Person
-	Admin        bool
-	Live         bool // the person has a second factor set up
 	SecondFactor policy.SecondFactor
 	CodeAt       time.Time // when its code was last given in this session
 	SignedInAt   time.Time
 	RenewedAt    time.Time
 	ExpiresAt    time.Time
 }
+
+// HasAdminRole includes admins whose session still needs a code.
+func (s Session) HasAdminRole() bool { return s.SecondFactor != policy.SecondFactorNotAdmin }
 
 // BySession loads the person behind a live session. An ended or expired
 // session, or a person who is neither active nor a guest, is ErrNotFound.
@@ -142,9 +143,9 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 	var created, renewed, expires int64
 	var codeAt sql.NullInt64
 	var since int64
-	var remembered bool
-	err := row.Scan(&s.ID, &created, &renewed, &expires, &s.Live, &codeAt, &remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
-		&s.Person.Status, &s.Person.Teen, &s.Person.IsAdmin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
+	var admin, live, remembered bool
+	err := row.Scan(&s.ID, &created, &renewed, &expires, &live, &codeAt, &remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
+		&s.Person.Status, &s.Person.Teen, &admin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
 	if err != nil {
 		return Session{}, notFound(err)
 	}
@@ -153,8 +154,7 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 	if codeAt.Valid {
 		s.CodeAt = time.Unix(codeAt.Int64, 0)
 	}
-	s.Admin = s.Person.IsAdmin
-	s.SecondFactor = policy.SecondFactorFor(s.Admin, s.Live, !s.CodeAt.IsZero() || remembered)
+	s.SecondFactor = policy.SecondFactorFor(admin, live, !s.CodeAt.IsZero() || remembered)
 	s.Person.IsAdmin = s.SecondFactor == policy.SecondFactorVerified
 	return s, nil
 }

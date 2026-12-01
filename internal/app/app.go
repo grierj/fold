@@ -326,7 +326,7 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 				f.session = &sess
 				// The role, so an admin who has not given the code yet has
 				// the way to the admin pages, which asks for it.
-				f.Viewer = &viewerInfo{Name: sess.Person.Name, IsAdmin: sess.Admin, ZoneUnset: sess.Person.Zone == ""}
+				f.Viewer = &viewerInfo{Name: sess.Person.Name, IsAdmin: sess.HasAdminRole(), ZoneUnset: sess.Person.Zone == ""}
 			}
 			if f.Unread, err = notices.Unread(ctx, q, a.noticeReader(sess.Person)); err != nil {
 				return pageFacts{}, err

@@ -16,6 +16,7 @@ import (
 	"fold/internal/db"
 	"fold/internal/keys"
 	"fold/internal/people"
+	"fold/internal/policy"
 	"fold/internal/testenv"
 	"fold/internal/write"
 )
@@ -89,7 +90,7 @@ func TestUpgradeFromSchema1(t *testing.T) {
 	// The first admin of an existing install keeps the role, and sets up
 	// the second factor before the session acts as an admin (R73).
 	s, err := people.BySession(ctx, w, hash, c.Now())
-	if err != nil || s.Person.UID != "u1" || !s.Admin || s.Live || s.Person.IsAdmin {
+	if err != nil || s.Person.UID != "u1" || s.SecondFactor != policy.SecondFactorNeedsSetup || s.Person.IsAdmin {
 		t.Fatalf("session after upgrade: %+v %v", s, err)
 	}
 	var hidden int
