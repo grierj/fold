@@ -167,4 +167,23 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await gate(page, "admin person disabled");
   await page.getByRole("button", { name: "Turn their account on" }).click();
   await expect(page.getByText(/Turned on again/)).toBeVisible();
+
+  // Sam can review consent only after Pat verifies the relationship.
+  const teen = await (await browser.newContext()).newPage();
+  await watchCSP(teen);
+  await teen.goto(teenLink);
+  await teen.getByLabel("Your birth date").fill(`${new Date().getFullYear() - 15}-06-15`);
+  await teen.getByLabel("Your parent or guardian's email").fill("sam@example.org");
+  await teen.getByRole("button", { name: "Send my request" }).click();
+  await expect(teen.getByRole("heading", { name: "Thanks for asking" })).toBeVisible();
+  await page.goto("/teen-accounts");
+  await gate(page, "admin guardian review");
+  await page.getByRole("button", { name: "I verified this relationship" }).click();
+  await visitor.goto("/profile");
+  await visitor.getByRole("link", { name: "Guardian consent for teen accounts" }).click();
+  await expect(visitor.getByRole("button", { name: "Give guardian consent" })).toBeVisible();
+  await gate(visitor, "guardian consent");
+  await page.getByRole("button", { name: "Decline", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Decline" }).click();
+  await expect(page.getByText("Declined. Their application was deleted.")).toBeVisible();
 });

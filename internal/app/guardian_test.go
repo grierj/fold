@@ -85,6 +85,9 @@ func TestGuardianApprovalAndWithdrawal(t *testing.T) {
 	if s.Count(t, "SELECT count(*) FROM people WHERE uid=? AND status='pending'", uid) != 1 {
 		t.Fatal("withdrawal should block sign-in")
 	}
+	if strings.Contains(admin.get(page).body, page+"/"+uid+"/decline") || submit(admin, "decline", version()).status != http.StatusNotFound {
+		t.Fatal("the first-application decline could delete a previously active member")
+	}
 	if s.Count(t, "SELECT count(*) FROM audit_log WHERE action IN ('teen.verify','teen.grant','teen.withdraw')") != 3 {
 		t.Fatal("missing or duplicate audit rows")
 	}
