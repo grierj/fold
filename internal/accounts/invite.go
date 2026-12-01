@@ -69,12 +69,17 @@ func (c InviteByName) Apply(tx *write.Tx) error {
 		return groups.ErrUnchanged
 	}
 	var open int
-	if err := tx.QueryRow(`SELECT count(*) FROM invitations WHERE group_id = ? AND person_id = ? AND state = 'open' AND expires_at > ?`,
+	if err := tx.QueryRow(`SELECT count(*) FROM live_group_invitations WHERE group_id = ? AND person_id = ? AND expires_at > ?`,
 		g.ID, p.ID, tx.Now.Unix()).Scan(&open); err != nil {
 		return err
 	}
 	if open > 0 {
 		return ErrInvited
+	}
+	// Supersede invitations whose sender can no longer invite. Restoring
+	// the former leader later must not bring back the replaced invitation.
+	if _, err := tx.Exec(`UPDATE invitations SET state='cancelled',decided_at=? WHERE group_id=? AND person_id=? AND state='open'`, tx.Now.Unix(), g.ID, p.ID); err != nil {
+		return err
 	}
 	var agreement any
 	if p.Teen && policy.IsAdmin(actor) {

@@ -122,6 +122,7 @@
   <p class="mt-2 text-text-muted">{{.Text}}</p>
   <form class="mt-6 flex flex-wrap justify-end gap-3" method="post" action="{{.Action}}"{{with .Target}} hx-post="{{$.Action}}" hx-target="{{.}}" hx-swap="outerHTML"{{end}}>
     <input type="hidden" name="csrf" value="{{.CSRF}}">
+    {{range .Hidden}}{{template "hidden" .}}{{end}}
     <button class="btn-secondary" type="button" commandfor="{{.ID}}" command="close">{{.CancelLabel}}</button>
     <button class="btn-{{.ConfirmKind}}" type="submit">{{.ConfirmLabel}}</button>
   </form>

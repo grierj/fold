@@ -119,6 +119,15 @@ func (c DecideAccount) Apply(tx *write.Tx) error {
 		_, err := tx.Exec(`UPDATE people SET requested_at = NULL WHERE id = ?`, id)
 		return err
 	}
+	return deleteApplication(tx, id)
+}
+
+// deleteApplication handles only a first application. An existing guest or
+// member may have attendance and signups even while consent is pending.
+func deleteApplication(tx *write.Tx, id int64) error {
+	if err := tx.CancelJobs(JobRequestReceived, id); err != nil {
+		return err
+	}
 	// A waiting person cannot sign in, so has no session or link; the deletes
 	// say so rather than assume it. Their notices go with them (CASCADE). A
 	// bounce on their request's email goes too, with its address (R27).

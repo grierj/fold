@@ -133,3 +133,107 @@ func TestBirthdayRestoresPriorStanding(t *testing.T) {
 		}
 	}
 }
+
+func TestDeclineFirstTeenApplication(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	g := s.member("Guardian", "guardian@example.org")
+	teen := s.browser()
+	const email = "young@example.org"
+	uid := requestTeen(t, s, teen, email, "guardian@example.org")
+	p := "/teen-accounts/" + uid
+	version := func() url.Values {
+		return url.Values{"version": {strconv.Itoa(s.Count(t, "SELECT version FROM people WHERE uid=?", uid))}}
+	}
+	if !strings.Contains(admin.get("/teen-accounts").body, p+"/decline") {
+		t.Fatal("missing application decline")
+	}
+	stale := version()
+	admin.post("/teen-accounts", p+"/verify", stale)
+	admin.post("/teen-accounts", p+"/decline", stale)
+	if r := g.post("/teen-accounts", p+"/decline", version()); r.status != http.StatusNotFound {
+		t.Fatal("guardian declined whole application")
+	}
+	teen.post("/request", "/request", url.Values{"name": {"Teen Member"}, "email": {email}, "age": {"teen"}})
+	s.work()
+	outstanding := "/l/" + s.linkIn(email)
+	if r := admin.post("/teen-accounts", p+"/decline", version()); r.header.Get("Location") != "/teen-accounts?done=decline" {
+		t.Fatalf("decline: %d %s", r.status, r.header.Get("Location"))
+	}
+	s.work()
+	if s.Count(t, "SELECT count(*) FROM people WHERE email=?", email) != 0 || s.Count(t, "SELECT count(*) FROM teen_guardians") != 0 {
+		t.Fatal("declined teen data retained")
+	}
+	teen.post("/signin", outstanding, url.Values{"birth_date": {"2010-02-22"}, "guardian_email": {"guardian@example.org"}})
+	if s.Count(t, "SELECT count(*) FROM people WHERE email=?", email) != 0 {
+		t.Fatal("old verification link reopened a declined application")
+	}
+	if next := requestTeen(t, s, teen, email, "guardian@example.org"); next == uid {
+		t.Fatal("new application reused declined identity")
+	}
+}
+
+func TestTeenCanJoinFromAcceptedInvitationAfterBirthday(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	leader := s.member("Leader", "leader@example.org")
+	group := s.approvedGroup(admin, leader, "Youth")
+	teen := s.member("Skye Young", teenAddr)
+	if _, err := s.Writer.Exec("UPDATE people SET teen_birth_date='2008-11-26' WHERE email=?", teenAddr); err != nil {
+		t.Fatal(err)
+	}
+	roster := "/groups/" + group + "/members"
+	leader.post(roster, roster+"/ask", url.Values{"person": {personUID(s, teenAddr)}})
+	var uid string
+	if err := s.Writer.QueryRow("SELECT uid FROM invitations").Scan(&uid); err != nil {
+		t.Fatal(err)
+	}
+	page := "/invitations/" + uid
+	teen.post(page, page+"/accept", nil)
+	s.Clock.Advance(24 * time.Hour)
+	if err := s.Exec.Run(context.Background(), write.System(), accounts.Birthdays{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := teen.get(page); !strings.Contains(got.body, page+"/accept") || strings.Contains(admin.get("/admin/requests").body, "Skye Young accepted") {
+		t.Fatal("turning 18 left the invitation waiting on staff")
+	}
+	teen.post(page, page+"/accept", nil)
+	if !s.inGroup(teenAddr, "Youth") {
+		t.Fatal("adult could not finish invitation")
+	}
+}
+
+func TestNewLeaderCanReplaceInactiveInvitation(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	leader := s.member("Leader", "leader@example.org")
+	group := s.approvedGroup(admin, leader, "Youth")
+	teen := s.member("Skye Young", teenAddr)
+	markTeen(t, s, teenAddr)
+	roster := "/groups/" + group + "/members"
+	form := url.Values{"person": {personUID(s, teenAddr)}}
+	leader.post(roster, roster+"/ask", form)
+	var original string
+	if err := s.Writer.QueryRow("SELECT uid FROM invitations").Scan(&original); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Writer.Exec("UPDATE memberships SET role='member' WHERE person_id=(SELECT id FROM people WHERE email='leader@example.org')"); err != nil {
+		t.Fatal(err)
+	}
+	admin.post(roster, roster+"/ask", form)
+	if _, err := s.Writer.Exec("UPDATE memberships SET role='leader' WHERE person_id=(SELECT id FROM people WHERE email='leader@example.org')"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(teen.get("/invitations/"+original).body, "no longer open") {
+		t.Fatal("replaced invitation came back")
+	}
+	var replacement string
+	if err := s.Writer.QueryRow("SELECT uid FROM invitations WHERE state='open' AND uid<>?", original).Scan(&replacement); err != nil {
+		t.Fatal(err)
+	}
+	page := "/invitations/" + replacement
+	teen.post(page, page+"/accept", nil)
+	if !s.inGroup(teenAddr, "Youth") {
+		t.Fatal("replacement invitation did not work")
+	}
+}

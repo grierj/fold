@@ -18,6 +18,7 @@
       {{if .CanWithdraw}}<form class="mt-3" method="post" action="/teen-accounts/{{.UID}}/withdraw">{{template "csrf" $}}{{template "hidden" (hidden "version" .Version)}}
         {{if .Granted}}<p>Withdrawing consent signs the teen out and releases their places on upcoming dates.</p>{{end}}
         {{if .Granted}}{{template "button" (button "danger-outline" "Withdraw consent")}}{{else}}{{template "button" (button "danger-outline" "Decline this relationship")}}{{end}}</form>{{end}}
+      {{with .Decline}}{{template "dialog" .}}{{end}}
     </li>{{end}}
   </ul>
   {{else}}<p class="mt-4">You have no teen accounts to review.</p>{{end}}

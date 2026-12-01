@@ -128,10 +128,7 @@ func (a *App) getAdminRequests(w http.ResponseWriter, r *http.Request) {
 	}
 	var rows []row
 	for _, req := range list {
-		rows = append(rows, row{Request: req, Decline: Dialog{ID: "decline-" + req.UID, OpenLabel: "Decline", OpenKind: "danger-outline",
-			Title: "Decline " + req.Name + "'s request?", Text: "They won't be told why, and nothing about them is kept. They can ask again later.",
-			CancelLabel: "Keep it", ConfirmLabel: "Decline", ConfirmKind: "danger",
-			Action: "/admin/requests/" + req.UID + "/decline", CSRF: a.csrfToken(r)}})
+		rows = append(rows, row{Request: req, Decline: a.declineApplicationDialog(r, req.Name, req.UID, "/admin/requests/"+req.UID+"/decline")})
 	}
 	f.Data = struct {
 		Requests    []row
@@ -166,4 +163,8 @@ func (a *App) postDecideRequest(approve bool) http.HandlerFunc {
 		}
 		http.Redirect(w, r, "/admin/requests?done="+done, http.StatusSeeOther)
 	}
+}
+
+func (a *App) declineApplicationDialog(r *http.Request, name, uid, action string) Dialog {
+	return Dialog{ID: "decline-" + uid, OpenLabel: "Decline", OpenKind: "danger-outline", Title: "Decline " + name + "'s request?", Text: "This deletes their request. They can ask again later.", CancelLabel: "Keep it", ConfirmLabel: "Decline", ConfirmKind: "danger", Action: action, CSRF: a.csrfToken(r)}
 }

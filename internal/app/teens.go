@@ -25,11 +25,26 @@ func (a *App) getTeenAccounts(w http.ResponseWriter, r *http.Request) {
 		a.notFound(w, r)
 		return
 	}
+	type row struct {
+		accounts.TeenReview
+		Decline *Dialog
+	}
+	var rows []row
+	for _, v := range list {
+		item := row{TeenReview: v}
+		if v.CanDecline {
+			d := a.declineApplicationDialog(r, v.Name, v.UID, "/teen-accounts/"+v.UID+"/decline")
+			d.Hidden = []Hidden{{Name: "version", Value: strconv.FormatInt(v.Version, 10)}}
+			item.Decline = &d
+		}
+		rows = append(rows, item)
+	}
 	f.Data = struct {
-		List   []accounts.TeenReview
+		List   []row
 		Status string
-	}{list, map[string]string{
+	}{rows, map[string]string{
 		"verify":   "Relationship confirmed. The guardian can now review the request.",
+		"decline":  "Declined. Their application was deleted.",
 		"grant":    "Consent saved.",
 		"withdraw": "Consent withdrawn. The teen needs fresh approval to sign in.",
 		"changed":  "The request changed. Review the current details before deciding.",

@@ -9,6 +9,7 @@ import (
 
 	"fold/internal/answers"
 	"fold/internal/db"
+	"fold/internal/keys"
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -98,17 +99,19 @@ type TeenReview struct {
 	UID, Name, Guardian, GuardianEmail, Email, BirthDate string
 	Version                                              int64
 	policy.TeenConsent
-	CanVerify, CanGrant, CanWithdraw bool
+	CanVerify, CanGrant, CanWithdraw, CanDecline bool
 }
 
-const teenReviewsSQL = `SELECT t.uid,t.name,t.email,t.teen_birth_date,t.version,coalesce(g.name,''),coalesce(g.email,''),coalesce(g.id,0),r.approved_at IS NOT NULL,r.guardian_at IS NOT NULL,
+const teenReviewsSQL = `SELECT t.uid,t.name,t.email,t.teen_birth_date,t.version,coalesce(g.name,''),coalesce(g.email,''),coalesce(g.id,0),t.status='pending' AND t.disabled_from IS NULL,r.approved_at IS NOT NULL,r.guardian_at IS NOT NULL,
 	(SELECT count(*) FROM people WHERE is_admin AND status='active')=1
 	FROM people t LEFT JOIN teen_guardians r ON t.id=r.teen_id LEFT JOIN people g ON g.id=r.guardian_id AND g.status='active' AND g.teen_birth_date IS NULL
 	WHERE t.teen_birth_date IS NOT NULL`
 
 func scanTeen(row interface{ Scan(...any) error }, actor *policy.Person) (TeenReview, error) {
 	var v TeenReview
-	err := row.Scan(&v.UID, &v.Name, &v.Email, &v.BirthDate, &v.Version, &v.Guardian, &v.GuardianEmail, &v.GuardianID, &v.Verified, &v.Granted, &v.SoleAdmin)
+	var firstApplication bool
+	err := row.Scan(&v.UID, &v.Name, &v.Email, &v.BirthDate, &v.Version, &v.Guardian, &v.GuardianEmail, &v.GuardianID, &firstApplication, &v.Verified, &v.Granted, &v.SoleAdmin)
+	v.CanDecline = firstApplication && policy.CanDecideAccount(actor)
 	v.CanVerify, v.CanGrant, v.CanWithdraw = v.MayVerify(actor), v.MayGrant(actor), v.MayWithdraw(actor)
 	if !policy.IsAdmin(actor) {
 		v.Email, v.BirthDate, v.GuardianEmail = "", "", ""
@@ -165,6 +168,24 @@ func (c DecideTeen) Apply(tx *write.Tx) error {
 	}
 	now := tx.Now.Unix()
 	switch c.Decision {
+	case "decline":
+		if !v.CanDecline {
+			return write.ErrNotAllowed
+		}
+		tx.Subject(p.UID)
+		// A link created before this decision must not re-create the
+		// declined teen as a guest or redeem an old adult invitation.
+		mac := tx.MAC(keys.GuestAddress, []byte(p.Email))
+		if _, err := tx.Exec(cancelJobs(), p.ID, tx.Now.Unix(), p.Email, mac); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM links WHERE address_mac=?", mac); err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM invitations WHERE email=?", p.Email); err != nil {
+			return err
+		}
+		return deleteApplication(tx, p.ID)
 	case "verify":
 		if !v.CanVerify {
 			return write.ErrNotAllowed
@@ -305,6 +326,10 @@ func (Birthdays) Apply(tx *write.Tx) error {
 			requested_at=CASE WHEN ?1='guest' THEN ?2 ELSE requested_at END,
 			disabled_from=CASE WHEN status='disabled' THEN disabled_from END,
 			version=version+1,updated_at=?2 WHERE id=?3`, b.prior, tx.Now.Unix(), b.id); err != nil {
+			return err
+		}
+		// They can now answer the open invitation themselves as an adult.
+		if _, err := tx.Exec(`UPDATE invitations SET teen_agreement=NULL WHERE person_id=? AND state='open' AND teen_agreement='teen'`, b.id); err != nil {
 			return err
 		}
 		if b.prior != "" {
