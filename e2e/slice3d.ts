@@ -28,8 +28,13 @@ export async function slice3m4(page: Page) {
   await expect(page.getByLabel("Password")).toHaveCount(0);
   await gate(page, "admin settings webhook set");
 
-  await page.goto("/admin/people?q=sam%40example.org");
-  await page.getByRole("link", { name: "Sam Member" }).click();
+  await expect(page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: /People 1 bouncing/ })).toBeVisible();
+  await page.goto("/admin/people");
+  const alerts = page.getByRole("region", { name: "Needs attention" });
+  await expect(alerts).toBeVisible();
+  await expect(alerts.getByText(/^Email bouncing since /)).toBeVisible();
+  await gate(page, "admin people alert");
+  await alerts.getByRole("link", { name: "Sam Member" }).click();
   await expect(page.getByText(/^Email bouncing since /)).toBeVisible();
   await gate(page, "admin person bouncing");
   await page.getByRole("button", { name: "Clear the bounce" }).click();
@@ -39,6 +44,10 @@ export async function slice3m4(page: Page) {
   await expect(page.getByText("Cleared. The site emails them again.")).toBeVisible();
   await expect(page.getByText(/^Email bouncing since /)).toHaveCount(0);
   await gate(page, "admin person cleared");
+
+  await page.goto("/admin/people");
+  await expect(page.getByRole("region", { name: "Needs attention" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "People", exact: true })).toBeVisible();
 
   // Pat's own address is marked as spam: Pat's Email settings page says so
   // (R71), and Pat clears it from Pat's own person page.

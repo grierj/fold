@@ -82,7 +82,7 @@ type Stop struct {
 type Stops struct{ Bouncing, Complained, Unsubscribed, Blocked Stop }
 
 func StopsOf(ctx context.Context, q db.Querier, personID int64) (Stops, error) {
-	rows, err := q.QueryContext(ctx, `SELECT kind, min(since), min(stream = 'broadcast') FROM live_mail_stops WHERE person_id = ? GROUP BY kind`, personID)
+	rows, err := q.QueryContext(ctx, `SELECT kind, coalesce(min(CASE WHEN stream = 'transactional' THEN since END), min(since)), min(stream = 'broadcast') FROM live_mail_stops WHERE person_id = ? GROUP BY kind`, personID)
 	if err != nil {
 		return Stops{}, err
 	}

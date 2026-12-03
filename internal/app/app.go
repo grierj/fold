@@ -257,7 +257,7 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 						(SELECT count(*) FROM people WHERE status = 'pending') +
 						(SELECT count(*) FROM live_group_invitations WHERE teen_agreement = 'teen'),
 						(SELECT count(*) FROM groups WHERE status = 'pending'),
-						(SELECT count(DISTINCT person_id) FROM live_mail_stops WHERE kind = 'bounce' AND stream = 'transactional')`).
+						(SELECT count(DISTINCT s.person_id) `+peopleAlertFrom+`)`).
 						Scan(&ac.Requests, &ac.Groups, &ac.Bouncing); err != nil {
 						return pageFacts{}, err
 					}
