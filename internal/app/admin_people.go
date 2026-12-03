@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"fold/internal/accounts"
 	"fold/internal/db"
@@ -20,13 +21,21 @@ import (
 // Admin people pages: find a person, disable or enable their account, and
 // choose a successor for any group they alone lead (DEC-36).
 
+// peopleAlertFrom is the single predicate shared by the People nav badge and
+// the Needs attention section on /admin/people so the badge count always
+// matches the people shown. Pending accounts belong on Account requests or
+// Teen accounts, and disabled accounts receive no email.
+const peopleAlertFrom = `FROM live_mail_stops s JOIN people p ON p.id = s.person_id WHERE s.kind = 'bounce' AND p.status IN ('active', 'guest')`
+
 type personRow struct {
 	UID, Name, Email, Status string
-	Admin, Guest             bool
+	Admin, Guest, Bouncing   bool
 }
 
 func findPeople(ctx context.Context, q db.Querier, search string, limit int) ([]personRow, error) {
-	query := `SELECT uid, name, email, status, is_admin, 'guest' IN (status, coalesce(disabled_from, '')) FROM people WHERE status IN ('active', 'disabled', 'guest')`
+	query := `SELECT uid, name, email, status, is_admin, 'guest' IN (status, coalesce(disabled_from, '')),
+		EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = people.id AND s.kind = 'bounce')
+		FROM people WHERE status IN ('active', 'disabled', 'guest')`
 	var args []any
 	if search != "" {
 		query += ` AND (name LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\')`
@@ -43,8 +52,44 @@ func findPeople(ctx context.Context, q db.Querier, search string, limit int) ([]
 	var out []personRow
 	for rows.Next() {
 		var p personRow
-		if err := rows.Scan(&p.UID, &p.Name, &p.Email, &p.Status, &p.Admin, &p.Guest); err != nil {
+		if err := rows.Scan(&p.UID, &p.Name, &p.Email, &p.Status, &p.Admin, &p.Guest, &p.Bouncing); err != nil {
 			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+type personAlert struct {
+	UID, Name, Email string
+	Admin, Guest     bool
+	Summary          string
+}
+
+func findPeopleAlerts(ctx context.Context, q db.Querier, zone *time.Location, limit int) ([]personAlert, error) {
+	rows, err := q.QueryContext(ctx, `SELECT p.uid, p.name, p.email, p.is_admin, p.status = 'guest',
+		coalesce(min(CASE WHEN s.stream = 'transactional' THEN s.since END), min(s.since)),
+		min(s.stream = 'broadcast') `+peopleAlertFrom+`
+		GROUP BY p.id
+		ORDER BY min(s.stream = 'broadcast'), p.name COLLATE NOCASE
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []personAlert
+	for rows.Next() {
+		var p personAlert
+		var since int64
+		var broadcastOnly bool
+		if err := rows.Scan(&p.UID, &p.Name, &p.Email, &p.Admin, &p.Guest, &since, &broadcastOnly); err != nil {
+			return nil, err
+		}
+		day := time.Unix(since, 0).In(zone).Format("Mon, Jan 2, 2006")
+		if broadcastOnly {
+			p.Summary = "Announcements and reminders bouncing since " + day + ". Sign-in links and notices still go."
+		} else {
+			p.Summary = "Email bouncing since " + day + ". The site has stopped emailing them, sign-in links included."
 		}
 		out = append(out, p)
 	}
@@ -56,9 +101,19 @@ func (a *App) getAdminPeople(w http.ResponseWriter, r *http.Request) {
 	if len(search) > 100 {
 		search = search[:100]
 	}
+	var alerts []personAlert
+	var moreAlerts int
 	var list []personRow
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var err error
+		if search == "" && f.Viewer.Admin.Bouncing > 0 {
+			if alerts, err = findPeopleAlerts(r.Context(), q, viewerZone(*f), 50); err != nil {
+				return err
+			}
+			if f.Viewer.Admin.Bouncing > len(alerts) {
+				moreAlerts = f.Viewer.Admin.Bouncing - len(alerts)
+			}
+		}
 		list, err = findPeople(r.Context(), q, search, 200)
 		return err
 	})
@@ -66,11 +121,13 @@ func (a *App) getAdminPeople(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Data = struct {
-		People []personRow
-		Search Field
-		Query  string
-		Status string
-	}{list, Field{ID: "q", Name: "q", Label: "Find a person", Hint: "By name or email.", Type: "search", Value: search, MaxLength: 100}, search,
+		Alerts     []personAlert
+		MoreAlerts int
+		People     []personRow
+		Search     Field
+		Query      string
+		Status     string
+	}{alerts, moreAlerts, list, Field{ID: "q", Name: "q", Label: "Find a person", Hint: "By name or email.", Type: "search", Value: search, MaxLength: 100}, search,
 		map[string]string{"erased": "Deleted. They're erased from the site, and every administrator has been told."}[r.URL.Query().Get("done")]}
 	a.render(w, r, http.StatusOK, "admin_people", "", f.page)
 }
