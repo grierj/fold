@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 
 	"fold/internal/brand"
 	"fold/internal/httpx"
@@ -24,7 +25,20 @@ type templates struct {
 	assets map[string]string // name -> content hash, for cache-busting URLs
 }
 
+var (
+	templatesOnce sync.Once
+	cachedTmpl    *templates
+	cachedTmplErr error
+)
+
 func loadTemplates() (*templates, error) {
+	templatesOnce.Do(func() {
+		cachedTmpl, cachedTmplErr = parseTemplates()
+	})
+	return cachedTmpl, cachedTmplErr
+}
+
+func parseTemplates() (*templates, error) {
 	t := &templates{pages: map[string]*template.Template{}, assets: map[string]string{}}
 	err := fs.WalkDir(web.Static, "static", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

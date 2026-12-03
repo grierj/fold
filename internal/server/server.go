@@ -234,10 +234,16 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		return err
 	}
 
-	ctx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	go runner.Loop(ctx)
-	go queue.Run(ctx)
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	defer bgCancel()
+	queueCtx, queueCancel := context.WithCancel(context.Background())
+	defer queueCancel()
+	queueDone := make(chan struct{})
+	go runner.Loop(bgCtx)
+	go func() {
+		defer close(queueDone)
+		queue.Run(queueCtx)
+	}()
 	ln, err := ctrl.listen()
 	if err != nil {
 		return err
@@ -265,7 +271,17 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	}
 	shut, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	return srv.Shutdown(shut)
+	err = srv.Shutdown(shut)
+	// Drain accepted sign-in/account requests after HTTP stops taking new ones
+	// so restarts and upgrades do not silently drop pending emails.
+	queueCancel()
+	select {
+	case <-queueDone:
+		queue.Drain(shut)
+	case <-shut.Done():
+	}
+	bgCancel()
+	return err
 }
 
 // clearExportsOwed deletes the church's data waiting that an erasure owes,
