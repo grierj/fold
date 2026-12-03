@@ -113,7 +113,7 @@ type Executor struct {
 }
 
 func New(w *sql.DB, c clock.Clock, k *keys.Keys) *Executor {
-	return &Executor{w: w, clock: c, keys: k, wake: make(chan struct{}, 1)}
+	return &Executor{w: w, clock: c, keys: k, wake: make(chan struct{}, defaultWorkers)}
 }
 
 func (e *Executor) Clock() clock.Clock { return e.clock }

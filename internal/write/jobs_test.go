@@ -152,3 +152,68 @@ func TestRecurringPrunesItsOldRuns(t *testing.T) {
 		t.Fatalf("another kind's row was pruned: %d", n)
 	}
 }
+
+func TestJobPriorityLanes(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	var order []string
+	record := func(_ context.Context, j write.Job) error {
+		order = append(order, j.Kind)
+		return nil
+	}
+	for _, k := range []string{"announce.mail", "mail.notice", "mail.link"} {
+		r.Handle(k, record)
+	}
+	// Enqueue bulk announcements first, then notice, then sign-in link last.
+	queue(t, env, write.NewJob{Kind: "announce.mail", Ref: 1})
+	queue(t, env, write.NewJob{Kind: "announce.mail", Ref: 2})
+	queue(t, env, write.NewJob{Kind: "mail.notice", Ref: 3})
+	queue(t, env, write.NewJob{Kind: "mail.link", Ref: 4})
+	if n, err := r.RunDue(context.Background()); err != nil || n != 4 {
+		t.Fatalf("RunDue = %d, %v", n, err)
+	}
+	want := []string{"mail.link", "mail.notice", "announce.mail", "announce.mail"}
+	for i := range want {
+		if order[i] != want[i] {
+			t.Fatalf("order = %v, want %v", order, want)
+		}
+	}
+}
+
+func TestConcurrentWorkerPoolDoesNotStallAuth(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	bulkStarted := make(chan struct{})
+	releaseBulk := make(chan struct{})
+	authDone := make(chan struct{})
+	r.Handle("announce.mail", func(context.Context, write.Job) error {
+		close(bulkStarted)
+		<-releaseBulk
+		return nil
+	})
+	r.Handle("mail.link", func(context.Context, write.Job) error {
+		close(authDone)
+		return nil
+	})
+	queue(t, env, write.NewJob{Kind: "announce.mail", Ref: 1})
+	ctx, cancel := context.WithCancel(context.Background())
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		r.Loop(ctx)
+	}()
+	// Wait until worker 1 is blocked inside the slow bulk job.
+	<-bulkStarted
+	// Enqueue an auth email while the bulk job is stuck; another worker must finish it immediately.
+	queue(t, env, write.NewJob{Kind: "mail.link", Ref: 2})
+	select {
+	case <-authDone:
+	case <-time.After(3 * time.Second):
+		close(releaseBulk)
+		cancel()
+		t.Fatal("sign-in link was stalled behind a slow announcement job")
+	}
+	close(releaseBulk)
+	cancel()
+	<-loopDone
+}
