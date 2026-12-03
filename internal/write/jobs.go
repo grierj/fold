@@ -134,6 +134,11 @@ type Recurring struct {
 	Next func(now time.Time) time.Time
 }
 
+type inFlightJob struct {
+	prio int
+	ref  int64
+}
+
 // Runner dispatches background jobs from SQLite through a small bounded worker
 // pool while all database writes still serialize through the single writer.
 type Runner struct {
@@ -145,7 +150,7 @@ type Runner struct {
 	workers   int
 
 	mu       sync.Mutex
-	inFlight map[int64]int // job id -> priority
+	inFlight map[int64]inFlightJob
 }
 
 const (
@@ -157,7 +162,7 @@ func NewRunner(e *Executor, log *slog.Logger) *Runner {
 	return &Runner{
 		e: e, handlers: map[string]Handler{}, log: log,
 		poll: 15 * time.Second, workers: defaultWorkers,
-		inFlight: map[int64]int{},
+		inFlight: map[int64]inFlightJob{},
 	}
 }
 
@@ -236,13 +241,18 @@ func (r *Runner) next(ctx context.Context, reserveAuth bool) (Job, bool, error) 
 	for {
 		r.mu.Lock()
 		var excluded []string
+		var blockedRefs []string
+		var blockedRefVals []any
 		args := []any{r.e.clock.Now().Unix()}
 		nonAuth := 0
-		for id, prio := range r.inFlight {
+		for id, cur := range r.inFlight {
 			excluded = append(excluded, "?")
 			args = append(args, id)
-			if prio < PriorityAuth {
+			if cur.prio < PriorityAuth {
 				nonAuth++
+			} else if cur.ref > 0 {
+				blockedRefs = append(blockedRefs, "?")
+				blockedRefVals = append(blockedRefVals, cur.ref)
 			}
 		}
 		query := `SELECT id, kind, ref, secret, attempts, priority FROM jobs WHERE state = 'pending' AND run_at <= ?`
@@ -252,6 +262,12 @@ func (r *Runner) next(ctx context.Context, reserveAuth bool) (Job, bool, error) 
 		if reserveAuth && nonAuth >= max(r.workers, 1)-1 {
 			query += ` AND priority >= ?`
 			args = append(args, PriorityAuth)
+		} else if len(blockedRefs) > 0 {
+			// Do not race a lower-priority follow-up job (such as audit.advance)
+			// against an in-flight auth job for the same ref (such as mail.audit).
+			query += ` AND NOT (priority < ? AND ref IN (` + strings.Join(blockedRefs, ",") + `))`
+			args = append(args, PriorityAuth)
+			args = append(args, blockedRefVals...)
 		}
 		query += ` ORDER BY priority DESC, run_at, id LIMIT 1`
 		var j Job
@@ -266,7 +282,7 @@ func (r *Runner) next(ctx context.Context, reserveAuth bool) (Job, bool, error) 
 			r.mu.Unlock()
 			return Job{}, false, err
 		}
-		r.inFlight[j.ID] = prio
+		r.inFlight[j.ID] = inFlightJob{prio: prio, ref: j.Ref}
 		r.mu.Unlock()
 		r.e.Wake()
 

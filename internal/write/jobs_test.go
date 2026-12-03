@@ -237,3 +237,46 @@ func TestConcurrentWorkerPoolDoesNotStallAuth(t *testing.T) {
 	cancel()
 	<-loopDone
 }
+
+func TestFollowUpJobWaitsForInFlightAuthJobOnSameRef(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	authStarted := make(chan struct{})
+	releaseAuth := make(chan struct{})
+	followRan := make(chan struct{})
+	r.Handle("mail.audit", func(context.Context, write.Job) error {
+		close(authStarted)
+		<-releaseAuth
+		return nil
+	})
+	r.Handle("audit.advance", func(context.Context, write.Job) error {
+		close(followRan)
+		return nil
+	})
+	queue(t, env, write.NewJob{Kind: "mail.audit", Ref: 7})
+	queue(t, env, write.NewJob{Kind: "audit.advance", Ref: 7})
+	ctx, cancel := context.WithCancel(context.Background())
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		r.Loop(ctx)
+	}()
+	<-authStarted
+	// audit.advance must NOT start while mail.audit for ref 7 is still in-flight.
+	select {
+	case <-followRan:
+		close(releaseAuth)
+		cancel()
+		t.Fatal("audit.advance raced ahead of in-flight mail.audit for the same ref")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(releaseAuth)
+	select {
+	case <-followRan:
+	case <-time.After(3 * time.Second):
+		cancel()
+		t.Fatal("audit.advance never ran after mail.audit finished")
+	}
+	cancel()
+	<-loopDone
+}
