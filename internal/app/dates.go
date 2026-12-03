@@ -391,6 +391,13 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Answer: a.answerView(f, af, r, answerStatus, confirm),
 		Share:  Field{ID: "share-link", Name: "link", Label: "Link to this date", Value: a.origin + "/dates/" + f.date.UID, ReadOnly: true},
 	}
+	if block == "" && policy.CanSeeDate(nil, f.event.Policy(false), f.date.Visibility, f.group.Policy(), policy.NoMembership) {
+		desc := longDay(start) + " · " + when
+		if f.event.Place != "" {
+			desc += " · " + f.event.Place
+		}
+		f.OG = &ogMeta{Title: f.event.Title, Description: ogSnippet(desc), URL: a.origin + "/dates/" + f.date.UID}
+	}
 	a.render(w, r, code, "date", block, f.page)
 }
 

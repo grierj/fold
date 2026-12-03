@@ -206,6 +206,9 @@
   .segment[aria-pressed="true"]::before { content: "✓" / ""; }
 
   .menu-panel    { @apply m-0 min-w-48 rounded-lg border border-border bg-surface py-1 shadow-lg; inset: auto; position-area: bottom span-left; margin-top: 0.25rem; }
+  @supports not (position-area: bottom) {
+    .menu-panel  { margin: auto; }
+  }
   .menu-item     { @apply flex w-full min-h-11 items-center px-4 text-left text-base text-text hover:bg-sunken; }
 
   .dialog        { @apply m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface p-6 text-text shadow-lg; }

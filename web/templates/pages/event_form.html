@@ -1,10 +1,11 @@
 {{define "title"}}{{.Data.Heading}}{{end}}
+{{define "scripts"}}<script src="{{asset "event_form.js"}}" defer></script>{{end}}
 {{define "content"}}<div class="page-form">
   <h1 class="text-2xl font-bold sm:text-3xl">{{.Data.Heading}}</h1>
   {{with .Data.GroupName}}<p class="mt-2 text-text-muted wrap-anywhere">For {{.}}</p>{{end}}
   {{if .Data.TooMany}}<div class="mt-4">{{template "notice" (notice "warning" "That's a lot of changes in a short time" "So this one could not be saved. Try again in a little while.")}}</div>{{end}}
   {{if .Data.Conflict}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be saved" "Someone else changed this event while you were editing. Here is what it says now; make your change again.")}}</div>{{end}}
-  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" novalidate>
+  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" data-dirty novalidate>
     {{template "csrf" .}}
     {{template "hidden" (hidden "version" .Data.Version)}}
     {{template "hidden" (hidden "timing" .Data.Timing)}}

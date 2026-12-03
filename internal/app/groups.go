@@ -480,6 +480,9 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 			CancelLabel: "Keep it", ConfirmLabel: "Delete", ConfirmKind: "danger",
 			Action: "/groups/" + f.group.UID + "/delete", CSRF: a.csrfToken(r)},
 	}
+	if policy.CanSeeGroup(nil, g, policy.NoMembership) {
+		f.OG = &ogMeta{Title: f.group.Name, Description: ogSnippet(f.group.About), URL: a.origin + "/groups/" + f.group.UID}
+	}
 	f.Data = d
 	a.render(w, r, http.StatusOK, "group", "", f.page)
 }

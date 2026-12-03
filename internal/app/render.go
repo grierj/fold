@@ -114,6 +114,23 @@ func parseTemplates() (*templates, error) {
 	return t, nil
 }
 
+// ogMeta holds Open Graph metadata emitted only on strictly public pages.
+type ogMeta struct {
+	Title       string
+	Description string
+	URL         string
+}
+
+// ogSnippet flattens whitespace and caps Open Graph descriptions to 180 runes.
+func ogSnippet(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) > 180 {
+		return strings.TrimSpace(string(r[:177])) + "..."
+	}
+	return s
+}
+
 // page is what every template receives.
 type page struct {
 	Path    string // the request's path, for marking the current tab
@@ -122,6 +139,7 @@ type page struct {
 	Viewer  *viewerInfo
 	Unread  int      // the bell's count
 	Asked   []Notice // admin pages: requests for the audit log in the last 30 days
+	OG      *ogMeta  // public pages only
 	CSRF    string
 	Data    any
 }

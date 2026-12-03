@@ -4,7 +4,7 @@
   <p class="mt-2 text-text-muted">It goes by email, from you through {{.Church}}, and shows on the page to the people it's for. Replies go to the church's address, never yours.</p>
   {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
   {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be sent" .)}}</div>{{end}}
-  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" novalidate>
+  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" data-dirty novalidate>
     {{template "csrf" .}}
     {{range .Data.Hidden}}{{template "hidden" (hidden .Name .Value)}}{{end}}
     {{template "errorsummary" .Data.Errors}}
