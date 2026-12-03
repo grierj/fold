@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 
 	"fold/internal/brand"
 	"fold/internal/httpx"
@@ -24,7 +25,20 @@ type templates struct {
 	assets map[string]string // name -> content hash, for cache-busting URLs
 }
 
+var (
+	templatesOnce sync.Once
+	cachedTmpl    *templates
+	cachedTmplErr error
+)
+
 func loadTemplates() (*templates, error) {
+	templatesOnce.Do(func() {
+		cachedTmpl, cachedTmplErr = parseTemplates()
+	})
+	return cachedTmpl, cachedTmplErr
+}
+
+func parseTemplates() (*templates, error) {
 	t := &templates{pages: map[string]*template.Template{}, assets: map[string]string{}}
 	err := fs.WalkDir(web.Static, "static", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -61,23 +75,22 @@ func loadTemplates() (*templates, error) {
 		"emptypage": func(image, title, text string, action *LinkButton) Empty {
 			return Empty{Image: "illustrations/" + image, Title: title, Text: text, Action: action, Main: true}
 		},
-		"dict": func(kv ...any) (map[string]any, error) {
-			if len(kv)%2 != 0 {
-				return nil, fmt.Errorf("dict needs pairs")
-			}
-			m := map[string]any{}
-			for i := 0; i < len(kv); i += 2 {
-				k, ok := kv[i].(string)
-				if !ok {
-					return nil, fmt.Errorf("dict keys are strings")
-				}
-				m[k] = kv[i+1]
-			}
-			return m, nil
+		"place": func(place, maps string) placeView {
+			return placeView{Place: place, Maps: maps}
+		},
+		"inviteform": func(f inviteForm, csrf string) inviteFormView {
+			return inviteFormView{Form: f, CSRF: csrf}
 		},
 		"hasPrefix": strings.HasPrefix,
 		"hidden":    func(name string, value any) Hidden { return Hidden{Name: name, Value: fmt.Sprint(value)} },
 		"notice":    func(tone, title, text string) Notice { return Notice{Tone: tone, Title: title, Text: text} },
+		"adminnav": func(current string, v *viewerInfo) adminNav {
+			var c adminCounts
+			if v != nil {
+				c = v.Admin
+			}
+			return adminNav{Current: current, Counts: c}
+		},
 	}
 	base, err := template.New("").Funcs(funcs).ParseFS(web.Templates, "templates/base.html", "templates/partials/*.html")
 	if err != nil {
@@ -100,16 +113,57 @@ func loadTemplates() (*templates, error) {
 	return t, nil
 }
 
+type placeView struct {
+	Place, Maps string
+}
+
+type inviteFormView struct {
+	Form inviteForm
+	CSRF string
+}
+
+// ogMeta holds Open Graph metadata emitted only on strictly public pages.
+type ogMeta struct {
+	Title       string
+	Description string
+	URL         string
+}
+
+// ogSnippet flattens whitespace and caps Open Graph descriptions to 180 runes.
+func ogSnippet(s string) string {
+	s = strings.Join(strings.Fields(s), " ")
+	r := []rune(s)
+	if len(r) > 180 {
+		return strings.TrimSpace(string(r[:177])) + "..."
+	}
+	return s
+}
+
 // page is what every template receives.
 type page struct {
 	Path    string // the request's path, for marking the current tab
 	Product string
 	Church  string
+	Palette string // curated palette name for data-palette, "" for default Plum
+	LogoURL string // /brand/logo?v=<hash>, or "" when no church logo is uploaded
 	Viewer  *viewerInfo
 	Unread  int      // the bell's count
 	Asked   []Notice // admin pages: requests for the audit log in the last 30 days
+	OG      *ogMeta  // public pages only
 	CSRF    string
 	Data    any
+}
+
+type adminCounts struct {
+	Requests int
+	Groups   int
+	Bouncing int
+	Total    int
+}
+
+type adminNav struct {
+	Current string
+	Counts  adminCounts
 }
 
 type viewerInfo struct {
@@ -117,6 +171,7 @@ type viewerInfo struct {
 	IsAdmin   bool
 	ZoneUnset bool // the page asks the browser for its zone (DEC-58)
 	Guest     bool // signed in as a guest: their answers, notices and signing out only
+	Admin     adminCounts
 }
 
 // render writes a whole page, or one named block of it for a fragment

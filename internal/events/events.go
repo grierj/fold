@@ -16,9 +16,10 @@ import (
 
 // Limits on what people type about an event, checked by the form.
 const (
-	MaxTitle = 100
-	MaxAbout = 2000
-	MaxPlace = 200
+	MaxTitle    = 100
+	MaxAbout    = 2000
+	MaxPlace    = 200
+	MaxDateNote = 500
 )
 
 // Event is one event's row.
@@ -87,22 +88,39 @@ func ByID(ctx context.Context, q db.Querier, id int64) (Event, error) {
 
 // Row is one stored date.
 type Row struct {
-	ID           int64
-	UID          string
-	EventID      int64
-	Day          string
-	StartsAt     time.Time
-	EndsAt       time.Time
-	StartsLocal  string
-	Moved        bool
-	Cancellation policy.DateCancellation
-	Visibility   string // its own when opened wider than its series (P7), else ""
-	OpenReason   string
-	Sequence     int       // goes up with each change a calendar app shows
-	UpdatedAt    time.Time // when that last happened
+	ID               int64
+	UID              string
+	EventID          int64
+	Day              string
+	StartsAt         time.Time
+	EndsAt           time.Time
+	StartsLocal      string
+	Moved            bool
+	Cancellation     policy.DateCancellation
+	Visibility       string // its own when opened wider than its series (P7), else ""
+	OpenReason       string
+	PlaceOverride    string // set when HasPlaceOverride is true (R112)
+	HasPlaceOverride bool
+	Note             string // per-date note shown on the date page (R112)
+	CustomTime       bool   // time was customized for this date alone (R112)
+	Sequence         int    // goes up with each change a calendar app shows
+	UpdatedAt        time.Time
 }
 
 func (d Row) Cancelled() bool { return d.Cancellation != policy.DateScheduled }
+
+// EffectivePlace returns the date's overridden place when set, or the event's usual place.
+func (d Row) EffectivePlace(e Event) string {
+	if d.HasPlaceOverride {
+		return d.PlaceOverride
+	}
+	return e.Place
+}
+
+// HasOverride reports whether this date differs from its series's usual time, place, or has a note.
+func (d Row) HasOverride() bool {
+	return d.HasPlaceOverride || d.Note != "" || d.CustomTime
+}
 
 func (d Row) State(now time.Time) policy.DateState {
 	return policy.DateState{Started: !d.StartsAt.After(now), Cancellation: d.Cancellation}
@@ -110,13 +128,15 @@ func (d Row) State(now time.Time) policy.DateState {
 
 // The dates CHECK constraint requires a cancellation reason exactly when the date is cancelled.
 const dateColumns = `d.id, d.uid, d.event_id, d.day, d.starts_at, d.ends_at, d.starts_local, d.moved,
-	coalesce(d.cancelled_by, ''), coalesce(d.visibility, ''), d.open_reason, d.sequence, d.updated_at`
+	coalesce(d.cancelled_by, ''), coalesce(d.visibility, ''), d.open_reason, d.place_override, d.note, d.custom_time, d.sequence, d.updated_at`
 
 func scanDate(row interface{ Scan(...any) error }) (Row, error) {
 	var d Row
 	var starts, ends, updated int64
+	var placeOverride sql.NullString
 	err := row.Scan(&d.ID, &d.UID, &d.EventID, &d.Day, &starts, &ends, &d.StartsLocal, &d.Moved, &d.Cancellation, &d.Visibility, &d.OpenReason,
-		&d.Sequence, &updated)
+		&placeOverride, &d.Note, &d.CustomTime, &d.Sequence, &updated)
+	d.PlaceOverride, d.HasPlaceOverride = placeOverride.String, placeOverride.Valid
 	d.StartsAt, d.EndsAt, d.UpdatedAt = time.Unix(starts, 0).UTC(), time.Unix(ends, 0).UTC(), time.Unix(updated, 0).UTC()
 	return d, err
 }

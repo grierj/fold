@@ -25,8 +25,6 @@ import (
 	"fold/internal/mail"
 	"fold/internal/notices"
 	"fold/internal/people"
-	"fold/internal/policy"
-	"fold/internal/ratelimit"
 	"fold/internal/settings"
 	"fold/internal/write"
 )
@@ -60,45 +58,6 @@ type App struct {
 	erased  accounts.ErasedList
 }
 
-type limits struct {
-	signinPair    *ratelimit.Limiter // one address from one client
-	signinAddress *ratelimit.Limiter // one address from anywhere: the inbox flood cap
-	signinClient  *ratelimit.Limiter // anything from one client
-	setupCode     *ratelimit.Limiter // setup code guesses from one client
-	setupMail     *ratelimit.Limiter // test messages sent during setup
-	requests      *ratelimit.Limiter // account requests from the whole site
-	newGroups     *ratelimit.Limiter // groups one person starts
-	groupActions  *ratelimit.Limiter // other changes one person makes to groups
-	newEvents     *ratelimit.Limiter // events one person schedules
-	eventChanges  *ratelimit.Limiter // edits one person makes to events
-	nameSearch    *ratelimit.Limiter // name searches one person makes for hosts or attendance
-	attendance    *ratelimit.Limiter // attendance changes one person makes
-	answers       *ratelimit.Limiter // answers one person gives
-	profile       *ratelimit.Limiter // changes one person makes to their own profile
-	invites       *ratelimit.Limiter // invitations sent by one person
-	invitesSite   *ratelimit.Limiter // invitations sent from the whole site
-	guests        *ratelimit.Limiter // guest RSVPs asked for from the whole site
-	manage        *ratelimit.Limiter // manage-link cancels from one client
-	feedToken     *ratelimit.Limiter // reads of one calendar feed link
-	feedClient    *ratelimit.Limiter // calendar feed reads from one client, a church's wifi included
-	unsubClient   *ratelimit.Limiter // unsubscribe opens or one-clicks from one client, a mail provider included
-	unsubToken    *ratelimit.Limiter // uses of one unsubscribe link
-	announce      *ratelimit.Limiter // previews, tests and sends one person makes in the composer
-	hookClient    *ratelimit.Limiter // webhook records from one client, Postmark's senders included
-	webhook       *ratelimit.Limiter // webhook secrets one admin makes
-	clearStop     *ratelimit.Limiter // bounces and complaints one admin clears
-	admins        *ratelimit.Limiter // admins one admin makes or removes
-	emailPerson   *ratelimit.Limiter // email changes one person asks for
-	emailAddress  *ratelimit.Limiter // email changes to one new inbox, from anyone
-	emailStart    *ratelimit.Limiter // email changes one admin starts for others (R85)
-	codeTries     *ratelimit.Lockout // second-factor codes one admin gives (docs/HAZARDS.md section 9)
-	codeSetup     *ratelimit.Limiter // second-factor setups one admin starts and confirms
-	importFiles   *ratelimit.Limiter // spreadsheets one admin sends to import
-	imported      *ratelimit.Limiter // people one admin creates by import (R74)
-	churchExport  *ratelimit.Limiter // asks for the church's data, by every admin together
-	ownExports    *ratelimit.Limiter // downloads of one person's own data
-}
-
 type Deps struct {
 	Reader *db.Reader
 	Exec   *write.Executor
@@ -120,47 +79,7 @@ func New(cfg Config, d Deps) (*App, error) {
 	a := &App{cfg: cfg, reader: d.Reader, exec: d.Exec, queue: d.Queue, keys: d.Keys, clock: c, log: d.Log,
 		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys), audits: auditreq.NewStore(d.DataDir, d.Keys), erased: accounts.ErasedListIn(d.DataDir),
 		origin: cfg.SiteURL.Scheme + "://" + cfg.SiteURL.Host,
-		limits: limits{
-			signinPair:    ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
-			signinAddress: ratelimit.New(c, ratelimit.Rule{N: 6, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
-			signinClient:  ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}, ratelimit.Rule{N: 100, Per: 24 * time.Hour}),
-			setupCode:     ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}),
-			setupMail:     ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}, ratelimit.Rule{N: 30, Per: 24 * time.Hour}),
-			requests:      ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}, ratelimit.Rule{N: 60, Per: 24 * time.Hour}),
-			newGroups:     ratelimit.New(c, ratelimit.Rule{N: 5, Per: 24 * time.Hour}),
-			groupActions:  ratelimit.New(c, ratelimit.Rule{N: 120, Per: time.Hour}),
-			newEvents:     ratelimit.New(c, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
-			eventChanges:  ratelimit.New(c, ratelimit.Rule{N: 120, Per: time.Hour}),
-			nameSearch:    ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
-			attendance:    ratelimit.New(c, ratelimit.Rule{N: 600, Per: time.Hour}),
-			answers:       ratelimit.New(c, ratelimit.Rule{N: 120, Per: time.Hour}),
-			profile:       ratelimit.New(c, ratelimit.Rule{N: 30, Per: time.Hour}),
-			invites:       ratelimit.New(c, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
-			invitesSite:   ratelimit.New(c, ratelimit.Rule{N: 100, Per: 24 * time.Hour}),
-			guests:        ratelimit.New(c, ratelimit.Rule{N: 100, Per: time.Hour}, ratelimit.Rule{N: 500, Per: 24 * time.Hour}),
-			manage:        ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
-			feedToken:     ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
-			feedClient:    ratelimit.New(c, ratelimit.Rule{N: 1200, Per: time.Hour}),
-			unsubClient:   ratelimit.New(c, ratelimit.Rule{N: 300, Per: time.Hour}),
-			unsubToken:    ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
-			announce:      ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
-			// A bounce or complaint is one request; an announcement to the
-			// whole church that bounces for a tenth of it is about 50.
-			hookClient: ratelimit.New(c, ratelimit.Rule{N: 600, Per: time.Hour}),
-			webhook:    ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}),
-			clearStop:  ratelimit.New(c, ratelimit.Rule{N: 60, Per: time.Hour}),
-			admins:     ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}),
-			// Each change's second step emails its new address once.
-			emailPerson:  ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
-			emailAddress: ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 5, Per: 24 * time.Hour}),
-			emailStart:   ratelimit.New(c, ratelimit.Rule{N: 5, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
-			codeTries:    ratelimit.NewLockout(c, codeTries...),
-			codeSetup:    ratelimit.New(c, ratelimit.Rule{N: 30, Per: time.Hour}),
-			importFiles:  ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}),
-			imported:     ratelimit.New(c, ratelimit.Rule{N: policy.ImportsPerDay, Per: 24 * time.Hour}),
-			churchExport: ratelimit.New(c, ratelimit.Rule{N: 1, Per: policy.ChurchExportEvery}),
-			ownExports:   ratelimit.New(c, ratelimit.Rule{N: policy.OwnExportsPerDay, Per: 24 * time.Hour}),
-		}}
+		limits: newLimits(c)}
 	return a, nil
 }
 
@@ -219,7 +138,7 @@ func (a *App) guard(next http.Handler) http.Handler {
 func isFeed(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/feed/") }
 
 func isStatic(r *http.Request) bool {
-	return len(r.URL.Path) > 8 && r.URL.Path[:8] == "/static/"
+	return (len(r.URL.Path) > 8 && r.URL.Path[:8] == "/static/") || r.URL.Path == brandLogoPath
 }
 
 // sameOrigin compares the browser's Origin header with the site's own URL,
@@ -315,7 +234,11 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 	if err != nil {
 		return pageFacts{}, err
 	}
-	f := pageFacts{page: page{Church: s[settings.ChurchName]}, setup: s}
+	f := pageFacts{page: page{
+		Church:  s[settings.ChurchName],
+		Palette: settings.PaletteFor(s).ID,
+		LogoURL: settings.LogoURL(s),
+	}, setup: s}
 	if t := a.sessionToken(r); t != "" {
 		sess, err := people.BySession(ctx, q, accounts.Hash(t), a.clock.Now())
 		if err == nil {
@@ -325,8 +248,22 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 			} else {
 				f.session = &sess
 				// The role, so an admin who has not given the code yet has
-				// the way to the admin pages, which asks for it.
+				// the way to the admin pages, which asks for it. Pending counts
+				// load only after the second factor is verified (sess.Person.IsAdmin).
 				f.Viewer = &viewerInfo{Name: sess.Person.Name, IsAdmin: sess.HasAdminRole(), ZoneUnset: sess.Person.Zone == ""}
+				if sess.Person.IsAdmin {
+					var ac adminCounts
+					if err := q.QueryRowContext(ctx, `SELECT
+						(SELECT count(*) FROM people WHERE status = 'pending') +
+						(SELECT count(*) FROM live_group_invitations WHERE teen_agreement = 'teen'),
+						(SELECT count(*) FROM groups WHERE status = 'pending'),
+						(SELECT count(DISTINCT person_id) FROM live_mail_stops WHERE kind = 'bounce' AND stream = 'transactional')`).
+						Scan(&ac.Requests, &ac.Groups, &ac.Bouncing); err != nil {
+						return pageFacts{}, err
+					}
+					ac.Total = ac.Requests + ac.Groups
+					f.Viewer.Admin = ac
+				}
 			}
 			if f.Unread, err = notices.Unread(ctx, q, a.noticeReader(sess.Person)); err != nil {
 				return pageFacts{}, err

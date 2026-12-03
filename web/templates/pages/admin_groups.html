@@ -1,7 +1,7 @@
 {{define "title"}}Groups to approve{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Groups to approve</h1></div>
-  {{template "adminnav" "groups"}}
+  {{template "adminnav" (adminnav "groups" .Viewer)}}
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   {{if .Data.Groups}}
   <ul class="space-y-8">

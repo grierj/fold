@@ -25,6 +25,9 @@ import (
 )
 
 // The owner-only Unix socket keeps operator commands inside the single writer.
+// Unix sockaddr_un.sun_path is limited to ~104-108 bytes across platforms.
+const maxSocketPath = 100
+
 func socketPath(dataDir string) string { return filepath.Join(dataDir, "control.sock") }
 
 type control struct {
@@ -38,6 +41,9 @@ type control struct {
 
 func (c *control) listen() (net.Listener, error) {
 	p := socketPath(c.env.DataDir)
+	if len(p) >= maxSocketPath {
+		return nil, fmt.Errorf("control socket path %q is too long (%d bytes; Unix limit is %d); set a shorter DATA_DIR", p, len(p), maxSocketPath)
+	}
 	os.Remove(p) // a stale socket from a crash; the lock says we are the only server
 	ln, err := net.Listen("unix", p)
 	if err != nil {

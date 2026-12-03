@@ -5,7 +5,7 @@
   <p class="mt-2 text-text-muted">Anyone can read it, signed in or not, and every page and email links to it. <a class="text-link" href="/{{.Data.Name}}">See the page</a></p>
   {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
   {{if .Data.Template}}<div class="mt-4">{{template "notice" (notice "info" "This is the template" "It's filled in with your church's name. Read it through, and change anything that isn't true for your church before people start using the site.")}}</div>{{end}}
-  <form class="form-stack mt-6" method="post" action="/admin/pages/{{.Data.Name}}" novalidate>
+  <form class="form-stack mt-6" method="post" action="/admin/pages/{{.Data.Name}}" data-dirty novalidate>
     {{template "csrf" .}}
     {{template "errorsummary" .Data.Errors}}
     {{template "textarea" .Data.Text}}

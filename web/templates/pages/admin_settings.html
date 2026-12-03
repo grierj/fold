@@ -1,7 +1,7 @@
 {{define "title"}}Settings{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Settings</h1></div>
-  {{template "adminnav" "settings"}}
+  {{template "adminnav" (adminnav "settings" .Viewer)}}
   <section aria-labelledby="church-h">
     <h2 id="church-h" class="text-xl font-bold">Your church</h2>
     {{with .Data.Church}}
@@ -14,6 +14,41 @@
       {{template "field" .Office}}
       {{template "button" (button "primary" "Save")}}
     </form>
+    {{end}}
+  </section>
+  <section class="section mt-10" aria-labelledby="brand-h">
+    <h2 id="brand-h" class="text-xl font-bold">Appearance</h2>
+    {{with .Data.Brand}}
+    {{with .Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
+    {{template "errorsummary" .Errors}}
+    <form class="form-stack mt-4" method="post" action="/admin/settings/brand" novalidate>
+      {{template "csrf" $}}
+      <fieldset class="space-y-2">
+        <legend class="label">Accent colour</legend>
+        <p class="field-hint">Used for buttons, links, and emails. Every option meets accessibility contrast standards.</p>
+        {{with .PaletteError}}<p class="field-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
+        <div class="grid gap-2 sm:grid-cols-2">
+          {{range .Palettes}}{{template "choice" .}}{{end}}
+        </div>
+      </fieldset>
+      {{template "button" (button "primary" "Save accent colour")}}
+    </form>
+    <div class="mt-8 space-y-4">
+      {{if .LogoURL}}
+      <div class="flex flex-wrap items-center gap-4">
+        <img class="logo-preview" src="{{.LogoURL}}" alt="Current church logo">
+        <form method="post" action="/admin/settings/logo/remove">
+          {{template "csrf" $}}
+          {{template "button" (button "secondary" "Remove logo")}}
+        </form>
+      </div>
+      {{end}}
+      <form class="form-stack" method="post" action="/admin/settings/logo" enctype="multipart/form-data" novalidate>
+        {{template "csrf" $}}
+        {{template "file" .LogoFile}}
+        {{template "button" (button "secondary" "Upload logo")}}
+      </form>
+    </div>
     {{end}}
   </section>
   <section class="section mt-10" aria-labelledby="email-h">

@@ -41,6 +41,11 @@ var (
 	// given just now (policy.FreshCode), from a session that gave it longer
 	// ago. Nothing is changed; the page asks for the code again.
 	ErrStaleCode = errors.New("write: the code is needed again")
+	// ErrRefusedCommit is a refused attempt whose failure counter was updated
+	// in the same transaction (such as a wrong 6-digit sign-in code). The
+	// executor commits the transaction without writing an audit row and
+	// returns ErrNotAllowed (or the commit error).
+	ErrRefusedCommit = errors.New("write: refused after recording attempt")
 )
 
 type actorKind int
@@ -113,7 +118,7 @@ type Executor struct {
 }
 
 func New(w *sql.DB, c clock.Clock, k *keys.Keys) *Executor {
-	return &Executor{w: w, clock: c, keys: k, wake: make(chan struct{}, 1)}
+	return &Executor{w: w, clock: c, keys: k, wake: make(chan struct{}, defaultWorkers)}
 }
 
 func (e *Executor) Clock() clock.Clock { return e.clock }
@@ -174,6 +179,9 @@ func (t *Tx) Detail(key, value string) {
 // MAC is a keyed hash under a purpose key.
 func (t *Tx) MAC(p keys.Purpose, msg []byte) []byte { return t.keys.MAC(p, msg) }
 
+// CheckMAC verifies a keyed hash under the current or previous purpose key.
+func (t *Tx) CheckMAC(p keys.Purpose, msg, mac []byte) bool { return t.keys.CheckMAC(p, msg, mac) }
+
 // Seal encrypts a small secret with a purpose key.
 func (t *Tx) Seal(p keys.Purpose, plain []byte) []byte { return t.keys.Seal(p, plain) }
 
@@ -203,6 +211,12 @@ func (e *Executor) Run(ctx context.Context, as ActorRef, c Command) error {
 	if err := c.Apply(t); err != nil {
 		if errors.Is(err, ErrNothing) {
 			return nil
+		}
+		if errors.Is(err, ErrRefusedCommit) {
+			if err := tx.Commit(); err != nil {
+				return fmt.Errorf("write: commit %s: %w", c.Action(), err)
+			}
+			return ErrNotAllowed
 		}
 		return err
 	}

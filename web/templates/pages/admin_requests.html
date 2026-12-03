@@ -1,7 +1,7 @@
 {{define "title"}}Account requests{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Account requests</h1></div>
-  {{template "adminnav" "requests"}}
+  {{template "adminnav" (adminnav "requests" .Viewer)}}
   <p class="mb-4"><a class="text-link" href="/teen-accounts">Review teen accounts and guardian consent</a></p>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   {{if .Data.Requests}}
@@ -35,6 +35,6 @@
   <section class="section mt-10" aria-labelledby="invite-h">
     <h2 id="invite-h" class="mb-2 text-xl font-bold">Invite someone</h2>
     <p class="mb-4 text-text-muted">They get an email to sign in, with no approval needed.</p>
-    {{template "inviteform" (dict "Form" .Data.Invite "CSRF" .CSRF)}}
+    {{template "inviteform" (inviteform .Data.Invite .CSRF)}}
   </section>
 </div>{{end}}

@@ -36,6 +36,8 @@ type Email struct {
 	// Optional is set on optional email only: it adds the foot that says
 	// why it came and how to stop it, and the unsubscribe headers.
 	Optional *Optional
+	// Accent is the church's hex primary color (#rrggbb); defaults to Fold Plum.
+	Accent string
 }
 
 // Optional is the foot of an optional email (DEC-114, DEC-116).
@@ -77,14 +79,32 @@ func (e Email) Render(site string) (text, html string, err error) {
 			t.WriteString(o.Address + "\n")
 		}
 	}
+	accent := e.Accent
+	if !validHexColor(accent) {
+		accent = "#8a3d6b"
+	}
 	var h bytes.Buffer
 	if err := layout.Execute(&h, struct {
 		Email
-		Site string
-	}{e, site}); err != nil {
+		Site   string
+		Accent string
+	}{e, site, accent}); err != nil {
 		return "", "", err
 	}
 	return t.String(), h.String(), nil
+}
+
+func validHexColor(s string) bool {
+	if len(s) != 7 || s[0] != '#' {
+		return false
+	}
+	for i := 1; i < 7; i++ {
+		c := s[i]
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 // Message is the email ready to send to one address, from the site at

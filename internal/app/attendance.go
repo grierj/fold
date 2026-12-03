@@ -35,7 +35,6 @@ type attendRow struct {
 
 type visitorsBlock struct {
 	Action      string
-	Less, More  int
 	Minus, Plus Button
 	Count       Field
 	Status      string
@@ -77,7 +76,7 @@ func (a *App) attendRow(r *http.Request, dateUID string, p events.Attendee) atte
 }
 
 func visitorsView(dateUID string, n int, status string) visitorsBlock {
-	return visitorsBlock{Action: "/dates/" + dateUID + "/attendance/visitors", Less: max(n-1, 0), More: min(n+1, policy.MaxVisitors), Status: status,
+	return visitorsBlock{Action: "/dates/" + dateUID + "/attendance/visitors", Status: status,
 		Minus: Button{Kind: "secondary", Label: "−", ID: "visitors-less", AriaLabel: "One fewer visitor", Disabled: n == 0},
 		Plus:  Button{Kind: "secondary", Label: "+", ID: "visitors-more", AriaLabel: "One more visitor", Disabled: n >= policy.MaxVisitors},
 		Count: Field{ID: "visitor-count", Name: "visitors", Label: "Visitors", Type: "number", Inputmode: "numeric", Value: strconv.Itoa(n), MaxLength: 3}}
@@ -198,15 +197,23 @@ func (a *App) postPresent(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// postVisitors saves the number of visitors, from 0 to 500.
+// postVisitors saves the number of visitors, from 0 to 500. Stepper buttons
+// post delta (-1 or +1) so rapid taps never overwrite each other; the direct
+// number field posts an absolute visitors count.
 func (a *App) postVisitors(w http.ResponseWriter, r *http.Request) {
 	var c write.Command
-	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("visitors")))
-	if err == nil && n >= 0 && n <= policy.MaxVisitors {
-		c = events.SetVisitors{DateUID: r.PathValue("uid"), Count: n}
+	var cmd *events.SetVisitors
+	if dStr := strings.TrimSpace(r.PostFormValue("delta")); dStr != "" {
+		if d, err := strconv.Atoi(dStr); err == nil && (d == -1 || d == 1) {
+			cmd = &events.SetVisitors{DateUID: r.PathValue("uid"), Delta: d}
+			c = cmd
+		}
+	} else if n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("visitors"))); err == nil && n >= 0 && n <= policy.MaxVisitors {
+		cmd = &events.SetVisitors{DateUID: r.PathValue("uid"), Count: n}
+		c = cmd
 	}
 	a.runAttendance(w, r, c, "number", "visitors", func() attendanceData {
-		return attendanceData{Visitors: visitorsView(r.PathValue("uid"), n, "Saved.")}
+		return attendanceData{Visitors: visitorsView(r.PathValue("uid"), cmd.Result, "Saved.")}
 	})
 }
 

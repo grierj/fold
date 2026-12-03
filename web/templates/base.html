@@ -1,10 +1,15 @@
 {{define "base"}}<!DOCTYPE html>
-<html lang="en">
+<html lang="en"{{with .Palette}} data-palette="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>{{block "title" .}}{{.Church}}{{end}}{{if .Church}} · {{.Church}}{{else}} · {{.Product}}{{end}}</title>
+{{with .OG}}<meta property="og:type" content="website">
+<meta property="og:title" content="{{.Title}}">
+{{with .Description}}<meta property="og:description" content="{{.}}">{{end}}
+<meta property="og:url" content="{{.URL}}">
+{{with $.Church}}<meta property="og:site_name" content="{{.}}">{{end}}{{end}}
 <link rel="icon" type="image/svg+xml" href="{{asset "brand/fold-icon-1.svg"}}">
 <link rel="apple-touch-icon" href="{{asset "brand/fold-touch-180.png"}}">
 <link rel="stylesheet" href="{{asset "app.css"}}">
@@ -14,6 +19,8 @@
      refuses. */}}
 <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0,"refreshOnHistoryMiss":true,"selfRequestsOnly":true,"getCacheBusterParam":false,"attributesToSettle":["class","width","height"]}'>
 <script src="{{asset "htmx-2.0.11.min.js"}}" defer></script>
+<script src="{{asset "dialog.js"}}" defer></script>
+<script src="{{asset "dirty.js"}}" defer></script>
 {{block "scripts" .}}{{end}}
 {{if and .Viewer .Viewer.ZoneUnset}}<script src="{{asset "zone.js"}}" data-csrf="{{.CSRF}}" defer></script>{{end}}
 </head>
@@ -22,9 +29,12 @@
 <header class="site-header">
   <div class="site-header-row">
     <a class="inline-flex min-h-11 items-center gap-2 text-lg font-bold text-text no-underline" href="/">
-      <img src="{{asset "brand/fold-icon-1.svg"}}" alt="" width="32" height="32">
+      {{if .LogoURL}}<img class="site-logo" src="{{.LogoURL}}" alt="" width="32" height="32">{{else}}<img src="{{asset "brand/fold-icon-1.svg"}}" alt="" width="32" height="32">{{end}}
       <span>{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}</span>
     </a>
+    {{if and .Viewer (not .Viewer.Guest) .Viewer.IsAdmin}}
+    <a class="text-link px-2 sm:hidden" href="/admin/requests">Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>
+    {{end}}
     {{if and .Viewer .Viewer.Guest}}
     <nav aria-label="Main" class="site-nav">
       <a class="text-link px-2" href="/calendar">Calendar</a>
@@ -38,7 +48,7 @@
       <a class="text-link px-2" href="/calendar">Calendar</a>
       <a class="text-link px-2" href="/groups">Groups</a>
       <a class="text-link px-2" href="/notices">Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
-      {{if .Viewer.IsAdmin}}<a class="text-link px-2" href="/admin/requests">Admin</a>{{end}}
+      {{if .Viewer.IsAdmin}}<a class="text-link px-2" href="/admin/requests">Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>{{end}}
       <a class="text-link px-2" href="/profile">{{.Viewer.Name}}</a>
       <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>
     </nav>

@@ -245,7 +245,7 @@ func (s *seeder) build() {
 	for _, m := range came[:min(5, len(came))] {
 		s.run(email(kick.leader), &events.MarkPresent{DateUID: met, PersonUID: s.person(m).UID, Present: true})
 	}
-	s.run(email(kick.leader), events.SetVisitors{DateUID: met, Count: 2})
+	s.run(email(kick.leader), &events.SetVisitors{DateUID: met, Count: 2})
 	// One date cancelled by hand, and one date of an invite-only group's
 	// event opened to the church (P7, DEC-28).
 	s.run(email(groupList[0].leader), events.CancelDate{UID: s.nthDate(made[eventList[0].title], 2)})
@@ -361,19 +361,23 @@ func (s *seeder) drain() {
 
 var linkPattern = regexp.MustCompile(`/(?:l|invite)/([A-Za-z0-9_-]{43})`)
 
-// token sends the queued mail and reads the link in the newest email to addr.
+// token sends the queued mail and reads the link in the newest email to addr
+// that carries one.
 func (s *seeder) token(addr string) string {
 	s.drain()
 	if s.err != nil {
 		return ""
 	}
-	m, ok := s.outbox.LatestTo(addr)
-	l := linkPattern.FindStringSubmatch(m.Text)
-	if !ok || l == nil {
-		s.err = fmt.Errorf("no link was emailed to %s", addr)
-		return ""
+	for _, m := range s.outbox.All() {
+		if m.To != addr {
+			continue
+		}
+		if l := linkPattern.FindStringSubmatch(m.Text); l != nil {
+			return l[1]
+		}
 	}
-	return l[1]
+	s.err = fmt.Errorf("no link was emailed to %s", addr)
+	return ""
 }
 
 func (s *seeder) signedIn(addr, session string) { s.who[addr] = write.Session(accounts.Hash(session)) }

@@ -1,7 +1,7 @@
 {{define "title"}}The church's data{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">The church's data</h1></div>
-  {{template "adminnav" "settings"}}
+  {{template "adminnav" (adminnav "settings" .Viewer)}}
   <p>A zip of spreadsheets: everyone's names, email addresses and accounts, the groups and who's in them, events and their dates, RSVPs, and attendance with visitor counts. It never holds sign-in links, passwords, authenticator secrets or the audit log.</p>
   <p class="mt-2 text-text-muted">Every administrator is emailed when it's downloaded. Keep the file somewhere safe, and delete it when you're done with it.</p>
   {{with .Data.Problem}}<div class="mt-6">{{template "notice" (notice "warning" "" .)}}</div>{{end}}

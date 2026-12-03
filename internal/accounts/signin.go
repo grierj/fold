@@ -1,8 +1,11 @@
 package accounts
 
 import (
+	"database/sql"
 	"errors"
+	"time"
 
+	"fold/internal/keys"
 	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
@@ -74,6 +77,81 @@ func (c *UseSignInLink) Apply(tx *write.Tx) error {
 	if l.facts.Purpose == policy.LinkWelcome {
 		tx.Detail("purpose", l.facts.Purpose)
 	}
+	c.SessionToken, err = startSession(tx, p.ID, c.Remember)
+	return err
+}
+
+// UseSignInCode signs a person in with the 6-digit one-time code emailed
+// alongside their sign-in link (R111). Using the code consumes the same link
+// row so the link cannot be used again. A wrong guess increments code_tries
+// (and clears code_hash at MaxSignInCodeTries) atomically in the same
+// transaction without writing an audit row, and unknown addresses run the
+// same query, MAC check, and committed refusal path.
+type UseSignInCode struct {
+	Email        string
+	Code         string
+	Remember     []byte
+	SessionToken string // set on success
+}
+
+func (*UseSignInCode) Action() string { return "signin.code" }
+
+var dummySignInCodeMAC = make([]byte, 32)
+
+func (c *UseSignInCode) Apply(tx *write.Tx) error {
+	code, ok := NormalizeSignInCode(c.Code)
+	if !ok {
+		return write.ErrNotAllowed
+	}
+	var personID, linkID, expires, codeExpires int64
+	var uid, status string
+	var codeHash []byte
+	var tries int
+	err := tx.QueryRow(`SELECT p.id, p.uid, p.status,
+		coalesce(l.id, 0), coalesce(l.expires_at, 0), l.code_hash, coalesce(l.code_expires_at, 0), coalesce(l.code_tries, 0)
+		FROM people p
+		LEFT JOIN links l ON l.id = (
+			SELECT id FROM links
+			WHERE person_id = p.id AND purpose = 'signin' AND used_at IS NULL AND cancelled_at IS NULL
+				AND code_hash IS NOT NULL AND code_expires_at IS NOT NULL
+			ORDER BY id DESC LIMIT 1
+		)
+		WHERE p.email = ?`, people.NormalizeEmail(c.Email)).
+		Scan(&personID, &uid, &status, &linkID, &expires, &codeHash, &codeExpires, &tries)
+	found := true
+	if errors.Is(err, sql.ErrNoRows) {
+		found = false
+		err = nil
+	}
+	if err != nil {
+		return err
+	}
+	storedMAC := dummySignInCodeMAC
+	if len(codeHash) > 0 {
+		storedMAC = codeHash
+	}
+	macOK := tx.CheckMAC(keys.SignInCode, signInCodeMsg(personID, code), storedMAC)
+	p := people.Person{ID: personID, UID: uid, Status: people.Status(status)}
+	facts := policy.Link{Found: found && linkID > 0, Purpose: "signin", ExpiresAt: time.Unix(expires, 0)}
+	valid := found && linkID > 0 && len(codeHash) > 0 &&
+		policy.SignIn(policy.Account{Exists: true, Active: p.SignsIn()}, facts, tx.Now) &&
+		tx.Now.Before(time.Unix(codeExpires, 0)) && tries < MaxSignInCodeTries && macOK
+	if !valid {
+		targetID := int64(-1)
+		if found && linkID > 0 {
+			targetID = linkID
+		}
+		if _, err := tx.Exec(`UPDATE links SET code_tries = code_tries + 1,
+			code_hash = CASE WHEN code_tries + 1 >= ? THEN NULL ELSE code_hash END
+			WHERE id = ?`, MaxSignInCodeTries, targetID); err != nil {
+			return err
+		}
+		return write.ErrRefusedCommit
+	}
+	if err := useLink(tx, linkID); err != nil {
+		return err
+	}
+	tx.Subject(p.UID)
 	c.SessionToken, err = startSession(tx, p.ID, c.Remember)
 	return err
 }

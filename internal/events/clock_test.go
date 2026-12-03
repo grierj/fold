@@ -86,7 +86,8 @@ func TestWeeklyLocalTimeAcrossDST(t *testing.T) {
 // the gap and says so; a time that happens twice is the first. Real
 // transition days: the US on 2026-11-01 and 2027-03-14, London on
 // 2026-10-25 and 2027-03-28, Lord Howe's half-hour change on 2026-10-04 and
-// 2027-04-04, and Havana, whose clocks jump at midnight.
+// 2027-04-04, and Havana's historical 2025-03-09 midnight jump (a past date
+// so future tzdata rule changes cannot shift it).
 func TestDaylightSavingGapsAndOverlaps(t *testing.T) {
 	cases := []struct {
 		tz, wall       string
@@ -103,7 +104,7 @@ func TestDaylightSavingGapsAndOverlaps(t *testing.T) {
 		{"Europe/London", "2026-10-25T01:30", "2026-10-25T01:30", "2026-10-25T00:30", false, true},
 		{"Australia/Lord_Howe", "2026-10-04T02:15", "2026-10-04T02:45", "2026-10-03T15:45", true, false},
 		{"Australia/Lord_Howe", "2027-04-04T01:45", "2027-04-04T01:45", "2027-04-03T14:45", false, true},
-		{"America/Havana", "2027-03-14T00:30", "2027-03-14T01:30", "2027-03-14T05:30", true, false},
+		{"America/Havana", "2025-03-09T00:30", "2025-03-09T01:30", "2025-03-09T05:30", true, false},
 	}
 	for _, c := range cases {
 		got := expand(t, Pattern{Start: c.wall, Minutes: 60, Repeat: Once}, c.tz, farOff)

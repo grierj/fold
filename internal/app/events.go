@@ -271,6 +271,9 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 			CancelLabel: "Keep it", ConfirmLabel: "Delete", ConfirmKind: "danger",
 			Action: "/events/" + f.event.UID + "/delete", CSRF: a.csrfToken(r)},
 	}
+	if policy.CanSeeEvent(nil, f.event.Policy(false), f.group.Policy(), policy.NoMembership) {
+		f.OG = &ogMeta{Title: f.event.Title, Description: ogSnippet(f.event.About), URL: a.origin + "/events/" + f.event.UID}
+	}
 	a.render(w, r, http.StatusOK, "event", "", f.page)
 }
 

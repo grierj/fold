@@ -45,6 +45,7 @@ const (
 	DatesMoved    = "dates.moved"     // a series edit moved the dates to other days (R40)
 	DatesRestored = "dates.restored"  // dates back on, answers as they were (DEC-91)
 	DatesRetimed  = "dates.retimed"   // a series edit moved the dates to new times the same day; answers stay
+	DateChanged   = "date.changed"    // a single date's time, place or note changed; answers stay (R112)
 	// To a person those running an event took off it; actor (R44).
 	AnswerRemoved    = "answer.removed"     // off one date
 	AnswerRemovedAll = "answer.removed_all" // off every date still to come; date: the first
@@ -388,7 +389,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordMember(ctx, q, r, x, n)
 	case EventOpened, HostNamed:
 		return wordEvent(ctx, q, r, x, n)
-	case Promoted, NoRoom, DateCancelled, EventDeleted, DatesDropped, DatesMoved, DatesRestored, DatesRetimed, AnswerRemoved, AnswerRemovedAll:
+	case Promoted, NoRoom, DateCancelled, EventDeleted, DatesDropped, DatesMoved, DatesRestored, DatesRetimed, DateChanged, AnswerRemoved, AnswerRemovedAll:
 		return wordSignedUp(ctx, q, r, x, n)
 	case AnnouncementRefused:
 		return wordRefused(ctx, q, r, x, n)

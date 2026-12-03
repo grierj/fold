@@ -68,6 +68,7 @@ type Option struct {
 type Choice struct {
 	ID, Name, Type, Value string // Type is checkbox or radio
 	Label, Hint           string
+	Swatch                string // optional curated palette swatch class suffix
 	Checked, Disabled     bool
 	Error                 string
 }

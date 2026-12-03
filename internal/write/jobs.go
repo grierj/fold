@@ -9,6 +9,8 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"fold/internal/keys"
@@ -19,6 +21,14 @@ import (
 // committed. A handler must be safe to run twice: a crash after the work and
 // before the bookkeeping runs it again.
 
+// Job priority lanes. Higher numbers run first so interactive auth and account
+// mail is never stalled behind bulk announcements or housekeeping.
+const (
+	PriorityBulk   = 0
+	PriorityNotice = 5
+	PriorityAuth   = 10
+)
+
 // NewJob is a job to queue from inside a command.
 type NewJob struct {
 	Kind string
@@ -28,6 +38,24 @@ type NewJob struct {
 	RunAt  time.Time // zero means now
 	// UniqueKey, when set, makes a second job with the same key a no-op.
 	UniqueKey string
+	// Priority overrides the default lane for Kind when non-zero.
+	Priority int
+}
+
+// DefaultPriority returns the default queue lane for a job kind.
+func DefaultPriority(kind string) int {
+	switch kind {
+	case "mail.link", "mail.approved", "mail.welcome", "mail.invitation",
+		"mail.account_exists", "mail.request_received", "mail.teen_request",
+		"mail.guest_confirm", "mail.guest_going",
+		"mail.email_current", "mail.email_new", "mail.email_changed", "mail.email_changed_feed", "mail.email_taken",
+		"mail.erased", "mail.audit":
+		return PriorityAuth
+	case "mail.notice", "mail.notice_optional":
+		return PriorityNotice
+	default:
+		return PriorityBulk
+	}
 }
 
 // Enqueue queues j in the command's transaction.
@@ -53,9 +81,13 @@ func enqueue(ctx context.Context, x execer, k *keys.Keys, now time.Time, j NewJo
 	if j.UniqueKey != "" {
 		unique = j.UniqueKey
 	}
-	_, err := x.ExecContext(ctx, `INSERT INTO jobs (kind, ref, secret, unique_key, run_at, created_at)
-		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (unique_key) DO NOTHING`,
-		j.Kind, j.Ref, secret, unique, runAt.Unix(), now.Unix())
+	prio := j.Priority
+	if prio == 0 {
+		prio = DefaultPriority(j.Kind)
+	}
+	_, err := x.ExecContext(ctx, `INSERT INTO jobs (kind, ref, secret, unique_key, priority, run_at, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (unique_key) DO NOTHING`,
+		j.Kind, j.Ref, secret, unique, prio, runAt.Unix(), now.Unix())
 	if err != nil {
 		return fmt.Errorf("write: enqueue %s: %w", j.Kind, err)
 	}
@@ -102,19 +134,36 @@ type Recurring struct {
 	Next func(now time.Time) time.Time
 }
 
-// Runner is the one goroutine that does background work.
+type inFlightJob struct {
+	prio int
+	ref  int64
+}
+
+// Runner dispatches background jobs from SQLite through a small bounded worker
+// pool while all database writes still serialize through the single writer.
 type Runner struct {
 	e         *Executor
 	handlers  map[string]Handler
 	recurring []Recurring
 	log       *slog.Logger
 	poll      time.Duration
+	workers   int
+
+	mu       sync.Mutex
+	inFlight map[int64]inFlightJob
 }
 
-const maxAttempts = 6
+const (
+	maxAttempts    = 6
+	defaultWorkers = 4
+)
 
 func NewRunner(e *Executor, log *slog.Logger) *Runner {
-	return &Runner{e: e, handlers: map[string]Handler{}, log: log, poll: 15 * time.Second}
+	return &Runner{
+		e: e, handlers: map[string]Handler{}, log: log,
+		poll: 15 * time.Second, workers: defaultWorkers,
+		inFlight: map[int64]inFlightJob{},
+	}
 }
 
 func (r *Runner) Handle(kind string, h Handler) { r.handlers[kind] = h }
@@ -137,32 +186,48 @@ func (r *Runner) Schedule(ctx context.Context) error {
 	return nil
 }
 
-// Loop runs due jobs until ctx ends.
+// Loop runs due jobs with a bounded worker pool until ctx ends. When more
+// than one worker runs, at most workers-1 non-auth jobs run at once so at
+// least one worker stays immediately available for interactive auth mail.
 func (r *Runner) Loop(ctx context.Context) {
 	if err := r.Schedule(ctx); err != nil {
 		r.log.Error("jobs: schedule", "err", err)
 	}
-	t := time.NewTicker(r.poll)
-	defer t.Stop()
-	for {
-		if _, err := r.RunDue(ctx); err != nil && ctx.Err() == nil {
-			r.log.Error("jobs: run", "err", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		case <-r.e.wake:
-		}
+	workers := max(r.workers, 1)
+	reserveAuth := workers > 1
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			t := time.NewTicker(r.poll)
+			defer t.Stop()
+			for {
+				if _, err := r.runDue(ctx, reserveAuth); err != nil && ctx.Err() == nil {
+					r.log.Error("jobs: run", "err", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				case <-r.e.wake:
+				}
+			}
+		}()
 	}
+	wg.Wait()
 }
 
-// RunDue runs every job that is due now, one at a time, and returns how many
-// it ran. Tests call it directly instead of waiting on the loop.
+// RunDue runs every job that is due now, highest priority first, and returns
+// how many it ran. Tests call it directly instead of waiting on the loop.
 func (r *Runner) RunDue(ctx context.Context) (int, error) {
+	return r.runDue(ctx, false)
+}
+
+func (r *Runner) runDue(ctx context.Context, reserveAuth bool) (int, error) {
 	n := 0
 	for ctx.Err() == nil {
-		j, ok, err := r.next(ctx)
+		j, ok, err := r.next(ctx, reserveAuth)
 		if err != nil || !ok {
 			return n, err
 		}
@@ -172,19 +237,55 @@ func (r *Runner) RunDue(ctx context.Context) (int, error) {
 	return n, ctx.Err()
 }
 
-func (r *Runner) next(ctx context.Context) (Job, bool, error) {
+func (r *Runner) next(ctx context.Context, reserveAuth bool) (Job, bool, error) {
 	for {
+		r.mu.Lock()
+		var excluded []string
+		var blockedRefs []string
+		var blockedRefVals []any
+		args := []any{r.e.clock.Now().Unix()}
+		nonAuth := 0
+		for id, cur := range r.inFlight {
+			excluded = append(excluded, "?")
+			args = append(args, id)
+			if cur.prio < PriorityAuth {
+				nonAuth++
+			} else if cur.ref > 0 {
+				blockedRefs = append(blockedRefs, "?")
+				blockedRefVals = append(blockedRefVals, cur.ref)
+			}
+		}
+		query := `SELECT id, kind, ref, secret, attempts, priority FROM jobs WHERE state = 'pending' AND run_at <= ?`
+		if len(excluded) > 0 {
+			query += ` AND id NOT IN (` + strings.Join(excluded, ",") + `)`
+		}
+		if reserveAuth && nonAuth >= max(r.workers, 1)-1 {
+			query += ` AND priority >= ?`
+			args = append(args, PriorityAuth)
+		} else if len(blockedRefs) > 0 {
+			// Do not race a lower-priority follow-up job (such as audit.advance)
+			// against an in-flight auth job for the same ref (such as mail.audit).
+			query += ` AND NOT (priority < ? AND ref IN (` + strings.Join(blockedRefs, ",") + `))`
+			args = append(args, PriorityAuth)
+			args = append(args, blockedRefVals...)
+		}
+		query += ` ORDER BY priority DESC, run_at, id LIMIT 1`
 		var j Job
 		var sealed []byte
-		err := r.e.w.QueryRowContext(ctx, `SELECT id, kind, ref, secret, attempts FROM jobs
-			WHERE state = 'pending' AND run_at <= ? ORDER BY run_at, id LIMIT 1`, r.e.clock.Now().Unix()).
-			Scan(&j.ID, &j.Kind, &j.Ref, &sealed, &j.Attempts)
+		var prio int
+		err := r.e.w.QueryRowContext(ctx, query, args...).Scan(&j.ID, &j.Kind, &j.Ref, &sealed, &j.Attempts, &prio)
 		if errors.Is(err, sql.ErrNoRows) {
+			r.mu.Unlock()
 			return Job{}, false, nil
 		}
 		if err != nil {
+			r.mu.Unlock()
 			return Job{}, false, err
 		}
+		r.inFlight[j.ID] = inFlightJob{prio: prio, ref: j.Ref}
+		r.mu.Unlock()
+		r.e.Wake()
+
 		if sealed != nil {
 			j.Secret, _, err = r.e.keys.Open(keys.Jobs, sealed)
 			if err != nil {
@@ -216,6 +317,12 @@ const (
 )
 
 func (r *Runner) finish(ctx context.Context, j Job, jobErr error) {
+	defer func() {
+		r.mu.Lock()
+		delete(r.inFlight, j.ID)
+		r.mu.Unlock()
+		r.e.Wake()
+	}()
 	now := r.e.clock.Now()
 	attempts := j.Attempts + 1
 	state := jobDone

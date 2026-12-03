@@ -1,6 +1,11 @@
 {{define "title"}}Your profile{{end}}
 {{define "content"}}<div class="page-form">
   <h1 class="text-2xl font-bold sm:text-3xl">Your profile</h1>
+  {{if .Viewer.IsAdmin}}<div class="mt-4 flex flex-wrap items-center gap-3">
+    {{template "linkbutton" (linkbutton "secondary" "Admin" "/admin/requests")}}
+    {{template "linkbutton" (linkbutton "secondary" "Your authenticator app" "/admin/second-factor")}}
+    {{template "linkbutton" (linkbutton "ghost" "Components" "/admin/gallery")}}
+  </div>{{end}}
   {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
   {{if .Data.Conflict}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be saved" "Your profile changed in another window while you were editing. Here is what it says now; make your change again.")}}</div>{{end}}
   <form class="form-stack mt-6" method="post" action="/profile/name" novalidate>
@@ -70,7 +75,6 @@
   </section>
   {{if not .Data.Teen}}<p class="mt-6"><a class="text-link" href="/teen-accounts">Guardian consent for teen accounts</a></p>{{end}}
   <section class="section mt-10 flex flex-wrap items-center gap-3" aria-label="More">
-    {{if .Viewer.IsAdmin}}{{template "linkbutton" (linkbutton "secondary" "Admin" "/admin/requests")}}{{template "linkbutton" (linkbutton "secondary" "Your authenticator app" "/admin/second-factor")}}{{template "linkbutton" (linkbutton "ghost" "Components" "/admin/gallery")}}{{end}}
     <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>
   </section>
 </div>{{end}}

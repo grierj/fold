@@ -93,22 +93,46 @@ func (c *MarkPresent) Apply(tx *write.Tx) error {
 }
 
 // SetVisitors sets how many visitors without an account came to a date,
-// from 0 to policy.MaxVisitors. Nothing else about them is kept.
+// from 0 to policy.MaxVisitors. When Delta is non-zero it adjusts the stored
+// count atomically (clamped to [0, policy.MaxVisitors]) so rapid +/- taps
+// never overwrite each other. Nothing else about visitors is kept.
 type SetVisitors struct {
 	DateUID string
 	Count   int
+	Delta   int
+	Result  int // committed visitor count after Apply
 }
 
-func (SetVisitors) Action() string { return "attendance.visitors" }
+func (*SetVisitors) Action() string { return "attendance.visitors" }
 
-func (c SetVisitors) Apply(tx *write.Tx) error {
+func (c *SetVisitors) Apply(tx *write.Tx) error {
 	d, err := attendanceDate(tx, c.DateUID)
 	if err != nil {
 		return err
 	}
+	if c.Delta != 0 {
+		if c.Delta < -policy.MaxVisitors || c.Delta > policy.MaxVisitors {
+			return write.ErrNotAllowed
+		}
+		var prev int
+		if err := tx.QueryRow(`SELECT visitors FROM dates WHERE id = ?`, d.ID).Scan(&prev); err != nil {
+			return err
+		}
+		next := min(max(prev+c.Delta, 0), policy.MaxVisitors)
+		c.Result = next
+		if next == prev {
+			return write.ErrNothing
+		}
+		if _, err := tx.Exec(`UPDATE dates SET visitors = ? WHERE id = ?`, next, d.ID); err != nil {
+			return err
+		}
+		tx.Detail("visitors", strconv.Itoa(next))
+		return nil
+	}
 	if c.Count < 0 || c.Count > policy.MaxVisitors {
 		return write.ErrNotAllowed
 	}
+	c.Result = c.Count
 	res, err := tx.Exec(`UPDATE dates SET visitors = ? WHERE id = ? AND visitors <> ?`, c.Count, d.ID, c.Count)
 	if err != nil {
 		return err

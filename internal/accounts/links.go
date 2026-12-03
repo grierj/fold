@@ -4,8 +4,12 @@ package accounts
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
+	"fmt"
+	"math/big"
+	"strings"
 	"time"
 
 	"fold/internal/db"
@@ -17,6 +21,10 @@ import (
 const (
 	// LinkLife is how long an emailed link works (R8).
 	LinkLife = 24 * time.Hour
+	// SignInCodeLife is how long a 6-digit email sign-in code works (R111).
+	SignInCodeLife = 15 * time.Minute
+	// MaxSignInCodeTries caps guesses against a single 6-digit code in the database.
+	MaxSignInCodeTries = 5
 	// SessionLife is how long a session lasts without a visit (R8).
 	SessionLife = 7 * 24 * time.Hour
 	// RenewEvery is how often a visit renews a session. Renewing writes a row
@@ -127,7 +135,10 @@ func issueLinkAs(tx *write.Tx, personID int64, purpose, jobKind string) (int64, 
 }
 
 // issueLinkWith is issueLinkAs with what the email's job carries, made from
-// the token: a welcome's carries the groups it names too (R92).
+// the token: a welcome's carries the groups it names too (R92). For every
+// sign-in link (purpose "signin", whether requested or sent on account
+// approval), a 6-digit one-time code is also generated and stored hashed on
+// the same link row (R111).
 func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret func(token string) []byte) (int64, error) {
 	rows, err := tx.Query(`SELECT id FROM links WHERE person_id = ? AND purpose = ? AND used_at IS NULL AND cancelled_at IS NULL`, personID, purpose)
 	if err != nil {
@@ -151,13 +162,22 @@ func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret
 		}
 	}
 	token := NewToken()
-	res, err := tx.Exec(`INSERT INTO links (purpose, person_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
-		purpose, personID, Hash(token), tx.Now.Unix(), tx.Now.Add(LinkLife).Unix())
+	var codeHash any
+	var codeExpires any
+	jobSecret := secret(token)
+	if purpose == "signin" {
+		code := newSixDigitCode()
+		codeHash = tx.MAC(keys.SignInCode, signInCodeMsg(personID, code))
+		codeExpires = tx.Now.Add(SignInCodeLife).Unix()
+		jobSecret = []byte(token + "\n" + code)
+	}
+	res, err := tx.Exec(`INSERT INTO links (purpose, person_id, token_hash, code_hash, code_expires_at, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		purpose, personID, Hash(token), codeHash, codeExpires, tx.Now.Unix(), tx.Now.Add(LinkLife).Unix())
 	if err != nil {
 		return 0, err
 	}
 	id, _ := res.LastInsertId()
-	if err := tx.Enqueue(write.NewJob{Kind: jobKind, Ref: id, Secret: secret(token)}); err != nil {
+	if err := tx.Enqueue(write.NewJob{Kind: jobKind, Ref: id, Secret: jobSecret}); err != nil {
 		return 0, err
 	}
 	tx.Detail("purpose", purpose)
@@ -165,6 +185,35 @@ func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret
 		tx.Detail("replaced", "1")
 	}
 	return id, nil
+}
+
+func newSixDigitCode() string {
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		panic(err)
+	}
+	return fmt.Sprintf("%06d", n.Int64())
+}
+
+func signInCodeMsg(personID int64, code string) []byte {
+	return []byte(fmt.Sprintf("%d:%s", personID, code))
+}
+
+// NormalizeSignInCode strips spaces and dashes and reports whether s is a
+// 6-digit numeric sign-in code.
+func NormalizeSignInCode(s string) (string, bool) {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '-' || r == '\t' || r == '\r' || r == '\n':
+		default:
+			return "", false
+		}
+	}
+	out := b.String()
+	return out, len(out) == 6
 }
 
 // useLink marks a link used, inside the write that acts on it.

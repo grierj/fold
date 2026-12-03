@@ -117,6 +117,53 @@
   --shadow-lg: 0 12px 32px -8px rgb(28 25 23 / 0.18), 0 2px 6px rgb(28 25 23 / 0.06);
 }
 
+/* Curated WCAG-AA church accent palettes (R113). Default (no attribute) is Fold Plum. */
+:root[data-palette="forest"] {
+  --color-primary: #2e5e44;
+  --color-primary-hover: #234a35;
+  --color-primary-active: #193727;
+  --color-primary-subtle: #e8f3ec;
+  --color-primary-on-subtle: #234a35;
+  --color-primary-border: #2e5e44;
+  --color-focus: #234a35;
+}
+:root[data-palette="slate"] {
+  --color-primary: #2f5378;
+  --color-primary-hover: #244160;
+  --color-primary-active: #1a3149;
+  --color-primary-subtle: #e8eff6;
+  --color-primary-on-subtle: #244160;
+  --color-primary-border: #2f5378;
+  --color-focus: #244160;
+}
+:root[data-palette="clay"] {
+  --color-primary: #934824;
+  --color-primary-hover: #78391c;
+  --color-primary-active: #5c2b15;
+  --color-primary-subtle: #faede6;
+  --color-primary-on-subtle: #78391c;
+  --color-primary-border: #934824;
+  --color-focus: #78391c;
+}
+:root[data-palette="teal"] {
+  --color-primary: #1f6066;
+  --color-primary-hover: #174c51;
+  --color-primary-active: #10393d;
+  --color-primary-subtle: #e6f3f4;
+  --color-primary-on-subtle: #174c51;
+  --color-primary-border: #1f6066;
+  --color-focus: #174c51;
+}
+:root[data-palette="charcoal"] {
+  --color-primary: #44403c;
+  --color-primary-hover: #292524;
+  --color-primary-active: #1c1917;
+  --color-primary-subtle: #f0efed;
+  --color-primary-on-subtle: #292524;
+  --color-primary-border: #44403c;
+  --color-focus: #292524;
+}
+
 /* Layout measures. */
 :root {
   --page-width: 72rem;
@@ -206,6 +253,9 @@
   .segment[aria-pressed="true"]::before { content: "✓" / ""; }
 
   .menu-panel    { @apply m-0 min-w-48 rounded-lg border border-border bg-surface py-1 shadow-lg; inset: auto; position-area: bottom span-left; margin-top: 0.25rem; }
+  @supports not (position-area: bottom) {
+    .menu-panel  { margin: auto; }
+  }
   .menu-item     { @apply flex w-full min-h-11 items-center px-4 text-left text-base text-text hover:bg-sunken; }
 
   .dialog        { @apply m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-border bg-surface p-6 text-text shadow-lg; }
@@ -262,7 +312,7 @@
 
 /* The bell and the notice list. */
 @layer components {
-  .badge { @apply ml-1 inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground; }
+  .badge, .admin-badge { @apply ml-1 inline-flex min-w-6 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground; }
   .notice-item { @apply block w-full min-h-11 px-1 py-3 text-left text-base text-text hover:bg-sunken; }
   .unread-dot { @apply mt-2 size-2 shrink-0 rounded-full bg-primary; }
 }
@@ -372,6 +422,15 @@
   .hero-body { @apply p-4 sm:p-6; }
 
   .swatch { @apply flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-semibold text-white; }
+  .site-logo { @apply size-8 shrink-0 rounded-sm object-contain; }
+  .logo-preview { @apply h-16 w-auto max-w-40 rounded-md border border-border bg-surface p-1 object-contain; }
+  .palette-swatch { @apply inline-block size-5 shrink-0 rounded-full border border-border align-middle; }
+  .swatch-plum { background-color: #8a3d6b; }
+  .swatch-forest { background-color: #2e5e44; }
+  .swatch-slate { background-color: #2f5378; }
+  .swatch-clay { background-color: #934824; }
+  .swatch-teal { background-color: #1f6066; }
+  .swatch-charcoal { background-color: #44403c; }
 
   /* The date page's answer is a clear card in flow. A sticky bar was tried
      and covered its own heading while scrolling, so prominence comes from

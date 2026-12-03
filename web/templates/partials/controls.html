@@ -82,6 +82,7 @@
   <label class="choice-row" for="{{.ID}}">
     <input class="choice-control" id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"
       {{- if .Checked}} checked{{end}}{{if .Disabled}} disabled{{end}}{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
+    {{with .Swatch}}<span class="palette-swatch swatch-{{.}}" aria-hidden="true"></span>{{end}}
     <span>{{.Label}}{{with .Hint}}<span class="block text-sm text-text-muted">{{.}}</span>{{end}}</span>
   </label>
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}

@@ -40,9 +40,9 @@
   <h2 id="visitors-h" class="text-xl font-bold">Visitors without an account</h2>
   <p class="mt-2 text-text-muted">Count anyone who came without an account. Nothing else about them is kept.</p>
   <div class="mt-3 flex flex-wrap items-end gap-2">
-    <form method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "hidden" (hidden "visitors" .Less)}}{{template "button" .Minus}}</form>
+    <form method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "hidden" (hidden "delta" "-1")}}{{template "button" .Minus}}</form>
     <form class="w-24" method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-trigger="change, submit" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "field" .Count}}<noscript>{{template "button" (button "secondary" "Save")}}</noscript></form>
-    <form method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "hidden" (hidden "visitors" .More)}}{{template "button" .Plus}}</form>
+    <form method="post" action="{{.Action}}" hx-post="{{.Action}}" hx-target="#visitors" hx-swap="outerHTML">{{template "csrf" $}}{{template "hidden" (hidden "delta" "1")}}{{template "button" .Plus}}</form>
     {{template "status" .Status}}
   </div>
 </section>{{end}}{{end}}

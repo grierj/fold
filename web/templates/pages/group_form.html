@@ -4,7 +4,7 @@
   {{if eq .Data.Submit "Save"}}{{else if .Data.Approves}}<p class="mt-2 text-text-muted">An administrator approves new groups. You'll lead this one.</p>{{else}}<p class="mt-2 text-text-muted">It needs no approval, since you're an administrator. You'll lead this one.</p>{{end}}
   {{if .Data.TooMany}}<div class="mt-4">{{if .Data.Approves}}{{template "notice" (notice "warning" "That's a lot of new groups" "So this one wasn't started. An administrator will get to the ones waiting; you can start another once one is decided, or tomorrow.")}}{{else}}{{template "notice" (notice "warning" "That's a lot of new groups" "So this one wasn't started. You can start another tomorrow.")}}{{end}}</div>{{end}}
   {{if .Data.Conflict}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be saved" "Someone else changed this group while you were editing. Here is what it says now; make your change again.")}}</div>{{end}}
-  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" novalidate>
+  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" data-dirty novalidate>
     {{template "csrf" .}}
     {{template "hidden" (hidden "version" .Data.Version)}}
     {{template "errorsummary" .Data.Errors}}

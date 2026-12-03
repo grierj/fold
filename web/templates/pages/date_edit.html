@@ -1,0 +1,27 @@
+{{define "title"}}Edit {{.Data.Day}}, {{.Data.Event.Title}}{{end}}
+{{define "content"}}<div class="page-form">
+  <p class="text-sm"><a class="text-link wrap-anywhere" href="/dates/{{.Data.UID}}">{{.Data.Event.Title}}, {{.Data.Day}}</a></p>
+  <h1 class="mt-1 text-2xl font-bold sm:text-3xl">Edit this date</h1>
+  <p class="mt-2 text-text-muted">Changes apply only to {{.Data.Day}}. The rest of the event stays as it is, and people who already answered keep their RSVPs and get a notice.</p>
+  <form class="form-stack mt-6" method="post" action="/dates/{{.Data.UID}}/edit" data-dirty novalidate>
+    {{template "csrf" .}}
+    {{template "errorsummary" .Data.Errors}}
+    <p class="text-sm text-text-muted">{{.Data.ZoneHint}}</p>
+    {{template "field" .Data.Time}}
+    <fieldset>
+      <legend class="label">How long</legend>
+      <div class="grid grid-cols-2 gap-4">{{template "field" .Data.Hours}}{{template "field" .Data.Minutes}}</div>
+    </fieldset>
+    {{template "field" .Data.Place}}
+    {{template "textarea" .Data.Note}}
+    <div class="flex flex-wrap gap-3">
+      {{template "button" (button "primary" "Save changes for this date")}}
+      {{template "linkbutton" (linkbutton "secondary" "Cancel" (print "/dates/" .Data.UID))}}
+    </div>
+  </form>
+  {{if .Data.HasOverride}}
+  <div class="section mt-8">
+    {{template "dialog" .Data.Reset}}
+  </div>
+  {{end}}
+</div>{{end}}

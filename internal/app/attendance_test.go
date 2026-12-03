@@ -125,7 +125,7 @@ func TestTakeAttendance(t *testing.T) {
 		r := htmxPost(lee, page, page+"/visitors", "#visitors", url.Values{"visitors": {v}})
 		return s.Count(t, `SELECT visitors FROM dates WHERE uid = ?`, date), r
 	}
-	if n, r := visitors("2"); n != 2 || !strings.Contains(r.body, "Saved.") || !strings.Contains(r.body, `value="2"`) || !strings.Contains(r.body, `name="visitors" value="3"`) {
+	if n, r := visitors("2"); n != 2 || !strings.Contains(r.body, "Saved.") || !strings.Contains(r.body, `value="2"`) || !strings.Contains(r.body, `name="delta" value="1"`) {
 		t.Fatalf("2 visitors: %d %s", n, r.body)
 	}
 	for _, v := range []string{"900", "-3", "lots"} {

@@ -1,7 +1,7 @@
 {{define "title"}}Check the import{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Check before you import</h1></div>
-  {{template "adminnav" "people"}}
+  {{template "adminnav" (adminnav "people" .Viewer)}}
   {{with .Data}}
   {{with .Problem}}<div class="mb-6">{{template "notice" (notice "danger" "That could not be imported" .)}}</div>{{end}}
   <ul class="list-disc space-y-1 pl-5" aria-label="What importing does">{{range .Counts}}<li>{{.}}</li>{{end}}</ul>

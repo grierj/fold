@@ -1,4 +1,16 @@
 {{define "title"}}Not found{{end}}
 {{define "content"}}<div class="page-narrow">
+  {{if .Viewer}}
   {{template "empty" (emptypage "not-found.svg" "There is nothing here" "The page may have moved, or the address may be mistyped." (linkbutton "primary" "Go to the home page" "/"))}}
+  {{else}}
+  <div class="empty">
+    <img src="{{asset "illustrations/not-found.svg"}}" alt="" width="160" height="120" class="h-auto w-32">
+    <h1 class="text-2xl font-bold sm:text-3xl">There is nothing here</h1>
+    <p class="max-w-md text-text-muted">The page may have moved, or it may be for church members only.</p>
+    <div class="mt-2 flex flex-wrap justify-center gap-3">
+      {{template "linkbutton" (linkbutton "primary" "Sign in" "/signin")}}
+      {{template "linkbutton" (linkbutton "secondary" "Go to the home page" "/")}}
+    </div>
+  </div>
+  {{end}}
 </div>{{end}}

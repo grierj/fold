@@ -9,12 +9,12 @@
 </li>{{end}}
 
 {{define "adminnav"}}<nav aria-label="Admin" class="mb-6 flex flex-wrap gap-2">
-  <a class="text-link px-1" href="/admin/requests"{{if eq . "requests"}} aria-current="page"{{end}}>Account requests</a>
-  <a class="text-link px-1" href="/admin/groups"{{if eq . "groups"}} aria-current="page"{{end}}>Groups to approve</a>
-  <a class="text-link px-1" href="/admin/people"{{if eq . "people"}} aria-current="page"{{end}}>People</a>
-  <a class="text-link px-1" href="/admin/events"{{if eq . "events"}} aria-current="page"{{end}}>Church events</a>
-  <a class="text-link px-1" href="/announcements"{{if eq . "announcements"}} aria-current="page"{{end}}>Announcements</a>
-  <a class="text-link px-1" href="/admin/settings"{{if eq . "settings"}} aria-current="page"{{end}}>Settings</a>
+  <a class="text-link px-1" href="/admin/requests"{{if eq .Current "requests"}} aria-current="page"{{end}}>Account requests{{if .Counts.Requests}} <span class="admin-badge">{{.Counts.Requests}}<span class="sr-only"> waiting</span></span>{{end}}</a>
+  <a class="text-link px-1" href="/admin/groups"{{if eq .Current "groups"}} aria-current="page"{{end}}>Groups to approve{{if .Counts.Groups}} <span class="admin-badge">{{.Counts.Groups}}<span class="sr-only"> waiting</span></span>{{end}}</a>
+  <a class="text-link px-1" href="/admin/people"{{if eq .Current "people"}} aria-current="page"{{end}}>People{{if .Counts.Bouncing}} <span class="admin-badge">{{.Counts.Bouncing}}<span class="sr-only"> bouncing</span></span>{{end}}</a>
+  <a class="text-link px-1" href="/admin/events"{{if eq .Current "events"}} aria-current="page"{{end}}>Church events</a>
+  <a class="text-link px-1" href="/announcements"{{if eq .Current "announcements"}} aria-current="page"{{end}}>Announcements</a>
+  <a class="text-link px-1" href="/admin/settings"{{if eq .Current "settings"}} aria-current="page"{{end}}>Settings</a>
 </nav>{{end}}
 
 {{define "inviteform"}}<form class="form-stack" method="post" action="{{.Form.Action}}" novalidate>

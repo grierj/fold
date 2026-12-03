@@ -389,9 +389,11 @@ account, an invitation or a later import with it is a new person. Importing an o
 that still lists them makes them a new account and sends its welcome, so take them out of it
 first.
 
-**Backups.** The nightly backups, kept for up to 14 days, still hold their details until they
-age out, and the delete page and dialog say so (R97); restoring one never brings them back
-(below).
+**Backups and the audit log.** The nightly backups, kept for up to 14 days, still hold their
+details until they age out, and the delete page and dialog say so (R97); restoring one never
+brings them back (below). Once those 14 days pass, the sealed audit log still holds the erased
+person's random identifier and any messages they sent through the site (R30), but the live
+database no longer maps that identifier back to a name or email address (R96, R116).
 
 ## When no administrator is left
 

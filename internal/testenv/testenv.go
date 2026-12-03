@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -20,6 +22,41 @@ import (
 
 // Start is the fake clock's first reading: a Wednesday in Boise.
 var Start = time.Date(2026, 11, 25, 17, 0, 0, 0, time.UTC)
+
+var (
+	snapshotOnce sync.Once
+	snapshotDB   []byte
+	snapshotErr  error
+)
+
+func migratedBytes() ([]byte, error) {
+	snapshotOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "fold-testenv-")
+		if err != nil {
+			snapshotErr = err
+			return
+		}
+		defer os.RemoveAll(dir)
+		src := filepath.Join(dir, "src.db")
+		dst := filepath.Join(dir, "clean.db")
+		w, err := db.OpenWriter(src)
+		if err != nil {
+			snapshotErr = err
+			return
+		}
+		defer w.Close()
+		if err := db.Migrate(context.Background(), w); err != nil {
+			snapshotErr = err
+			return
+		}
+		if _, err := w.ExecContext(context.Background(), "VACUUM INTO ?", dst); err != nil {
+			snapshotErr = err
+			return
+		}
+		snapshotDB, snapshotErr = os.ReadFile(dst)
+	})
+	return snapshotDB, snapshotErr
+}
 
 type Env struct {
 	Dir    string
@@ -34,16 +71,20 @@ type Env struct {
 
 func New(t testing.TB) *Env {
 	t.Helper()
+	b, err := migratedBytes()
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "app.db")
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	w, err := db.OpenWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { w.Close() })
-	if err := db.Migrate(context.Background(), w); err != nil {
-		t.Fatal(err)
-	}
 	r, err := db.OpenReader(path)
 	if err != nil {
 		t.Fatal(err)

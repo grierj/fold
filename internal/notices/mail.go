@@ -46,6 +46,7 @@ var mailing = map[string]mailRule{
 	NoRoom:           both(policy.EventUpdates),
 	DatesRestored:    both(policy.EventUpdates),
 	DatesRetimed:     both(policy.EventUpdates),
+	DateChanged:      both(policy.EventUpdates),
 	Promoted:         both(policy.Always),
 	AnswerRemoved:    both(policy.Always), // R62
 	AnswerRemovedAll: both(policy.Always),

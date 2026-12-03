@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"time"
 
 	"fold/internal/answers"
 	"fold/internal/clock"
@@ -463,7 +464,7 @@ func scanDates(tx *write.Tx, query string, args ...any) ([]int64, error) {
 }
 
 func retime(tx *write.Tx, id int64, d Date) error {
-	_, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, status = 'scheduled', cancelled_by = NULL, `+touched+` WHERE id = ?`,
+	_, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, custom_time = 0, status = 'scheduled', cancelled_by = NULL, `+touched+` WHERE id = ?`,
 		d.StartsAt.Unix(), d.EndsAt.Unix(), d.StartsLocal, d.Moved, tx.Now.Unix(), id)
 	return err
 }
@@ -639,6 +640,124 @@ func (c *OpenDate) Apply(tx *write.Tx) error {
 		return tellOpened(tx, g.ID, e.ID, d.ID, reason)
 	}
 	return nil
+}
+
+// ErrPastStart is a single-date time edit that would put the date in the past.
+var ErrPastStart = errors.New("events: that time has already passed")
+
+// EditDate overrides one future scheduled date's same-day time, place, or
+// note without altering the rest of the series or dropping RSVPs (R112).
+// When Reset is true it restores the date to the event's usual time and
+// place and clears its note.
+type EditDate struct {
+	UID       string
+	StartTime string // HH:MM in the event's zone (ignored when Reset is true)
+	Minutes   int    // duration in minutes (ignored when Reset is true)
+	Place     string // effective place; matches e.Place -> clears override
+	Note      string // optional note for this date alone
+	Reset     bool
+}
+
+func (EditDate) Action() string { return "date.edit" }
+
+func (c EditDate) Apply(tx *write.Tx) error {
+	d, e, g, err := dateTarget(tx, c.UID)
+	if err != nil {
+		return err
+	}
+	if !policy.CanEditDate(true, d.State(tx.Now)) {
+		return ErrDateGone
+	}
+	loc, err := clock.LoadZone(e.Zone)
+	if err != nil {
+		return err
+	}
+	day, err := time.Parse(DayLayout, d.Day)
+	if err != nil {
+		return err
+	}
+	// Compute the series's default time on this day so we know whether the
+	// resulting time differs from the series (custom_time).
+	seriesHM, err := time.Parse("15:04", e.StartsLocal[11:])
+	if err != nil {
+		return err
+	}
+	defStart, defMoved, _ := Resolve(day.Year(), day.Month(), day.Day(), seriesHM.Hour(), seriesHM.Minute(), loc)
+	defEnd := defStart.Add(time.Duration(e.Minutes) * time.Minute)
+	defLocal := defStart.In(loc).Format(WallLayout)
+
+	var nextStart, nextEnd time.Time
+	var nextLocal string
+	var nextMoved, nextCustom bool
+	var nextPlace any
+	var nextPlaceStr string
+	var nextHasPlace bool
+	var nextNote string
+
+	if c.Reset {
+		if !defStart.After(tx.Now) {
+			return ErrPastStart
+		}
+		nextStart, nextEnd, nextLocal, nextMoved = defStart, defEnd, defLocal, defMoved
+		nextCustom = false
+		nextPlace, nextHasPlace, nextNote = nil, false, ""
+	} else {
+		hm, err := time.Parse("15:04", c.StartTime)
+		if err != nil || hm.Format("15:04") != c.StartTime {
+			return ErrBadStart
+		}
+		if c.Minutes < 1 || c.Minutes > MaxMinutes {
+			return ErrBadMinutes
+		}
+		if len([]rune(c.Place)) > MaxPlace || len([]rune(c.Note)) > MaxDateNote {
+			return write.ErrNotAllowed
+		}
+		nextStart, nextMoved, _ = Resolve(day.Year(), day.Month(), day.Day(), hm.Hour(), hm.Minute(), loc)
+		if !nextStart.After(tx.Now) {
+			return ErrPastStart
+		}
+		nextEnd = nextStart.Add(time.Duration(c.Minutes) * time.Minute)
+		if nextEnd.In(loc).Format(DayLayout) != d.Day {
+			return ErrBadMinutes
+		}
+		nextLocal = nextStart.In(loc).Format(WallLayout)
+		nextCustom = !nextStart.Equal(defStart) || !nextEnd.Equal(defEnd)
+		if c.Place != e.Place {
+			nextPlace, nextPlaceStr, nextHasPlace = c.Place, c.Place, true
+		}
+		nextNote = c.Note
+	}
+
+	timeChanged := !nextStart.Equal(d.StartsAt) || !nextEnd.Equal(d.EndsAt) || nextCustom != d.CustomTime
+	placeChanged := nextHasPlace != d.HasPlaceOverride || (nextHasPlace && nextPlaceStr != d.PlaceOverride)
+	noteChanged := nextNote != d.Note
+	if !timeChanged && !placeChanged && !noteChanged {
+		return write.ErrNothing
+	}
+	if _, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, custom_time = ?,
+		place_override = ?, note = ?, `+touched+` WHERE id = ?`,
+		nextStart.Unix(), nextEnd.Unix(), nextLocal, nextMoved, nextCustom, nextPlace, nextNote, tx.Now.Unix(), d.ID); err != nil {
+		return err
+	}
+	tx.Subject(e.UID)
+	if c.Reset {
+		tx.Detail("reset", "1")
+	} else {
+		if timeChanged {
+			tx.Detail("time", "1")
+		}
+		if placeChanged {
+			tx.Detail("place", "1")
+		}
+		if noteChanged {
+			tx.Detail("note", "1")
+		}
+	}
+	list, err := signedUp(tx.Context(), tx, e, g, `d.id = ?`, d.ID)
+	if err != nil {
+		return err
+	}
+	return tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, notices.DateChanged))
 }
 
 // AddHost names a host of a church-wide event, who gets a leader's rights

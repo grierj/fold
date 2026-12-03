@@ -152,3 +152,131 @@ func TestRecurringPrunesItsOldRuns(t *testing.T) {
 		t.Fatalf("another kind's row was pruned: %d", n)
 	}
 }
+
+func TestJobPriorityLanes(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	var order []string
+	record := func(_ context.Context, j write.Job) error {
+		order = append(order, j.Kind)
+		return nil
+	}
+	for _, k := range []string{"announce.mail", "mail.notice", "mail.link"} {
+		r.Handle(k, record)
+	}
+	// Enqueue bulk announcements first, then notice, then sign-in link last.
+	queue(t, env, write.NewJob{Kind: "announce.mail", Ref: 1})
+	queue(t, env, write.NewJob{Kind: "announce.mail", Ref: 2})
+	queue(t, env, write.NewJob{Kind: "mail.notice", Ref: 3})
+	queue(t, env, write.NewJob{Kind: "mail.link", Ref: 4})
+	if n, err := r.RunDue(context.Background()); err != nil || n != 4 {
+		t.Fatalf("RunDue = %d, %v", n, err)
+	}
+	want := []string{"mail.link", "mail.notice", "announce.mail", "announce.mail"}
+	for i := range want {
+		if order[i] != want[i] {
+			t.Fatalf("order = %v, want %v", order, want)
+		}
+	}
+}
+
+func TestConcurrentWorkerPoolDoesNotStallAuth(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	bulkStarted := make(chan int64, 4)
+	releaseBulk := make(chan struct{})
+	authDone := make(chan struct{})
+	r.Handle("announce.mail", func(_ context.Context, j write.Job) error {
+		bulkStarted <- j.Ref
+		<-releaseBulk
+		return nil
+	})
+	r.Handle("mail.link", func(context.Context, write.Job) error {
+		close(authDone)
+		return nil
+	})
+	// Queue 4 slow bulk jobs (equal to the total worker pool size): at most 3
+	// may run concurrently so 1 worker always stays free for auth mail.
+	for i := int64(1); i <= 4; i++ {
+		queue(t, env, write.NewJob{Kind: "announce.mail", Ref: i})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		r.Loop(ctx)
+	}()
+	// Wait until 3 bulk workers are occupied.
+	for range 3 {
+		select {
+		case <-bulkStarted:
+		case <-time.After(3 * time.Second):
+			close(releaseBulk)
+			cancel()
+			t.Fatal("expected 3 bulk workers to start")
+		}
+	}
+	// Enqueue an auth email while bulk workers are saturated; the reserved auth
+	// worker must finish it immediately without waiting on any bulk job.
+	queue(t, env, write.NewJob{Kind: "mail.link", Ref: 99})
+	select {
+	case <-authDone:
+	case <-time.After(3 * time.Second):
+		close(releaseBulk)
+		cancel()
+		t.Fatal("sign-in link was stalled behind saturated bulk workers")
+	}
+	close(releaseBulk)
+	// Confirm the 4th bulk job also starts once the first 3 release.
+	select {
+	case <-bulkStarted:
+	case <-time.After(3 * time.Second):
+		cancel()
+		t.Fatal("4th bulk job never started after bulk slots freed")
+	}
+	cancel()
+	<-loopDone
+}
+
+func TestFollowUpJobWaitsForInFlightAuthJobOnSameRef(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	authStarted := make(chan struct{})
+	releaseAuth := make(chan struct{})
+	followRan := make(chan struct{})
+	r.Handle("mail.audit", func(context.Context, write.Job) error {
+		close(authStarted)
+		<-releaseAuth
+		return nil
+	})
+	r.Handle("audit.advance", func(context.Context, write.Job) error {
+		close(followRan)
+		return nil
+	})
+	queue(t, env, write.NewJob{Kind: "mail.audit", Ref: 7})
+	queue(t, env, write.NewJob{Kind: "audit.advance", Ref: 7})
+	ctx, cancel := context.WithCancel(context.Background())
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		r.Loop(ctx)
+	}()
+	<-authStarted
+	// audit.advance must NOT start while mail.audit for ref 7 is still in-flight.
+	select {
+	case <-followRan:
+		close(releaseAuth)
+		cancel()
+		t.Fatal("audit.advance raced ahead of in-flight mail.audit for the same ref")
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(releaseAuth)
+	select {
+	case <-followRan:
+	case <-time.After(3 * time.Second):
+		cancel()
+		t.Fatal("audit.advance never ran after mail.audit finished")
+	}
+	cancel()
+	<-loopDone
+}

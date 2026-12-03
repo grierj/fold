@@ -5,12 +5,14 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"fold/internal/accounts"
 	"fold/internal/events"
 	"fold/internal/groups"
+	"fold/internal/httpx"
 	"fold/internal/mail"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -121,14 +123,60 @@ func greeting(t time.Time) string {
 	return "Good evening"
 }
 
-func (a *App) signinForm(email, problem, status string) any {
+func (a *App) signinForm(email, next, problem, status string) any {
 	f := Field{ID: "email", Name: "email", Label: "Email", Type: "email", Value: email, Error: problem,
 		Autocomplete: "email", MaxLength: maxEmail, Required: true, Autofocus: true}
+	ce := Field{ID: "code-email", Name: "email", Label: "Account address", Hint: "The address your sign-in code was sent to.", Type: "email", Value: email,
+		Autocomplete: "email", MaxLength: maxEmail, Required: true}
+	cf := Field{ID: "code", Name: "code", Label: "6-digit code",
+		Inputmode: "numeric", Autocomplete: "one-time-code", MaxLength: 10, Required: true}
 	return struct {
-		Email  Field
+		Email     Field
+		CodeEmail Field
+		Code      Field
+		Next      string
+		Errors    []FieldError
+		Status    string
+	}{f, ce, cf, next, errorSummary(f), status}
+}
+
+func (a *App) signinSentView(email, codeErr string) any {
+	cf := Field{ID: "code", Name: "code", Label: "6-digit code", Hint: "Optional: use this if you're reading the email on another device.",
+		Inputmode: "numeric", Autocomplete: "one-time-code", MaxLength: 10, Error: codeErr}
+	if codeErr != "" {
+		cf.Autofocus = true
+	}
+	return struct {
+		Email  string
+		Code   Field
 		Errors []FieldError
-		Status string
-	}{f, errorSummary(f), status}
+	}{email, cf, errorSummary(cf)}
+}
+
+// localNextSignIn validates a post-sign-in destination on this site (R111).
+// Secret paths, auth/setup routes, external URLs and backslashes are refused.
+func localNextSignIn(s string) string {
+	if s == "delete" {
+		return deletePath
+	}
+	if s == "" || len(s) > 500 || strings.ContainsRune(s, '\\') {
+		return ""
+	}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
+		return ""
+	}
+	out := u.String()
+	if !strings.HasPrefix(out, "/") || strings.HasPrefix(out, "//") {
+		return ""
+	}
+	p := u.Path
+	for _, blocked := range []string{"/signin", "/signout", "/setup", "/l/", "/invite/", "/g/", "/u/", "/feed/", "/second-factor", "/hooks/", "/static/", "/healthz", "/dev/"} {
+		if p == blocked || strings.HasPrefix(p, blocked) {
+			return ""
+		}
+	}
+	return out
 }
 
 func (a *App) getSignin(w http.ResponseWriter, r *http.Request) {
@@ -136,7 +184,8 @@ func (a *App) getSignin(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("out") == "1" {
 		status = "You're signed out."
 	}
-	a.renderPlain(w, r, http.StatusOK, "signin", a.signinForm("", "", status))
+	next := localNextSignIn(r.URL.Query().Get("next"))
+	a.renderPlain(w, r, http.StatusOK, "signin", a.signinForm("", next, "", status))
 }
 
 // postSignin gives one answer for every address (docs/HAZARDS.md section 3).
@@ -146,21 +195,69 @@ func (a *App) getSignin(w http.ResponseWriter, r *http.Request) {
 func (a *App) postSignin(w http.ResponseWriter, r *http.Request) {
 	raw, ok := text(r, "email", maxEmail)
 	email := people.NormalizeEmail(raw)
+	next := localNextSignIn(r.PostFormValue("next"))
 	if !ok || !mail.ValidAddress(email) {
 		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin",
-			a.signinForm(raw, "Enter an email address like name@example.org.", ""))
+			a.signinForm(raw, next, "Enter an email address like name@example.org.", ""))
 		return
 	}
 	a.markDevice(w, email)
-	if r.PostFormValue("next") == "delete" {
-		a.setCookie(w, "next", "delete", accounts.LinkLife) // the link brings them back to the delete page
+	if next != "" {
+		a.setCookie(w, "next", next, accounts.LinkLife)
 	} else if a.cookie(r, "next") != "" {
 		a.setCookie(w, "next", "", -1)
 	}
 	if a.allowStrangerMail(r, email) {
 		a.queue.Add(accounts.RequestSignIn{Email: email})
 	}
-	a.renderPlain(w, r, http.StatusOK, "signin_sent", struct{ Email string }{email})
+	a.renderPlain(w, r, http.StatusOK, "signin_sent", a.signinSentView(email, ""))
+}
+
+// postSigninCode verifies the 6-digit one-time code emailed alongside a
+// sign-in link (R111). Every refusal returns the same message so it never
+// reveals whether an address has an account.
+func (a *App) postSigninCode(w http.ResponseWriter, r *http.Request) {
+	rawEmail, okEmail := text(r, "email", maxEmail)
+	email := people.NormalizeEmail(rawEmail)
+	if !okEmail || !mail.ValidAddress(email) {
+		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		return
+	}
+	const badCode = "That code didn't work or has expired. Check the email or ask for a new link."
+	rawCode, okCode := text(r, "code", 20)
+	if !okCode {
+		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
+		return
+	}
+	clientKey := httpx.ClientKey(a.cfg.Proxies.ClientIP(r))
+	inboxKey := a.inboxKey(email)
+	okInbox, _ := a.limits.signinCodeEmail.Spend(inboxKey)
+	if !a.limits.signinCodeClient.Allow(clientKey) || !okInbox {
+		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
+		return
+	}
+	formNext := localNextSignIn(r.PostFormValue("next"))
+	if formNext != "" && a.cookie(r, "next") == "" {
+		a.setCookie(w, "next", formNext, accounts.LinkLife)
+	}
+	c := &accounts.UseSignInCode{Email: email, Code: rawCode, Remember: a.remembered(r)}
+	err := a.exec.Run(r.Context(), write.Anonymous(), c)
+	if errors.Is(err, write.ErrNotAllowed) {
+		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
+		return
+	}
+	if err != nil {
+		a.serverError(w, r, err)
+		return
+	}
+	a.limits.signinCodeEmail.Clear(inboxKey)
+	a.setCookie(w, "device", "", -1)
+	a.setCookie(w, "session", c.SessionToken, accounts.SessionLife)
+	dest := a.afterSignIn(w, r)
+	if dest == "/?welcome=1" && formNext != "" {
+		dest = formNext
+	}
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 }
 
 type linkPageState string

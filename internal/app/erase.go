@@ -164,12 +164,15 @@ func (a *App) clearExports(r *http.Request) {
 	}
 }
 
-// afterSignIn is where a sign-in link lands: the delete page, when that is
-// where it was asked for, in this browser.
+// afterSignIn is where a sign-in link or code lands: the validated local
+// destination saved before signing in (R111), or Home.
 func (a *App) afterSignIn(w http.ResponseWriter, r *http.Request) string {
-	if a.cookie(r, "next") != "delete" {
-		return "/?welcome=1"
+	next := localNextSignIn(a.cookie(r, "next"))
+	if a.cookie(r, "next") != "" {
+		a.setCookie(w, "next", "", -1)
 	}
-	a.setCookie(w, "next", "", -1)
-	return deletePath
+	if next != "" {
+		return next
+	}
+	return "/?welcome=1"
 }

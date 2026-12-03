@@ -1,7 +1,7 @@
 {{define "title"}}Imported{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Imported</h1></div>
-  {{template "adminnav" "people"}}
+  {{template "adminnav" (adminnav "people" .Viewer)}}
   <ul class="list-disc space-y-2 pl-5">{{range .Data.Lines}}<li>{{.}}</li>{{end}}</ul>
   <div class="mt-6 flex flex-wrap gap-3">{{template "linkbutton" .Data.More}}{{template "linkbutton" .Data.Back}}</div>
 </div>{{end}}

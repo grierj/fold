@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 
@@ -20,10 +21,37 @@ import (
 // own unsubscribe from announcements and reminders stays theirs (R103). It
 // answers plainly whether or not there was one, and the address reaches no
 // log.
+// shortSocketDir returns a directory short enough for a Unix domain socket
+// even when TMPDIR or test names are deeply nested.
+func shortSocketDir(t *testing.T) string {
+	t.Helper()
+	if d := t.TempDir(); len(socketPath(d)) < maxSocketPath {
+		return d
+	}
+	d, err := os.MkdirTemp("/tmp", "fold-sock-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(d) })
+	return d
+}
+
+func TestControlSocketRejectsLongPath(t *testing.T) {
+	c := &control{env: Env{DataDir: "/" + strings.Repeat("a", maxSocketPath)}}
+	ln, err := c.listen()
+	if err == nil {
+		ln.Close()
+		t.Fatal("expected long socket path error")
+	}
+	if !strings.Contains(err.Error(), "shorter DATA_DIR") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
 func TestClearBounceFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
-	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
+	c := &control{env: Env{DataDir: shortSocketDir(t)}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
 	ln, err := c.listen()
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +96,7 @@ func TestClearBounceFromTheServer(t *testing.T) {
 func TestChangeEmailFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
-	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
+	c := &control{env: Env{DataDir: shortSocketDir(t)}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
 	ln, err := c.listen()
 	if err != nil {
 		t.Fatal(err)
@@ -129,7 +157,7 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
 	var unlocked []string
-	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil)),
+	c := &control{env: Env{DataDir: shortSocketDir(t)}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil)),
 		unlock: func(uid string) { unlocked = append(unlocked, uid) }}
 	ln, err := c.listen()
 	if err != nil {
@@ -253,7 +281,7 @@ func TestResealKeepsSecondFactors(t *testing.T) {
 func TestMakeAdminFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
-	c := &control{env: Env{DataDir: t.TempDir()}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
+	c := &control{env: Env{DataDir: shortSocketDir(t)}, exec: env.Exec, reader: env.Reader, log: slog.New(slog.NewTextHandler(&buf, nil))}
 	ln, err := c.listen()
 	if err != nil {
 		t.Fatal(err)

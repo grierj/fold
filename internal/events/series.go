@@ -60,7 +60,7 @@ func PlanSeries(stored []Row, next []Date, now time.Time) Plan {
 		case policy.DateScheduled:
 			if !still {
 				p.Cancel = append(p.Cancel, s.ID)
-			} else if !s.StartsAt.Equal(d.StartsAt) || !s.EndsAt.Equal(d.EndsAt) || s.StartsLocal != d.StartsLocal || s.Moved != d.Moved {
+			} else if !s.CustomTime && (!s.StartsAt.Equal(d.StartsAt) || !s.EndsAt.Equal(d.EndsAt) || s.StartsLocal != d.StartsLocal || s.Moved != d.Moved) {
 				p.Move = append(p.Move, Change{s.ID, d})
 			}
 		case policy.DateCancelledBySeries:
