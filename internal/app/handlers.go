@@ -126,7 +126,7 @@ func greeting(t time.Time) string {
 func (a *App) signinForm(email, next, problem, status string) any {
 	f := Field{ID: "email", Name: "email", Label: "Email", Type: "email", Value: email, Error: problem,
 		Autocomplete: "email", MaxLength: maxEmail, Required: true, Autofocus: true}
-	ce := Field{ID: "code-email", Name: "email", Label: "Email", Type: "email", Value: email,
+	ce := Field{ID: "code-email", Name: "email", Label: "Account address", Hint: "The address your sign-in code was sent to.", Type: "email", Value: email,
 		Autocomplete: "email", MaxLength: maxEmail, Required: true}
 	cf := Field{ID: "code", Name: "code", Label: "6-digit code",
 		Inputmode: "numeric", Autocomplete: "one-time-code", MaxLength: 10, Required: true}

@@ -183,11 +183,11 @@ func TestJobPriorityLanes(t *testing.T) {
 func TestConcurrentWorkerPoolDoesNotStallAuth(t *testing.T) {
 	env := testenv.New(t)
 	r := write.NewRunner(env.Exec, env.Log)
-	bulkStarted := make(chan struct{})
+	bulkStarted := make(chan int64, 4)
 	releaseBulk := make(chan struct{})
 	authDone := make(chan struct{})
-	r.Handle("announce.mail", func(context.Context, write.Job) error {
-		close(bulkStarted)
+	r.Handle("announce.mail", func(_ context.Context, j write.Job) error {
+		bulkStarted <- j.Ref
 		<-releaseBulk
 		return nil
 	})
@@ -195,25 +195,45 @@ func TestConcurrentWorkerPoolDoesNotStallAuth(t *testing.T) {
 		close(authDone)
 		return nil
 	})
-	queue(t, env, write.NewJob{Kind: "announce.mail", Ref: 1})
+	// Queue 4 slow bulk jobs (equal to the total worker pool size): at most 3
+	// may run concurrently so 1 worker always stays free for auth mail.
+	for i := int64(1); i <= 4; i++ {
+		queue(t, env, write.NewJob{Kind: "announce.mail", Ref: i})
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	loopDone := make(chan struct{})
 	go func() {
 		defer close(loopDone)
 		r.Loop(ctx)
 	}()
-	// Wait until worker 1 is blocked inside the slow bulk job.
-	<-bulkStarted
-	// Enqueue an auth email while the bulk job is stuck; another worker must finish it immediately.
-	queue(t, env, write.NewJob{Kind: "mail.link", Ref: 2})
+	// Wait until 3 bulk workers are occupied.
+	for range 3 {
+		select {
+		case <-bulkStarted:
+		case <-time.After(3 * time.Second):
+			close(releaseBulk)
+			cancel()
+			t.Fatal("expected 3 bulk workers to start")
+		}
+	}
+	// Enqueue an auth email while bulk workers are saturated; the reserved auth
+	// worker must finish it immediately without waiting on any bulk job.
+	queue(t, env, write.NewJob{Kind: "mail.link", Ref: 99})
 	select {
 	case <-authDone:
 	case <-time.After(3 * time.Second):
 		close(releaseBulk)
 		cancel()
-		t.Fatal("sign-in link was stalled behind a slow announcement job")
+		t.Fatal("sign-in link was stalled behind saturated bulk workers")
 	}
 	close(releaseBulk)
+	// Confirm the 4th bulk job also starts once the first 3 release.
+	select {
+	case <-bulkStarted:
+	case <-time.After(3 * time.Second):
+		cancel()
+		t.Fatal("4th bulk job never started after bulk slots freed")
+	}
 	cancel()
 	<-loopDone
 }

@@ -814,7 +814,16 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 	mins, merr := strconv.Atoi(orZero(minsStr))
 	total := hours*60 + mins
 	if herr != nil || merr != nil || hours < 0 || mins < 0 || mins > 59 || total < 1 || total > events.MaxMinutes {
-		errs["hours"] = "Choose how long it lasts: at least a minute, and no more than 7 days."
+		errs["hours"] = "Choose how long it lasts: at least a minute, and on the same day."
+	} else if errs["time"] == "" {
+		loc := mustZone(f.event.Zone)
+		if day, err := time.ParseInLocation(events.DayLayout, f.date.Day, loc); err == nil {
+			hmParsed, _ := time.Parse("15:04", hm)
+			sAt, _, _ := events.Resolve(day.Year(), day.Month(), day.Day(), hmParsed.Hour(), hmParsed.Minute(), loc)
+			if sAt.Add(time.Duration(total)*time.Minute).In(loc).Format(events.DayLayout) != f.date.Day {
+				errs["hours"] = "Keep the end time on the same day."
+			}
+		}
 	}
 	if !okPlace {
 		errs["place"] = "Keep the place on one line, under 200 characters."
@@ -832,6 +841,11 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		UID: f.date.UID, StartTime: hm, Minutes: total, Place: place, Note: note,
 	})
 	switch {
+	case errors.Is(err, events.ErrBadMinutes):
+		errs["hours"] = "Keep the end time on the same day."
+		f.Data = a.editDateView(r, f, hm, hoursStr, minsStr, place, rawNote, errs)
+		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
+		return
 	case errors.Is(err, events.ErrPastStart):
 		errs["time"] = "That time has already passed. Choose a later time today."
 		f.Data = a.editDateView(r, f, hm, hoursStr, minsStr, place, rawNote, errs)

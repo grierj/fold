@@ -1,11 +1,15 @@
 package app_test
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
+
+	"fold/internal/remind"
 )
 
 var dateHrefRe = regexp.MustCompile(`/dates/([a-z0-9]+)`)
@@ -99,6 +103,34 @@ func TestSingleDateOverrides(t *testing.T) {
 		t.Fatalf("Mia's notices page missing date.changed wording: %s", noticesPage.body)
 	}
 
+	// Overnight duration crossing into the next local day is refused (R112 same-day rule).
+	overnight := url.Values{
+		"time":    {"23:00"},
+		"hours":   {"2"},
+		"minutes": {"0"},
+		"place":   {"Julia Davis Park"},
+		"note":    {""},
+	}
+	if ro := lee.post(editURL, editURL, overnight); ro.status != http.StatusUnprocessableEntity || !strings.Contains(ro.body, "Keep the end time on the same day") {
+		t.Fatalf("overnight edit should fail 422, got %d", ro.status)
+	}
+
+	// Reminder email for d1 uses the overridden place (Julia Davis Park), not the series place.
+	var d1Starts int64
+	if err := s.Writer.QueryRow(`SELECT starts_at FROM dates WHERE uid = ?`, d1).Scan(&d1Starts); err != nil {
+		t.Fatal(err)
+	}
+	s.Clock.Set(time.Unix(d1Starts, 0).Add(-12 * time.Hour))
+	if err := remind.Sweep(context.Background(), s.Exec); err != nil {
+		t.Fatalf("remind sweep: %v", err)
+	}
+	s.work()
+	remMail, ok := s.outbox.LatestTo("mia@example.org")
+	if !ok || !strings.Contains(remMail.Text, "Julia Davis Park") || strings.Contains(remMail.Text, "Fellowship Hall") {
+		t.Fatalf("reminder email did not use overridden place: ok=%v\n%s", ok, remMail.Text)
+	}
+	s.Clock.Set(time.Unix(d1Starts, 0).Add(-48 * time.Hour))
+
 	// Editing the series's usual time moves d2 (non-custom) to 20:00 while
 	// preserving d1's deliberate 18:30 custom time.
 	seriesEdit := eventForm("Weekly Study", "2026-12-01", "20:00", "weekly")
@@ -122,5 +154,14 @@ func TestSingleDateOverrides(t *testing.T) {
 	afterReset := mia.get("/dates/" + d1)
 	if strings.Contains(afterReset.body, "Different this date") || strings.Contains(afterReset.body, "Julia Davis Park") || !strings.Contains(afterReset.body, "Fellowship Hall") || !strings.Contains(afterReset.body, "8:00") {
 		t.Fatalf("date not reset cleanly: %s", between(afterReset.body, "<main", "</main>"))
+	}
+
+	// Cancelling and restoring a date that had a custom time clears custom_time = 0
+	// so future series edits move it cleanly.
+	lee.post(editURL, editURL, url.Values{"time": {"17:30"}, "hours": {"1"}, "minutes": {"0"}, "place": {"Fellowship Hall"}, "note": {""}})
+	lee.post("/dates/"+d1, "/dates/"+d1+"/cancel", nil)
+	lee.post("/dates/"+d1, "/dates/"+d1+"/restore", nil)
+	if n := s.Count(t, `SELECT count(*) FROM dates WHERE uid = ? AND custom_time = 0`, d1); n != 1 {
+		t.Fatalf("restoring cancelled date left custom_time != 0")
 	}
 }

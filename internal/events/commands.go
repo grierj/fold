@@ -464,7 +464,7 @@ func scanDates(tx *write.Tx, query string, args ...any) ([]int64, error) {
 }
 
 func retime(tx *write.Tx, id int64, d Date) error {
-	_, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, status = 'scheduled', cancelled_by = NULL, `+touched+` WHERE id = ?`,
+	_, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, custom_time = 0, status = 'scheduled', cancelled_by = NULL, `+touched+` WHERE id = ?`,
 		d.StartsAt.Unix(), d.EndsAt.Unix(), d.StartsLocal, d.Moved, tx.Now.Unix(), id)
 	return err
 }
@@ -717,6 +717,9 @@ func (c EditDate) Apply(tx *write.Tx) error {
 			return ErrPastStart
 		}
 		nextEnd = nextStart.Add(time.Duration(c.Minutes) * time.Minute)
+		if nextEnd.In(loc).Format(DayLayout) != d.Day {
+			return ErrBadMinutes
+		}
 		nextLocal = nextStart.In(loc).Format(WallLayout)
 		nextCustom = !nextStart.Equal(defStart) || !nextEnd.Equal(defEnd)
 		if c.Place != e.Place {
