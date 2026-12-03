@@ -141,6 +141,12 @@ func CanOpenDate(manages bool, d DateState) bool {
 	return manages && !d.Started && d.Cancellation == DateScheduled
 }
 
+// CanEditDate: those who run the event may override one scheduled future
+// date's place, note, or same-day time without changing the series (R112).
+func CanEditDate(manages bool, d DateState) bool {
+	return manages && !d.Started && d.Cancellation == DateScheduled
+}
+
 // CanNameHost: those who run a church-wide event name its hosts, who are
 // active adults (DEC-7, DEC-18). Admins and hosts find them by name; results
 // show names only (DEC-78).

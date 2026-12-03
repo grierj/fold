@@ -25,6 +25,8 @@ var dateStatuses = map[string]string{
 	"removed":   "Removed from this date.",
 	"opened":    "Saved.",
 	"closed":    "Saved. This date is back to who can see the rest of the event.",
+	"edited":    "Saved.",
+	"reset":     "Back to the event's usual time and place.",
 	"gone":      "That could not be done. The page shows how things stand now.",
 	"many":      "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
@@ -348,35 +350,42 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	if block == "answer" || strings.HasPrefix(status, "You") || strings.HasPrefix(status, "Got it") {
 		pageStatus, answerStatus = "", status
 	}
+	place := f.date.EffectivePlace(f.event)
+	overrideTitle, overrideText := dateOverrideSummary(f.date, f.event)
 	f.Data = struct {
-		Event                events.Event
-		Day, When, ZoneLine  string
-		Moved, Opened        string
-		Visibility           string
-		Cancelled, BySeries  bool
-		Past, SeesEvent      bool
-		GroupName, GroupHref string
-		Maps                 string
-		Status               string
-		CanCancel, CanOpen   bool
-		CanRestore           bool
-		UID                  string
-		Cancel, Restore      Dialog
-		Answer               answerBlock
-		Share                Field
-		News                 newsBlock
-		Attended             *attendedBlock
-		Banner               Banner
-		Medal                Medal
+		Event                        events.Event
+		Day, When, ZoneLine          string
+		Moved, Opened                string
+		Visibility                   string
+		Cancelled, BySeries          bool
+		Past, SeesEvent              bool
+		GroupName, GroupHref         string
+		Place, Maps                  string
+		HasOverride                  bool
+		OverrideTitle, OverrideText  string
+		DateNote                     string
+		Status                       string
+		CanCancel, CanOpen, CanEdit  bool
+		CanRestore                   bool
+		UID                          string
+		Cancel, Restore              Dialog
+		Answer                       answerBlock
+		Share                        Field
+		News                         newsBlock
+		Attended                     *attendedBlock
+		Banner                       Banner
+		Medal                        Medal
 	}{
 		News: af.news, Attended: af.attended, Banner: heroBanner(f.event.UID), Medal: medalFor(start, now.In(loc)),
 		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
 		Cancelled:  f.date.Cancelled(), BySeries: state.Cancellation == policy.DateCancelledBySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),
-		GroupName: groupName, GroupHref: groupHref, Maps: events.MapsLink(f.event.Place),
+		GroupName: groupName, GroupHref: groupHref, Place: place, Maps: events.MapsLink(place),
+		HasOverride: f.date.HasOverride(), OverrideTitle: overrideTitle, OverrideText: overrideText, DateNote: f.date.Note,
 		Status:     pageStatus,
 		CanCancel:  policy.CanCancelDate(manages, state),
 		CanOpen:    policy.CanOpenDate(manages, state),
+		CanEdit:    policy.CanEditDate(manages, state),
 		CanRestore: policy.CanRestoreDate(manages, state, stillOn),
 		UID:        f.date.UID,
 		Cancel: Dialog{ID: "cancel-date", OpenLabel: "Cancel this date", OpenKind: "danger-outline",
@@ -393,12 +402,33 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	}
 	if block == "" && policy.CanSeeDate(nil, f.event.Policy(false), f.date.Visibility, f.group.Policy(), policy.NoMembership) {
 		desc := longDay(start) + " · " + when
-		if f.event.Place != "" {
-			desc += " · " + f.event.Place
+		if place != "" {
+			desc += " · " + place
 		}
 		f.OG = &ogMeta{Title: f.event.Title, Description: ogSnippet(desc), URL: a.origin + "/dates/" + f.date.UID}
 	}
 	a.render(w, r, code, "date", block, f.page)
+}
+
+func dateOverrideSummary(d events.Row, e events.Event) (title, text string) {
+	if !d.HasOverride() {
+		return "", ""
+	}
+	var parts []string
+	if d.CustomTime {
+		parts = append(parts, "a different time")
+	}
+	if d.HasPlaceOverride {
+		if d.PlaceOverride == "" {
+			parts = append(parts, "no place listed")
+		} else {
+			parts = append(parts, "a different place")
+		}
+	}
+	if len(parts) > 0 {
+		return "Different this date", "This date has " + strings.Join(parts, " and ") + " than usual. Your RSVP still counts."
+	}
+	return "Note for this date", ""
 }
 
 // getDateICS downloads one date for a calendar app (DEC-93), to anyone who
@@ -421,11 +451,18 @@ func (a *App) getDateICS(w http.ResponseWriter, r *http.Request) {
 	if f.seesEvent() {
 		about = f.event.About
 	}
+	if f.date.Note != "" {
+		if about != "" {
+			about = f.date.Note + "\n\n" + about
+		} else {
+			about = f.date.Note
+		}
+	}
 	// A cancelled date's page shows no answers, so no video link either.
 	if !f.date.Cancelled() && policy.CanSeeVideo(f.canManage(), mine) {
 		video = f.event.VideoURL
 	}
-	e := a.dateEvent(events.CalDate{UID: f.date.UID, Title: f.event.Title, Place: f.event.Place, Zone: f.event.Zone, StartsAt: f.date.StartsAt,
+	e := a.dateEvent(events.CalDate{UID: f.date.UID, Title: f.event.Title, Place: f.date.EffectivePlace(f.event), Zone: f.event.Zone, StartsAt: f.date.StartsAt,
 		EndsAt: f.date.EndsAt, About: about, Video: video, Answer: mine, Cancelled: f.date.Cancelled(), Sequence: f.date.Sequence, UpdatedAt: f.date.UpdatedAt})
 	w.Header().Set("Content-Type", "text/calendar; charset=utf-8")
 	w.Header().Set("Content-Disposition", `attachment; filename="event.ics"`)
@@ -675,4 +712,140 @@ func (a *App) postOpenDate(w http.ResponseWriter, r *http.Request) {
 		done = "closed"
 	}
 	http.Redirect(w, r, "/dates/"+f.date.UID+"?done="+done, http.StatusSeeOther)
+}
+
+type editDateData struct {
+	Event                       events.Event
+	UID, Day, ZoneHint          string
+	Time, Hours, Minutes, Place Field
+	Note                        Field
+	Errors                      []FieldError
+	HasOverride                 bool
+	Reset                       Dialog
+}
+
+func (a *App) editDateView(r *http.Request, f eventFacts, hm, hours, mins, place, note string, errs map[string]string) editDateData {
+	placeHint := "Leave as-is to use the event's usual place, or clear it for no place on this date."
+	if f.event.Place != "" {
+		placeHint = "Usual place: " + f.event.Place + ". Change it for this date alone, or leave blank."
+	}
+	d := editDateData{
+		Event:       f.event,
+		UID:         f.date.UID,
+		Day:         longDay(f.date.StartsAt.In(viewerZone(f.pageFacts))),
+		ZoneHint:    "Times are in " + events.ZoneCity(f.event.Zone) + " time (" + f.event.Zone + ").",
+		Time:        Field{ID: "time", Name: "time", Label: "Start time", Type: "time", Value: hm, Required: true, Error: errs["time"]},
+		Hours:       Field{ID: "hours", Name: "hours", Label: "Hours", Type: "number", Inputmode: "numeric", Value: hours, MaxLength: 3, Error: errs["hours"]},
+		Minutes:     Field{ID: "minutes", Name: "minutes", Label: "Minutes", Type: "number", Inputmode: "numeric", Value: mins, MaxLength: 2},
+		Place:       Field{ID: "place", Name: "place", Label: "Place", Hint: placeHint, Value: place, MaxLength: events.MaxPlace, Error: errs["place"]},
+		Note:        Field{ID: "note", Name: "note", Label: "Note for this date", Hint: "Optional, shown on this date's page (for example, what to bring or where to park).", Value: note, MaxLength: events.MaxDateNote, Rows: 4, Error: errs["note"]},
+		HasOverride: f.date.HasOverride(),
+		Reset: Dialog{
+			ID: "reset-date", OpenLabel: "Reset to the event's usual details", OpenKind: "secondary",
+			Title: "Reset this date?", Text: "This puts the date back to the event's usual time and place and removes its note. People signed up keep their RSVPs and get a notice.",
+			CancelLabel: "Keep my changes", ConfirmLabel: "Reset this date", ConfirmKind: "primary",
+			Action: "/dates/" + f.date.UID + "/edit", CSRF: a.csrfToken(r),
+			Hidden: []Hidden{{Name: "reset", Value: "1"}},
+		},
+	}
+	focusFirstError(&d.Time, &d.Hours, &d.Place, &d.Note)
+	d.Errors = errorSummary(d.Time, d.Hours, d.Place, d.Note)
+	return d
+}
+
+func (a *App) getEditDate(w http.ResponseWriter, r *http.Request) {
+	f, ok := a.loadEvent(w, r, true, nil)
+	if !ok {
+		return
+	}
+	if !policy.CanEditDate(f.canManage(), f.date.State(a.clock.Now())) {
+		a.notFound(w, r)
+		return
+	}
+	dur := int(f.date.EndsAt.Sub(f.date.StartsAt).Minutes())
+	hm := f.date.StartsAt.In(mustZone(f.event.Zone)).Format("15:04")
+	f.Data = a.editDateView(r, f, hm, strconv.Itoa(dur/60), strconv.Itoa(dur%60), f.date.EffectivePlace(f.event), f.date.Note, nil)
+	a.render(w, r, http.StatusOK, "date_edit", "", f.page)
+}
+
+func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
+	f, ok := a.loadEvent(w, r, true, nil)
+	if !ok {
+		return
+	}
+	if !policy.CanEditDate(f.canManage(), f.date.State(a.clock.Now())) {
+		a.notFound(w, r)
+		return
+	}
+	if !a.limits.eventChanges.Allow(f.session.Person.UID) {
+		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=many", http.StatusSeeOther)
+		return
+	}
+	if r.PostFormValue("reset") == "1" {
+		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), events.EditDate{UID: f.date.UID, Reset: true})
+		switch {
+		case errors.Is(err, events.ErrDateGone), errors.Is(err, events.ErrPastStart):
+			http.Redirect(w, r, "/dates/"+f.date.UID+"?done=gone", http.StatusSeeOther)
+			return
+		case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
+			a.notFound(w, r)
+			return
+		case err != nil:
+			a.serverError(w, r, err)
+			return
+		}
+		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=reset", http.StatusSeeOther)
+		return
+	}
+
+	hm := strings.TrimSpace(r.PostFormValue("time"))
+	if len(hm) == 8 {
+		hm = hm[:5]
+	}
+	hoursStr := strings.TrimSpace(r.PostFormValue("hours"))
+	minsStr := strings.TrimSpace(r.PostFormValue("minutes"))
+	place, okPlace := text(r, "place", events.MaxPlace)
+	rawNote := r.PostFormValue("note")
+	errs := map[string]string{}
+	if t, err := time.Parse("15:04", hm); err != nil || t.Format("15:04") != hm {
+		errs["time"] = "Choose the time it starts, like 7:00 pm."
+	}
+	hours, herr := strconv.Atoi(orZero(hoursStr))
+	mins, merr := strconv.Atoi(orZero(minsStr))
+	total := hours*60 + mins
+	if herr != nil || merr != nil || hours < 0 || mins < 0 || mins > 59 || total < 1 || total > events.MaxMinutes {
+		errs["hours"] = "Choose how long it lasts: at least a minute, and no more than 7 days."
+	}
+	if !okPlace {
+		errs["place"] = "Keep the place on one line, under 200 characters."
+	}
+	if !multiline(rawNote, events.MaxDateNote) {
+		errs["note"] = "Keep the note under 500 characters."
+	}
+	note := trimLines(rawNote)
+	if len(errs) > 0 {
+		f.Data = a.editDateView(r, f, hm, hoursStr, minsStr, place, rawNote, errs)
+		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
+		return
+	}
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), events.EditDate{
+		UID: f.date.UID, StartTime: hm, Minutes: total, Place: place, Note: note,
+	})
+	switch {
+	case errors.Is(err, events.ErrPastStart):
+		errs["time"] = "That time has already passed. Choose a later time today."
+		f.Data = a.editDateView(r, f, hm, hoursStr, minsStr, place, rawNote, errs)
+		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
+		return
+	case errors.Is(err, events.ErrDateGone):
+		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=gone", http.StatusSeeOther)
+		return
+	case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
+		a.notFound(w, r)
+		return
+	case err != nil:
+		a.serverError(w, r, err)
+		return
+	}
+	http.Redirect(w, r, "/dates/"+f.date.UID+"?done=edited", http.StatusSeeOther)
 }
