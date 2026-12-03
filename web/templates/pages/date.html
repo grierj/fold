@@ -27,7 +27,7 @@
     {{if .Data.Past}}<p class="mt-1 text-sm text-text-muted">This date has passed.</p>{{end}}
     {{with .Data.Opened}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
   </section>
-  {{template "place" (dict "Place" .Data.Place "Maps" .Data.Maps)}}
+  {{template "place" (place .Data.Place .Data.Maps)}}
   {{if not .Data.Cancelled}}{{template "answer" .}}{{end}}
   {{with .Data.Attended}}<section class="section mt-6" aria-labelledby="attended-h">
     <h2 id="attended-h" class="text-lg font-bold">Attendance</h2>

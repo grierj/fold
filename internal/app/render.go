@@ -75,19 +75,11 @@ func parseTemplates() (*templates, error) {
 		"emptypage": func(image, title, text string, action *LinkButton) Empty {
 			return Empty{Image: "illustrations/" + image, Title: title, Text: text, Action: action, Main: true}
 		},
-		"dict": func(kv ...any) (map[string]any, error) {
-			if len(kv)%2 != 0 {
-				return nil, fmt.Errorf("dict needs pairs")
-			}
-			m := map[string]any{}
-			for i := 0; i < len(kv); i += 2 {
-				k, ok := kv[i].(string)
-				if !ok {
-					return nil, fmt.Errorf("dict keys are strings")
-				}
-				m[k] = kv[i+1]
-			}
-			return m, nil
+		"place": func(place, maps string) placeView {
+			return placeView{Place: place, Maps: maps}
+		},
+		"inviteform": func(f inviteForm, csrf string) inviteFormView {
+			return inviteFormView{Form: f, CSRF: csrf}
 		},
 		"hasPrefix": strings.HasPrefix,
 		"hidden":    func(name string, value any) Hidden { return Hidden{Name: name, Value: fmt.Sprint(value)} },
@@ -119,6 +111,15 @@ func parseTemplates() (*templates, error) {
 		t.pages[strings.TrimSuffix(path.Base(p), ".html")] = c
 	}
 	return t, nil
+}
+
+type placeView struct {
+	Place, Maps string
+}
+
+type inviteFormView struct {
+	Form inviteForm
+	CSRF string
 }
 
 // ogMeta holds Open Graph metadata emitted only on strictly public pages.

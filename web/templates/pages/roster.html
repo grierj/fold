@@ -51,7 +51,7 @@
   <section class="section mt-10" aria-labelledby="invite-h">
     <h2 id="invite-h" class="mb-2 text-xl font-bold">Invite by email</h2>
     <p class="mb-4 text-text-muted">They get an email, and join once they open it and accept. They won't need an administrator's approval.</p>
-    {{template "inviteform" (dict "Form" .Data.Invite "CSRF" .CSRF)}}
+    {{template "inviteform" (inviteform .Data.Invite .CSRF)}}
   </section>
   {{end}}
 </div>{{end}}
