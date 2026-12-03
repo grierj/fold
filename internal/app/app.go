@@ -61,10 +61,12 @@ type App struct {
 }
 
 type limits struct {
-	signinPair    *ratelimit.Limiter // one address from one client
-	signinAddress *ratelimit.Limiter // one address from anywhere: the inbox flood cap
-	signinClient  *ratelimit.Limiter // anything from one client
-	setupCode     *ratelimit.Limiter // setup code guesses from one client
+	signinPair       *ratelimit.Limiter // one address from one client
+	signinAddress    *ratelimit.Limiter // one address from anywhere: the inbox flood cap
+	signinClient     *ratelimit.Limiter // anything from one client
+	signinCodeEmail  *ratelimit.Lockout // 6-digit sign-in code guesses per inbox (R111)
+	signinCodeClient *ratelimit.Limiter // 6-digit sign-in code guesses per client (R111)
+	setupCode        *ratelimit.Limiter // setup code guesses from one client
 	setupMail     *ratelimit.Limiter // test messages sent during setup
 	requests      *ratelimit.Limiter // account requests from the whole site
 	newGroups     *ratelimit.Limiter // groups one person starts
@@ -121,10 +123,12 @@ func New(cfg Config, d Deps) (*App, error) {
 		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys), audits: auditreq.NewStore(d.DataDir, d.Keys), erased: accounts.ErasedListIn(d.DataDir),
 		origin: cfg.SiteURL.Scheme + "://" + cfg.SiteURL.Host,
 		limits: limits{
-			signinPair:    ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
-			signinAddress: ratelimit.New(c, ratelimit.Rule{N: 6, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
-			signinClient:  ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}, ratelimit.Rule{N: 100, Per: 24 * time.Hour}),
-			setupCode:     ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}),
+			signinPair:       ratelimit.New(c, ratelimit.Rule{N: 3, Per: time.Hour}, ratelimit.Rule{N: 10, Per: 24 * time.Hour}),
+			signinAddress:    ratelimit.New(c, ratelimit.Rule{N: 6, Per: time.Hour}, ratelimit.Rule{N: 20, Per: 24 * time.Hour}),
+			signinClient:     ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}, ratelimit.Rule{N: 100, Per: 24 * time.Hour}),
+			signinCodeEmail:  ratelimit.NewLockout(c, ratelimit.Rule{N: accounts.MaxSignInCodeTries, Per: accounts.SignInCodeLife}),
+			signinCodeClient: ratelimit.New(c, ratelimit.Rule{N: 20, Per: accounts.SignInCodeLife}),
+			setupCode:        ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}),
 			setupMail:     ratelimit.New(c, ratelimit.Rule{N: 10, Per: time.Hour}, ratelimit.Rule{N: 30, Per: 24 * time.Hour}),
 			requests:      ratelimit.New(c, ratelimit.Rule{N: 20, Per: time.Hour}, ratelimit.Rule{N: 60, Per: 24 * time.Hour}),
 			newGroups:     ratelimit.New(c, ratelimit.Rule{N: 5, Per: 24 * time.Hour}),
@@ -325,8 +329,22 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 			} else {
 				f.session = &sess
 				// The role, so an admin who has not given the code yet has
-				// the way to the admin pages, which asks for it.
+				// the way to the admin pages, which asks for it. Pending counts
+				// load only after the second factor is verified (sess.Person.IsAdmin).
 				f.Viewer = &viewerInfo{Name: sess.Person.Name, IsAdmin: sess.HasAdminRole(), ZoneUnset: sess.Person.Zone == ""}
+				if sess.Person.IsAdmin {
+					var ac adminCounts
+					if err := q.QueryRowContext(ctx, `SELECT
+						(SELECT count(*) FROM people WHERE status = 'pending') +
+						(SELECT count(*) FROM live_group_invitations WHERE teen_agreement = 'teen'),
+						(SELECT count(*) FROM groups WHERE status = 'pending'),
+						(SELECT count(DISTINCT person_id) FROM live_mail_stops WHERE kind = 'bounce' AND stream = 'transactional')`).
+						Scan(&ac.Requests, &ac.Groups, &ac.Bouncing); err != nil {
+						return pageFacts{}, err
+					}
+					ac.Total = ac.Requests + ac.Groups
+					f.Viewer.Admin = ac
+				}
 			}
 			if f.Unread, err = notices.Unread(ctx, q, a.noticeReader(sess.Person)); err != nil {
 				return pageFacts{}, err

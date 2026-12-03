@@ -4,7 +4,7 @@
     <h1 class="text-2xl font-bold sm:text-3xl">Church events</h1>
     {{if .Data.Events}}{{template "linkbutton" (linkbutton "primary" "Schedule a church-wide event" "/events/new")}}{{end}}
   </div>
-  {{template "adminnav" "events"}}
+  {{template "adminnav" (adminnav "events" .Viewer)}}
   {{if .Data.Events}}
   <ul class="divide-y divide-border border-y border-border">
     {{range .Data.Events}}<li class="py-3">

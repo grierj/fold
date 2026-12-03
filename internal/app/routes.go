@@ -27,6 +27,7 @@ func (a *App) routes(mux *http.ServeMux) {
 
 	mux.Handle("GET /signin", http.HandlerFunc(a.getSignin))
 	mux.Handle("POST /signin", http.HandlerFunc(a.postSignin))
+	mux.Handle("POST /signin/code", http.HandlerFunc(a.postSigninCode))
 	mux.Handle("GET /l/{token}", http.HandlerFunc(a.getLink))
 	mux.Handle("POST /l/{token}", http.HandlerFunc(a.postLink))
 	mux.Handle("POST /signout", http.HandlerFunc(a.postSignout))

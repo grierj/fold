@@ -32,6 +32,9 @@
       <img src="{{asset "brand/fold-icon-1.svg"}}" alt="" width="32" height="32">
       <span>{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}</span>
     </a>
+    {{if and .Viewer (not .Viewer.Guest) .Viewer.IsAdmin}}
+    <a class="text-link px-2 sm:hidden" href="/admin/requests">Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>
+    {{end}}
     {{if and .Viewer .Viewer.Guest}}
     <nav aria-label="Main" class="site-nav">
       <a class="text-link px-2" href="/calendar">Calendar</a>
@@ -45,7 +48,7 @@
       <a class="text-link px-2" href="/calendar">Calendar</a>
       <a class="text-link px-2" href="/groups">Groups</a>
       <a class="text-link px-2" href="/notices">Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
-      {{if .Viewer.IsAdmin}}<a class="text-link px-2" href="/admin/requests">Admin</a>{{end}}
+      {{if .Viewer.IsAdmin}}<a class="text-link px-2" href="/admin/requests">Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>{{end}}
       <a class="text-link px-2" href="/profile">{{.Viewer.Name}}</a>
       <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>
     </nav>

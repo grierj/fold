@@ -1,7 +1,7 @@
 {{define "title"}}A request to open the audit log{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">A request to open the audit log</h1></div>
-  {{template "adminnav" "settings"}}
+  {{template "adminnav" (adminnav "settings" .Viewer)}}
   {{with .Data.Problem}}<div class="mb-6">{{template "notice" (notice "warning" "" .)}}</div>{{end}}
   <p>{{.Data.Asked}}</p>
   {{with .Data.Outcome}}<p class="mt-4">{{.}}</p>{{end}}

@@ -60,6 +60,9 @@ const (
 	// Inbox keys the rate limits counted per inbox, so the process holds a
 	// MAC of each address and never the address.
 	Inbox Purpose = "inbox/v1"
+	// SignInCode keys the HMAC of 6-digit email sign-in codes (R111) so a
+	// database copy alone cannot offline brute-force a 6-digit code.
+	SignInCode Purpose = "signin-code/v1"
 )
 
 // Token is 32 random bytes, URL-safe: every emailed link and session.

@@ -9,7 +9,7 @@
     </div>
     <div class="flex flex-wrap gap-2">
       {{if .Data.CanJoin}}<form method="post" action="/groups/{{.Data.Group.UID}}/join">{{template "csrf" .}}{{template "button" (button "primary" "Join")}}</form>
-      {{else if and (not .Viewer) (eq .Data.Group.Status "active")}}{{template "linkbutton" (linkbutton "primary" "Sign in to join" "/signin")}}{{end}}
+      {{else if and (not .Viewer) (eq .Data.Group.Status "active")}}{{template "linkbutton" (linkbutton "primary" "Sign in to join" (print "/signin?next=/groups/" .Data.Group.UID))}}{{end}}
       {{if .Data.CanManage}}{{template "linkbutton" (linkbutton "secondary" "Edit" (print "/groups/" .Data.Group.UID "/edit"))}}{{end}}
     </div>
     </div>

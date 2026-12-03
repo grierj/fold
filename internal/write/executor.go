@@ -174,6 +174,9 @@ func (t *Tx) Detail(key, value string) {
 // MAC is a keyed hash under a purpose key.
 func (t *Tx) MAC(p keys.Purpose, msg []byte) []byte { return t.keys.MAC(p, msg) }
 
+// CheckMAC verifies a keyed hash under the current or previous purpose key.
+func (t *Tx) CheckMAC(p keys.Purpose, msg, mac []byte) bool { return t.keys.CheckMAC(p, msg, mac) }
+
 // Seal encrypts a small secret with a purpose key.
 func (t *Tx) Seal(p keys.Purpose, plain []byte) []byte { return t.keys.Seal(p, plain) }
 

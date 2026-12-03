@@ -1,8 +1,11 @@
 package accounts
 
 import (
+	"database/sql"
 	"errors"
+	"time"
 
+	"fold/internal/keys"
 	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/write"
@@ -76,6 +79,91 @@ func (c *UseSignInLink) Apply(tx *write.Tx) error {
 	}
 	c.SessionToken, err = startSession(tx, p.ID, c.Remember)
 	return err
+}
+
+// UseSignInCode signs a person in with the 6-digit one-time code emailed
+// alongside their sign-in link (R111). Using the code consumes the same link
+// row so the link cannot be used again.
+type UseSignInCode struct {
+	Email        string
+	Code         string
+	Remember     []byte
+	SessionToken string // set on success
+}
+
+func (*UseSignInCode) Action() string { return "signin.code" }
+
+func (c *UseSignInCode) Apply(tx *write.Tx) error {
+	code, ok := NormalizeSignInCode(c.Code)
+	if !ok {
+		return write.ErrNotAllowed
+	}
+	p, err := people.ByEmail(tx.Context(), tx, people.NormalizeEmail(c.Email))
+	if errors.Is(err, people.ErrNotFound) {
+		return write.ErrNotAllowed
+	}
+	if err != nil {
+		return err
+	}
+	var id, expires, codeExpires int64
+	var codeHash []byte
+	var tries int
+	err = tx.QueryRow(`SELECT id, expires_at, code_hash, code_expires_at, code_tries FROM links
+		WHERE person_id = ? AND purpose = 'signin' AND used_at IS NULL AND cancelled_at IS NULL
+		AND code_hash IS NOT NULL AND code_expires_at IS NOT NULL
+		ORDER BY id DESC LIMIT 1`, p.ID).Scan(&id, &expires, &codeHash, &codeExpires, &tries)
+	if errors.Is(err, sql.ErrNoRows) {
+		return write.ErrNotAllowed
+	}
+	if err != nil {
+		return err
+	}
+	facts := policy.Link{Found: true, Purpose: "signin", ExpiresAt: time.Unix(expires, 0)}
+	if !policy.SignIn(policy.Account{Exists: true, Active: p.SignsIn()}, facts, tx.Now) ||
+		!tx.Now.Before(time.Unix(codeExpires, 0)) || tries >= MaxSignInCodeTries {
+		return write.ErrNotAllowed
+	}
+	if !tx.CheckMAC(keys.SignInCode, signInCodeMsg(p.ID, code), codeHash) {
+		return write.ErrNotAllowed
+	}
+	if err := useLink(tx, id); err != nil {
+		return err
+	}
+	tx.Subject(p.UID)
+	c.SessionToken, err = startSession(tx, p.ID, c.Remember)
+	return err
+}
+
+// FailSignInCode records a failed 6-digit sign-in code guess in the database
+// and clears the code after MaxSignInCodeTries so restarts cannot reset the
+// per-code guess budget. It writes no audit row.
+type FailSignInCode struct {
+	Email string
+}
+
+func (FailSignInCode) Action() string { return "signin.code_fail" }
+func (FailSignInCode) Upkeep()        {}
+
+func (c FailSignInCode) Apply(tx *write.Tx) error {
+	p, err := people.ByEmail(tx.Context(), tx, people.NormalizeEmail(c.Email))
+	if errors.Is(err, people.ErrNotFound) {
+		return write.ErrNothing
+	}
+	if err != nil {
+		return err
+	}
+	res, err := tx.Exec(`UPDATE links SET code_tries = code_tries + 1,
+		code_hash = CASE WHEN code_tries + 1 >= ? THEN NULL ELSE code_hash END
+		WHERE id = (SELECT id FROM links WHERE person_id = ? AND purpose = 'signin'
+			AND used_at IS NULL AND cancelled_at IS NULL AND code_hash IS NOT NULL
+			ORDER BY id DESC LIMIT 1)`, MaxSignInCodeTries, p.ID)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return write.ErrNothing
+	}
+	return nil
 }
 
 // RenewSession extends a session by a week from now (R8), at most hourly.

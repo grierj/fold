@@ -225,7 +225,7 @@ func TestSignInLink(t *testing.T) {
 	}
 }
 
-var noisePattern = regexp.MustCompile(`name="csrf" value="[^"]+"|<strong class="wrap-anywhere">[^<]*</strong>|\?v=[0-9a-f]+`)
+var noisePattern = regexp.MustCompile(`name="csrf" value="[^"]+"|name="email" value="[^"]+"|<strong class="wrap-anywhere">[^<]*</strong>|\?v=[0-9a-f]+`)
 
 // Check 4: the sign-in form answers the same for an address with an account
 // and one without, and does no database work in the request.

@@ -82,8 +82,8 @@
     {{template "button" (button "primary" "Going")}}
   </form>
   {{else if .SignIn}}<div class="mt-3 flex flex-wrap gap-3">
-    {{if .Guest}}{{template "linkbutton" (linkbutton "primary" "RSVP as a guest" (print "/dates/" .UID "/guest"))}}{{template "linkbutton" (linkbutton "secondary" "Sign in" "/signin")}}
-    {{else}}{{template "linkbutton" (linkbutton "primary" "Sign in to answer" "/signin")}}{{end}}
+    {{if .Guest}}{{template "linkbutton" (linkbutton "primary" "RSVP as a guest" (print "/dates/" .UID "/guest"))}}{{template "linkbutton" (linkbutton "secondary" "Sign in" (print "/signin?next=/dates/" .UID))}}
+    {{else}}{{template "linkbutton" (linkbutton "primary" "Sign in to answer" (print "/signin?next=/dates/" .UID))}}{{end}}
   </div>{{end}}
   <div class="mt-2">{{template "status" .Status}}</div>
   {{with .Waitlist}}<p class="mt-2 font-semibold">{{.}}</p>{{end}}

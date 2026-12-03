@@ -1,7 +1,7 @@
 {{define "title"}}Settings{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Settings</h1></div>
-  {{template "adminnav" "settings"}}
+  {{template "adminnav" (adminnav "settings" .Viewer)}}
   <section aria-labelledby="church-h">
     <h2 id="church-h" class="text-xl font-bold">Your church</h2>
     {{with .Data.Church}}

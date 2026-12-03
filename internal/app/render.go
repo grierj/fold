@@ -92,6 +92,13 @@ func parseTemplates() (*templates, error) {
 		"hasPrefix": strings.HasPrefix,
 		"hidden":    func(name string, value any) Hidden { return Hidden{Name: name, Value: fmt.Sprint(value)} },
 		"notice":    func(tone, title, text string) Notice { return Notice{Tone: tone, Title: title, Text: text} },
+		"adminnav": func(current string, v *viewerInfo) adminNav {
+			var c adminCounts
+			if v != nil {
+				c = v.Admin
+			}
+			return adminNav{Current: current, Counts: c}
+		},
 	}
 	base, err := template.New("").Funcs(funcs).ParseFS(web.Templates, "templates/base.html", "templates/partials/*.html")
 	if err != nil {
@@ -144,11 +151,24 @@ type page struct {
 	Data    any
 }
 
+type adminCounts struct {
+	Requests int
+	Groups   int
+	Bouncing int
+	Total    int
+}
+
+type adminNav struct {
+	Current string
+	Counts  adminCounts
+}
+
 type viewerInfo struct {
 	Name      string
 	IsAdmin   bool
 	ZoneUnset bool // the page asks the browser for its zone (DEC-58)
 	Guest     bool // signed in as a guest: their answers, notices and signing out only
+	Admin     adminCounts
 }
 
 // render writes a whole page, or one named block of it for a fragment

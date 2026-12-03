@@ -4,7 +4,7 @@
     <h1 class="text-2xl font-bold sm:text-3xl">Announcements</h1>
     {{if .Data.Admin}}{{template "linkbutton" (linkbutton "primary" "Write to everyone" "/announcements/new?to=church")}}{{end}}
   </div>
-  {{if .Data.Admin}}{{template "adminnav" "announcements"}}{{end}}
+  {{if .Data.Admin}}{{template "adminnav" (adminnav "announcements" .Viewer)}}{{end}}
   {{if .Data.Rows}}<ul class="divide-y divide-border border-y border-border">
     {{range .Data.Rows}}<li class="py-3">
       <a class="text-link wrap-anywhere" href="/announcements/{{.UID}}">{{.Subject}}</a>
