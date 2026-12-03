@@ -1,16 +1,107 @@
-# Fold: groups and events for a church
+# Fold
 
-One place for a church's small groups, events, RSVPs
-and announcements, run by the church on its own small server. Free, MIT-licensed.
+**One warm, uncluttered home for your church's small groups, events, RSVPs, and announcements** — self-hosted on a tiny server you own, completely free, and MIT-licensed.
 
-- Installing: `docs/INSTALL.md`
-- Running it (backups, restore, upgrades): `docs/OPERATIONS.md`
-- How the project works: `AGENTS.md`, then `docs/PLAN.md` and `docs/DECISIONS.md`
+No per-member pricing. No "please make a Facebook account to see when Bible study meets." No giant church-management battleship when all you wanted was a reliable sailboat.
+
+> **Quick links:**
+> **[Install for your church (15 min)](docs/INSTALL.md)** ·
+> **[Operations, backups & upgrades](docs/OPERATIONS.md)** ·
+> **[Developing & local demo](#developing)** ·
+> **[Spec & project docs](#project-docs)**
+
+---
+
+![Grace Community Church groups directory in Fold](docs/screenshots/groups.png)
+
+*Finding a group that fits your week — clean search, day/time filters, generated geometric banners, and your church's own name and colors up front.*
+
+---
+
+## What is Fold?
+
+Fold is built for small-to-medium churches (think 30 to 500 people, run by real volunteers and a small staff) who want Meetup-style clarity with genuine church-admin care:
+
+- **Members** find groups, browse the calendar, RSVP for one date or a whole series, subscribe on their phone, and actually hear when a meeting moves.
+- **Group leaders & hosts** schedule recurring events, tweak a single night's room or time without wiping RSVPs, manage waitlists, take tap-to-save attendance, and email their people.
+- **Volunteer admins** approve new accounts and groups, import a starter roster from CSV, handle bouncing emails, and sleep soundly knowing nightly backups and HTTPS run themselves.
+
+And just as importantly, what Fold is **not**: it is not an all-in-one ChMS. There is no giving, accounting, check-in kiosk software, worship planning, or drag-and-drop website builder. By keeping the scope focused, everything Fold *does* stays fast, readable, and easy for a volunteer to run on a Sunday afternoon.
+
+---
+
+![Event page with RSVP segmented control and automatic waitlist in Fold](docs/screenshots/event-rsvp.png)
+
+*Event pages stay calm and obvious: when, where (with a maps link), one-tap RSVP or waitlist, and live headcounts.*
+
+---
+
+## Why Fold stands out
+
+Lots of tools can slap dates on a calendar. Fold sweats the details that usually trip churches up:
+
+- **Free, MIT-licensed, and 100% yours.** Zero per-seat fees, zero feature paywalls, zero ads or third-party trackers. Run one private installation for your church on a $5/month, 1 GB VPS — your congregation's data never sits in a vendor's shared database.
+- **No passwords to forget (or reuse).** Everyone signs in with a single-use emailed magic link — one click if opened in the same browser, *plus* a 6-digit code in the same email for switching devices or finicky in-app mail browsers. Admin pages add TOTP authenticator 2FA with recovery codes.
+- **Real care for teens, privacy, and trust.** Teens (13–17) have dedicated onboarding with admin-verified adult guardian consent, and leaders never see a teen's contact details. Adults can hide their contact info from leaders too. Invite-only groups vanish like 404s to outsiders, and deleting an account truly erases personal data (even across backup restores).
+- **A sealed, tamper-evident audit log — with accountability built in.** Every user action is hash-chained in SQLite with monthly checkpoints. Nobody can casually snoop through it: opening an audit export requires fresh 2FA, immediately notifies every admin and the church office, and requires a second admin to approve (or notifies all active group leaders if there is only one admin).
+- **Wall-clock scheduling that survives Daylight Saving Time.** Recurring events store local wall-clock time plus your church's IANA time zone — so Tuesday 6:30 am Bible study stays at 6:30 am after "spring forward," and overriding one date's room, note, or time preserves every RSVP and notifies everyone who said Going or Maybe.
+- **Built like a Swiss watch, not a Rube Goldberg machine.** One static Go binary (`CGO_ENABLED=0`), embedded SQLite (single writer, no separate database server to manage), just **2 direct Go dependencies**, and **2 Docker containers** total (`app` + `caddy` for automatic HTTPS). Server-rendered HTML + htmx, strict Content Security Policy, and automated accessibility and contrast checks on desktop and mobile.
+- **Your church's brand, front and center.** Upload your church logo (automatically re-encoded and EXIF-stripped) and pick from 6 curated WCAG-AA color palettes across pages and emails. Fold quietly signs its name in the footer.
+
+---
+
+## Key features at a glance
+
+| Area | What's in the box |
+|---|---|
+| **Groups** | `Public`, `Church only`, and `Invite only` visibility · admin approval workflow · co-leaders · day/time search filters · safe visibility-narrowing review |
+| **Events & Calendar** | One-off, weekly, biweekly, and monthly repeats · single-date place/time/note overrides · church-wide events · Agenda, Week, and Month views · personal revocable `webcal://`, Google Calendar, and QR ICS feeds |
+| **RSVPs & Attendance** | Going / Maybe / Can't go (single date, this & following, or all future) · seat caps with automatic waitlist promotion · email-confirmed guest RSVPs · tap-to-save attendance with anonymous visitor counts |
+| **Announcements & Email** | Plain-text group & event announcements with preview, test-to-me, and scheduling up to a year ahead · per-event reminders · per-category email controls · Postmark transactional/broadcast streams + bounce webhooks (with TLS SMTP fallback) |
+| **People & Admin** | Admin-approved signups & direct invites · CSV roster import with preview · teen accounts with guardian consent · self-service & admin data exports (formula-safe CSV zips) · editable Privacy & Terms pages · nightly 3 am backups |
+
+---
+
+## Installing & running for your church
+
+Ready to spin Fold up for your congregation? You only need a small Linux VPS with Docker (1 GB RAM is plenty), a domain or subdomain (like `groups.yourchurch.org`), and a Postmark or TLS SMTP mail account.
+
+- **[Installation guide (`docs/INSTALL.md`)](docs/INSTALL.md)** — step-by-step setup in ~15 minutes with Docker Compose and automatic HTTPS via Caddy.
+- **[Operations guide (`docs/OPERATIONS.md`)](docs/OPERATIONS.md)** — nightly backups, restoring onto a new server, upgrades, bounce recovery, and day-to-day maintenance.
+
+---
 
 ## Developing
 
-Go 1.27. `make dev` runs a local site at http://localhost:8080 with mail kept at
-`/dev/outbox`. `make demo` runs the same site filled with a made-up church, built on first run;
-`make demo-reset` deletes it. Its admins' pages ask for an authenticator code:
-`go run ./cmd/demo -code` prints the current one. `make check` runs vet, staticcheck, govulncheck, the tests and
-the stylesheet check; `make e2e` runs the browser gates (needs Node, for developer tooling only).
+Want to poke around the code, try Fold locally, or contribute? You only need **Go 1.27** (plus Node if you want to run the Playwright browser gates).
+
+```sh
+# Run a local site filled with a made-up church ("Grace Community Church")
+# at http://localhost:8080, with all emails captured at /dev/outbox:
+make demo
+```
+
+Handy commands:
+
+- `make dev` — run a blank local site at `http://localhost:8080` with mail captured at `/dev/outbox`.
+- `make demo` — run the local site pre-populated with a realistic demo church (built on first run); `make demo-reset` wipes it clean.
+- `go run ./cmd/demo -code` — print the current TOTP authenticator code for the demo admins' pages.
+- `make check` — run the stylesheet check, project budgets, `go vet`, `staticcheck`, `govulncheck`, and the full Go test suite.
+- `make e2e` — run the Playwright browser gates (accessibility, layout, and contrast at 390 px and 1280 px; needs Node, developer tooling only).
+- `make budgets` — check the hard structural ceilings (tables, routes, direct Go dependencies) and advisory line count.
+
+---
+
+## Project docs
+
+Fold is entering its first live church pilot (Cloverdale Church of God, Boise, Idaho), with post-pilot slices like event sign-up slots and households/childcare queued right behind real-world feedback.
+
+- **[`AGENTS.md`](AGENTS.md)** — mission, architecture, security rules, and how the codebase is shaped.
+- **[`docs/SPEC.md`](docs/SPEC.md)** — current live product specification, organized by domain.
+- **[`docs/PLAN.md`](docs/PLAN.md)** — build status, completed pilot-hardening work, and post-pilot roadmap.
+- **[`docs/DECISION-LOG.md`](docs/DECISION-LOG.md)** — chronological record of ruled product and security decisions.
+- **[`docs/HAZARDS.md`](docs/HAZARDS.md)** — hard-won lessons and pitfalls to avoid.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE). Give it away, host it yourself, and bless your church with it.
