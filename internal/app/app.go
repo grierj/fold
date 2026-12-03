@@ -223,7 +223,7 @@ func (a *App) guard(next http.Handler) http.Handler {
 func isFeed(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/feed/") }
 
 func isStatic(r *http.Request) bool {
-	return len(r.URL.Path) > 8 && r.URL.Path[:8] == "/static/"
+	return (len(r.URL.Path) > 8 && r.URL.Path[:8] == "/static/") || r.URL.Path == brandLogoPath
 }
 
 // sameOrigin compares the browser's Origin header with the site's own URL,
@@ -319,7 +319,11 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 	if err != nil {
 		return pageFacts{}, err
 	}
-	f := pageFacts{page: page{Church: s[settings.ChurchName]}, setup: s}
+	f := pageFacts{page: page{
+		Church:  s[settings.ChurchName],
+		Palette: settings.PaletteFor(s).ID,
+		LogoURL: settings.LogoURL(s),
+	}, setup: s}
 	if t := a.sessionToken(r); t != "" {
 		sess, err := people.BySession(ctx, q, accounts.Hash(t), a.clock.Now())
 		if err == nil {

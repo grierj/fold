@@ -279,6 +279,7 @@ func isOneClick(r *http.Request) bool {
 // where replies go.
 type emailSettings struct {
 	Church                      churchSettings
+	Brand                       brandSettings
 	Address, ReplyTo, Broadcast Field
 	Postmark                    bool
 	Errors                      []FieldError
@@ -310,6 +311,15 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 		nil, map[string]string{"saved": "Saved."}[done])
 	v.Hook = a.hookSection(r, s)
 	v.Church = churchSaved(s, map[string]string{"church-saved": "Saved."}[done])
+	logoErr := ""
+	if r.URL.Query().Get("too") == "logo-large" {
+		logoErr = tooLargeLogo
+	}
+	v.Brand = brandSection(s, "", "", logoErr, map[string]string{
+		"brand-saved":  "Accent colour updated.",
+		"logo-saved":   "Logo updated.",
+		"logo-removed": "Logo removed.",
+	}[done])
 	f.Data = v
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }
@@ -358,6 +368,7 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 	v := emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
 	v.Hook = a.hookSection(r, f.setup)
 	v.Church = churchSaved(f.setup, "")
+	v.Brand = brandSection(f.setup, "", "", "", "")
 	f.Data = v
 	a.render(w, r, http.StatusUnprocessableEntity, "admin_settings", "", f.page)
 }

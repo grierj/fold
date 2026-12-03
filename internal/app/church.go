@@ -86,6 +86,7 @@ func (a *App) postChurchSettings(w http.ResponseWriter, r *http.Request) {
 	v := emailSettingsForm(s[settings.MailingAddress], s[settings.ReplyTo], s[settings.PostmarkBroadcast], s[settings.MailProvider] == "postmark", nil, "")
 	v.Hook = a.hookSection(r, s)
 	v.Church = churchForm(name, zone, rawOffice, errs, "")
+	v.Brand = brandSection(s, "", "", "", "")
 	f.Data = v
 	a.render(w, r, http.StatusUnprocessableEntity, "admin_settings", "", f.page)
 }

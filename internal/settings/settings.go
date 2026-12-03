@@ -64,7 +64,7 @@ const (
 type Settings map[string]string
 
 func Load(ctx context.Context, q db.Querier) (Settings, error) {
-	rows, err := q.QueryContext(ctx, `SELECT key, value FROM settings`)
+	rows, err := q.QueryContext(ctx, `SELECT key, value FROM settings WHERE key <> ?`, ChurchLogo)
 	if err != nil {
 		return nil, err
 	}

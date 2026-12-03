@@ -143,6 +143,8 @@ type page struct {
 	Path    string // the request's path, for marking the current tab
 	Product string
 	Church  string
+	Palette string // curated palette name for data-palette, "" for default Plum
+	LogoURL string // /brand/logo?v=<hash>, or "" when no church logo is uploaded
 	Viewer  *viewerInfo
 	Unread  int      // the bell's count
 	Asked   []Notice // admin pages: requests for the audit log in the last 30 days

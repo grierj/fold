@@ -191,6 +191,9 @@ func (m *Mailer) send(ctx context.Context, s settings.Settings, to string, e mai
 	if err != nil {
 		return false, err
 	}
+	if e.Accent == "" {
+		e.Accent = settings.PaletteFor(s).Primary
+	}
 	msg, err := e.Message(m.SiteURL, to)
 	if err != nil {
 		return false, err
