@@ -41,6 +41,11 @@ var (
 	// given just now (policy.FreshCode), from a session that gave it longer
 	// ago. Nothing is changed; the page asks for the code again.
 	ErrStaleCode = errors.New("write: the code is needed again")
+	// ErrRefusedCommit is a refused attempt whose failure counter was updated
+	// in the same transaction (such as a wrong 6-digit sign-in code). The
+	// executor commits the transaction without writing an audit row and
+	// returns ErrNotAllowed (or the commit error).
+	ErrRefusedCommit = errors.New("write: refused after recording attempt")
 )
 
 type actorKind int
@@ -206,6 +211,12 @@ func (e *Executor) Run(ctx context.Context, as ActorRef, c Command) error {
 	if err := c.Apply(t); err != nil {
 		if errors.Is(err, ErrNothing) {
 			return nil
+		}
+		if errors.Is(err, ErrRefusedCommit) {
+			if err := tx.Commit(); err != nil {
+				return fmt.Errorf("write: commit %s: %w", c.Action(), err)
+			}
+			return ErrNotAllowed
 		}
 		return err
 	}

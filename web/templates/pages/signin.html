@@ -10,5 +10,15 @@
     {{template "field" .Data.Email}}
     {{template "button" (wide (button "primary" "Email me a sign-in link"))}}
   </form>
+  <details class="mt-6">
+    <summary class="text-link cursor-pointer">Already have a 6-digit code?</summary>
+    <form class="form-stack mt-4" method="post" action="/signin/code" novalidate>
+      {{template "csrf" .}}
+      {{with .Data.Next}}{{template "hidden" (hidden "next" .)}}{{end}}
+      {{template "field" .Data.CodeEmail}}
+      {{template "field" .Data.Code}}
+      {{template "button" (button "secondary" "Sign in with code")}}
+    </form>
+  </details>
   <p class="mt-6">No account yet? <a class="text-link" href="/request">Ask for one</a></p>
 </div>{{end}}

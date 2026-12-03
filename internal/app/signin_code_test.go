@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	sixDigitRe = regexp.MustCompile(`Enter this 6-digit code on the page instead: (\d{3} \d{3})`)
+	sixDigitRe = regexp.MustCompile(`instead: (\d{3} \d{3})`)
 	linkPathRe = regexp.MustCompile(`/l/[A-Za-z0-9_-]{43}`)
 )
 
@@ -151,6 +151,9 @@ func TestSignInCodeExpiryLockoutAndSameDeviceLink(t *testing.T) {
 	for range 5 {
 		b3.post("/signin", "/signin/code", url.Values{"email": {"sam@example.org"}, "code": {wrong}})
 	}
+	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action LIKE 'signin.code%'`); n != 0 {
+		t.Fatalf("failed code guesses should write 0 audit rows, got %d", n)
+	}
 	if n := s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'signin' AND used_at IS NULL AND cancelled_at IS NULL AND code_hash IS NOT NULL`); n != 0 {
 		t.Fatalf("code_hash should be cleared after 5 failures, found %d", n)
 	}
@@ -170,6 +173,40 @@ func TestSignInCodeExpiryLockoutAndSameDeviceLink(t *testing.T) {
 		if res.header.Get("Location") != "/?welcome=1" {
 			t.Fatalf("evil next %q redirected to %q", evil, res.header.Get("Location"))
 		}
+	}
+}
+
+func TestApprovedAccountEmailCarriesSignInCode(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+
+	// Request an account and have the admin approve it.
+	b := s.browser()
+	b.post("/request", "/request", url.Values{"name": {"Pat Approved"}, "email": {"pat@example.org"}, "age": {"adult"}})
+	s.work()
+	var uid string
+	if err := s.Writer.QueryRow(`SELECT uid FROM people WHERE email = 'pat@example.org'`).Scan(&uid); err != nil {
+		t.Fatalf("lookup pending uid: %v", err)
+	}
+	admin.post("/admin/requests", "/admin/requests/"+uid+"/approve", nil)
+	s.work()
+
+	// Approval email carries a 6-digit code and GET /signin exposes code entry directly.
+	approved := latestMailTo(t, s, "pat@example.org")
+	code := signInCodeFrom(t, approved.Text)
+	signinPage := b.get("/signin?next=/groups")
+	if !strings.Contains(signinPage.body, `Already have a 6-digit code?`) || !strings.Contains(signinPage.body, `action="/signin/code"`) {
+		t.Fatalf("GET /signin missing direct code entry form: %s", signinPage.body)
+	}
+
+	// Entering the approval code directly on /signin/code signs Pat in and honors next.
+	res := b.post("/signin?next=/groups", "/signin/code", url.Values{
+		"email": {"pat@example.org"},
+		"code":  {code},
+		"next":  {"/groups"},
+	})
+	if res.status != http.StatusSeeOther || res.header.Get("Location") != "/groups" {
+		t.Fatalf("approval code sign-in = %d %q, want 303 /groups", res.status, res.header.Get("Location"))
 	}
 }
 

@@ -126,12 +126,18 @@ func greeting(t time.Time) string {
 func (a *App) signinForm(email, next, problem, status string) any {
 	f := Field{ID: "email", Name: "email", Label: "Email", Type: "email", Value: email, Error: problem,
 		Autocomplete: "email", MaxLength: maxEmail, Required: true, Autofocus: true}
+	ce := Field{ID: "code-email", Name: "email", Label: "Email", Type: "email", Value: email,
+		Autocomplete: "email", MaxLength: maxEmail, Required: true}
+	cf := Field{ID: "code", Name: "code", Label: "6-digit code",
+		Inputmode: "numeric", Autocomplete: "one-time-code", MaxLength: 10, Required: true}
 	return struct {
-		Email  Field
-		Next   string
-		Errors []FieldError
-		Status string
-	}{f, next, errorSummary(f), status}
+		Email     Field
+		CodeEmail Field
+		Code      Field
+		Next      string
+		Errors    []FieldError
+		Status    string
+	}{f, ce, cf, next, errorSummary(f), status}
 }
 
 func (a *App) signinSentView(email, codeErr string) any {
@@ -230,10 +236,13 @@ func (a *App) postSigninCode(w http.ResponseWriter, r *http.Request) {
 		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
 		return
 	}
+	formNext := localNextSignIn(r.PostFormValue("next"))
+	if formNext != "" && a.cookie(r, "next") == "" {
+		a.setCookie(w, "next", formNext, accounts.LinkLife)
+	}
 	c := &accounts.UseSignInCode{Email: email, Code: rawCode, Remember: a.remembered(r)}
 	err := a.exec.Run(r.Context(), write.Anonymous(), c)
 	if errors.Is(err, write.ErrNotAllowed) {
-		_ = a.exec.Run(r.Context(), write.System(), accounts.FailSignInCode{Email: email})
 		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
 		return
 	}
@@ -244,7 +253,11 @@ func (a *App) postSigninCode(w http.ResponseWriter, r *http.Request) {
 	a.limits.signinCodeEmail.Clear(inboxKey)
 	a.setCookie(w, "device", "", -1)
 	a.setCookie(w, "session", c.SessionToken, accounts.SessionLife)
-	http.Redirect(w, r, a.afterSignIn(w, r), http.StatusSeeOther)
+	dest := a.afterSignIn(w, r)
+	if dest == "/?welcome=1" && formNext != "" {
+		dest = formNext
+	}
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 }
 
 type linkPageState string

@@ -260,7 +260,7 @@ func (m *Mailer) SendLink(ctx context.Context, j write.Job) error {
 	church, url := l.s[settings.ChurchName], m.SiteURL+"/l/"+token
 	e := linkEmail(l.purpose, church, url, code)
 	if j.Kind == JobApprovedMail {
-		e = approvedEmail(church, url, m.SiteURL)
+		e = approvedEmail(church, url, m.SiteURL, code)
 	}
 	return m.sendRequired(ctx, l.s, l.to, e)
 }
@@ -555,13 +555,16 @@ func linkEmail(purpose, church, url, code string) mail.Email {
 	}
 }
 
-func approvedEmail(church, url, site string) mail.Email {
+func approvedEmail(church, url, site, code string) mail.Email {
+	after := []string{}
+	if len(code) == 6 {
+		after = append(after, "Signing in on another device? Enter this 6-digit code at "+site+"/signin instead: "+code[:3]+" "+code[3:]+" (works for 15 minutes).")
+	}
+	after = append(after, "The button works once, within 24 hours. After that, ask for a new sign-in link at "+site+"/signin.")
 	return mail.Email{Church: church, Subject: "Your account at " + church + " is ready", Footer: footer(church),
 		Before: []string{"Good news: an administrator approved your account. Press the button to sign in."},
 		Button: &mail.Button{Label: "Sign in", URL: url},
-		After: []string{
-			"The button works once, within 24 hours. After that, ask for a new sign-in link at " + site + "/signin.",
-		}}
+		After:  after}
 }
 
 // welcomeEmail is an imported person's one welcome (R74, R92), naming their

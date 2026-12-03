@@ -135,9 +135,10 @@ func issueLinkAs(tx *write.Tx, personID int64, purpose, jobKind string) (int64, 
 }
 
 // issueLinkWith is issueLinkAs with what the email's job carries, made from
-// the token: a welcome's carries the groups it names too (R92). For plain
-// sign-in links (purpose "signin", jobKind JobLinkMail), a 6-digit one-time
-// code is also generated and stored hashed on the same link row (R111).
+// the token: a welcome's carries the groups it names too (R92). For every
+// sign-in link (purpose "signin", whether requested or sent on account
+// approval), a 6-digit one-time code is also generated and stored hashed on
+// the same link row (R111).
 func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret func(token string) []byte) (int64, error) {
 	rows, err := tx.Query(`SELECT id FROM links WHERE person_id = ? AND purpose = ? AND used_at IS NULL AND cancelled_at IS NULL`, personID, purpose)
 	if err != nil {
@@ -164,7 +165,7 @@ func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret
 	var codeHash any
 	var codeExpires any
 	jobSecret := secret(token)
-	if purpose == "signin" && jobKind == JobLinkMail {
+	if purpose == "signin" {
 		code := newSixDigitCode()
 		codeHash = tx.MAC(keys.SignInCode, signInCodeMsg(personID, code))
 		codeExpires = tx.Now.Add(SignInCodeLife).Unix()
