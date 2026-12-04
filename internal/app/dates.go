@@ -820,7 +820,9 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		if day, err := time.ParseInLocation(events.DayLayout, f.date.Day, loc); err == nil {
 			hmParsed, _ := time.Parse("15:04", hm)
 			sAt, _, _ := events.Resolve(day.Year(), day.Month(), day.Day(), hmParsed.Hour(), hmParsed.Minute(), loc)
-			if sAt.Add(time.Duration(total)*time.Minute).In(loc).Format(events.DayLayout) != f.date.Day {
+			eAt := sAt.Add(time.Duration(total) * time.Minute)
+			sameSchedule := sAt.Equal(f.date.StartsAt) && eAt.Equal(f.date.EndsAt)
+			if !sameSchedule && eAt.In(loc).Format(events.DayLayout) != f.date.Day {
 				errs["hours"] = "Keep the end time on the same day."
 			}
 		}
