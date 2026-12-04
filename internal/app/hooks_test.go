@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -810,22 +809,19 @@ func TestComposerCountsStoppedAddresses(t *testing.T) {
 func TestOnlyTwoPostsSkipTheCSRFCheck(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
-	src, err := os.ReadFile("routes.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	routes := regexp.MustCompile(`mux\.Handle\("POST ([^"]*)"(\+hookPath)?`).FindAllStringSubmatch(string(src), -1)
-	if len(routes) < 60 {
-		t.Fatalf("found only %d POST routes", len(routes))
-	}
 	var exempt []string
 	paths := []string{"/hooks/postmark/", "/hooks/postmark/x", "/hooks/postmarkx", "/hooks/Postmark", "/hooks", "/u/x/y", "/u/"}
-	for _, m := range routes {
-		p := m[1]
-		if m[2] != "" {
-			p += "/hooks/postmark"
+	postCount := 0
+	for _, pat := range extractRoutes(t) {
+		if !strings.HasPrefix(pat, "POST ") {
+			continue
 		}
+		postCount++
+		p := strings.TrimPrefix(pat, "POST ")
 		paths = append(paths, regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(p, "x"))
+	}
+	if postCount < 80 {
+		t.Fatalf("found only %d POST routes", postCount)
 	}
 	for _, p := range paths {
 		r := s.browser().postRaw(p, url.Values{}, nil)

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 
+	"fold/internal/brand"
 	"fold/internal/db"
 	"fold/internal/images"
 	"fold/internal/policy"
@@ -43,7 +44,7 @@ type Palette struct {
 // Palettes are the six curated WCAG-AA accent palettes in display order.
 // Every pair (white on Primary, OnSubtle on Subtle) exceeds 6.5:1 contrast.
 var Palettes = []Palette{
-	{ID: "", Name: "plum", Label: "Plum (default)", Hint: "Warm plum, Fold's default.", Primary: "#8a3d6b", Hover: "#713257", Active: "#572745", Subtle: "#f7e8f2", OnSubtle: "#713257"},
+	{ID: "", Name: "plum", Label: "Plum (default)", Hint: "Warm plum, " + brand.Name + "'s default.", Primary: "#8a3d6b", Hover: "#713257", Active: "#572745", Subtle: "#f7e8f2", OnSubtle: "#713257"},
 	{ID: "forest", Name: "forest", Label: "Forest green", Hint: "Deep evergreen.", Primary: "#2e5e44", Hover: "#234a35", Active: "#193727", Subtle: "#e8f3ec", OnSubtle: "#234a35"},
 	{ID: "slate", Name: "slate", Label: "Slate blue", Hint: "Calm coastal blue.", Primary: "#2f5378", Hover: "#244160", Active: "#1a3149", Subtle: "#e8eff6", OnSubtle: "#244160"},
 	{ID: "clay", Name: "clay", Label: "Warm clay", Hint: "Terracotta brown-red.", Primary: "#934824", Hover: "#78391c", Active: "#5c2b15", Subtle: "#faede6", OnSubtle: "#78391c"},

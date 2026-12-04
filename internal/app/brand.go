@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"fold/internal/accounts"
+	"fold/internal/brand"
 	"fold/internal/images"
 	"fold/internal/settings"
 	"fold/internal/write"
@@ -55,7 +56,7 @@ func brandSection(s settings.Settings, selectedPalette, paletteErr, logoErr, sta
 			Name:   "logo",
 			Label:  "Church logo",
 			Accept: "image/png,image/jpeg,image/gif",
-			Hint:   "Optional PNG, JPEG, or GIF (up to 2 MB). Re-encoded cleanly with metadata removed; without one, Fold shows its default mark.",
+			Hint:   "Optional PNG, JPEG, or GIF (up to 2 MB). Re-encoded cleanly with metadata removed; without one, " + brand.Name + " shows its default mark.",
 			Error:  logoErr,
 		},
 		Status: status,

@@ -33,10 +33,19 @@ deps=$(awk '
 	END { print n + 0 }
 ' go.mod)
 
+# Containers a church runs (docker-compose.yml top-level services).
+containers=$(awk '
+	/^services:/ { insvc = 1; next }
+	insvc && /^[^[:space:]]/ { insvc = 0 }
+	insvc && /^  [a-zA-Z0-9_-]+:/ { n++ }
+	END { print n + 0 }
+' docker-compose.yml)
+
 echo "Go and templates, code lines: $lines (tracked, R110)"
 echo "Tables: $tables of 35"
 echo "Routes: $routes of 200"
 echo "Direct Go dependencies: $deps of 8"
+echo "Containers: $containers of 2"
 
 fail=0
 if [ "$tables" -gt 35 ]; then
@@ -49,6 +58,10 @@ if [ "$routes" -gt 200 ]; then
 fi
 if [ "$deps" -gt 8 ]; then
 	echo "budget exceeded: direct Go dependencies ($deps > 8)" >&2
+	fail=1
+fi
+if [ "$containers" -gt 2 ]; then
+	echo "budget exceeded: containers ($containers > 2)" >&2
 	fail=1
 fi
 exit "$fail"
