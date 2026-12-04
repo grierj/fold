@@ -12,15 +12,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Vet, staticcheck, vulnerabilities, tests, stylesheet
         run: make check
       - name: Build with CGO off
         run: make build
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Browser gates (axe, layout, contrast at 390 and 1280 px + WebKit smoke)
@@ -30,7 +30,7 @@ jobs:
           npx playwright install --with-deps chromium webkit
           npx playwright test
           npx playwright test compat.spec.ts --browser=webkit
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screens
