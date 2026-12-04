@@ -165,3 +165,109 @@ func TestSingleDateOverrides(t *testing.T) {
 		t.Fatalf("restoring cancelled date left custom_time != 0")
 	}
 }
+
+// Regression test: when a seat opens inside the 2-hour waitlist cutoff and a
+// manager retimes either a single date or the series outside the cutoff, waiting
+// people are promoted instead of staying stranded on the waitlist.
+func TestRetimeOutsideCutoffSettlesWaitlist(t *testing.T) {
+	for _, viaSeries := range []bool{false, true} {
+		name := "single-date"
+		if viaSeries {
+			name = "series"
+		}
+		t.Run(name, func(t *testing.T) {
+			s := newSite(t)
+			admin := s.finishSetup()
+			lee := s.member("Lee Leader", "lee@example.org")
+			m1 := s.member("One Member", "one@example.org")
+			m2 := s.member("Two Wait", "two@example.org")
+			g := s.start(lee, "Study", "public")
+			admin.post("/admin/groups", "/admin/groups/"+g+"/approve", nil)
+
+			f := eventForm("Evening Study", "2026-12-01", "18:00", "once")
+			f.Set("seats", "1")
+			ev := s.schedule(lee, g, f)
+			d1 := firstDate(lee.get("/events/" + ev).body)
+
+			answer(m1, d1, "going", "date")
+			answer(m2, d1, "going", "date")
+			if got := answerOf(s, "two@example.org"); got != "waiting" {
+				t.Fatalf("m2 = %q, want waiting", got)
+			}
+
+			var startsAt int64
+			if err := s.Writer.QueryRow(`SELECT starts_at FROM dates WHERE uid = ?`, d1).Scan(&startsAt); err != nil {
+				t.Fatal(err)
+			}
+			// Move clock inside 2-hour cutoff and free m1's seat; m2 stays waiting.
+			s.Clock.Set(time.Unix(startsAt, 0).UTC().Add(-1 * time.Hour))
+			answer(m1, d1, "cant", "date")
+			if got := answerOf(s, "two@example.org"); got != "waiting" {
+				t.Fatalf("m2 promoted inside cutoff: %q", got)
+			}
+
+			// Move start from 18:00 to 21:00 (4 hours away, outside cutoff) -> m2 must promote!
+			if viaSeries {
+				ef := editForm(eventForm("Evening Study", "2026-12-01", "21:00", "once"), "1")
+				ef.Set("seats", "1")
+				if r := lee.post("/events/"+ev+"/edit", "/events/"+ev+"/edit", ef); r.status != http.StatusSeeOther {
+					t.Fatalf("series retime: %d %s", r.status, r.body)
+				}
+			} else {
+				editURL := "/dates/" + d1 + "/edit"
+				if r := lee.post(editURL, editURL, url.Values{
+					"time": {"21:00"}, "hours": {"1"}, "minutes": {"0"}, "place": {""}, "note": {""},
+				}); r.status != http.StatusSeeOther {
+					t.Fatalf("single-date retime: %d %s", r.status, r.body)
+				}
+			}
+			if got := answerOf(s, "two@example.org"); got != "going" {
+				t.Fatalf("m2 after %s retime outside cutoff = %q, want going", name, got)
+			}
+		})
+	}
+}
+
+// Regression test: place/note-only single-date edits preserve DST-shifted moved
+// flags and succeed on existing overnight events without re-rejecting unchanged times.
+func TestEditDatePreservesDSTFlagAndOvernightSchedule(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	lee := s.member("Lee Leader", "lee@example.org")
+	g := s.start(lee, "Prayer", "public")
+	admin.post("/admin/groups", "/admin/groups/"+g+"/approve", nil)
+
+	// 1. Existing overnight event (23:00 for 2 hours) allows place-only edit.
+	ov := eventForm("New Year Watch", "2026-12-31", "23:00", "once")
+	ov.Set("hours", "2")
+	ov.Set("minutes", "0")
+	ov.Set("place", "Sanctuary")
+	evOv := s.schedule(lee, g, ov)
+	dOv := firstDate(lee.get("/events/" + evOv).body)
+	editOv := "/dates/" + dOv + "/edit"
+	if r := lee.post(editOv, editOv, url.Values{
+		"time": {"23:00"}, "hours": {"2"}, "minutes": {"0"}, "place": {"Chapel"}, "note": {"Bring coffee"},
+	}); r.status != http.StatusSeeOther {
+		t.Fatalf("place-only edit on overnight date failed: %d %s", r.status, r.body)
+	}
+
+	// 2. DST spring-forward date (America/Boise 2027-03-14 02:30 -> shifted to 03:30, moved=1)
+	// keeps moved=1 when only place/note is edited.
+	dst := eventForm("Early Prayer", "2027-03-14", "02:30", "once")
+	dst.Set("place", "Room 1")
+	dst.Set("timing", "2027-03-14|02:30|once||")
+	evDST := s.schedule(lee, g, dst)
+	dDST := firstDate(lee.get("/events/" + evDST).body)
+	if n := s.Count(t, `SELECT count(*) FROM dates WHERE uid = ? AND moved = 1`, dDST); n != 1 {
+		t.Fatalf("expected DST date to start with moved=1")
+	}
+	editDST := "/dates/" + dDST + "/edit"
+	if r := lee.post(editDST, editDST, url.Values{
+		"time": {"03:30"}, "hours": {"1"}, "minutes": {"30"}, "place": {"Room 2"}, "note": {""},
+	}); r.status != http.StatusSeeOther {
+		t.Fatalf("place-only edit on DST-shifted date failed: %d %s", r.status, r.body)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM dates WHERE uid = ? AND moved = 1`, dDST); n != 1 {
+		t.Fatalf("place-only edit wiped DST moved=1 flag")
+	}
+}

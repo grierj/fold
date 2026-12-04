@@ -403,6 +403,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		tx.Detail("remind", remind)
 	}
 	ns := told
+	var settle []int64
 	if len(plan.Move) > 0 {
 		var retimed []int64
 		for _, ch := range plan.Move {
@@ -414,8 +415,8 @@ func (c *Edit) Apply(tx *write.Tx) error {
 			return err
 		}
 		ns = append(ns, audience(list, e, g, c.Visibility, tx.Actor.Person.ID, notices.DatesRetimed)...)
+		settle = append(settle, retimed...)
 	}
-	var settle []int64
 	if len(plan.Restore) > 0 {
 		var back []int64
 		for _, ch := range plan.Restore {
@@ -427,7 +428,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 			return err
 		}
 		ns = append(ns, audience(list, e, g, c.Visibility, tx.Actor.Person.ID, notices.DatesRestored)...)
-		settle = back
+		settle = append(settle, back...)
 	}
 	if c.Seats != e.Seats {
 		if settle, err = scanDates(tx, `SELECT d.id FROM dates d WHERE d.event_id = ? AND `+upcoming, e.ID, tx.Now.Unix()); err != nil {
@@ -717,7 +718,10 @@ func (c EditDate) Apply(tx *write.Tx) error {
 			return ErrPastStart
 		}
 		nextEnd = nextStart.Add(time.Duration(c.Minutes) * time.Minute)
-		if nextEnd.In(loc).Format(DayLayout) != d.Day {
+		sameSchedule := nextStart.Equal(d.StartsAt) && nextEnd.Equal(d.EndsAt)
+		if sameSchedule {
+			nextMoved = d.Moved
+		} else if nextEnd.In(loc).Format(DayLayout) != d.Day {
 			return ErrBadMinutes
 		}
 		nextLocal = nextStart.In(loc).Format(WallLayout)
@@ -757,7 +761,13 @@ func (c EditDate) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	return tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, notices.DateChanged))
+	if err := tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, notices.DateChanged)); err != nil {
+		return err
+	}
+	if timeChanged {
+		return answers.Settle(tx, []int64{d.ID})
+	}
+	return nil
 }
 
 // AddHost names a host of a church-wide event, who gets a leader's rights

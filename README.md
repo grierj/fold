@@ -96,11 +96,10 @@ Handy commands:
 
 Fold is entering its first live church pilot (Cloverdale Church of God, Boise, Idaho), with post-pilot slices like event sign-up slots and households/childcare queued right behind real-world feedback.
 
-- **[`AGENTS.md`](AGENTS.md)** — mission, architecture, security rules, and how the codebase is shaped.
-- **[`docs/SPEC.md`](docs/SPEC.md)** — current live product specification, organized by domain.
-- **[`docs/PLAN.md`](docs/PLAN.md)** — build status, completed pilot-hardening work, and post-pilot roadmap.
-- **[`docs/DECISION-LOG.md`](docs/DECISION-LOG.md)** — chronological record of ruled product and security decisions.
-- **[`docs/HAZARDS.md`](docs/HAZARDS.md)** — hard-won lessons and pitfalls to avoid.
+- **[`AGENTS.md`](AGENTS.md)** — minimal contributor & agent judgment guidelines (architecture, CSP, partials, and budget invariants are enforced directly in tests and `make check`).
+- **[`docs/INSTALL.md`](docs/INSTALL.md)** — church server installation guide.
+- **[`docs/OPERATIONS.md`](docs/OPERATIONS.md)** — backups, restores, upgrades, and day-to-day maintenance.
+- **[`docs/FIRST-CHURCH-CHECKS.md`](docs/FIRST-CHURCH-CHECKS.md)** — manual real-device and real-inbox pilot checks.
 
 ## License
 

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"fold/internal/brand"
 	"fold/internal/clock"
 )
 
@@ -34,7 +35,7 @@ type ICSEvent struct {
 // ICS writes a calendar of dates, with a VTIMEZONE for every zone they use.
 // A subscribed calendar names itself and says how often to check again.
 func ICS(name string, refresh time.Duration, list []ICSEvent) []byte {
-	lines := []string{"BEGIN:VCALENDAR", "PRODID:-//Fold//Events//EN", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"}
+	lines := []string{"BEGIN:VCALENDAR", "PRODID:-//" + brand.Name + "//Events//EN", "VERSION:2.0", "CALSCALE:GREGORIAN", "METHOD:PUBLISH"}
 	if name != "" {
 		lines = append(lines, "X-WR-CALNAME:"+escapeText(name))
 	}
