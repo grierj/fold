@@ -27,8 +27,9 @@ CREATE TABLE audit_log (
   details   TEXT    NOT NULL,  -- JSON object of short structured values
   format    INTEGER NOT NULL,
   prev_hash BLOB    NOT NULL,
-  hash      BLOB    NOT NULL
-, text TEXT NOT NULL DEFAULT '') STRICT;
+  hash      BLOB    NOT NULL,
+  text      TEXT    NOT NULL DEFAULT ''
+) STRICT;
 
 CREATE TABLE audit_requests (
   id         INTEGER PRIMARY KEY,
@@ -56,17 +57,25 @@ CREATE TABLE audit_requests (
 ) STRICT;
 
 CREATE TABLE dates (
-  id           INTEGER PRIMARY KEY,
-  uid          TEXT    NOT NULL UNIQUE,     -- random: the id in URLs
-  event_id     INTEGER NOT NULL REFERENCES events(id),
-  day          TEXT    NOT NULL,
-  starts_at    INTEGER NOT NULL,
-  ends_at      INTEGER NOT NULL,
-  starts_local TEXT    NOT NULL,
-  moved        INTEGER NOT NULL DEFAULT 0 CHECK (moved IN (0, 1)),
-  status       TEXT    NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
-  cancelled_by TEXT    CHECK (cancelled_by IN ('series', 'person')),
-  visibility   TEXT    CHECK (visibility IN ('public', 'church', 'invite_only')), open_reason TEXT NOT NULL DEFAULT '', sequence INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, reminded_at INTEGER, visitors INTEGER NOT NULL DEFAULT 0 CHECK (visitors BETWEEN 0 AND 500), place_override TEXT, note TEXT NOT NULL DEFAULT '', custom_time INTEGER NOT NULL DEFAULT 0 CHECK (custom_time IN (0, 1)), -- NULL is the event's (P7, milestone 1b)
+  id             INTEGER PRIMARY KEY,
+  uid            TEXT    NOT NULL UNIQUE,     -- random: the id in URLs
+  event_id       INTEGER NOT NULL REFERENCES events(id),
+  day            TEXT    NOT NULL,
+  starts_at      INTEGER NOT NULL,
+  ends_at        INTEGER NOT NULL,
+  starts_local   TEXT    NOT NULL,
+  moved          INTEGER NOT NULL DEFAULT 0 CHECK (moved IN (0, 1)),
+  status         TEXT    NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
+  cancelled_by   TEXT    CHECK (cancelled_by IN ('series', 'person')),
+  visibility     TEXT    CHECK (visibility IN ('public', 'church', 'invite_only')), -- NULL is the event's (P7)
+  open_reason    TEXT    NOT NULL DEFAULT '', -- text
+  sequence       INTEGER NOT NULL DEFAULT 0,
+  updated_at     INTEGER NOT NULL DEFAULT 0,
+  reminded_at    INTEGER,
+  visitors       INTEGER NOT NULL DEFAULT 0 CHECK (visitors BETWEEN 0 AND 500),
+  place_override TEXT,                        -- text
+  note           TEXT    NOT NULL DEFAULT '', -- text
+  custom_time    INTEGER NOT NULL DEFAULT 0 CHECK (custom_time IN (0, 1)),
   UNIQUE (event_id, day),
   CHECK ((status = 'cancelled') = (cancelled_by IS NOT NULL))
 ) STRICT;
@@ -81,7 +90,7 @@ CREATE TABLE event_hosts (
 CREATE TABLE events (
   id           INTEGER PRIMARY KEY,
   uid          TEXT    NOT NULL UNIQUE,     -- random: the id in URLs and the audit log
-  group_id     INTEGER REFERENCES groups(id), -- NULL is a church-wide event (slice 2, milestone 1b)
+  group_id     INTEGER REFERENCES groups(id), -- NULL is a church-wide event
   title        TEXT    NOT NULL,            -- text
   about        TEXT    NOT NULL DEFAULT '', -- text
   place        TEXT    NOT NULL DEFAULT '', -- text
@@ -92,26 +101,31 @@ CREATE TABLE events (
   repeat       TEXT    NOT NULL CHECK (repeat IN ('once', 'weekly', 'biweekly', 'monthly')),
   month_week   INTEGER CHECK (month_week IN (1, 2, 3, 4, -1)),
   until        TEXT,                        -- the last day it may fall on, inclusive
-  seats        INTEGER CHECK (seats > 0),   -- no limit when NULL; set from milestone 2
+  seats        INTEGER CHECK (seats > 0),   -- no limit when NULL
   status       TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'deleted')),
   created_by   INTEGER REFERENCES people(id),
   version      INTEGER NOT NULL DEFAULT 1,
   created_at   INTEGER NOT NULL,
-  updated_at   INTEGER NOT NULL, open_reason TEXT NOT NULL DEFAULT '', video_url TEXT NOT NULL DEFAULT '', remind TEXT NOT NULL DEFAULT '1d' CHECK (remind IN ('off', '2h', '1d', '2d', '1w')),
+  updated_at   INTEGER NOT NULL,
+  open_reason  TEXT    NOT NULL DEFAULT '', -- text
+  video_url    TEXT    NOT NULL DEFAULT '', -- text
+  remind       TEXT    NOT NULL DEFAULT '1d' CHECK (remind IN ('off', '2h', '1d', '2d', '1w')),
   CHECK ((repeat = 'monthly') = (month_week IS NOT NULL))
 ) STRICT;
 
 CREATE TABLE groups (
-  id         INTEGER PRIMARY KEY,
-  uid        TEXT    NOT NULL UNIQUE,  -- random: the id in URLs and the audit log
-  name       TEXT    NOT NULL,         -- text
-  about      TEXT    NOT NULL DEFAULT '', -- text
-  visibility TEXT    NOT NULL CHECK (visibility IN ('public', 'church', 'invite_only')),
-  status     TEXT    NOT NULL CHECK (status IN ('pending', 'active', 'archived', 'deleted')),
-  version    INTEGER NOT NULL DEFAULT 1,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-, decision_reason TEXT NOT NULL DEFAULT '', decision_note TEXT NOT NULL DEFAULT '') STRICT;
+  id              INTEGER PRIMARY KEY,
+  uid             TEXT    NOT NULL UNIQUE,     -- random: the id in URLs and the audit log
+  name            TEXT    NOT NULL,            -- text
+  about           TEXT    NOT NULL DEFAULT '', -- text
+  visibility      TEXT    NOT NULL CHECK (visibility IN ('public', 'church', 'invite_only')),
+  status          TEXT    NOT NULL CHECK (status IN ('pending', 'active', 'archived', 'deleted')),
+  version         INTEGER NOT NULL DEFAULT 1,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL,
+  decision_reason TEXT    NOT NULL DEFAULT '',
+  decision_note   TEXT    NOT NULL DEFAULT ''  -- text
+) STRICT;
 
 CREATE TABLE imports (
   id           INTEGER PRIMARY KEY,
@@ -127,19 +141,19 @@ CREATE TABLE imports (
 ) STRICT;
 
 CREATE TABLE invitations (
-  id         INTEGER PRIMARY KEY,
-  uid        TEXT    NOT NULL UNIQUE,  -- random: the id in URLs
-  inviter_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
-  group_id   INTEGER REFERENCES groups(id),
-  person_id  INTEGER REFERENCES people(id) ON DELETE CASCADE,
-  name       TEXT,                     -- personal: as the inviter typed it
-  email      TEXT,                     -- personal; lower case
-  token_hash BLOB    UNIQUE,
-  state      TEXT    NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'accepted', 'declined', 'cancelled')),
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  decided_at INTEGER, teen_agreement TEXT
-  CHECK (teen_agreement IS NULL OR (teen_agreement IN ('admin', 'teen') AND person_id IS NOT NULL)),
+  id             INTEGER PRIMARY KEY,
+  uid            TEXT    NOT NULL UNIQUE,  -- random: the id in URLs
+  inviter_id     INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  group_id       INTEGER REFERENCES groups(id),
+  person_id      INTEGER REFERENCES people(id) ON DELETE CASCADE,
+  name           TEXT,                     -- personal: as the inviter typed it
+  email          TEXT,                     -- personal; lower case
+  token_hash     BLOB    UNIQUE,
+  state          TEXT    NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'accepted', 'declined', 'cancelled')),
+  created_at     INTEGER NOT NULL,
+  expires_at     INTEGER NOT NULL,
+  decided_at     INTEGER,
+  teen_agreement TEXT    CHECK (teen_agreement IS NULL OR (teen_agreement IN ('admin', 'teen') AND person_id IS NOT NULL)),
   CHECK ((person_id IS NOT NULL) <> (email IS NOT NULL))
 ) STRICT;
 
@@ -154,21 +168,25 @@ CREATE TABLE jobs (
   last_error  TEXT    NOT NULL DEFAULT '', -- addresses are scrubbed before storing
   state       TEXT    NOT NULL DEFAULT 'pending' CHECK (state IN ('pending', 'done', 'failed', 'cancelled')),
   created_at  INTEGER NOT NULL,
-  finished_at INTEGER
-, priority INTEGER NOT NULL DEFAULT 0) STRICT;
+  finished_at INTEGER,
+  priority    INTEGER NOT NULL DEFAULT 0
+) STRICT;
 
-CREATE TABLE "links" (
-  id           INTEGER PRIMARY KEY,
-  purpose      TEXT    NOT NULL CHECK (purpose IN ('setup', 'signin', 'welcome', 'guest', 'manage', 'email_current', 'email_new', 'email_undo', 'teen_request')),
-  person_id    INTEGER REFERENCES people(id),
-  date_id      INTEGER REFERENCES dates(id),
-  sealed       BLOB,                     -- personal, sealed: name and email, or an email change's address
-  address_mac  BLOB,
-  token_hash   BLOB    NOT NULL UNIQUE,
-  created_at   INTEGER NOT NULL,
-  expires_at   INTEGER NOT NULL,
-  used_at      INTEGER,
-  cancelled_at INTEGER, code_hash BLOB, code_expires_at INTEGER, code_tries INTEGER NOT NULL DEFAULT 0,
+CREATE TABLE links (
+  id              INTEGER PRIMARY KEY,
+  purpose         TEXT    NOT NULL CHECK (purpose IN ('setup', 'signin', 'welcome', 'guest', 'manage', 'email_current', 'email_new', 'email_undo', 'teen_request')),
+  person_id       INTEGER REFERENCES people(id),
+  date_id         INTEGER REFERENCES dates(id),
+  sealed          BLOB,                     -- personal, sealed: name and email, or an email change's address
+  address_mac     BLOB,
+  token_hash      BLOB    NOT NULL UNIQUE,
+  created_at      INTEGER NOT NULL,
+  expires_at      INTEGER NOT NULL,
+  used_at         INTEGER,
+  cancelled_at    INTEGER,
+  code_hash       BLOB,
+  code_expires_at INTEGER,
+  code_tries      INTEGER NOT NULL DEFAULT 0,
   CHECK ((purpose IN ('guest', 'teen_request')) = (person_id IS NULL)),
   CHECK ((purpose IN ('guest', 'teen_request')) = (address_mac IS NOT NULL)),
   CHECK ((purpose IN ('guest', 'email_current', 'email_new', 'email_undo', 'teen_request')) = (sealed IS NOT NULL)),
@@ -186,7 +204,7 @@ CREATE TABLE mail_reports (
   at  INTEGER NOT NULL
 ) STRICT;
 
-CREATE TABLE "mail_stops" (
+CREATE TABLE mail_stops (
   person_id INTEGER NOT NULL REFERENCES people(id),
   kind      TEXT    NOT NULL CHECK (kind IN ('bounce', 'complaint', 'broadcast', 'blocked')),
   stream    TEXT    NOT NULL CHECK (stream IN ('transactional', 'broadcast')),
@@ -239,24 +257,30 @@ CREATE TABLE notices (
   subject_id INTEGER REFERENCES people(id) ON DELETE CASCADE,          -- the person it is about
   group_id   INTEGER REFERENCES groups(id),
   created_at INTEGER NOT NULL,
-  read_at    INTEGER
-, event_id INTEGER REFERENCES events(id), date_id INTEGER REFERENCES dates(id), message_id INTEGER REFERENCES messages(id), request_id INTEGER REFERENCES audit_requests(id)) STRICT;
+  read_at    INTEGER,
+  event_id   INTEGER REFERENCES events(id),
+  date_id    INTEGER REFERENCES dates(id),
+  message_id INTEGER REFERENCES messages(id),
+  request_id INTEGER REFERENCES audit_requests(id)
+) STRICT;
 
-CREATE TABLE "people" (
-  id             INTEGER PRIMARY KEY,
-  uid            TEXT    NOT NULL UNIQUE,  -- random, never reused, the only id the audit log holds
-  name           TEXT    NOT NULL,         -- personal
-  email          TEXT    NOT NULL UNIQUE,  -- personal; lower case
-  status         TEXT    NOT NULL CHECK (status IN ('setup', 'pending', 'active', 'disabled', 'guest', 'erased')),
-  is_admin       INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
-  zone           TEXT    NOT NULL DEFAULT '',
-  contact_hidden INTEGER NOT NULL DEFAULT 0 CHECK (contact_hidden IN (0, 1)),
-  requested_at   INTEGER,
-  disabled_from  TEXT    CHECK (disabled_from IN ('active', 'guest')),
-  feed_hash      BLOB,
-  version        INTEGER NOT NULL DEFAULT 1,
-  created_at     INTEGER NOT NULL,
-  updated_at     INTEGER NOT NULL, admin_since INTEGER, teen_birth_date TEXT -- personal
+CREATE TABLE people (
+  id              INTEGER PRIMARY KEY,
+  uid             TEXT    NOT NULL UNIQUE,  -- random, never reused, the only id the audit log holds
+  name            TEXT    NOT NULL,         -- personal
+  email           TEXT    NOT NULL UNIQUE,  -- personal; lower case
+  status          TEXT    NOT NULL CHECK (status IN ('setup', 'pending', 'active', 'disabled', 'guest', 'erased')),
+  is_admin        INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+  zone            TEXT    NOT NULL DEFAULT '',
+  contact_hidden  INTEGER NOT NULL DEFAULT 0 CHECK (contact_hidden IN (0, 1)), -- P5: leaders do not see the email
+  requested_at    INTEGER,                  -- a guest asked for an account
+  disabled_from   TEXT    CHECK (disabled_from IN ('active', 'guest')),
+  feed_hash       BLOB,                     -- standing calendar feed token hash
+  version         INTEGER NOT NULL DEFAULT 1,
+  created_at      INTEGER NOT NULL,
+  updated_at      INTEGER NOT NULL,
+  admin_since     INTEGER,                  -- when the person became an admin (R99)
+  teen_birth_date TEXT,                     -- personal; null for adults
   CHECK (teen_birth_date IS NULL OR (length(teen_birth_date) = 10 AND is_admin = 0 AND status IN ('pending','active','disabled'))),
   CHECK (requested_at IS NULL OR status = 'guest'),
   CHECK (status <> 'erased' OR (name = '' AND email = 'erased-' || uid || '@erased.invalid' AND is_admin = 0 AND zone = ''
@@ -300,14 +324,16 @@ CREATE TABLE second_factors (
 ) STRICT;
 
 CREATE TABLE sessions (
-  id         INTEGER PRIMARY KEY,
-  token_hash BLOB    NOT NULL UNIQUE,
-  person_id  INTEGER NOT NULL REFERENCES people(id),
-  created_at INTEGER NOT NULL,
-  renewed_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  ended_at   INTEGER
-, code_at INTEGER, remembered_id INTEGER) STRICT;
+  id            INTEGER PRIMARY KEY,
+  token_hash    BLOB    NOT NULL UNIQUE,
+  person_id     INTEGER NOT NULL REFERENCES people(id),
+  created_at    INTEGER NOT NULL,
+  renewed_at    INTEGER NOT NULL,
+  expires_at    INTEGER NOT NULL,
+  ended_at      INTEGER,
+  code_at       INTEGER,
+  remembered_id INTEGER
+) STRICT;
 
 CREATE TABLE settings (
   key        TEXT    PRIMARY KEY,

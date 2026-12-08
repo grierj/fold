@@ -2,7 +2,10 @@ package audit_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/binary"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -195,5 +198,39 @@ func TestTextLimits(t *testing.T) {
 	}
 	if _, err := audit.Append(ctx, tx, time.Unix(1, 0), audit.Entry{Action: "a.b", Actor: audit.System, Text: "\xff\xfe"}); err == nil {
 		t.Fatal("text that is not UTF-8 was kept")
+	}
+}
+
+// Format 1 audit rows (without text) still verify against an independent hash
+// computation.
+func TestFormat1RowsStillVerify(t *testing.T) {
+	env := testenv.New(t)
+	now := env.Clock.Now().Unix()
+	prev := make([]byte, 32)
+	for seq := int64(1); seq <= 3; seq++ {
+		h := sha256.New()
+		field := func(b []byte) {
+			var n [binary.MaxVarintLen64]byte
+			h.Write(n[:binary.PutUvarint(n[:], uint64(len(b)))])
+			h.Write(b)
+		}
+		field([]byte("audit-format-1"))
+		field([]byte(strconv.FormatInt(seq, 10)))
+		field([]byte(strconv.FormatInt(now, 10)))
+		field([]byte("test.seed"))
+		field([]byte("system"))
+		field([]byte("[]"))
+		field([]byte("{}"))
+		field(prev)
+		sum := h.Sum(nil)
+		if _, err := env.Writer.Exec(`INSERT INTO audit_log (seq, at, action, actor, subjects, details, format, prev_hash, hash) VALUES (?, ?, 'test.seed', 'system', '[]', '{}', 1, ?, ?)`,
+			seq, now, prev, sum); err != nil {
+			t.Fatal(err)
+		}
+		prev = sum
+	}
+	rep, err := audit.Verify(context.Background(), env.Writer)
+	if err != nil || !rep.Intact() || rep.Rows != 3 {
+		t.Fatalf("Verify = %+v, %v", rep, err)
 	}
 }
