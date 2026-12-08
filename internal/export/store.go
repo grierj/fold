@@ -96,6 +96,7 @@ func (clearStuck) Apply(tx *write.Tx) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return write.ErrNothing // told already
 	}
+	tx.Notify("export")
 	return notices.ToAdmins(tx, notices.New{Kind: notices.ExportCleanupFailed})
 }
 
@@ -121,6 +122,9 @@ func (c clearOwed) Apply(tx *write.Tx) error {
 	}
 	_, err = tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3) ON CONFLICT (key) DO UPDATE SET value = ?2, updated_at = ?3`,
 		settings.ErasureCleared, strconv.FormatInt(gen, 10), tx.Now.Unix())
+	if err == nil {
+		tx.Notify("export")
+	}
 	return err
 }
 

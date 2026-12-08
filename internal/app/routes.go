@@ -17,6 +17,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /{$}", http.HandlerFunc(a.home))
 	mux.Handle("GET /static/", a.static())
 	mux.Handle("GET /healthz", http.HandlerFunc(a.healthz))
+	mux.Handle("GET /live/{kind}", http.HandlerFunc(a.getLive))
+	mux.Handle("GET /live/{kind}/{uid}", http.HandlerFunc(a.getLive))
 
 	mux.Handle("GET /setup", http.HandlerFunc(a.getSetup))
 	mux.Handle("POST /setup/code", http.HandlerFunc(a.postSetupCode))

@@ -7,7 +7,7 @@
   {{with .Data.Problem}}<div class="mt-6">{{template "notice" (notice "warning" "" .)}}</div>{{end}}
   <div class="mt-6">{{template "exportstate" .}}</div>
 </div>{{end}}
-{{define "exportstate"}}<div id="export-state"{{if .Data.Pending}} hx-get="/admin/export" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
+{{define "exportstate"}}<div id="export-state"{{if .Data.Pending}} data-live="/live/export" data-live-v="{{.Data.LiveVer}}" hx-get="/admin/export" hx-trigger="live" hx-swap="outerHTML"{{end}}>
   {{if .Data.Ready}}
     {{template "notice" (notice "success" "Ready to download" .Data.Ready)}}
     <form class="mt-4" method="post" action="/admin/export/download">{{template "csrf" .}}{{template "button" (button "primary" "Download")}}</form>

@@ -426,6 +426,7 @@ func (a *App) postSetupResend(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) setupSent(w http.ResponseWriter, r *http.Request, block string) {
+	liveVer := a.live.Version("setup")
 	var st accounts.SetupStatus
 	access := a.readSetup(w, r, func(q *sql.Tx) error {
 		var err error
@@ -434,10 +435,21 @@ func (a *App) setupSent(w http.ResponseWriter, r *http.Request, block string) {
 	})
 	switch access {
 	case setupComplete:
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Redirect", "/")
+			return
+		}
 		http.Redirect(w, r, "/", http.StatusSeeOther)
 	case setupLocked:
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Redirect", "/setup")
+			return
+		}
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 	case setupUnlocked:
-		a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: st})
+		a.render(w, r, http.StatusOK, "setup_sent", block, page{Data: struct {
+			accounts.SetupStatus
+			LiveVer uint64
+		}{st, liveVer}})
 	}
 }

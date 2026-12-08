@@ -22,6 +22,7 @@ import (
 	"fold/internal/export"
 	"fold/internal/httpx"
 	"fold/internal/keys"
+	"fold/internal/live"
 	"fold/internal/mail"
 	"fold/internal/notices"
 	"fold/internal/people"
@@ -56,6 +57,11 @@ type App struct {
 	exports export.Store // the church's data, waiting for its download
 	audits  auditreq.Store
 	erased  accounts.ErasedList
+
+	live             *live.Broker
+	life             context.Context
+	liveHeartbeat    time.Duration
+	liveWriteTimeout time.Duration
 }
 
 type Deps struct {
@@ -68,6 +74,13 @@ type Deps struct {
 	Outbox *mail.Outbox
 	// DataDir holds the church's data while it waits for its download.
 	DataDir string
+	// Live is the in-process SSE topic broker; nil uses default caps.
+	Live *live.Broker
+	// Life is cancelled on server shutdown so open SSE streams exit at once.
+	Life context.Context
+	// LiveHeartbeat and LiveWriteTimeout override the 15s / 30s SSE defaults in tests.
+	LiveHeartbeat    time.Duration
+	LiveWriteTimeout time.Duration
 }
 
 func New(cfg Config, d Deps) (*App, error) {
@@ -75,11 +88,30 @@ func New(cfg Config, d Deps) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
+	broker := d.Live
+	if broker == nil {
+		broker = live.New(live.DefaultMaxGlobal, live.DefaultMaxPerClient)
+	}
+	if d.Exec != nil {
+		d.Exec.OnNotify(broker.Publish)
+	}
+	life := d.Life
+	if life == nil {
+		life = context.Background()
+	}
+	hb := d.LiveHeartbeat
+	if hb <= 0 {
+		hb = liveHeartbeat
+	}
+	wt := d.LiveWriteTimeout
+	if wt <= 0 {
+		wt = liveWriteTimeout
+	}
 	c := d.Clock
 	a := &App{cfg: cfg, reader: d.Reader, exec: d.Exec, queue: d.Queue, keys: d.Keys, clock: c, log: d.Log,
 		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys), audits: auditreq.NewStore(d.DataDir, d.Keys), erased: accounts.ErasedListIn(d.DataDir),
 		origin: cfg.SiteURL.Scheme + "://" + cfg.SiteURL.Host,
-		limits: newLimits(c)}
+		limits: newLimits(c), live: broker, life: life, liveHeartbeat: hb, liveWriteTimeout: wt}
 	return a, nil
 }
 

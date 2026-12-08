@@ -42,6 +42,7 @@ type answerFacts struct {
 	open                        bool // who's coming stays open, after a removal
 	news                        newsBlock
 	attended                    *attendedBlock // only for those policy.CanSeeAttendance allows
+	liveVer                     uint64
 }
 
 // attendedBlock is how many came, and the way to take attendance while the
@@ -53,7 +54,7 @@ type attendedBlock struct {
 
 // loadDate loads a date page's facts and its answers.
 func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answerFacts, bool) {
-	var af answerFacts
+	af := answerFacts{liveVer: a.live.Version("date:" + r.PathValue("uid"))}
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
 		ctx, p, ev, g := r.Context(), f.viewer(), f.ev(), f.group.Policy()
 		var err error
@@ -134,6 +135,8 @@ type answerBlock struct {
 	Video                       string
 	Confirm                     *answerConfirm
 	CSRF                        string
+	LiveVer                     uint64
+	Seq                         int
 }
 
 // nameRow is one name in who's coming, with Remove for those running the
@@ -187,7 +190,7 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 	now := a.clock.Now()
 	p, ev, g := f.viewer(), f.ev(), f.group.Policy()
 	ended := !f.date.EndsAt.After(now)
-	b := answerBlock{UID: f.date.UID, Status: status, CSRF: a.csrfToken(r), Confirm: confirm,
+	b := answerBlock{UID: f.date.UID, Status: status, CSRF: a.csrfToken(r), Confirm: confirm, LiveVer: af.liveVer, Seq: f.date.Sequence,
 		CanAnswer: policy.CanAnswer(p, ev, f.date.Visibility, g, f.rel, f.date.Cancelled(), ended),
 		Names:     policy.CanSeeAttendeeNames(p, ev, f.date.Visibility, g, f.rel),
 		ShowCant:  policy.CanSeeCantGo(p, ev, g, f.rel), Open: af.open}
@@ -287,7 +290,14 @@ func (a *App) getDate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	a.showDate(w, r, f, af, http.StatusOK, a.doneLine(f, af, r.URL.Query().Get("done")), "", nil)
+	block := ""
+	if r.Header.Get("HX-Request") == "true" {
+		if seq := r.URL.Query().Get("seq"); f.date.Cancelled() || (seq != "" && seq != strconv.Itoa(f.date.Sequence)) {
+			w.Header().Set("HX-Refresh", "true")
+		}
+		block = "answer"
+	}
+	a.showDate(w, r, f, af, http.StatusOK, a.doneLine(f, af, r.URL.Query().Get("done")), block, nil)
 }
 
 // doneLine is the line a redirect asks for after a change. It shows only
@@ -510,6 +520,11 @@ func (a *App) postAnswer(w http.ResponseWriter, r *http.Request) {
 		f, af, ok := a.loadDate(w, r)
 		if !ok {
 			return
+		}
+		if htmx {
+			if seq := r.PostFormValue("seq"); seq != "" && seq != strconv.Itoa(f.date.Sequence) {
+				w.Header().Set("HX-Refresh", "true")
+			}
 		}
 		a.showDate(w, r, f, af, code, status, block, confirm)
 	}

@@ -15,6 +15,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
+	"sync"
 	"time"
 
 	"fold/internal/audit"
@@ -115,10 +117,52 @@ type Executor struct {
 	clock clock.Clock
 	keys  *keys.Keys
 	wake  chan struct{}
+
+	notifyMu  sync.RWMutex
+	notifiers []func(...string)
 }
 
 func New(w *sql.DB, c clock.Clock, k *keys.Keys) *Executor {
 	return &Executor{w: w, clock: c, keys: k, wake: make(chan struct{}, defaultWorkers)}
+}
+
+// OnNotify registers a listener called with opaque live topics after a write
+// command commits or a background job finishes.
+func (e *Executor) OnNotify(fn func(topics ...string)) {
+	if fn == nil {
+		return
+	}
+	e.notifyMu.Lock()
+	e.notifiers = append(e.notifiers, fn)
+	e.notifyMu.Unlock()
+}
+
+// Notify fans out opaque live topics to all registered listeners.
+func (e *Executor) Notify(topics ...string) {
+	if len(topics) == 0 {
+		return
+	}
+	seen := make(map[string]struct{}, len(topics))
+	unique := make([]string, 0, len(topics))
+	for _, topic := range topics {
+		if topic == "" {
+			continue
+		}
+		if _, dup := seen[topic]; dup {
+			continue
+		}
+		seen[topic] = struct{}{}
+		unique = append(unique, topic)
+	}
+	if len(unique) == 0 {
+		return
+	}
+	e.notifyMu.RLock()
+	fns := slices.Clone(e.notifiers)
+	e.notifyMu.RUnlock()
+	for _, fn := range fns {
+		fn(unique...)
+	}
 }
 
 func (e *Executor) Clock() clock.Clock { return e.clock }
@@ -136,6 +180,7 @@ type Tx struct {
 	details  map[string]string
 	text     string
 	queued   bool
+	notify   []string
 }
 
 func (t *Tx) Context() context.Context { return t.ctx }
@@ -167,6 +212,15 @@ func (t *Tx) Text(s string) { t.text = s }
 
 // Subject adds a person's (or thing's) random identifier to the audit row.
 func (t *Tx) Subject(uid string) { t.subjects = append(t.subjects, uid) }
+
+// Notify queues opaque live topics to publish once the transaction commits.
+func (t *Tx) Notify(topics ...string) {
+	for _, topic := range topics {
+		if topic != "" {
+			t.notify = append(t.notify, topic)
+		}
+	}
+}
 
 // Detail adds one short structured value to the audit row.
 func (t *Tx) Detail(key, value string) {
@@ -232,6 +286,9 @@ func (e *Executor) Run(ctx context.Context, as ActorRef, c Command) error {
 	}
 	if t.queued {
 		e.Wake()
+	}
+	if len(t.notify) > 0 {
+		e.Notify(t.notify...)
 	}
 	return nil
 }

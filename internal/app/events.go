@@ -116,6 +116,9 @@ func (a *App) loadEvent(w http.ResponseWriter, r *http.Request, byDate bool, ext
 		return f, false
 	}
 	if !visible {
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Refresh", "true")
+		}
 		a.hidden(w, r, f.pageFacts)
 		return f, false
 	}

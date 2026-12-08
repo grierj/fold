@@ -50,6 +50,7 @@ type attendanceData struct {
 	Visitors visitorsBlock
 	Status   string
 	Row      attendRow // the one a press swaps
+	LiveVer  uint64
 }
 
 var attendanceStatuses = map[string]string{
@@ -83,6 +84,7 @@ func visitorsView(dateUID string, n int, status string) visitorsBlock {
 }
 
 func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
+	liveVer := a.live.Version("attendance:" + r.PathValue("uid"))
 	find := searchTerm(r.URL.Query().Get("find"))
 	var list []events.Attendee
 	var found []people.Named
@@ -111,13 +113,17 @@ func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	htmx := r.Header.Get("HX-Request") == "true"
 	if !allowed {
+		if htmx {
+			w.Header().Set("HX-Refresh", "true")
+		}
 		a.hidden(w, r, f.pageFacts)
 		return
 	}
 	d := attendanceData{Event: f.event, Day: longDay(f.date.StartsAt.In(viewerZone(f.pageFacts))), UID: f.date.UID,
 		Find:     Field{ID: "find", Name: "find", Label: "Find someone by name", Hint: "Type at least two letters of their name.", Type: "search", Value: find, MaxLength: 100},
-		Searched: searched, Found: found, Visitors: visitorsView(f.date.UID, visitors, ""), Status: attendanceStatuses[r.URL.Query().Get("done")]}
+		Searched: searched, Found: found, Visitors: visitorsView(f.date.UID, visitors, ""), Status: attendanceStatuses[r.URL.Query().Get("done")], LiveVer: liveVer}
 	if busy {
 		d.Status = "That's a lot of searches in a short time. Try again in a little while."
 	}
@@ -125,7 +131,15 @@ func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 		d.Rows = append(d.Rows, a.attendRow(r, f.date.UID, p))
 	}
 	f.Data = d
-	a.render(w, r, http.StatusOK, "attendance", "", f.page)
+	block := ""
+	if htmx {
+		if r.Header.Get("HX-Target") == "visitors" {
+			block = "visitors"
+		} else {
+			block = "attendees"
+		}
+	}
+	a.render(w, r, http.StatusOK, "attendance", block, f.page)
 }
 
 // runAttendance runs an attendance change, c, for someone who may take it,
@@ -133,7 +147,7 @@ func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 // it answers with block, built by view; without, and whenever it could not
 // save, it goes back to the page, which reads again and says why, keeping
 // any search the change came from.
-func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Command, bad, block string, view func() attendanceData) {
+func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Command, bad, block string, changed func() bool, view func() attendanceData) {
 	f, ok := a.loadEvent(w, r, true, nil)
 	if !ok {
 		return
@@ -179,6 +193,9 @@ func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Comm
 		back("saved")
 		return
 	}
+	if changed != nil && changed() {
+		w.Header().Set("X-Live-V", strconv.FormatUint(a.live.Version("attendance:"+f.date.UID), 10))
+	}
 	f.Data = view()
 	a.render(w, r, http.StatusOK, "attendance", block, f.page)
 }
@@ -190,7 +207,7 @@ func (a *App) postPresent(w http.ResponseWriter, r *http.Request) {
 	if p == "0" || p == "1" {
 		c = mark
 	}
-	a.runAttendance(w, r, c, "refused", "marked", func() attendanceData {
+	a.runAttendance(w, r, c, "refused", "marked", func() bool { return mark.Changed }, func() attendanceData {
 		row := a.attendRow(r, mark.DateUID, mark.Who)
 		row.Status = "Saved."
 		return attendanceData{Row: row}
@@ -212,8 +229,9 @@ func (a *App) postVisitors(w http.ResponseWriter, r *http.Request) {
 		cmd = &events.SetVisitors{DateUID: r.PathValue("uid"), Count: n}
 		c = cmd
 	}
-	a.runAttendance(w, r, c, "number", "visitors", func() attendanceData {
-		return attendanceData{Visitors: visitorsView(r.PathValue("uid"), cmd.Result, "Saved.")}
+	a.runAttendance(w, r, c, "number", "visitors", func() bool { return cmd != nil && cmd.Changed }, func() attendanceData {
+		uid := r.PathValue("uid")
+		return attendanceData{UID: uid, Visitors: visitorsView(uid, cmd.Result, "Saved."), LiveVer: a.live.Version("attendance:" + uid)}
 	})
 }
 

@@ -441,6 +441,16 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	if err := answers.Settle(tx, settle); err != nil {
 		return err
 	}
+	cancelled := map[int64]bool{}
+	for _, id := range plan.Cancel {
+		cancelled[id] = true
+	}
+	for _, d := range have {
+		tx.Notify("date:" + d.UID)
+		if cancelled[d.ID] {
+			tx.Notify("attendance:" + d.UID)
+		}
+	}
 	if opened {
 		return tellOpened(tx, g.ID, e.ID, 0, reason)
 	}
@@ -499,6 +509,22 @@ func (c Delete) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`UPDATE events SET status = 'deleted', updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), e.ID); err != nil {
 		return err
 	}
+	rows, err := tx.Query(`SELECT uid FROM dates WHERE event_id = ?`, e.ID)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var uid string
+		if err := rows.Scan(&uid); err != nil {
+			rows.Close()
+			return err
+		}
+		tx.Notify("date:"+uid, "attendance:"+uid)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	tx.Subject(e.UID)
 	return tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, notices.EventDeleted))
 }
@@ -548,6 +574,7 @@ func (c CancelDate) Apply(tx *write.Tx) error {
 	if err := cancelDate(tx, d.ID, policy.DateCancelledByPerson); err != nil {
 		return err
 	}
+	tx.Notify("date:"+d.UID, "attendance:"+d.UID)
 	list, err := signedUp(tx.Context(), tx, e, g, `d.id = ?`, d.ID)
 	if err != nil {
 		return err
@@ -578,6 +605,7 @@ func (c RestoreDate) Apply(tx *write.Tx) error {
 	if err := retime(tx, d.ID, occurrence); err != nil {
 		return err
 	}
+	tx.Notify("date:" + d.UID)
 	list, err := signedUp(tx.Context(), tx, e, g, `d.id = ?`, d.ID)
 	if err != nil {
 		return err
@@ -635,6 +663,7 @@ func (c *OpenDate) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`UPDATE dates SET visibility = ?, open_reason = ?, `+touched+` WHERE id = ?`, nullable(c.Visibility), reason, tx.Now.Unix(), d.ID); err != nil {
 		return err
 	}
+	tx.Notify("date:" + d.UID)
 	tx.Detail("visibility", now)
 	tx.Detail("was", was)
 	if opened {
@@ -743,6 +772,7 @@ func (c EditDate) Apply(tx *write.Tx) error {
 		nextStart.Unix(), nextEnd.Unix(), nextLocal, nextMoved, nextCustom, nextPlace, nextNote, tx.Now.Unix(), d.ID); err != nil {
 		return err
 	}
+	tx.Notify("date:" + d.UID)
 	tx.Subject(e.UID)
 	if c.Reset {
 		tx.Detail("reset", "1")

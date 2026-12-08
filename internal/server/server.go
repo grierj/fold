@@ -220,8 +220,10 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		return err
 	}
 	queue := accounts.NewQueue(o.Exec, log)
+	liveCtx, liveCancel := context.WithCancel(context.Background())
+	defer liveCancel()
 	a, err := app.New(app.Config{SiteURL: env.SiteURL, Dev: env.Dev, Proxies: env.Proxies},
-		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir})
+		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir, Life: liveCtx})
 	if err != nil {
 		return err
 	}
@@ -269,6 +271,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		return err
 	case <-ctx.Done():
 	}
+	liveCancel()
 	shut, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
 	err = srv.Shutdown(shut)

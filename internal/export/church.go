@@ -39,6 +39,7 @@ func (c AskChurch) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(p.UID)
+	tx.Notify("export")
 	if err := tx.Enqueue(write.NewJob{Kind: JobChurch, Ref: tx.Actor.SessionID}); err != nil {
 		return err
 	}
@@ -73,6 +74,7 @@ func (ready) Action() string { return "export.church_ready" }
 
 func (c ready) Apply(tx *write.Tx) error {
 	tx.Subject(c.admin.UID)
+	tx.Notify("export")
 	counted(tx, c.z.Counts)
 	if err := tx.Enqueue(write.NewJob{Kind: accounts.JobLinkCleanup, RunAt: tx.Now.Add(policy.ExportKept)}); err != nil {
 		return err
@@ -91,6 +93,7 @@ func (c stopped) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(uid)
+	tx.Notify("export")
 	return notices.Add(tx, notices.New{PersonID: c.personID, Kind: notices.ExportStopped})
 }
 
@@ -120,6 +123,7 @@ func (c *Download) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(p.UID)
+	tx.Notify("export")
 	tx.Detail("ready", strconv.FormatInt(at.Unix(), 10))
 	if err := notices.ToAdmins(tx, notices.New{Kind: notices.ExportDownloaded, ActorID: p.ID}); err != nil {
 		return err

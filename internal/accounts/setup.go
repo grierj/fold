@@ -106,6 +106,7 @@ func (c StartSetup) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(uid)
 	tx.Detail("provider", in.Mail.Provider)
+	tx.Notify("setup")
 	_, err = issueLink(tx, id, "setup")
 	return err
 }
@@ -153,6 +154,7 @@ func (c *FinishSetup) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(p.UID)
+	tx.Notify("setup")
 	c.SessionToken, err = startSession(tx, p.ID, nil)
 	return err
 }

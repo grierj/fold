@@ -186,6 +186,7 @@ func (c Erase) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(target.UID)
+	tx.Notify("export")
 	for k, n := range counts {
 		if n > 0 {
 			tx.Detail(k, strconv.FormatInt(n, 10))
@@ -254,8 +255,25 @@ func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 		return nil, err
 	}
 	// Seats they held go to the next people waiting, while their answers
-	// are still there to say which.
+	// are still there to say which. Also wake any attendance sheets that had
+	// this person marked present before inventory removes those rows.
 	if err := answers.Disabled(tx, p.ID); err != nil {
+		return nil, err
+	}
+	attRows, err := tx.Query(`SELECT DISTINCT d.uid FROM attendance a JOIN dates d ON d.id = a.date_id WHERE a.person_id = ?`, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	for attRows.Next() {
+		var uid string
+		if err := attRows.Scan(&uid); err != nil {
+			attRows.Close()
+			return nil, err
+		}
+		tx.Notify("attendance:" + uid)
+	}
+	attRows.Close()
+	if err := attRows.Err(); err != nil {
 		return nil, err
 	}
 	counts := map[string]int64{}
@@ -267,7 +285,7 @@ func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 		n, _ := res.RowsAffected()
 		counts[s.count] += n
 	}
-	_, err := tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, '1', ?2)
+	_, err = tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, '1', ?2)
 		ON CONFLICT (key) DO UPDATE SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT), updated_at = ?2`, settings.ErasureGeneration, tx.Now.Unix())
 	return counts, err
 }

@@ -167,7 +167,8 @@ func (a *App) auditDone(w http.ResponseWriter, r *http.Request, err error, back 
 
 type auditRequestView struct {
 	UID, Asked, Outcome, Waiting, Problem, Limit string
-	Poll, Refuse, Withdraw, Download             bool
+	Live, Refuse, Withdraw, Download             bool
+	LiveVer                                      uint64
 	Approve                                      *Dialog
 	Code                                         *LinkButton
 }
@@ -177,6 +178,7 @@ func (a *App) getAuditRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status int, problem string) {
+	liveVer := a.live.Version("audit:" + r.PathValue("uid"))
 	var req auditreq.Request
 	var asked, outcome notices.Notice
 	var mails policy.AuditMails
@@ -209,12 +211,17 @@ func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status in
 		return
 	}
 	if !found {
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Refresh", "true")
+		}
 		a.notFound(w, r)
 		return
 	}
 	p, now, loc := f.session.Person.Policy(), a.clock.Now(), viewerZone(f)
 	fresh, mine := policy.FreshCode(f.session.CodeAt, now), req.AskerID == f.session.Person.ID
 	v := auditRequestView{UID: req.UID, Asked: asked.Text, Outcome: outcome.Text, Problem: problem, Limit: auditLimit,
+		Live:     req.State == policy.AuditOpen || req.State == policy.AuditApproved || req.State == policy.AuditReleased,
+		LiveVer:  liveVer,
 		Withdraw: policy.CanWithdrawAudit(p, req.AuditRequest, now)}
 	code := &LinkButton{Kind: "primary", Label: "Enter your code", Href: "/second-factor?next=" + url.QueryEscape(auditPath+"/"+req.UID)}
 	switch {
@@ -237,11 +244,11 @@ func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status in
 		}
 		v.Waiting = "An email telling of it could not be sent, so nothing will be released. It lapses on " + stamp(lapses.Add(policy.AuditLapse), loc) + "."
 	case req.State == policy.AuditOpen && req.Lone:
-		v.Waiting, v.Poll = "No other administrator has been one for 30 days or more to approve it, so every group leader is being emailed, with every administrator and the church office. The file is put together once those emails have gone.", true
+		v.Waiting = "No other administrator has been one for 30 days or more to approve it, so every group leader is being emailed, with every administrator and the church office. The file is put together once those emails have gone."
 	case req.State == policy.AuditOpen:
 		v.Waiting = "Waiting for another administrator to approve or refuse it. If nobody does, it lapses on " + stamp(req.AskedAt.Add(policy.AuditLapse), loc) + "."
 	case req.State == policy.AuditApproved:
-		v.Waiting, v.Poll = "Putting the file together now.", true
+		v.Waiting = "Putting the file together now."
 	case req.State == policy.AuditReleased && mine:
 		v.Waiting = "It's ready. Only you can download it, once, until " + until + ". Downloading deletes it from the server, and every administrator and the church office are told."
 	case req.State == policy.AuditReleased:
@@ -250,7 +257,7 @@ func (a *App) showAuditRequest(w http.ResponseWriter, r *http.Request, status in
 	f.Data = v
 	block := ""
 	if r.Header.Get("HX-Request") == "true" {
-		block = "auditstate" // the page asking, every few seconds, whether it's ready
+		block = "auditstate" // live fragment refresh when the request moves on
 	}
 	a.render(w, r, status, "admin_audit_request", block, f.page)
 }

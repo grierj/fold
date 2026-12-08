@@ -188,6 +188,7 @@ func (c *Ask) Apply(tx *write.Tx) error {
 	}
 	id, _ := res.LastInsertId()
 	tx.Subject(c.UID)
+	tx.Notify("audit:" + c.UID)
 	tx.Detail("purpose", c.Purpose)
 	tx.Detail("scope", c.Scope)
 	tx.Detail("leaders", strconv.Itoa(len(leaders)))
@@ -228,6 +229,9 @@ func (r Request) move(tx *write.Tx, state string, decider int64) error {
 	}
 	_, err := tx.Exec(`UPDATE audit_requests SET decided_at = CASE state WHEN 'open' THEN ?1 ELSE decided_at END, state = ?2,
 		decider_id = coalesce(?3, decider_id) WHERE id = ?4`, tx.Now.Unix(), state, by, r.ID)
+	if err == nil {
+		tx.Notify("audit:" + r.UID)
+	}
 	return err
 }
 
@@ -413,6 +417,7 @@ func (c *step) Apply(tx *write.Tx) error {
 	if _, err := tx.Exec(`UPDATE audit_requests SET state = ?, ready_at = ? WHERE id = ?`, policy.AuditReleased, c.ready.Unix(), r.ID); err != nil {
 		return err
 	}
+	tx.Notify("audit:" + r.UID)
 	c.done = true
 	if err := notices.Add(tx, notices.New{PersonID: r.AskerID, Kind: notices.AuditReady, RequestID: r.ID}); err != nil {
 		return err
