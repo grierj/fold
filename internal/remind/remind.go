@@ -24,6 +24,7 @@ import (
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/remind/internal/sqlc"
 	"fold/internal/write"
 )
 
@@ -60,15 +61,6 @@ type Secret struct {
 	Manage      string `json:"m,omitempty"`
 }
 
-// dueQuery reads the dates that may be due, a chunk at a time in the order
-// of their start: only those not yet taken that begin within the longest
-// reminder's lead, after the cursor (a start and a date id), which
-// dates_to_remind holds by their start.
-const dueQuery = `SELECT d.id, d.event_id, d.starts_at, d.starts_local, e.remind, e.zone, e.status = 'active', coalesce(g.status, 'active') = 'active'
-	FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id
-	WHERE d.reminded_at IS NULL AND d.status = 'scheduled' AND (d.starts_at, d.id) > (?, ?) AND d.starts_at <= ?
-	ORDER BY d.starts_at, d.id LIMIT ?`
-
 // sweep takes the reminders of the dates that are due, from the start of
 // the window or, continuing one, after the date After. It is upkeep (R19):
 // nobody acted.
@@ -78,14 +70,14 @@ func (sweep) Action() string { return "reminder.sweep" }
 func (sweep) Upkeep()        {}
 
 func (c sweep) Apply(tx *write.Tx) error {
+	queries := sqlc.New(tx)
 	from, fromID := tx.Now.Unix(), int64(math.MaxInt64)
 	if c.After != 0 {
-		var starts int64
-		err := tx.QueryRow(`SELECT starts_at FROM dates WHERE id = ?`, c.After).Scan(&starts)
+		starts, err := queries.GetDateStartsAt(tx.Context(), c.After)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
-		if starts > from {
+		if err == nil && starts > from {
 			from, fromID = starts, c.After
 		}
 	}
@@ -94,32 +86,33 @@ func (c sweep) Apply(tx *write.Tx) error {
 		starts    time.Time
 		due       bool
 	}
-	rows, err := tx.Query(dueQuery, from, fromID, tx.Now.Add(events.RemindLead).Unix(), SweepChunk)
+	rows, err := queries.ListDueDates(tx.Context(), sqlc.ListDueDatesParams{
+		AfterStartsAt: from,
+		AfterID:       fromID,
+		UntilStartsAt: tx.Now.Add(events.RemindLead).Unix(),
+		LimitRows:     SweepChunk,
+	})
 	if err != nil {
 		return err
 	}
-	var chunk []date
-	for rows.Next() {
-		var d date
-		var starts int64
-		var local, choice, zone string
-		var rd policy.RemindDate
-		if err := rows.Scan(&d.id, &d.event, &starts, &local, &choice, &zone, &rd.EventActive, &rd.GroupActive); err != nil {
-			rows.Close()
-			return err
+	chunk := make([]date, 0, len(rows))
+	for _, row := range rows {
+		d := date{
+			id:     row.ID,
+			event:  row.EventID,
+			starts: time.Unix(row.StartsAt, 0),
 		}
-		d.starts = time.Unix(starts, 0)
+		rd := policy.RemindDate{
+			EventActive: row.EventActive != 0,
+			GroupActive: row.GroupActive != 0,
+		}
 		// A zone this build no longer knows leaves its dates alone.
-		if loc, err := clock.LoadZone(zone); err == nil {
-			at, on := events.RemindAt(choice, d.starts, local, loc)
+		if loc, err := clock.LoadZone(row.Zone); err == nil {
+			at, on := events.RemindAt(row.Remind, d.starts, row.StartsLocal, loc)
 			rd.Off = !on
 			d.due = policy.ReminderDue(rd, at, tx.Now)
 		}
 		chunk = append(chunk, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return err
 	}
 	var next int64 // the date the next write continues after, or none
 	if len(chunk) == SweepChunk {
@@ -156,8 +149,10 @@ func (c sweep) Apply(tx *write.Tx) error {
 
 // mark records a date's reminders as taken.
 func mark(tx *write.Tx, dateID int64) error {
-	_, err := tx.Exec(`UPDATE dates SET reminded_at = ? WHERE id = ?`, tx.Now.Unix(), dateID)
-	return err
+	return sqlc.New(tx).MarkDateReminded(tx.Context(), sqlc.MarkDateRemindedParams{
+		RemindedAt: sql.NullInt64{Int64: tx.Now.Unix(), Valid: true},
+		ID:         dateID,
+	})
 }
 
 // take keeps a date's list as it stands: those Going, Maybe or waiting who
@@ -198,22 +193,12 @@ func (batch) Action() string { return "reminder.batch" }
 func (batch) Upkeep()        {}
 
 func (c batch) Apply(tx *write.Tx) error {
-	rows, err := tx.Query(`SELECT id, person_id FROM reminders WHERE date_id = ? AND state = 'waiting' ORDER BY id LIMIT ?`, c.DateID, BatchSize+1)
+	queries := sqlc.New(tx)
+	list, err := queries.ListWaitingReminders(tx.Context(), sqlc.ListWaitingRemindersParams{
+		DateID: c.DateID,
+		Limit:  BatchSize + 1,
+	})
 	if err != nil {
-		return err
-	}
-	type waiting struct{ id, person int64 }
-	var list []waiting
-	for rows.Next() {
-		var w waiting
-		if err := rows.Scan(&w.id, &w.person); err != nil {
-			rows.Close()
-			return err
-		}
-		list = append(list, w)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return err
 	}
 	if len(list) > BatchSize {
@@ -223,11 +208,14 @@ func (c batch) Apply(tx *write.Tx) error {
 		}
 	}
 	for _, w := range list {
-		state, err := queue(tx, c.DateID, w.id, w.person)
+		state, err := queue(tx, c.DateID, w.ID, w.PersonID)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(`UPDATE reminders SET state = ? WHERE id = ?`, state, w.id); err != nil {
+		if err := queries.SetReminderState(tx.Context(), sqlc.SetReminderStateParams{
+			State: state,
+			ID:    w.ID,
+		}); err != nil {
 			return err
 		}
 	}
@@ -274,8 +262,10 @@ func (c Delivered) Apply(tx *write.Tx) error {
 	if c.State != "sent" && c.State != "off" {
 		return write.ErrNotAllowed
 	}
-	_, err := tx.Exec(`UPDATE reminders SET state = ? WHERE id = ? AND state = 'queued'`, c.State, c.ID)
-	return err
+	return sqlc.New(tx).MarkReminderDelivered(tx.Context(), sqlc.MarkReminderDeliveredParams{
+		State: c.State,
+		ID:    c.ID,
+	})
 }
 
 // Sweep runs the sweep now from the start of the window, as its recurring
@@ -307,10 +297,11 @@ type Mail struct {
 // sql.ErrNoRows.
 func ForMail(ctx context.Context, q db.Querier, id int64, now time.Time) (Mail, bool, error) {
 	var m Mail
-	var dateID, personID int64
-	if err := q.QueryRowContext(ctx, `SELECT date_id, person_id FROM reminders WHERE id = ? AND state = 'queued'`, id).Scan(&dateID, &personID); err != nil {
+	row, err := sqlc.New(db.ReadDBTX(q)).GetQueuedReminder(ctx, id)
+	if err != nil {
 		return m, false, err
 	}
+	dateID, personID := row.DateID, row.PersonID
 	p, err := people.ByID(ctx, q, personID)
 	if err != nil || !p.SignsIn() {
 		return m, false, err

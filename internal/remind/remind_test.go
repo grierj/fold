@@ -11,6 +11,7 @@ import (
 	"fold/internal/events"
 	"fold/internal/notices"
 	"fold/internal/policy"
+	"fold/internal/remind/internal/sqlc"
 	"fold/internal/testenv"
 	"fold/internal/write"
 )
@@ -190,7 +191,7 @@ func TestALongWindowIsReadAChunkAtATime(t *testing.T) {
 func TestTheSweepIsIndexed(t *testing.T) {
 	env := testenv.New(t)
 	now := env.Clock.Now()
-	rows, err := env.Writer.Query(`EXPLAIN QUERY PLAN `+dueQuery, now.Unix(), 7, now.Add(events.RemindLead).Unix(), SweepChunk)
+	rows, err := env.Writer.Query(`EXPLAIN QUERY PLAN `+sqlc.ListDueDates, now.Unix(), 7, now.Add(events.RemindLead).Unix(), SweepChunk)
 	if err != nil {
 		t.Fatal(err)
 	}

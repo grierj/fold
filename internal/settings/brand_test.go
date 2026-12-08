@@ -1,12 +1,15 @@
 package settings_test
 
 import (
+	"context"
+	"errors"
 	"math"
 	"strconv"
 	"strings"
 	"testing"
 
 	"fold/internal/settings"
+	"fold/internal/testenv"
 )
 
 func hexLuminance(t *testing.T, h string) float64 {
@@ -55,5 +58,15 @@ func TestCuratedPalettesMeetWCAGAA(t *testing.T) {
 		if r := contrastRatio(t, p.Primary, "#faf8f5"); r < 4.5 {
 			t.Errorf("palette %s: primary (%s) on page (#faf8f5) contrast = %.2f, want >= 4.5", p.Name, p.Primary, r)
 		}
+	}
+}
+
+func TestLoadLogoPropagatesQueryError(t *testing.T) {
+	env := testenv.New(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	_, _, err := settings.LoadLogo(ctx, env.Writer)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("LoadLogo with canceled context err = %v, want context.Canceled", err)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"fold/internal/db"
 	"fold/internal/images"
 	"fold/internal/policy"
+	"fold/internal/settings/internal/sqlc"
 	"fold/internal/write"
 )
 
@@ -86,21 +87,24 @@ func LogoURL(s Settings) string {
 // LoadLogo reads the church's re-encoded PNG logo and its fingerprint.
 // Returns (nil, "", nil) when no logo is set.
 func LoadLogo(ctx context.Context, q db.Querier) ([]byte, string, error) {
-	var encoded, hash string
-	err := q.QueryRowContext(ctx, `SELECT
-		coalesce((SELECT value FROM settings WHERE key = ?1), ''),
-		coalesce((SELECT value FROM settings WHERE key = ?2), '')`, ChurchLogo, ChurchLogoHash).Scan(&encoded, &hash)
-	if errors.Is(err, sql.ErrNoRows) || encoded == "" || hash == "" {
+	row, err := sqlc.New(db.ReadDBTX(q)).GetLogo(ctx, sqlc.GetLogoParams{
+		LogoKey: ChurchLogo,
+		HashKey: ChurchLogoHash,
+	})
+	if errors.Is(err, sql.ErrNoRows) {
 		return nil, "", nil
 	}
 	if err != nil {
 		return nil, "", err
 	}
-	raw, err := base64.StdEncoding.DecodeString(encoded)
+	if row.Encoded == "" || row.Hash == "" {
+		return nil, "", nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(row.Encoded)
 	if err != nil {
 		return nil, "", err
 	}
-	return raw, hash, nil
+	return raw, row.Hash, nil
 }
 
 // SavePalette is an admin choosing one of the curated accent palettes (R113).

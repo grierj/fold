@@ -2,11 +2,12 @@
 TAILWIND_VERSION := 4.3.5
 STATICCHECK := honnef.co/go/tools/cmd/staticcheck@v0.8.2
 GOVULNCHECK := golang.org/x/vuln/cmd/govulncheck@v1.10.0
+SQLC := github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 TW_OS := $(shell uname -s | sed 's/Linux/linux/;s/Darwin/macos/')
 TW_ARCH := $(shell uname -m | sed 's/x86_64/x64/;s/aarch64/arm64/')
 TW_FILE := tailwindcss-$(TW_OS)-$(TW_ARCH)
 
-.PHONY: build test check css css-check dev demo demo-reset e2e image budgets
+.PHONY: build test check css css-check sqlc sqlc-check dev demo demo-reset e2e image budgets
 
 build:
 	CGO_ENABLED=0 go build -trimpath -o bin/fold ./cmd/fold
@@ -15,7 +16,7 @@ test:
 	go test ./...
 
 # What CI runs before the browser gates.
-check: css-check
+check: css-check sqlc-check
 	sh scripts/budgets.sh
 	go vet ./...
 	go run $(STATICCHECK) ./...
@@ -39,6 +40,19 @@ css: bin/tailwindcss
 css-check: bin/tailwindcss
 	bin/tailwindcss -i web/css/app.css -o bin/app.css --minify
 	@cmp -s bin/app.css web/static/app.css || { echo "web/static/app.css is stale: run make css"; exit 1; }
+
+# Regenerate the canonical SQLite schema snapshot and sqlc Go query packages.
+sqlc:
+	go run ./scripts/schemadump -out internal/db/schema.sql
+	go run $(SQLC) generate
+
+# The committed schema snapshot and generated queries match migrations/ and queries.sql.
+sqlc-check:
+	mkdir -p bin
+	go run ./scripts/schemadump -out bin/schema.sql
+	@cmp -s bin/schema.sql internal/db/schema.sql || { echo "internal/db/schema.sql is stale: run make sqlc"; exit 1; }
+	go run $(SQLC) vet
+	go run $(SQLC) diff
 
 # A local site at http://localhost:8080 with mail kept at /dev/outbox.
 dev: css
