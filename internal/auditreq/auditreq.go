@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"fold/internal/auditreq/internal/sqlc"
 	"fold/internal/db"
 	"fold/internal/notices"
 	"fold/internal/people"
@@ -54,24 +55,50 @@ func unix(n int64) time.Time {
 	return time.Unix(n, 0)
 }
 
-func load(ctx context.Context, q db.Querier, where string, arg any) (Request, error) {
-	var r Request
-	var from, to, asked, decided, ready int64
-	err := q.QueryRowContext(ctx, `SELECT r.id, r.uid, r.state, r.lone, r.asker_id, a.uid, coalesce(s.uid, ''),
-		coalesce(d.uid, ''), r.purpose, r.zone, r.scope, coalesce(r.from_at, 0), coalesce(r.to_at, 0), r.created_at, coalesce(r.decided_at, 0), coalesce(r.ready_at, 0)
-		FROM audit_requests r JOIN people a ON a.id = r.asker_id LEFT JOIN people s ON s.id = r.person_id LEFT JOIN people d ON d.id = r.decider_id
-		WHERE r.`+where+` = ?`, arg).Scan(&r.ID, &r.UID, &r.State, &r.Lone, &r.AskerID, &r.AskerUID, &r.PersonUID,
-		&r.DeciderUID, &r.Purpose, &r.Zone, &r.Scope, &from, &to, &asked, &decided, &ready)
-	if errors.Is(err, sql.ErrNoRows) {
-		return r, ErrGone
+func requestFromRow(row sqlc.GetByUIDRow) Request {
+	return Request{
+		AuditRequest: policy.AuditRequest{
+			State:     row.State,
+			Lone:      row.Lone != 0,
+			AskerID:   row.AskerID,
+			AskedAt:   unix(row.CreatedAt),
+			DecidedAt: unix(row.DecidedAt),
+			ReadyAt:   unix(row.ReadyAt),
+		},
+		ID:         row.ID,
+		UID:        row.Uid,
+		AskerUID:   row.AskerUid,
+		PersonUID:  row.PersonUid,
+		Scope:      row.Scope,
+		DeciderUID: row.DeciderUid,
+		Purpose:    row.Purpose,
+		Zone:       row.Zone,
+		From:       unix(row.FromAt),
+		To:         unix(row.ToAt),
 	}
-	r.From, r.To, r.AskedAt, r.DecidedAt, r.ReadyAt = unix(from), unix(to), unix(asked), unix(decided), unix(ready)
-	return r, err
+}
+
+func loadByID(ctx context.Context, q db.Querier, id int64) (Request, error) {
+	row, err := sqlc.New(db.ReadDBTX(q)).GetByID(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Request{}, ErrGone
+	}
+	if err != nil {
+		return Request{}, err
+	}
+	return requestFromRow(sqlc.GetByUIDRow(row)), nil
 }
 
 // ByUID is the request a page names.
 func ByUID(ctx context.Context, q db.Querier, uid string) (Request, error) {
-	return load(ctx, q, "uid", uid)
+	row, err := sqlc.New(db.ReadDBTX(q)).GetByUID(ctx, uid)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Request{}, ErrGone
+	}
+	if err != nil {
+		return Request{}, err
+	}
+	return requestFromRow(row), nil
 }
 
 // Asking is what asking depends on for an admin: policy's facts, the
@@ -86,43 +113,41 @@ type Asking struct {
 
 func Facts(ctx context.Context, q db.Querier, personID int64, now time.Time) (Asking, error) {
 	var a Asking
-	var last sql.NullInt64
-	err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT value FROM settings WHERE key = ?1), '') <> '',
-		coalesce((SELECT uid FROM audit_requests WHERE state IN (?3, ?4, ?5)), ''),
-		(SELECT max(created_at) FROM audit_requests WHERE asker_id = ?2)`,
-		settings.OfficeEmail, personID, policy.AuditOpen, policy.AuditApproved, policy.AuditReleased).Scan(&a.Office, &a.Current, &last)
+	queries := sqlc.New(db.ReadDBTX(q))
+	summary, err := queries.GetAskSummary(ctx, sqlc.GetAskSummaryParams{
+		OfficeKey:     settings.OfficeEmail,
+		StateOpen:     policy.AuditOpen,
+		StateApproved: policy.AuditApproved,
+		StateReleased: policy.AuditReleased,
+		AskerID:       personID,
+	})
 	if err != nil {
 		return a, err
 	}
-	a.Unfinished, a.LastAsked = a.Current != "", unix(last.Int64)
-	var admins []*policy.Person
-	rows, err := q.QueryContext(ctx, `SELECT id, coalesce(admin_since, 0) FROM people WHERE is_admin = 1 AND status = 'active'`)
+	a.Office = summary.HasOffice != 0
+	a.Current = summary.CurrentUid
+	a.Unfinished, a.LastAsked = a.Current != "", unix(summary.LastAsked)
+
+	adminRows, err := queries.ListActiveAdmins(ctx)
 	if err != nil {
 		return a, err
 	}
-	for rows.Next() {
-		var p policy.Person
-		var since int64
-		rows.Scan(&p.ID, &since)
-		p.Admin, p.AdminSince = true, unix(since)
-		admins = append(admins, &p)
+	admins := make([]*policy.Person, 0, len(adminRows))
+	for _, row := range adminRows {
+		admins = append(admins, &policy.Person{
+			ID:         row.ID,
+			Admin:      true,
+			AdminSince: unix(row.AdminSince),
+		})
 	}
-	rows.Close()
 	a.Approvers = policy.AuditApprovers(admins, personID, now)
-	rows, err = q.QueryContext(ctx, `SELECT DISTINCT m.person_id FROM active_memberships m JOIN groups g ON g.id = m.group_id
-		WHERE m.role = 'leader' AND g.status = 'active' AND m.person_id <> ?
-		AND NOT EXISTS (SELECT 1 FROM live_mail_stops s WHERE s.person_id = m.person_id AND s.kind = 'bounce' AND s.stream = 'transactional') ORDER BY m.person_id`, personID)
+
+	a.Leaders, err = queries.ListOtherLeaders(ctx, personID)
 	if err != nil {
 		return a, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		a.Leaders = append(a.Leaders, id)
 	}
 	a.OtherLeaders = len(a.Leaders)
-	return a, rows.Err()
+	return a, nil
 }
 
 // Ask is an admin, their code given just now, asking to open the log. For
@@ -144,10 +169,12 @@ func (c *Ask) Apply(tx *write.Tx) error {
 	if err := tx.NeedFreshCode(); err != nil {
 		return err
 	}
-	var person sql.NullInt64
-	var from, to any
-	var zone string
-	tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, settings.ChurchZone).Scan(&zone)
+	queries := sqlc.New(tx)
+	var person, from, to sql.NullInt64
+	zone, err := queries.GetSettingValue(tx.Context(), settings.ChurchZone)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	loc, err := time.LoadLocation(zone)
 	if err != nil || zone == "" || zone == "Local" {
 		zone, loc = "UTC", time.UTC
@@ -158,12 +185,15 @@ func (c *Ask) Apply(tx *write.Tx) error {
 	case !known:
 		return ErrChoice
 	case c.Scope == policy.AuditPerson:
-		if err := tx.QueryRow(`SELECT id FROM people WHERE uid = ? AND status <> 'erased'`, c.PersonUID).Scan(&person); err != nil {
+		pid, err := queries.GetActivePersonIDByUID(tx.Context(), c.PersonUID)
+		if err != nil {
 			return errors.Join(ErrChoice, err)
 		}
+		person = sql.NullInt64{Int64: pid, Valid: true}
 		tx.Subject(c.PersonUID)
 	case c.Scope == policy.AuditDates && ferr == nil && lerr == nil && !last.Before(first):
-		from, to = first.Unix(), last.AddDate(0, 0, 1).Unix()
+		from = sql.NullInt64{Int64: first.Unix(), Valid: true}
+		to = sql.NullInt64{Int64: last.AddDate(0, 0, 1).Unix(), Valid: true}
 		tx.Detail("from", c.FromDay)
 		tx.Detail("to", c.ToDay)
 	case c.Scope != policy.AuditAll:
@@ -177,16 +207,28 @@ func (c *Ask) Apply(tx *write.Tx) error {
 		return ErrRefused
 	}
 	lone, leaders := facts.Approvers == 0, facts.Leaders
-	if !lone {
+	var loneInt int64
+	if lone {
+		loneInt = 1
+	} else {
 		leaders = nil
 	}
 	c.UID = people.NewUID()
-	res, err := tx.Exec(`INSERT INTO audit_requests (uid, asker_id, purpose, scope, person_id, from_at, to_at, zone, lone, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		c.UID, p.ID, c.Purpose, c.Scope, person, from, to, zone, lone, tx.Now.Unix())
+	id, err := queries.CreateRequest(tx.Context(), sqlc.CreateRequestParams{
+		Uid:       c.UID,
+		AskerID:   p.ID,
+		Purpose:   c.Purpose,
+		Scope:     c.Scope,
+		PersonID:  person,
+		FromAt:    from,
+		ToAt:      to,
+		Zone:      zone,
+		Lone:      loneInt,
+		CreatedAt: tx.Now.Unix(),
+	})
 	if err != nil {
 		return err
 	}
-	id, _ := res.LastInsertId()
 	tx.Subject(c.UID)
 	tx.Notify("audit:" + c.UID)
 	tx.Detail("purpose", c.Purpose)
@@ -211,7 +253,7 @@ func advance(tx *write.Tx, id int64, at ...time.Time) error {
 // act loads the request a command names, inside its write, when policy
 // lets the actor take this step.
 func act(tx *write.Tx, uid string, may func(*policy.Person, policy.AuditRequest, time.Time) bool) (Request, *people.Person, error) {
-	r, err := load(tx.Context(), tx, "uid", uid)
+	r, err := ByUID(tx.Context(), tx, uid)
 	p := tx.Actor.Person
 	if errors.Is(err, ErrGone) || (err == nil && (p == nil || !may(p.Policy(), r.AuditRequest, tx.Now))) {
 		return r, p, write.ErrNotAllowed
@@ -223,12 +265,16 @@ func act(tx *write.Tx, uid string, may func(*policy.Person, policy.AuditRequest,
 // move sets the request's state; leaving open, it notes when, and who
 // decided when someone did.
 func (r Request) move(tx *write.Tx, state string, decider int64) error {
-	var by any
+	var by sql.NullInt64
 	if decider != 0 {
-		by = decider
+		by = sql.NullInt64{Int64: decider, Valid: true}
 	}
-	_, err := tx.Exec(`UPDATE audit_requests SET decided_at = CASE state WHEN 'open' THEN ?1 ELSE decided_at END, state = ?2,
-		decider_id = coalesce(?3, decider_id) WHERE id = ?4`, tx.Now.Unix(), state, by, r.ID)
+	err := sqlc.New(tx).MoveRequest(tx.Context(), sqlc.MoveRequestParams{
+		NowUnix:   sql.NullInt64{Int64: tx.Now.Unix(), Valid: true},
+		State:     state,
+		DeciderID: by,
+		ID:        r.ID,
+	})
 	if err == nil {
 		tx.Notify("audit:" + r.UID)
 	}
@@ -333,12 +379,17 @@ type StopForRestore struct{}
 func (StopForRestore) Action() string { return "audit.stopped" }
 
 func (StopForRestore) Apply(tx *write.Tx) error {
-	var uid string
-	err := tx.QueryRow(`SELECT uid FROM audit_requests WHERE state IN (?, ?)`, policy.AuditOpen, policy.AuditApproved).Scan(&uid)
+	uid, err := sqlc.New(tx).FindUIDByStates(tx.Context(), sqlc.FindUIDByStatesParams{
+		State1: policy.AuditOpen,
+		State2: policy.AuditApproved,
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return write.ErrNothing
 	}
-	r, err := load(tx.Context(), tx, "uid", uid)
+	if err != nil {
+		return err
+	}
+	r, err := ByUID(tx.Context(), tx, uid)
 	if err != nil {
 		return err
 	}
@@ -353,12 +404,18 @@ func (StopForRestore) Apply(tx *write.Tx) error {
 // ends, inside the write that ends it, and tells every admin, the office
 // and them. Whoever ended it is the request's decider.
 func AskerGone(tx *write.Tx, personID int64) error {
-	var uid string
-	err := tx.QueryRow(`SELECT uid FROM audit_requests WHERE asker_id = ? AND state IN (?, ?)`, personID, policy.AuditOpen, policy.AuditApproved).Scan(&uid)
+	uid, err := sqlc.New(tx).FindAskerUIDByStates(tx.Context(), sqlc.FindAskerUIDByStatesParams{
+		AskerID: personID,
+		State1:  policy.AuditOpen,
+		State2:  policy.AuditApproved,
+	})
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
-	r, err := load(tx.Context(), tx, "uid", uid)
+	if err != nil {
+		return err
+	}
+	r, err := ByUID(tx.Context(), tx, uid)
 	if err != nil {
 		return err
 	}
@@ -414,7 +471,11 @@ func (c *step) Apply(tx *write.Tx) error {
 	for k, v := range c.details {
 		tx.Detail(k, v)
 	}
-	if _, err := tx.Exec(`UPDATE audit_requests SET state = ?, ready_at = ? WHERE id = ?`, policy.AuditReleased, c.ready.Unix(), r.ID); err != nil {
+	if err := sqlc.New(tx).MarkReleased(tx.Context(), sqlc.MarkReleasedParams{
+		State:   policy.AuditReleased,
+		ReadyAt: sql.NullInt64{Int64: c.ready.Unix(), Valid: true},
+		ID:      r.ID,
+	}); err != nil {
 		return err
 	}
 	tx.Notify("audit:" + r.UID)
@@ -427,7 +488,7 @@ func (c *step) Apply(tx *write.Tx) error {
 
 // facts is a request and how the emails telling of it stand.
 func facts(ctx context.Context, q db.Querier, id int64) (Request, policy.AuditMails, error) {
-	r, err := load(ctx, q, "id", id)
+	r, err := loadByID(ctx, q, id)
 	if err != nil {
 		return r, policy.AuditMails{}, err
 	}
@@ -437,10 +498,11 @@ func facts(ctx context.Context, q db.Querier, id int64) (Request, policy.AuditMa
 
 // Mails is how the emails telling of a request stand.
 func Mails(ctx context.Context, q db.Querier, id int64) (policy.AuditMails, error) {
-	var m policy.AuditMails
-	err := q.QueryRowContext(ctx, `SELECT coalesce(sum(state = 'pending'), 0), coalesce(sum(state IN ('failed', 'cancelled')), 0) FROM jobs WHERE kind = ? AND ref = ?`,
-		notices.JobAuditMail, id).Scan(&m.Pending, &m.Failed)
-	return m, err
+	row, err := sqlc.New(db.ReadDBTX(q)).CountRequestMails(ctx, sqlc.CountRequestMailsParams{
+		Kind: notices.JobAuditMail,
+		Ref:  id,
+	})
+	return policy.AuditMails{Pending: int(row.Pending), Failed: int(row.Failed)}, err
 }
 
 // Asked is a request admin pages still mention (policy.AuditBanner).
@@ -451,21 +513,18 @@ type Asked struct {
 
 // Recent is every request made within policy.AuditBanner, newest first.
 func Recent(ctx context.Context, q db.Querier, now time.Time) ([]Asked, error) {
-	rows, err := q.QueryContext(ctx, `SELECT r.uid, a.name, r.purpose, r.created_at FROM audit_requests r JOIN people a ON a.id = r.asker_id
-		WHERE r.created_at > ? ORDER BY r.id DESC`, now.Add(-policy.AuditBanner).Unix())
+	rows, err := sqlc.New(db.ReadDBTX(q)).ListRecent(ctx, now.Add(-policy.AuditBanner).Unix())
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []Asked
-	for rows.Next() {
-		var x Asked
-		var at int64
-		if err := rows.Scan(&x.UID, &x.Asker, &x.Purpose, &at); err != nil {
-			return nil, err
-		}
-		x.Asker, x.Purpose, x.At = people.Shown(x.Asker), policy.AuditPurposes[x.Purpose], time.Unix(at, 0)
-		out = append(out, x)
+	out := make([]Asked, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, Asked{
+			UID:     r.Uid,
+			Asker:   people.Shown(r.Name),
+			Purpose: policy.AuditPurposes[r.Purpose],
+			At:      time.Unix(r.CreatedAt, 0),
+		})
 	}
-	return out, rows.Err()
+	return out, nil
 }

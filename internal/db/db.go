@@ -6,6 +6,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 
@@ -93,4 +94,36 @@ func (r *Reader) Read(ctx context.Context, fn func(q *sql.Tx) error) error {
 type Querier interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// ErrReadOnly is returned when code attempts a write or statement preparation
+// through a read-only ReadDBTX adapter.
+var ErrReadOnly = errors.New("db: read-only querier cannot execute writes")
+
+// ReadOnlyDBTX adapts a read-only Querier to sqlc's DBTX interface while
+// refusing ExecContext and PrepareContext.
+type ReadOnlyDBTX struct {
+	q Querier
+}
+
+// ReadDBTX adapts a read-only Querier to sqlc's DBTX interface while
+// refusing ExecContext and PrepareContext.
+func ReadDBTX(q Querier) ReadOnlyDBTX {
+	return ReadOnlyDBTX{q: q}
+}
+
+func (r ReadOnlyDBTX) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, ErrReadOnly
+}
+
+func (r ReadOnlyDBTX) PrepareContext(context.Context, string) (*sql.Stmt, error) {
+	return nil, ErrReadOnly
+}
+
+func (r ReadOnlyDBTX) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	return r.q.QueryContext(ctx, query, args...)
+}
+
+func (r ReadOnlyDBTX) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	return r.q.QueryRowContext(ctx, query, args...)
 }

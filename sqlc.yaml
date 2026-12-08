@@ -1,0 +1,38 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "internal/db/schema.sql"
+    queries: "internal/settings/queries.sql"
+    gen:
+      go:
+        package: "sqlc"
+        out: "internal/settings/internal/sqlc"
+        omit_unused_structs: true
+        emit_empty_slices: true
+        output_db_file_name: "db.sql.go"
+        output_models_file_name: "models.sql.go"
+
+  - engine: "sqlite"
+    schema: "internal/db/schema.sql"
+    queries: "internal/auditreq/queries.sql"
+    gen:
+      go:
+        package: "sqlc"
+        out: "internal/auditreq/internal/sqlc"
+        omit_unused_structs: true
+        emit_empty_slices: true
+        output_db_file_name: "db.sql.go"
+        output_models_file_name: "models.sql.go"
+
+  - engine: "sqlite"
+    schema: "internal/db/schema.sql"
+    queries: "internal/remind/queries.sql"
+    gen:
+      go:
+        package: "sqlc"
+        out: "internal/remind/internal/sqlc"
+        omit_unused_structs: true
+        emit_empty_slices: true
+        emit_exported_queries: true
+        output_db_file_name: "db.sql.go"
+        output_models_file_name: "models.sql.go"

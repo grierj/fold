@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"fold/internal/audit"
+	"fold/internal/auditreq/internal/sqlc"
 	"fold/internal/brand"
 	"fold/internal/db"
 	"fold/internal/keys"
@@ -118,17 +119,13 @@ func (j Jobs) Register(r *write.Runner) {
 func (j Jobs) Hourly(ctx context.Context) error {
 	var ids []int64
 	err := j.Reader.Read(ctx, func(q *sql.Tx) error {
-		rows, err := q.QueryContext(ctx, `SELECT id FROM audit_requests WHERE state IN (?, ?, ?)`, policy.AuditOpen, policy.AuditApproved, policy.AuditReleased)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id int64
-			rows.Scan(&id)
-			ids = append(ids, id)
-		}
-		return rows.Err()
+		var err error
+		ids, err = sqlc.New(db.ReadDBTX(q)).ListUnfinishedIDs(ctx, sqlc.ListUnfinishedIDsParams{
+			State1: policy.AuditOpen,
+			State2: policy.AuditApproved,
+			State3: policy.AuditReleased,
+		})
+		return err
 	})
 	for _, id := range ids {
 		err = errors.Join(err, j.advance(ctx, id))
@@ -231,8 +228,10 @@ func build(ctx context.Context, q *sql.Tx, r Request, now time.Time) ([]byte, au
 	if err != nil {
 		return nil, rep, cp, 0, err
 	}
-	var church string
-	q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, settings.ChurchName).Scan(&church)
+	church, err := sqlc.New(db.ReadDBTX(q)).GetSettingValue(ctx, settings.ChurchName)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, rep, cp, 0, err
+	}
 	where, args := "", []any{}
 	switch r.Scope {
 	case policy.AuditPerson:

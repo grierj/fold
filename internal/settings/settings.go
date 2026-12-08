@@ -20,6 +20,7 @@ import (
 	"fold/internal/keys"
 	"fold/internal/mail"
 	"fold/internal/policy"
+	"fold/internal/settings/internal/sqlc"
 	"fold/internal/write"
 )
 
@@ -64,20 +65,15 @@ const (
 type Settings map[string]string
 
 func Load(ctx context.Context, q db.Querier) (Settings, error) {
-	rows, err := q.QueryContext(ctx, `SELECT key, value FROM settings WHERE key <> ?`, ChurchLogo)
+	rows, err := sqlc.New(db.ReadDBTX(q)).ListExcept(ctx, ChurchLogo)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	s := Settings{}
-	for rows.Next() {
-		var k, v string
-		if err := rows.Scan(&k, &v); err != nil {
-			return nil, err
-		}
-		s[k] = v
+	s := make(Settings, len(rows))
+	for _, r := range rows {
+		s[r.Key] = r.Value
 	}
-	return s, rows.Err()
+	return s, nil
 }
 
 func (s Settings) Done() bool { return s[SetupDone] == "1" }
@@ -102,9 +98,11 @@ func SaveSealed(tx *write.Tx, key, value string) error {
 }
 
 func put(tx *write.Tx, key, value string) error {
-	_, err := tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, key, value, tx.Now.Unix())
-	return err
+	return sqlc.New(tx).Upsert(tx.Context(), sqlc.UpsertParams{
+		Key:       key,
+		Value:     value,
+		UpdatedAt: tx.Now.Unix(),
+	})
 }
 
 // Open decrypts a sealed value; an empty value is "".

@@ -3,6 +3,7 @@ package write_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -105,5 +106,42 @@ func TestUpkeepWritesNoAuditRow(t *testing.T) {
 	}
 	if env.Count(t, `SELECT count(*) FROM settings`) != 1 || env.Count(t, `SELECT count(*) FROM audit_log`) != 0 {
 		t.Fatal("upkeep was not applied, or was audited")
+	}
+}
+
+func TestTxImplementsSQLCDBTX(t *testing.T) {
+	type dbtx interface {
+		ExecContext(context.Context, string, ...any) (sql.Result, error)
+		PrepareContext(context.Context, string) (*sql.Stmt, error)
+		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+		QueryRowContext(context.Context, string, ...any) *sql.Row
+	}
+	var _ dbtx = (*write.Tx)(nil)
+
+	env := testenv.New(t)
+	ctx := context.Background()
+	err := env.Exec.Run(ctx, write.System(), fn{"settings.save", func(tx *write.Tx) error {
+		if _, err := tx.ExecContext(tx.Context(), `INSERT INTO settings (key, value, updated_at) VALUES ('k1', 'v1', ?)`, tx.Now.Unix()); err != nil {
+			return err
+		}
+		stmt, err := tx.PrepareContext(tx.Context(), `SELECT value FROM settings WHERE key = ?`)
+		if err != nil {
+			return err
+		}
+		defer stmt.Close()
+		var got string
+		if err := stmt.QueryRowContext(tx.Context(), "k1").Scan(&got); err != nil {
+			return err
+		}
+		if got != "v1" {
+			t.Fatalf("prepared query got %q, want v1", got)
+		}
+		return nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.Count(t, `SELECT count(*) FROM settings WHERE key = 'k1' AND value = 'v1'`) != 1 {
+		t.Fatal("ExecContext write did not commit")
 	}
 }

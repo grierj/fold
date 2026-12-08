@@ -131,3 +131,39 @@ func TestTablesAreStrict(t *testing.T) {
 		t.Fatal("no tables")
 	}
 }
+
+func TestReadDBTXRefusesWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	w, err := db.OpenWriter(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	ctx := context.Background()
+	if err := db.Migrate(ctx, w); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Exec(`INSERT INTO settings (key, value, updated_at) VALUES ('k', 'v', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	// Wrap even a writable *sql.DB: ReadDBTX must still refuse ExecContext and PrepareContext.
+	ro := db.ReadDBTX(w)
+	if _, err := ro.ExecContext(ctx, `INSERT INTO settings (key, value, updated_at) VALUES ('k2', 'v2', 2)`); !errors.Is(err, db.ErrReadOnly) {
+		t.Fatalf("ExecContext error = %v, want ErrReadOnly", err)
+	}
+	if _, err := ro.PrepareContext(ctx, `SELECT value FROM settings WHERE key = ?`); !errors.Is(err, db.ErrReadOnly) {
+		t.Fatalf("PrepareContext error = %v, want ErrReadOnly", err)
+	}
+	var got string
+	if err := ro.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, "k").Scan(&got); err != nil || got != "v" {
+		t.Fatalf("QueryRowContext = (%q, %v), want (\"v\", nil)", got, err)
+	}
+	rows, err := ro.QueryContext(ctx, `SELECT key FROM settings WHERE key = ?`, "k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		t.Fatal("QueryContext returned no rows")
+	}
+}

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Vet, staticcheck, vulnerabilities, tests, stylesheet
+      - name: Vet, staticcheck, vulnerabilities, tests, stylesheet, sqlc
         run: make check
       - name: Build with CGO off
         run: make build
