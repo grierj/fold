@@ -545,7 +545,7 @@ func TestServerAndContainerHardening(t *testing.T) {
 		}
 	}
 
-	// Migrations: sequential 0001..NNNN, and after 0001/0003 no migration drops/rebuilds audit_log.
+	// Migrations: sequential 0001..NNNN, and no migration drops or rebuilds audit_log.
 	entries, err := fs.ReadDir(migrations.FS, ".")
 	if err != nil {
 		t.Fatal(err)
