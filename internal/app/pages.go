@@ -91,6 +91,9 @@ func (a *App) adminPage(w http.ResponseWriter, r *http.Request, extra func(q *sq
 		return f, false
 	}
 	if !admin {
+		if r.Header.Get("HX-Request") == "true" {
+			w.Header().Set("HX-Refresh", "true")
+		}
 		if f.session == nil || !a.askSecondFactor(w, r, *f.session) {
 			a.notFound(w, r)
 		}

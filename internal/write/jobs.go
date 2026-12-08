@@ -350,8 +350,28 @@ func (r *Runner) finish(ctx context.Context, j Job, jobErr error) {
 	}
 	if err != nil {
 		r.log.Error("jobs: record outcome", "id", j.ID, "err", err)
-	} else if state != jobPending {
-		r.scheduleNext(ctx, j.Kind)
+	} else {
+		r.notifyJob(ctx, j)
+		if state != jobPending {
+			r.scheduleNext(ctx, j.Kind)
+		}
+	}
+}
+
+func (r *Runner) notifyJob(ctx context.Context, j Job) {
+	switch j.Kind {
+	case "mail.link":
+		var setup bool
+		if err := r.e.w.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM links WHERE id = ? AND purpose = 'setup')`, j.Ref).Scan(&setup); err == nil && setup {
+			r.e.Notify("setup")
+		}
+	case "export.church":
+		r.e.Notify("export")
+	case "mail.audit", "audit.advance":
+		var uid string
+		if err := r.e.w.QueryRowContext(ctx, `SELECT uid FROM audit_requests WHERE id = ?`, j.Ref).Scan(&uid); err == nil && uid != "" {
+			r.e.Notify("audit:" + uid)
+		}
 	}
 }
 

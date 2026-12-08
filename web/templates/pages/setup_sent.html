@@ -8,7 +8,7 @@
     {{template "linkbutton" (linkbutton "ghost" "Change the settings" "/setup?edit=1")}}
   </div>
 </div>{{end}}
-{{define "setupstatus"}}<div id="setup-status" class="mt-4"{{if eq .Data.State "pending"}} hx-get="/setup/status" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
+{{define "setupstatus"}}<div id="setup-status" class="mt-4"{{if eq .Data.State "pending"}} data-live="/live/setup" data-live-v="{{.Data.LiveVer}}" hx-get="/setup/status" hx-trigger="live" hx-swap="outerHTML"{{end}}>
   {{if eq .Data.State "done"}}
     <p>We sent the test message to <strong class="wrap-anywhere">{{.Data.Email}}</strong>. Open it in this browser and setup finishes at once; anywhere else, press its <strong>Finish setup</strong> button. It works once, within 24 hours.</p>
     <p class="mt-3 text-text-muted">If it has not arrived in a few minutes, look in your spam folder, then send it again.</p>

@@ -4,11 +4,11 @@
   {{template "adminnav" (adminnav "settings" .Viewer)}}
   {{with .Data.Problem}}<div class="mb-6">{{template "notice" (notice "warning" "" .)}}</div>{{end}}
   <p>{{.Data.Asked}}</p>
-  {{with .Data.Outcome}}<p class="mt-4">{{.}}</p>{{end}}
-  <div class="mt-6">{{template "auditstate" .}}</div>
+  {{template "auditstate" .}}
   <p class="mt-6 text-sm text-text-muted">{{.Data.Limit}}</p>
 </div>{{end}}
-{{define "auditstate"}}<div id="audit-state"{{if .Data.Poll}} hx-get="/admin/audit/{{.Data.UID}}" hx-trigger="every 3s" hx-swap="outerHTML"{{end}}>
+{{define "auditstate"}}<div id="audit-state" class="{{if .Data.Outcome}}mt-4{{else}}mt-6{{end}}"{{if .Data.Live}} data-live="/live/audit/{{.Data.UID}}" data-live-v="{{.Data.LiveVer}}" hx-get="/admin/audit/{{.Data.UID}}" hx-trigger="live" hx-swap="outerHTML"{{end}}>
+  {{with .Data.Outcome}}<p class="mb-6">{{.}}</p>{{end}}
   {{with .Data.Waiting}}<p>{{.}}</p>{{end}}
   {{with .Data.Code}}<p class="mt-4">To go on, enter the code from your authenticator app again first.</p><p class="mt-4">{{template "linkbutton" .}}</p>{{end}}
   {{with .Data.Approve}}<div class="mt-4 flex flex-wrap gap-3">{{template "dialog" .}}

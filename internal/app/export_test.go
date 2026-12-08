@@ -210,7 +210,7 @@ func TestChurchExport(t *testing.T) {
 	if r := pat.post("/admin/export", "/admin/export", nil); r.status != http.StatusSeeOther {
 		t.Fatalf("ask: %d %s", r.status, r.body)
 	}
-	if p := pat.get("/admin/export"); !strings.Contains(p.body, "Putting it together") || !strings.Contains(p.body, `hx-trigger="every 3s"`) {
+	if p := pat.get("/admin/export"); !strings.Contains(p.body, "Putting it together") || !strings.Contains(p.body, `data-live="/live/export"`) || !strings.Contains(p.body, `hx-trigger="live"`) {
 		t.Fatalf("while it waits: %s", between(p.body, "<main", "</main>"))
 	}
 	if r := pat.post("/admin/export", "/admin/export", nil); r.status != http.StatusSeeOther || r.header.Get("Location") != "/admin/export" {

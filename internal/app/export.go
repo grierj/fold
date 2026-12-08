@@ -30,6 +30,7 @@ type exportView struct {
 	Ready   string // how long it waits, for the admin who asked
 	Pending bool
 	Problem string
+	LiveVer uint64
 }
 
 func (a *App) getExport(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +38,7 @@ func (a *App) getExport(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) showExport(w http.ResponseWriter, r *http.Request, status int, problem string) {
+	liveVer := a.live.Version("export")
 	var pending bool
 	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
 		var err error
@@ -46,14 +48,14 @@ func (a *App) showExport(w http.ResponseWriter, r *http.Request, status int, pro
 	if !ok {
 		return
 	}
-	v := exportView{Problem: problem, Pending: pending}
+	v := exportView{Problem: problem, Pending: pending, LiveVer: liveVer}
 	if at, ok := a.exportReady(f); ok {
 		v.Ready, v.Pending = "It's kept until "+stamp(at.Add(policy.ExportKept), viewerZone(f))+", or until you download it. Only you can download it.", false
 	}
 	f.Data = v
 	block := ""
 	if r.Header.Get("HX-Request") == "true" {
-		block = "exportstate" // the page asking, every few seconds, whether it's ready
+		block = "exportstate" // live fragment refresh when export status changes
 	}
 	a.render(w, r, status, "admin_export", block, f.page)
 }

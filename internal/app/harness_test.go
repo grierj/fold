@@ -53,14 +53,18 @@ func newSiteOn(t *testing.T, env *testenv.Env, jobs ...func(*server.JobDeps)) *s
 	queue := accounts.NewQueue(env.Exec, env.Log)
 	srv := httptest.NewUnstartedServer(nil)
 	u, _ := url.Parse("http://" + srv.Listener.Addr().String())
+	lifeCtx, lifeCancel := context.WithCancel(context.Background())
 	a, err := app.New(app.Config{SiteURL: u, Dev: true, Proxies: httpx.Proxies{}},
-		app.Deps{Reader: env.Reader, Exec: env.Exec, Queue: queue, Keys: env.Keys, Clock: env.Clock, Log: env.Log, Outbox: outbox, DataDir: env.Dir})
+		app.Deps{Reader: env.Reader, Exec: env.Exec, Queue: queue, Keys: env.Keys, Clock: env.Clock, Log: env.Log, Outbox: outbox, DataDir: env.Dir, Life: lifeCtx})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv.Config.Handler = a.Handler()
 	srv.Start()
-	t.Cleanup(srv.Close)
+	t.Cleanup(func() {
+		lifeCancel()
+		srv.Close()
+	})
 	runner := write.NewRunner(env.Exec, env.Log)
 	deps := server.JobDeps{Exec: env.Exec, Reader: env.Reader, Keys: env.Keys, SiteURL: u.String(),
 		Outbox: outbox, Dev: true, Clock: env.Clock, DataDir: env.Dir, Log: env.Log}

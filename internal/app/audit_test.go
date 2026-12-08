@@ -524,7 +524,7 @@ func TestALoneAdminsRequest(t *testing.T) {
 	if _, state := s.newestRequest(); state != policy.AuditOpen || len(s.releases()) != 0 || len(s.mailed("Someone asked")) != 2 {
 		t.Fatalf("released before Lee was emailed: %s %v", state, s.mailed("Someone asked"))
 	}
-	if p := pat.get(page); !strings.Contains(p.body, "so every group leader is being emailed") || strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, `hx-trigger="every 3s"`) {
+	if p := pat.get(page); !strings.Contains(p.body, "so every group leader is being emailed") || strings.Contains(p.body, `/approve"`) || !strings.Contains(p.body, `data-live="/live/audit/`+uid+`"`) || !strings.Contains(p.body, `hx-trigger="live"`) {
 		t.Fatalf("while its emails go: %s", between(p.body, "<main", "</main>"))
 	}
 	s.Clock.Advance(time.Hour)

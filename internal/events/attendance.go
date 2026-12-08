@@ -45,6 +45,7 @@ type MarkPresent struct {
 	DateUID, PersonUID string
 	Present            bool
 	Who                Attendee // the person as the page shows them; never audited
+	Changed            bool     // true when the mark actually changed
 }
 
 func (*MarkPresent) Action() string { return "attendance.mark" }
@@ -87,8 +88,10 @@ func (c *MarkPresent) Apply(tx *write.Tx) error {
 		}
 		return write.ErrNothing
 	}
+	c.Changed = true
 	tx.Subject(c.PersonUID)
 	tx.Detail("present", strconv.FormatBool(c.Present))
+	tx.Notify("attendance:" + d.UID)
 	return nil
 }
 
@@ -100,7 +103,8 @@ type SetVisitors struct {
 	DateUID string
 	Count   int
 	Delta   int
-	Result  int // committed visitor count after Apply
+	Result  int  // committed visitor count after Apply
+	Changed bool // true when the visitor count actually changed
 }
 
 func (*SetVisitors) Action() string { return "attendance.visitors" }
@@ -126,7 +130,9 @@ func (c *SetVisitors) Apply(tx *write.Tx) error {
 		if _, err := tx.Exec(`UPDATE dates SET visitors = ? WHERE id = ?`, next, d.ID); err != nil {
 			return err
 		}
+		c.Changed = true
 		tx.Detail("visitors", strconv.Itoa(next))
+		tx.Notify("attendance:" + d.UID)
 		return nil
 	}
 	if c.Count < 0 || c.Count > policy.MaxVisitors {
@@ -140,7 +146,9 @@ func (c *SetVisitors) Apply(tx *write.Tx) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return write.ErrNothing
 	}
+	c.Changed = true
 	tx.Detail("visitors", strconv.Itoa(c.Count))
+	tx.Notify("attendance:" + d.UID)
 	return nil
 }
 

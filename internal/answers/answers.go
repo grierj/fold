@@ -53,6 +53,27 @@ func scanIDs(tx *write.Tx, query string, args ...any) ([]int64, error) {
 	return out, rows.Err()
 }
 
+// notifyDates queues "date:<uid>" and "attendance:<uid>" live wakes for the
+// affected date IDs, since attendance rosters include Going/Maybe/Waiting RSVPs.
+func notifyDates(tx *write.Tx, dateIDs []int64) error {
+	if len(dateIDs) == 0 {
+		return nil
+	}
+	rows, err := tx.Query(`SELECT uid FROM dates WHERE id IN (`+placeholders(len(dateIDs))+`)`, ids(dateIDs)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var uid string
+		if err := rows.Scan(&uid); err != nil {
+			return err
+		}
+		tx.Notify("date:"+uid, "attendance:"+uid)
+	}
+	return rows.Err()
+}
+
 type Result struct {
 	Written int // answers changed
 	Waiting int // of them, dates that were full, so the Going waits
@@ -101,6 +122,7 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 		return Result{}, err
 	}
 	var r Result
+	var changed []int64
 	for next, list := range by {
 		since := any(nil)
 		if next == policy.AnswerWaiting {
@@ -117,9 +139,15 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 		}
 		n, _ := res.RowsAffected()
 		r.Written += int(n)
+		if n > 0 {
+			changed = append(changed, list...)
+		}
 		if next == policy.AnswerWaiting {
 			r.Waiting += int(n)
 		}
+	}
+	if err := notifyDates(tx, changed); err != nil {
+		return Result{}, err
 	}
 	return r, Settle(tx, freed)
 }
@@ -133,6 +161,7 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 	}
 	told := map[int64]first{}
 	var order []int64
+	var promotedDates []int64
 	moved := 0
 	for _, dateID := range dateIDs {
 		var seats, going int
@@ -174,6 +203,9 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 		}
 		n, _ := res.RowsAffected()
 		moved += int(n)
+		if n > 0 {
+			promotedDates = append(promotedDates, dateID)
+		}
 		for _, p := range up {
 			f, seen := told[p]
 			if !seen {
@@ -197,6 +229,9 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 		}
 		tx.Subject(uid)
 	}
+	if err := notifyDates(tx, promotedDates); err != nil {
+		return err
+	}
 	tx.Detail("promoted", strconv.Itoa(moved))
 	return notices.AddMany(tx, ns)
 }
@@ -215,6 +250,12 @@ func Withdraw(tx *write.Tx, groupID, personID int64) (int, error) {
 		return 0, err
 	}
 	const ofGroup = `d.starts_at > ? AND d.event_id IN (SELECT id FROM events WHERE group_id = ?)`
+	affected, err := scanIDs(tx, `SELECT a.date_id FROM answers a JOIN dates d ON d.id = a.date_id
+		WHERE a.person_id = ? AND a.status IN (`+quoted(policy.MoveLeaveGroup.From())+`) AND `+ofGroup,
+		personID, tx.Now.Unix(), groupID)
+	if err != nil {
+		return 0, err
+	}
 	freed, err := goingOn(tx, personID, ofGroup, tx.Now.Unix(), groupID)
 	if err != nil {
 		return 0, err
@@ -223,6 +264,9 @@ func Withdraw(tx *write.Tx, groupID, personID int64) (int, error) {
 		WHERE person_id = ? AND status IN (`+quoted(policy.MoveLeaveGroup.From())+`)
 		AND date_id IN (SELECT d.id FROM dates d WHERE `+ofGroup+`)`,
 		tx.Now.Unix(), personID, tx.Now.Unix(), groupID); err != nil {
+		return 0, err
+	}
+	if err := notifyDates(tx, affected); err != nil {
 		return 0, err
 	}
 	return n, Settle(tx, freed)
@@ -256,6 +300,11 @@ func Remove(tx *write.Tx, personID int64, dateIDs []int64) (int, int64, error) {
 		return 0, 0, err
 	}
 	n, _ := res.RowsAffected()
+	if n > 0 {
+		if err := notifyDates(tx, dateIDs); err != nil {
+			return 0, 0, err
+		}
+	}
 	return int(n), first, Settle(tx, freed)
 }
 
@@ -272,6 +321,9 @@ func GuestCancel(tx *write.Tx, personID, dateID int64) (bool, error) {
 		tx.Now.Unix(), personID, dateID); err != nil {
 		return false, err
 	}
+	if err := notifyDates(tx, []int64{dateID}); err != nil {
+		return false, err
+	}
 	if was != policy.AnswerGoing {
 		return true, nil
 	}
@@ -283,8 +335,17 @@ func GuestCancel(tx *write.Tx, personID, dateID int64) (bool, error) {
 // stay, hidden and not counted (DEC-38). Call it after the account's
 // status changes.
 func Disabled(tx *write.Tx, personID int64) error {
+	affected, err := scanIDs(tx, `SELECT a.date_id FROM answers a JOIN dates d ON d.id = a.date_id
+		WHERE a.person_id = ? AND a.status IN ('going', 'maybe', 'cant', 'waiting') AND d.ends_at > ?`,
+		personID, tx.Now.Add(-policy.AttendanceFor).Unix())
+	if err != nil {
+		return err
+	}
 	freed, err := goingOn(tx, personID, `d.starts_at > ?`, tx.Now.Unix())
 	if err != nil {
+		return err
+	}
+	if err := notifyDates(tx, affected); err != nil {
 		return err
 	}
 	return Settle(tx, freed)
@@ -334,6 +395,18 @@ func Restored(tx *write.Tx, personID int64) (int, error) {
 		if err := notices.Add(tx, notices.New{PersonID: personID, Kind: notices.NoRoom, EventID: firstEvent, DateID: full[0]}); err != nil {
 			return 0, err
 		}
+		if err := notifyDates(tx, full); err != nil {
+			return 0, err
+		}
+	}
+	restored, err := scanIDs(tx, `SELECT a.date_id FROM answers a JOIN dates d ON d.id = a.date_id
+		WHERE a.person_id = ? AND a.status IN ('going', 'maybe', 'cant', 'waiting') AND d.ends_at > ?`,
+		personID, tx.Now.Add(-policy.AttendanceFor).Unix())
+	if err != nil {
+		return 0, err
+	}
+	if err := notifyDates(tx, restored); err != nil {
+		return 0, err
 	}
 	waiting, err := scanIDs(tx, `SELECT a.date_id FROM answers a JOIN dates d ON d.id = a.date_id
 		WHERE a.person_id = ? AND a.status = 'waiting' AND d.starts_at > ?`, personID, tx.Now.Unix())
