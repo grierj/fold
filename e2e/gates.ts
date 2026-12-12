@@ -2,11 +2,6 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
-// The three gates every page passes at phone and desktop width: axe finds no
-// moderate, serious or critical issue; nothing scrolls sideways or is cut
-// off; every control is big enough to tap. The strict content security
-// policy must never refuse anything.
-
 export const widths = [390, 1280];
 const screens = process.env.SCREENS_DIR ?? "test-results/screens";
 mkdirSync(screens, { recursive: true });

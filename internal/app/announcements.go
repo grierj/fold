@@ -44,15 +44,15 @@ func (a *App) newsFor(ctx context.Context, q db.Querier, f pageFacts, aud announ
 	return b, err
 }
 
-// news lists the announcements sent to a group's, an event's or a date's
-// people that the viewer may read now (R55, R63).
+// news lists the announcements sent to a group's, an event's or a date's people
+// that the viewer may read now.
 func (a *App) news(ctx context.Context, q db.Querier, f pageFacts, groupID, eventID, dateID int64) ([]newsItem, error) {
 	who := f.someone()
 	if who == nil {
 		return nil, nil
 	}
-	// Filtered before limiting (docs/HAZARDS.md section 2): another date's
-	// announcements must not crowd out this viewer's.
+	// Filtered before limiting: another date's announcements must not crowd out this
+	// viewer's.
 	list, err := announce.Sent(ctx, q, groupID, eventID, dateID, 200)
 	if err != nil {
 		return nil, err
@@ -291,8 +291,7 @@ func composerView(c composeFacts, d draft, errs map[string]string) composer {
 	return v
 }
 
-// readDraft reads and checks the form's words, before any list is built
-// (docs/HAZARDS.md section 4).
+// readDraft reads and checks the form's words, before any list is built.
 func readDraft(r *http.Request) (draft, map[string]string) {
 	d := draft{subject: strings.TrimSpace(r.PostFormValue("subject")), body: trimLines(r.PostFormValue("body")),
 		day: strings.TrimSpace(r.PostFormValue("day")), clock: strings.TrimSpace(r.PostFormValue("time")), answers: r.PostForm["answer"]}
@@ -313,8 +312,8 @@ func readDraft(r *http.Request) (draft, map[string]string) {
 	return d, errs
 }
 
-// sendAt reads the date and time to send at, in the church's zone, as an
-// event's time is read (R34).
+// sendAt reads the date and time to send at, in the church's zone, as an event's
+// time is read.
 func sendAt(d draft, loc *time.Location, now time.Time, errs map[string]string) time.Time {
 	day, err := time.Parse(events.DayLayout, d.day)
 	if err != nil {

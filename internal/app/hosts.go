@@ -12,8 +12,8 @@ import (
 	"fold/internal/write"
 )
 
-// Church-wide events (DEC-7): the admins' list of them, and the page where
-// those who run one name and remove its hosts.
+// Church-wide events: the admins' list of them, and the page where those who run
+// one name and remove its hosts.
 
 func (a *App) getAdminEvents(w http.ResponseWriter, r *http.Request) {
 	var list []events.Event

@@ -15,9 +15,9 @@ import (
 	"fold/internal/policy"
 )
 
-// The calendar (DEC-67): Agenda, Week and Month, of everything the viewer
-// may see or just their own, in their zone. The URL holds the view, the
-// day, and the filters, so every state is a plain link.
+// The calendar: Agenda, Week and Month, of everything the viewer may see or just
+// their own, in their zone. The URL holds the view, the day, and the filters, so
+// every state is a plain link.
 
 const (
 	agendaStep = 30  // days the agenda adds each time
@@ -55,7 +55,6 @@ func askCalendar(q url.Values, today time.Time, signedIn bool) calAsk {
 	return c
 }
 
-// href is the calendar's address for this ask, changed by edit.
 func (c calAsk) href(edit func(*calAsk)) string {
 	if edit != nil {
 		edit(&c)
@@ -89,20 +88,20 @@ func (c calAsk) span() (first time.Time, n int) {
 	return c.day, c.days
 }
 
-// dayOf is midnight n days after day, in day's zone. Days are counted on
-// the calendar, never as 24 hours, so a daylight-saving change cannot move
-// a date onto its neighbour (docs/HAZARDS.md section 1).
+// dayOf is midnight n days after day, in day's zone. Days are counted on the
+// calendar, never as 24 hours, so a daylight-saving change cannot move a date
+// onto its neighbour.
 func dayOf(day time.Time, n int) time.Time {
 	return time.Date(day.Year(), day.Month(), day.Day()+n, 0, 0, 0, 0, day.Location())
 }
 
-// calRow is one date as the calendar shows it: never anyone else's answer,
-// a count, or a group the viewer may not see (DEC-64, DEC-67).
+// calRow is one date as the calendar shows it: never anyone else's answer, a
+// count, or a group the viewer may not see.
 type calRow struct {
 	UID, Title, When, Place, Group string
 	Starts                         string // its start alone, for a month's chip
 	ChurchWide                     bool
-	Mark                           string // going, ghost or "": how its answer is drawn (DEC-71)
+	Mark                           string // going, ghost or "": how its answer is drawn
 	Label                          string // its answer in words, in the viewer's own scope
 	Dot                            string // the phone month's dot: going, ghost, cant or other
 	Medal                          Medal
@@ -115,7 +114,6 @@ type calDay struct {
 	Rows             []calRow
 }
 
-// calCell is one day of the month's table.
 type calCell struct {
 	calDay
 	Number          int
@@ -141,7 +139,6 @@ type calendarData struct {
 	Empty                   *Empty
 }
 
-// calFilter is the one-group filter, a GET form that keeps the rest.
 type calFilter struct {
 	Hidden []Hidden
 	Group  Select
@@ -365,7 +362,7 @@ func calendarRow(c events.CalDate, own bool, loc *time.Location, now time.Time) 
 	return row
 }
 
-// calendarEmpty says what would appear and offers the next step (DEC-66).
+// calendarEmpty says what would appear and offers the next step.
 func calendarEmpty(ask calAsk, kind int) *Empty {
 	switch {
 	case ask.mine:

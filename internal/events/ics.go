@@ -10,13 +10,6 @@ import (
 	"fold/internal/clock"
 )
 
-// Calendar files (RFC 5545), written fresh after Fold's internal/events/ics.go.
-// Pure: the caller decides what the viewer may see and hands over only that;
-// nothing here reads the database or the clock, so the same input writes the
-// same bytes. Each date is its own VEVENT with no repeat rule, so a calendar
-// app can never bring back a date the viewer may not see.
-
-// ICSEvent is one date, already cleared for its viewer.
 type ICSEvent struct {
 	UID         string // stable across downloads: the date's own id
 	Stamp       time.Time

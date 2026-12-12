@@ -94,7 +94,6 @@ type upkeep struct{ fn }
 
 func (upkeep) Upkeep() {}
 
-// Upkeep goes through the same door but writes no audit row (R19).
 func TestUpkeepWritesNoAuditRow(t *testing.T) {
 	env := testenv.New(t)
 	err := env.Exec.Run(context.Background(), write.System(), upkeep{fn{"session.renew", func(tx *write.Tx) error {

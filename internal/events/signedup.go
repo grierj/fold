@@ -37,7 +37,6 @@ func inList(states []string) string {
 // upcoming are the dates still to come that are on.
 const upcoming = `d.status = 'scheduled' AND d.starts_at > ?`
 
-// audience is who a change to dates tells (answers.Audience).
 func audience(list []answers.Signed, e Event, g groups.Group, eventVis string, except int64, kind string) []notices.New {
 	return answers.Audience(list, e.answers(g), eventVis, except, kind)
 }
@@ -59,9 +58,8 @@ func dateIDs(list []int64) (string, []any) {
 	return `d.id IN (` + strings.TrimSuffix(strings.Repeat("?, ", len(list)), ", ") + `)`, args
 }
 
-// Telling counts the people a delete (dateID 0) or a cancel of one date
-// would tell, for its confirmation (DEC-175). The number is shown, not
-// bound to the press.
+// Telling counts the people a delete (dateID 0) or a cancel of one date would
+// tell, for its confirmation. The number is shown, not bound to the press.
 func Telling(ctx context.Context, q db.Querier, e Event, g groups.Group, dateID int64, now time.Time, except int64) (int, error) {
 	where, args := upcoming, []any{now.Unix()}
 	if dateID != 0 {
@@ -71,13 +69,13 @@ func Telling(ctx context.Context, q db.Querier, e Event, g groups.Group, dateID 
 	return len(audience(list, e, g, e.Visibility, except, "")), err
 }
 
-// Unseen is one person signed up who would no longer see what they signed
-// up to, were it made more private (R3). Nobody is removed; those running
-// the event may remove them.
+// Unseen is one person signed up who would no longer see what they signed up to,
+// were it made more private. Nobody is removed; those running the event may
+// remove them.
 type Unseen struct {
 	UID, Name string
 	Teen      bool
-	Guest     bool // marked beside their name (R46)
+	Guest     bool // marked beside their name
 	Dates     int  // how many answers Remove would take: Answers on its dates still to come
 }
 
@@ -118,11 +116,11 @@ func Answers(ctx context.Context, q db.Querier, eventID, personID int64, now tim
 	return n, err
 }
 
-// RemoveAnswer takes a person off one date, or with no DateUID off every
-// date of the event still to come that is on, for those running the event
-// (DEC-84, R3). The next waiting person moves up only where that frees a
-// seat, and the person is told (R44); they may answer again while they can
-// see the date. It is also what R3's list offers beside each name.
+// RemoveAnswer takes a person off one date, or with no DateUID off every date of
+// the event still to come that is on, for those running the event. The next
+// waiting person moves up only where that frees a seat, and the person is told;
+// they may answer again while they can see the date. It is also what the visibility review list
+// offers beside each name.
 type RemoveAnswer struct {
 	DateUID, EventUID string
 	PersonUID         string
@@ -149,16 +147,10 @@ func (c *RemoveAnswer) Apply(tx *write.Tx) error {
 		if e, _, err = target(tx, c.EventUID); err != nil {
 			return err
 		}
-		rows, err := tx.Query(`SELECT d.id FROM dates d WHERE `+removable, e.ID, tx.Now.Unix())
+		ids, err = db.Column[int64](tx.Query(`SELECT d.id FROM dates d WHERE `+removable, e.ID, tx.Now.Unix()))
 		if err != nil {
 			return err
 		}
-		for rows.Next() {
-			var id int64
-			rows.Scan(&id)
-			ids = append(ids, id)
-		}
-		rows.Close()
 		tx.Subject(e.UID)
 	}
 	var personID int64
@@ -185,6 +177,6 @@ func (c *RemoveAnswer) Apply(tx *write.Tx) error {
 	if c.DateUID == "" {
 		kind = notices.AnswerRemovedAll
 	}
-	// R44: told plainly, with no reason, and always by email too (R62).
+	// Told plainly, with no reason, and always by email too.
 	return notices.Add(tx, notices.New{PersonID: personID, Kind: kind, ActorID: tx.Actor.Person.ID, EventID: e.ID, DateID: first})
 }

@@ -119,7 +119,7 @@ var eventList = []demoEvent{
 	{group: "Grief Share", title: "Grief Share evening", place: "Church library", at: "19:00", weekday: time.Monday, repeat: events.Weekly, minutes: 90},
 }
 
-// pastEvent met two days ago, and its leader took attendance (R75).
+// pastEvent met two days ago, and its leader took attendance.
 var pastEvent = demoEvent{group: "Tuesday Men's Bible Study", title: "Fall kickoff breakfast", place: "Fellowship hall", at: "07:00", repeat: events.Once, minutes: 90}
 
 // openedDate is one date of an invite-only group's event opened to the
@@ -132,8 +132,8 @@ var (
 	churchHosts = []string{"Walter Brooks", "Joyce Palmer"}
 )
 
-// announcements are what the first group's leader writes (R54): two to the
-// group, one to the people signed up for its study, and one for next week.
+// announcements are what the first group's leader writes: two to the group, one
+// to the people signed up for its study, and one for next week.
 var announcements = []struct {
 	subject, body string
 	event, later  bool

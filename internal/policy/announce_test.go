@@ -36,7 +36,7 @@ func TestCanAnnounce(t *testing.T) {
 		{"a host to their church-wide event", host, Announce{Kind: AudienceEvent, Event: hosted}, true},
 		{"a host to one of its dates", host, Announce{Kind: AudienceDate, Event: hosted}, true},
 		{"someone else to a church-wide event", host, Announce{Kind: AudienceEvent, Event: wide}, false},
-		{"a teen host (DEC-18)", teenHost, Announce{Kind: AudienceEvent, Event: hosted}, false},
+		{"a teen host", teenHost, Announce{Kind: AudienceEvent, Event: hosted}, false},
 		{"an admin to a church-wide event", admin, Announce{Kind: AudienceEvent, Event: wide}, true},
 		{"an admin to the church", admin, Announce{Kind: AudienceChurch}, true},
 		{"a leader to the church", leader, Announce{Kind: AudienceChurch, Group: act, Rel: lead}, false},
@@ -51,7 +51,7 @@ func TestCanAnnounce(t *testing.T) {
 
 func TestWithinAnnounceLimit(t *testing.T) {
 	if !WithinAnnounceLimit(&Person{}, AnnouncementsPerDay-1) || WithinAnnounceLimit(&Person{}, AnnouncementsPerDay) {
-		t.Error("R61's limit for a leader")
+		t.Error("daily limit for a leader")
 	}
 	if !WithinAnnounceLimit(&Person{Admin: true}, 50) {
 		t.Error("admins have no limit")

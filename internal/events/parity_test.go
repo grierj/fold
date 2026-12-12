@@ -76,8 +76,8 @@ func TestSQLMatchesPolicyVisibility(t *testing.T) {
 			(?, 9, 'member', 'active', 0, 0)`, g.id, g.id, g.id, g.id, g.id)
 	}
 
-	// Events & dates covering group visibilities, church-wide events, opened-wider events,
-	// opened-wider single dates (P7), deleted events, and cancelled dates.
+	// Events & dates covering group visibilities, church-wide events, opened-wider
+	// events, opened-wider single dates, deleted events, and cancelled dates.
 	type dateSpec struct {
 		id, eventID, groupID int64
 		uid                  string
@@ -129,7 +129,7 @@ func TestSQLMatchesPolicyVisibility(t *testing.T) {
 		for _, evVis := range []string{policy.Public, policy.Church, policy.InviteOnly} {
 			addEvent(g.id, policy.EventActive, evVis, "", "scheduled")
 		}
-		// Single date opened wider than an invite-only event (P7).
+		// Single date opened wider than an invite-only event.
 		addEvent(g.id, policy.EventActive, policy.InviteOnly, policy.Public, "scheduled")
 		addEvent(g.id, policy.EventActive, policy.InviteOnly, policy.Church, "scheduled")
 		// Cancelled date on an active public event.

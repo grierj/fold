@@ -6,19 +6,16 @@ import (
 	"strings"
 )
 
-// Plain text with links (R54): an announcement keeps its paragraphs and
-// line breaks, and its http and https addresses become links. The words are
-// segments a template escapes; nothing here is marked safe, and no address
-// is ever fetched.
+// Plain text with links: an announcement keeps its paragraphs and line breaks,
+// and its http and https addresses become links. The words are segments a
+// template escapes; nothing here is marked safe, and no address is ever fetched.
 
-// Segment is a run of text, or a link whose text is its address.
 type Segment struct {
 	Text  string
 	URL   string // set for a link
 	Break bool   // a line break before this segment
 }
 
-// Paragraph is one block of text between blank lines.
 type Paragraph []Segment
 
 var webAddress = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"]+`)

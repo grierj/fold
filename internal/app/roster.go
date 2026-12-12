@@ -113,7 +113,6 @@ var rosterStatuses = map[string]string{
 	"busy":    "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
 
-// runRoster runs a roster command and comes back to the roster.
 func (a *App) runRoster(w http.ResponseWriter, r *http.Request, c write.Command, done string) {
 	f, ok := a.loadGroup(w, r, nil)
 	if !ok {
@@ -145,13 +144,11 @@ func (a *App) runRoster(w http.ResponseWriter, r *http.Request, c write.Command,
 	http.Redirect(w, r, "/groups/"+f.group.UID+"/members?done="+done, http.StatusSeeOther)
 }
 
-// postAddMember is an admin adding someone directly (R32).
 func (a *App) postAddMember(w http.ResponseWriter, r *http.Request) {
 	a.runRoster(w, r, groups.Add{GroupUID: r.PathValue("uid"), PersonUID: r.PostFormValue("person")}, "added")
 }
 
-// postInvitePerson invites someone found by name; they join once they
-// accept (R32).
+// postInvitePerson invites someone found by name; they join once they accept.
 func (a *App) postInvitePerson(w http.ResponseWriter, r *http.Request) {
 	a.runRoster(w, r, accounts.InviteByName{GroupUID: r.PathValue("uid"), PersonUID: r.PostFormValue("person")}, "asked")
 }
@@ -167,9 +164,6 @@ func (a *App) postMakeMember(w http.ResponseWriter, r *http.Request) {
 func (a *App) postRemoveMember(w http.ResponseWriter, r *http.Request) {
 	a.runRoster(w, r, groups.Remove{GroupUID: r.PathValue("uid"), PersonUID: r.PathValue("person")}, "removed")
 }
-
-// The invite form: a name, an address, and that they are an adult (slice 1
-// admits adults only).
 
 type inviteForm struct {
 	Action      string
@@ -212,8 +206,8 @@ func readInvite(r *http.Request) (name, email string, adult bool, errs map[strin
 	return name, email, adult, errs
 }
 
-// postInvite sends an invitation into a group. A leader has a daily limit,
-// the one public-facing limit that answers with its own message (DEC-52).
+// postInvite sends an invitation into a group. A leader has a daily limit, the
+// one public-facing limit that answers with its own message.
 func (a *App) postInvite(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.loadGroup(w, r, nil)
 	if !ok {
@@ -254,10 +248,10 @@ func (a *App) postAdminInvite(w http.ResponseWriter, r *http.Request) {
 		a.renderInviteErrors(w, r, f, newInviteForm("/admin/invite", name, email, adult, errs), "/admin/requests")
 		return
 	}
-	// Admins see everyone (DEC-5), so this page may say how the address
-	// stands; a leader's invitation page never does.
+	// Admins see everyone, so this page may say how the address stands; a leader's
+	// invitation page never does.
 	done := "invited"
-	a.reader.Read(r.Context(), func(q *sql.Tx) error {
+	if err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		if p, err := people.ByEmail(r.Context(), q, email); err == nil {
 			switch p.Status {
 			case people.StatusActive:
@@ -265,9 +259,14 @@ func (a *App) postAdminInvite(w http.ResponseWriter, r *http.Request) {
 			case people.StatusDisabled:
 				done = "off"
 			}
+		} else if !errors.Is(err, people.ErrNotFound) {
+			return err
 		}
 		return nil
-	})
+	}); err != nil {
+		a.serverError(w, r, err)
+		return
+	}
 	if done != "invited" {
 		http.Redirect(w, r, "/admin/requests?done="+done, http.StatusSeeOther)
 		return

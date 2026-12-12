@@ -38,7 +38,6 @@ func (s *site) hookSecret(admin *browser, replaces string) (user, password strin
 	return user, password, page
 }
 
-// hook is one record from Postmark's webhook, with the credential given.
 func (s *site) hook(user, password, body string) resp {
 	s.t.Helper()
 	req, _ := http.NewRequest("POST", s.srv.URL+"/hooks/postmark", strings.NewReader(body))
@@ -68,8 +67,8 @@ func subscriptionChange(n int, email, stream, reason, origin string, suppress bo
 		n, stream, n, email, suppress, reason, origin)
 }
 
-// unsubscribed is the person's own unsubscribe on the broadcast stream,
-// through Postmark's link or their inbox's button (R103).
+// unsubscribed is the person's own unsubscribe on the broadcast stream, through
+// Postmark's link or their inbox's button.
 func unsubscribed(n int, email string) string {
 	return subscriptionChange(n, email, "broadcast", "ManualSuppression", "Recipient", true)
 }
@@ -80,8 +79,6 @@ func pageChange(email string, suppress bool) string {
 		email, suppress)
 }
 
-// stops is a person's stops in force, as "bounce", "complaint" and
-// "broadcast".
 func (s *site) stops(email string) []string {
 	s.t.Helper()
 	rows, err := s.Writer.Query(`SELECT st.kind FROM live_mail_stops st JOIN people p ON p.id = st.person_id WHERE p.email = ? ORDER BY st.kind`, email)
@@ -98,10 +95,10 @@ func (s *site) stops(email string) []string {
 	return out
 }
 
-// R60: the webhook's secret is made on the settings page and shown once,
-// on the page that made it; only its hash is kept, and the audit row has
-// neither. A page sent again keeps the newest secret; Make a new secret
-// stops the old one at once. Neither reaches the log.
+// The webhook's secret is made on the settings page and shown once, on the page
+// that made it; only its hash is kept, and the audit row has neither. A page
+// sent again keeps the newest secret; Make a new secret stops the old one at
+// once. Neither reaches the log.
 func TestWebhookSecret(t *testing.T) {
 	var buf bytes.Buffer
 	env := testenv.New(t)
@@ -192,8 +189,6 @@ func (s *site) dump(table string) string {
 	return b.String()
 }
 
-// R60: a church on SMTP is told bounces come back to its own mailbox, and
-// cannot make a secret.
 func TestSMTPChurchHasNoWebhook(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -263,9 +258,9 @@ func TestWebhookRefusesWithoutItsSecret(t *testing.T) {
 	}
 }
 
-// DEC-112, HAZARDS 3: a hard bounce stops every email to that address, a
-// sign-in link included, while the sign-in form answers as it always does.
-// The audit row is the system's, with the person's id and no address.
+// A hard bounce stops every email to that address, a sign-in link included,
+// while the sign-in form answers as it always does. The audit row is the
+// system's, with the person's id and no address.
 func TestAHardBounceStopsAllMail(t *testing.T) {
 	s := newSite(t)
 	admin, mel, ann, group := studyGroup(t, s)
@@ -314,8 +309,6 @@ func TestAHardBounceStopsAllMail(t *testing.T) {
 	}
 }
 
-// DEC-113: a spam complaint stops optional email only: a sign-in link
-// still goes, notices under a switch and announcements don't.
 func TestAComplaintStopsOnlyOptionalMail(t *testing.T) {
 	s := newSite(t)
 	admin, mel, _, group := studyGroup(t, s)
@@ -388,9 +381,9 @@ func TestStopsOnAnEvent(t *testing.T) {
 	}
 }
 
-// R27: a request whose address bounced, from the "we got your request"
-// email, says so beside it, since the approval email won't reach them; it
-// is declined like any other, and nothing about it is kept.
+// A request whose address bounced, from the "we got your request" email, says so
+// beside it, since the approval email won't reach them; it is declined like any
+// other, and nothing about it is kept.
 func TestDecliningABouncedRequest(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -440,13 +433,12 @@ func TestCheckpointSkipsABouncedAdmin(t *testing.T) {
 	}
 }
 
-// R103: the person's own unsubscribe on the broadcast stream records a
-// broadcast stop, audited as the system, and turns no switch off; the same
-// record again changes nothing. Only the broadcast stream sending again
-// lifts it. On either stream a hard bounce or complaint is still one. A
-// suppression the church made is a block on the broadcast stream (R104)
-// and a bounce on the transactional one (R72); an unsubscribe on a stream
-// the site does not send on changes nothing.
+// The person's own unsubscribe on the broadcast stream records a broadcast stop,
+// audited as the system, and turns no switch off; the same record again changes
+// nothing. Only the broadcast stream sending again lifts it. On either stream a
+// hard bounce or complaint is still one. A suppression the church made is a
+// block on the broadcast stream and a bounce on the transactional one; an
+// unsubscribe on a stream the site does not send on changes nothing.
 func TestSubscriptionChanges(t *testing.T) {
 	s := newSite(t)
 	admin, mel, _, _ := studyGroup(t, s)
@@ -510,9 +502,9 @@ func TestABroadcastStreamOfAnotherID(t *testing.T) {
 	}
 }
 
-// R70: Postmark sending to an address again clears Fold's stops on it,
-// bounce and complaint alike, audited as the system; a change made in
-// Postmark's own pages, with no message id, counts like any other.
+// Postmark sending to an address again clears Fold's stops on it, bounce and
+// complaint alike, audited as the system; a change made in Postmark's own pages,
+// with no message id, counts like any other.
 func TestReactivatingInPostmarkClears(t *testing.T) {
 	s := newSite(t)
 	admin, _, _, _ := studyGroup(t, s)
@@ -533,8 +525,8 @@ func TestReactivatingInPostmarkClears(t *testing.T) {
 	if m, ok := s.outbox.LatestTo("ann@example.org"); !ok || !strings.Contains(m.Subject, "sign-in link") {
 		t.Fatal("no sign-in link once Postmark sends again")
 	}
-	// From Postmark's own pages: suppressed by hand is a bounce (R72), and
-	// reactivated by hand clears it.
+	// From Postmark's own pages: suppressed by hand is a bounce, and reactivated by
+	// hand clears it.
 	s.hook(user, password, pageChange("ann@example.org", true))
 	if got := s.stops("ann@example.org"); len(got) != 1 || got[0] != "bounce" {
 		t.Fatalf("a suppression made in Postmark's pages: %v", got)
@@ -545,10 +537,10 @@ func TestReactivatingInPostmarkClears(t *testing.T) {
 	}
 }
 
-// R72: Postmark's other stops, a badly formed address and one deactivated
-// or suppressed by hand, are bounces: shown on the person, cleared the
-// same way, and never a switch of theirs turned off. Two made in Postmark's
-// pages in the same instant, for two addresses, both count.
+// Postmark's other stops, a badly formed address and one deactivated or
+// suppressed by hand, are bounces: shown on the person, cleared the same way,
+// and never a switch of theirs turned off. Two made in Postmark's pages in the
+// same instant, for two addresses, both count.
 func TestPostmarksOtherStopsAreBounces(t *testing.T) {
 	s := newSite(t)
 	admin, mel, ann, group := studyGroup(t, s)
@@ -648,8 +640,6 @@ func TestABouncedGuestGetsNothing(t *testing.T) {
 	}
 }
 
-// R71: a person whose email is stopped sees it on their own email
-// settings page, with what to do.
 func TestTheirOwnPageSaysTheirEmailIsStopped(t *testing.T) {
 	s := newSite(t)
 	admin, _, ann, _ := studyGroup(t, s)
@@ -759,7 +749,7 @@ func TestAStopFollowsTheAddress(t *testing.T) {
 	}
 }
 
-// Milestone 2's composer counts a bounced or complained person among those
+// The composer counts a bounced or complained person among those
 // who won't get it, the reason only to an admin; the send and Try again
 // leave them out.
 func TestComposerCountsStoppedAddresses(t *testing.T) {
@@ -803,9 +793,9 @@ func TestComposerCountsStoppedAddresses(t *testing.T) {
 	_ = ann
 }
 
-// AGENTS.md: exactly two POSTs carry no CSRF token, the one-click
-// unsubscribe and the webhook, each matched exactly; every other route in
-// routes.go, and every near miss, is refused without one.
+// Exactly two POSTs carry no CSRF token, the one-click unsubscribe and the
+// webhook, each matched exactly; every other route in routes.go, and every near
+// miss, is refused without one.
 func TestOnlyTwoPostsSkipTheCSRFCheck(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()

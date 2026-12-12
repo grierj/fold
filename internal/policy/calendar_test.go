@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// Carried from Fold's TestDecideCalendar, without kept and household dates,
-// and with guests and the window's lower edge as calendar.go says.
 func TestInScope(t *testing.T) {
 	now := time.Date(2026, 11, 25, 17, 0, 0, 0, time.UTC)
 	at := func(d time.Duration) (time.Time, time.Time) { return now.Add(d), now.Add(d + time.Hour) }
@@ -29,7 +27,7 @@ func TestInScope(t *testing.T) {
 		{"seeing is the gate", false, CalendarFacts{Viewer: ViewerMember, InGroup: true, StartsAt: in7s, EndsAt: in7e}, want{}},
 		{"seeing is the gate for an answer", false, with(func(f *CalendarFacts) { f.Seen = false; f.Answer = AnswerGoing }), want{}},
 
-		// DEC-73: a public date is not an invitation until answered.
+		// A public date is not an invitation until answered.
 		{"an unanswered public date is not mine", true, base, want{}},
 		{"an unanswered public date shows in Everything within the window", false, base, want{true, false}},
 		{"an unanswered public date beyond the window is left out", false, with(far), want{}},
@@ -45,7 +43,7 @@ func TestInScope(t *testing.T) {
 		{"a cancelled answer is no answer", true, with(func(f *CalendarFacts) { f.Answer = AnswerCancelled }), want{}},
 		{"a cancelled answer keeps the window", false, with(func(f *CalendarFacts) { far(f); f.Answer = AnswerCancelled }), want{}},
 
-		// DEC-71: Can't go leaves Just mine and stays, labelled, in Everything.
+		// Can't go leaves Just mine and stays, labelled, in Everything.
 		{"can't go leaves Just mine", true, with(func(f *CalendarFacts) { f.Answer = AnswerCant }), want{false, true}},
 		{"can't go stays in Everything", false, with(func(f *CalendarFacts) { far(f); f.Answer = AnswerCant }), want{true, true}},
 		{"can't go leaves Just mine for my own group", true, with(func(f *CalendarFacts) { f.InGroup = true; f.Answer = AnswerCant }), want{false, true}},
@@ -56,7 +54,7 @@ func TestInScope(t *testing.T) {
 		{"my group's private date is mine", true, with(func(f *CalendarFacts) { far(f); f.Public = false; f.InGroup = true }), want{true, true}},
 		{"a hosted date is mine however far", true, with(func(f *CalendarFacts) { far(f); f.ChurchWide = true; f.Host = true }), want{true, true}},
 
-		// DEC-72, DEC-77: church-wide dates invite every member, for 30 days.
+		// Church-wide dates invite every member, for 30 days.
 		{"church-wide inside the window is mine", true, with(func(f *CalendarFacts) { f.ChurchWide = true; f.Public = false }), want{true, true}},
 		{"church-wide beyond the window is left out of Just mine", true, with(func(f *CalendarFacts) { far(f); f.ChurchWide = true; f.Public = false }), want{false, true}},
 		{"church-wide beyond the window is left out of Everything", false, with(func(f *CalendarFacts) { far(f); f.ChurchWide = true; f.Public = false }), want{false, true}},
@@ -66,7 +64,7 @@ func TestInScope(t *testing.T) {
 		{"another group's church-only date shows in Everything", false, with(func(f *CalendarFacts) { far(f); f.Public = false }), want{true, false}},
 		{"another group's church-only date is not mine", true, with(func(f *CalendarFacts) { f.Public = false }), want{}},
 
-		// P7: a date opened wider is seen, not an invitation.
+		// A date opened wider is seen, not an invitation.
 		{"an opened public date is a discovery row", false, with(func(f *CalendarFacts) { far(f) }), want{}},
 		{"an opened date answered is mine", true, with(func(f *CalendarFacts) { far(f); f.Answer = AnswerGoing }), want{true, true}},
 
@@ -79,7 +77,7 @@ func TestInScope(t *testing.T) {
 		{"a guest's church-wide date beyond it is out", false, with(func(f *CalendarFacts) { far(f); f.Viewer = ViewerGuest; f.ChurchWide = true }), want{}},
 		{"a stray membership invites no guest", false, with(func(f *CalendarFacts) { far(f); f.Viewer = ViewerGuest; f.InGroup = true }), want{}},
 
-		// Signed out: public dates in the window, and nothing is theirs (DEC-99).
+		// Signed out: public dates in the window, and nothing is theirs.
 		{"signed out sees a public date in the window", false, with(func(f *CalendarFacts) { f.Viewer = ViewerSignedOut }), want{true, false}},
 		{"signed out, church-wide is not theirs", false, with(func(f *CalendarFacts) { f.Viewer = ViewerSignedOut; f.ChurchWide = true }), want{true, false}},
 		{"signed out, beyond the window is out", false, with(func(f *CalendarFacts) { far(f); f.Viewer = ViewerSignedOut }), want{}},

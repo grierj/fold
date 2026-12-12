@@ -22,7 +22,6 @@ const (
 	MaxDateNote = 500
 )
 
-// Event is one event's row.
 type Event struct {
 	ID          int64
 	UID         string
@@ -40,12 +39,12 @@ type Event struct {
 	Status      string
 	Version     int64
 	OpenReason  string // why it was opened wider than its group
-	VideoURL    string // shown only as policy.CanSeeVideo allows (R41)
+	VideoURL    string // shown only as policy.CanSeeVideo allows
 	Seats       int    // the most who may say Going to each date; 0 is no limit
-	Remind      string // how long before each date its reminder goes (DEC-133)
+	Remind      string // how long before each date its reminder goes
 }
 
-// ChurchWide is an event with no group (DEC-7).
+// ChurchWide is an event with no group.
 func (e Event) ChurchWide() bool { return e.GroupID == 0 }
 
 // Policy is the event in policy's terms; host is whether the person asking
@@ -81,12 +80,10 @@ func ByUID(ctx context.Context, q db.Querier, uid string) (Event, error) {
 	return scanEvent(q.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.uid = ?`, uid))
 }
 
-// ByID loads an event by its row id.
 func ByID(ctx context.Context, q db.Querier, id int64) (Event, error) {
 	return scanEvent(q.QueryRowContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.id = ?`, id))
 }
 
-// Row is one stored date.
 type Row struct {
 	ID               int64
 	UID              string
@@ -97,12 +94,12 @@ type Row struct {
 	StartsLocal      string
 	Moved            bool
 	Cancellation     policy.DateCancellation
-	Visibility       string // its own when opened wider than its series (P7), else ""
+	Visibility       string // its own when opened wider than its series, else ""
 	OpenReason       string
-	PlaceOverride    string // set when HasPlaceOverride is true (R112)
+	PlaceOverride    string // set when HasPlaceOverride is true
 	HasPlaceOverride bool
-	Note             string // per-date note shown on the date page (R112)
-	CustomTime       bool   // time was customized for this date alone (R112)
+	Note             string // per-date note shown on the date page
+	CustomTime       bool   // time was customized for this date alone
 	Sequence         int    // goes up with each change a calendar app shows
 	UpdatedAt        time.Time
 }
@@ -155,7 +152,6 @@ func DateByUID(ctx context.Context, q db.Querier, uid string) (Row, Event, error
 	return d, e, err
 }
 
-// DateByID loads one date by its row id.
 func DateByID(ctx context.Context, q db.Querier, id int64) (Row, error) {
 	d, err := scanDate(q.QueryRowContext(ctx, `SELECT `+dateColumns+` FROM dates d WHERE d.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -182,19 +178,16 @@ func stored(ctx context.Context, q db.Querier, eventID int64) ([]Row, error) {
 	return out, rows.Err()
 }
 
-// Viewer is who is looking at a list, in the terms the SQL filter needs.
 type Viewer struct {
 	ID    int64 // 0 when signed out
 	Admin bool
 }
 
-// visibleSQL is policy.CanSeeDate as SQL, so a list of dates is filtered
-// before it is limited (docs/HAZARDS.md section 2). It lives in package
-// groups, whose directory needs it for each group's next meeting; the test
-// that holds it to the policy function is here.
+// visibleSQL is policy.CanSeeDate as SQL, so a list of dates is filtered before
+// it is limited. It lives in package groups, whose directory needs it for each
+// group's next meeting; the test that holds it to the policy function is here.
 const visibleSQL = groups.DateVisibleSQL
 
-// Listed is a date as a list shows it.
 type Listed struct {
 	UID       string
 	StartsAt  time.Time
@@ -276,7 +269,6 @@ func FindHosts(ctx context.Context, q db.Querier, eventID int64, name string, li
 		ORDER BY p.name COLLATE NOCASE LIMIT ?`, "%"+groups.EscapeLike(name)+"%", eventID, limit)
 }
 
-// ChurchWide lists the church-wide events that are not deleted, by title.
 func ChurchWide(ctx context.Context, q db.Querier) ([]Event, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+eventColumns+` FROM events e WHERE e.group_id IS NULL AND e.status = 'active'
 		ORDER BY e.title COLLATE NOCASE, e.id`)
@@ -295,8 +287,8 @@ func ChurchWide(ctx context.Context, q db.Querier) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// MapsLink is "Open in maps": a Google Maps search for the place's text,
-// built as a plain link (R39); the server fetches nothing.
+// MapsLink is "Open in maps": a Google Maps search for the place's text, built
+// as a plain link; the server fetches nothing.
 func MapsLink(place string) string {
 	if place == "" {
 		return ""

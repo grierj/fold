@@ -16,7 +16,7 @@ import (
 	"fold/internal/write"
 )
 
-// planned is docs/PLAN.md slice 3's table: each notice kind's switch for
+// Each pair gives the email setting for
 // someone who said Going or Maybe, and for someone waiting.
 var planned = map[string][2]policy.Switch{
 	Promoted:              {policy.Always, policy.Always},
@@ -34,9 +34,9 @@ var planned = map[string][2]policy.Switch{
 	HostNamed:             {policy.EventUpdates, policy.EventUpdates},
 	GroupApproved:         {policy.GroupUpdates, policy.GroupUpdates},
 	GroupRejected:         {policy.GroupUpdates, policy.GroupUpdates},
-	GroupDeleted:          {policy.Always, policy.GroupUpdates}, // R66
+	GroupDeleted:          {policy.Always, policy.GroupUpdates},
 	MemberAdded:           {policy.GroupUpdates, policy.GroupUpdates},
-	MemberImported:        {policy.Bell, policy.Bell}, // R92
+	MemberImported:        {policy.Bell, policy.Bell},
 	MadeLeader:            {policy.GroupUpdates, policy.GroupUpdates},
 	Invited:               {policy.GroupUpdates, policy.GroupUpdates},
 	GuardianConsent:       {policy.Always, policy.Always},
@@ -44,22 +44,22 @@ var planned = map[string][2]policy.Switch{
 	GroupInvitationReview: {policy.AdminNotices, policy.AdminNotices},
 	GroupRequested:        {policy.AdminNotices, policy.AdminNotices},
 	AnnouncementRefused:   {policy.Always, policy.Always},
-	BroadcastNotOn:        {policy.Bell, policy.Bell},                 // R103
+	BroadcastNotOn:        {policy.Bell, policy.Bell},
 	AdminMade:             {policy.AdminNotices, policy.AdminNotices}, // the person it is about: always (selfAlways)
 	AdminRemoved:          {policy.AdminNotices, policy.AdminNotices},
-	EmailChangeStarted:    {policy.Always, policy.Always}, // R86
-	SecondFactorReset:     {policy.Always, policy.Always}, // R84
+	EmailChangeStarted:    {policy.Always, policy.Always},
+	SecondFactorReset:     {policy.Always, policy.Always},
 	RecoveryCodeUsed:      {policy.Always, policy.Always},
-	AuthenticatorSetUp:    {policy.Always, policy.Always}, // R87
-	CodeEntryLocked:       {policy.Always, policy.Always}, // R88
+	AuthenticatorSetUp:    {policy.Always, policy.Always},
+	CodeEntryLocked:       {policy.Always, policy.Always},
 	ExportReady:           {policy.Bell, policy.Bell},
 	ExportStopped:         {policy.Bell, policy.Bell},
-	ExportDownloaded:      {policy.Always, policy.Always}, // R83
-	PersonErased:          {policy.Always, policy.Always}, // slice 4, milestone 6: every admin is told
+	ExportDownloaded:      {policy.Always, policy.Always},
+	PersonErased:          {policy.Always, policy.Always}, // every admin is told
 	AdminMadeFromServer:   {policy.Always, policy.Always}, // fold make-admin
 	SettingCleared:        {policy.Bell, policy.Bell},
 	ExportCleanupFailed:   {policy.Bell, policy.Bell},
-	// P17: the bell here, and their own email, always sent (AuditTold).
+	// The bell here, and their own email, always sent (AuditTold).
 	AuditAsked:      {policy.Bell, policy.Bell},
 	AuditApproved:   {policy.Bell, policy.Bell},
 	AuditRefused:    {policy.Bell, policy.Bell},
@@ -100,8 +100,6 @@ func declaredKinds(t *testing.T) []string {
 	return out
 }
 
-// R56: every kind declared has a switch, as PLAN's table says, and a kind
-// with none cannot be added.
 func TestEveryKindHasItsSwitch(t *testing.T) {
 	for _, kind := range declaredKinds(t) {
 		want, ok := planned[kind]
@@ -181,8 +179,8 @@ func everyKind(person int64) add {
 }
 
 // A switch that is off stops exactly its kinds' email, and nothing else;
-// always-sent mail goes whatever is off (R59, R62), and a kind for the bell
-// alone is never emailed (R92). The bell has every notice either way.
+// always-sent mail goes whatever is off, and a kind for the bell alone is never
+// emailed. The bell has every notice either way.
 func TestEachSwitchStopsOnlyItsKinds(t *testing.T) {
 	for _, off := range []policy.Switch{"none", policy.GroupUpdates, policy.EventUpdates, policy.LeaderMessages, policy.AdminNotices, policy.AllOptional} {
 		t.Run(string(off), func(t *testing.T) {
@@ -225,8 +223,6 @@ func TestEachSwitchStopsOnlyItsKinds(t *testing.T) {
 	}
 }
 
-// R57: a guest's optional email is event updates (and, from milestone 2,
-// messages from leaders) alone, and each carries a link for that kind.
 func TestAGuestGetsOnlyTheirTwoKinds(t *testing.T) {
 	env := testenv.New(t)
 	person(t, env, 1, "guest", false)
@@ -252,9 +248,6 @@ func TestAGuestGetsOnlyTheirTwoKinds(t *testing.T) {
 	}
 }
 
-// Always-sent email stops at UrgentPerDay and optional at OptionalPerDay,
-// each person's own, a day at a time; past a cap the bell still has each
-// notice (R64).
 func TestDailyCaps(t *testing.T) {
 	env := testenv.New(t)
 	person(t, env, 1, "active", true)

@@ -18,18 +18,17 @@ import (
 )
 
 const (
-	// ChurchPalette names the church's accent palette (R113); "" is the default
-	// Fold Plum palette.
+	// ChurchPalette names the church's accent palette; "" is the default Fold Plum
+	// palette.
 	ChurchPalette = "church.palette"
-	// ChurchLogo stores the church's re-encoded PNG logo in base64 (R113),
-	// excluded from Load() and read only by LoadLogo().
+	// ChurchLogo stores the church's re-encoded PNG logo in base64, excluded from
+	// Load() and read only by LoadLogo().
 	ChurchLogo = "church.logo"
 	// ChurchLogoHash is the 12-hex-char SHA-256 fingerprint of ChurchLogo for
 	// cache-busting /brand/logo?v=<hash>; "" when no logo is set.
 	ChurchLogoHash = "church.logo_hash"
 )
 
-// Palette is one curated, WCAG-AA accent palette (R113).
 type Palette struct {
 	ID       string // stored value ("" for default plum)
 	Name     string // CSS data-palette value and swatch suffix
@@ -67,7 +66,6 @@ func PaletteByID(id string) (Palette, bool) {
 	return Palette{}, false
 }
 
-// PaletteFor returns the church's active palette, falling back to Plum.
 func PaletteFor(s Settings) Palette {
 	if p, ok := PaletteByID(s[ChurchPalette]); ok {
 		return p
@@ -107,7 +105,6 @@ func LoadLogo(ctx context.Context, q db.Querier) ([]byte, string, error) {
 	return raw, row.Hash, nil
 }
 
-// SavePalette is an admin choosing one of the curated accent palettes (R113).
 type SavePalette struct {
 	Palette string
 }
@@ -128,7 +125,7 @@ func (c SavePalette) Apply(tx *write.Tx) error {
 var pngMagic = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
 
 // SaveLogo is an admin uploading a re-encoded PNG church logo or removing it
-// when PNG is empty (R113).
+// when PNG is empty.
 type SaveLogo struct {
 	PNG []byte
 }

@@ -22,8 +22,8 @@ type Email struct {
 	Church  string
 	From    string // the sender's display name, when it is not the church's
 	Subject string
-	// Body is a person's own words (R54), drawn first: Paragraphs of Plain,
-	// which the text part keeps as typed.
+	// Body is a person's own words, drawn first: Paragraphs of Plain, which the text
+	// part keeps as typed.
 	Body    []Paragraph
 	Plain   string
 	Before  []string // paragraphs above the button
@@ -31,7 +31,7 @@ type Email struct {
 	After   []string // quieter paragraphs below it
 	Footer  string
 	ReplyTo string
-	// Broadcast sends it on the mail service's broadcast stream (R67).
+	// Broadcast sends it on the mail service's broadcast stream.
 	Broadcast bool
 	// Optional is set on optional email only: it adds the foot that says
 	// why it came and how to stop it, and the unsubscribe headers.
@@ -40,7 +40,6 @@ type Email struct {
 	Accent string
 }
 
-// Optional is the foot of an optional email (DEC-114, DEC-116).
 type Optional struct {
 	Kind        string // the switch it comes under, which is also its tag
 	Why         string // "You're getting this because group updates are on in your email settings."
@@ -55,8 +54,8 @@ type Button struct {
 	URL   string
 }
 
-// Render makes the text and HTML parts. site is the site's address, for
-// the privacy and terms links at every email's foot (R78).
+// Render makes the text and HTML parts. site is the site's address, for the
+// privacy and terms links at every email's foot.
 func (e Email) Render(site string) (text, html string, err error) {
 	var t strings.Builder
 	t.WriteString(e.Church + "\n\n")

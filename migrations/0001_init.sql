@@ -1,7 +1,6 @@
--- Initial schema. Every table is STRICT (docs/HAZARDS.md section 9). Times
--- are integer seconds since the Unix epoch, in UTC (*_at); wall-clock times
--- are YYYY-MM-DDTHH:MM beside an IANA time zone (*_local); calendar dates are
--- YYYY-MM-DD (day, until).
+-- Initial schema. Every table is STRICT. Times are integer seconds since the
+-- Unix epoch, in UTC (*_at); wall-clock times are YYYY-MM-DDTHH:MM beside an
+-- IANA time zone (*_local); calendar dates are YYYY-MM-DD (day, until).
 --
 -- Personal data lives only in the columns marked "personal". Words people
 -- write that may mention someone are marked "text". Erasure (internal/accounts)
@@ -19,14 +18,14 @@ CREATE TABLE people (
   status          TEXT    NOT NULL CHECK (status IN ('setup', 'pending', 'active', 'disabled', 'guest', 'erased')),
   is_admin        INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
   zone            TEXT    NOT NULL DEFAULT '',
-  contact_hidden  INTEGER NOT NULL DEFAULT 0 CHECK (contact_hidden IN (0, 1)), -- P5: leaders do not see the email
+  contact_hidden  INTEGER NOT NULL DEFAULT 0 CHECK (contact_hidden IN (0, 1)), -- leaders do not see the email
   requested_at    INTEGER,                  -- a guest asked for an account
   disabled_from   TEXT    CHECK (disabled_from IN ('active', 'guest')),
   feed_hash       BLOB,                     -- standing calendar feed token hash
   version         INTEGER NOT NULL DEFAULT 1,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL,
-  admin_since     INTEGER,                  -- when the person became an admin (R99)
+  admin_since     INTEGER,                  -- when the person became an admin
   teen_birth_date TEXT,                     -- personal; null for adults
   CHECK (teen_birth_date IS NULL OR (length(teen_birth_date) = 10 AND is_admin = 0 AND status IN ('pending','active','disabled'))),
   CHECK (requested_at IS NULL OR status = 'guest'),
@@ -67,9 +66,9 @@ CREATE TABLE sessions (
 ) STRICT;
 CREATE INDEX sessions_open ON sessions(person_id) WHERE ended_at IS NULL;
 
--- Admin second factor (R73, R84). The TOTP secret is sealed (keys.SecondFactor)
--- and counts only from live_at. recovery holds ten 32-byte keyed hashes of
--- one-time codes, a used one zeroed.
+-- Admin second factor. The TOTP secret is sealed (keys.SecondFactor) and counts
+-- only from live_at. recovery holds ten 32-byte keyed hashes of one-time codes,
+-- a used one zeroed.
 CREATE TABLE second_factors (
   person_id  INTEGER PRIMARY KEY REFERENCES people(id),
   sealed     BLOB    NOT NULL,
@@ -82,8 +81,8 @@ CREATE TABLE second_factors (
   CHECK (recovery IS NULL OR length(recovery) = 320)
 ) STRICT;
 
--- A browser where an admin gave their second-factor code is remembered for
--- 30 days (R89). Only the token's hash is kept.
+-- A browser where an admin gave their second-factor code is remembered for 30
+-- days. Only the token's hash is kept.
 CREATE TABLE remembered_browsers (
   id         INTEGER PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id),
@@ -110,8 +109,8 @@ CREATE TABLE groups (
 ) STRICT;
 CREATE INDEX groups_status ON groups(status);
 
--- Leadership is a role on a membership. A person who left may join again;
--- a person a leader removed may not (DEC-35, DEC-86).
+-- Leadership is a role on a membership. A person who left may join again; a
+-- person a leader removed may not.
 CREATE TABLE memberships (
   id         INTEGER PRIMARY KEY,
   group_id   INTEGER NOT NULL REFERENCES groups(id),
@@ -125,8 +124,8 @@ CREATE TABLE memberships (
 CREATE INDEX memberships_person ON memberships(person_id);
 
 -- Adding someone to a group, or inviting them by email, is an invitation they
--- accept (R32). teen_agreement records whether the inviting admin agreed or
--- the teen accepted and an admin still needs to decide.
+-- accept. teen_agreement records whether the inviting admin agreed or the teen
+-- accepted and an admin still needs to decide.
 CREATE TABLE invitations (
   id             INTEGER PRIMARY KEY,
   uid            TEXT    NOT NULL UNIQUE,  -- random: the id in URLs
@@ -146,10 +145,10 @@ CREATE TABLE invitations (
 CREATE INDEX invitations_person ON invitations(person_id, state);
 CREATE INDEX invitations_group ON invitations(group_id, state);
 
--- A repeat is stored as its parts, never as a rule string (R33): once, every
--- week, every other week, or monthly on the Nth weekday of the first date,
--- where month_week is 1 to 4, or -1 for the last (R37). A deleted event stays
--- as a row, marked deleted, and nothing shows it or its dates.
+-- A repeat is stored as its parts, never as a rule string: once, every week,
+-- every other week, or monthly on the Nth weekday of the first date, where
+-- month_week is 1 to 4, or -1 for the last. A deleted event stays as a row,
+-- marked deleted, and nothing shows it or its dates.
 CREATE TABLE events (
   id           INTEGER PRIMARY KEY,
   uid          TEXT    NOT NULL UNIQUE,     -- random: the id in URLs and the audit log
@@ -158,7 +157,7 @@ CREATE TABLE events (
   about        TEXT    NOT NULL DEFAULT '', -- text
   place        TEXT    NOT NULL DEFAULT '', -- text
   visibility   TEXT    NOT NULL CHECK (visibility IN ('public', 'church', 'invite_only')),
-  zone         TEXT    NOT NULL,            -- IANA name; the event's own clock (DEC-57)
+  zone         TEXT    NOT NULL,            -- IANA name; the event's own clock
   starts_local TEXT    NOT NULL,            -- the first date's wall clock, in zone
   minutes      INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND 10080),
   repeat       TEXT    NOT NULL CHECK (repeat IN ('once', 'weekly', 'biweekly', 'monthly')),
@@ -177,8 +176,8 @@ CREATE TABLE events (
 ) STRICT;
 CREATE INDEX events_group ON events(group_id);
 
--- The hosts of a church-wide event get a leader's rights over that event
--- only (DEC-7). A row on a group's event grants nothing.
+-- The hosts of a church-wide event get a leader's rights over that event only. A
+-- row on a group's event grants nothing.
 CREATE TABLE event_hosts (
   event_id   INTEGER NOT NULL REFERENCES events(id),
   person_id  INTEGER NOT NULL REFERENCES people(id),
@@ -188,10 +187,10 @@ CREATE TABLE event_hosts (
 CREATE INDEX event_hosts_person ON event_hosts(person_id);
 
 -- One row per day an event falls on, stored 18 months ahead and extended
--- nightly. day is the day the repeat puts it on, in the event's zone, and
--- never changes; starts_local is the wall clock it really runs at, which
--- differs when R34 moved it out of a DST gap (moved = 1) or a leader or host
--- customized one date's time (custom_time = 1, R112).
+-- nightly. day is the day the repeat puts it on, in the event's zone, and never
+-- changes; starts_local is the wall clock it really runs at, which differs when
+-- the clock moved it out of a DST gap (moved = 1) or a leader or host customized one
+-- date's time (custom_time = 1).
 CREATE TABLE dates (
   id             INTEGER PRIMARY KEY,
   uid            TEXT    NOT NULL UNIQUE,     -- random: the id in URLs
@@ -203,7 +202,7 @@ CREATE TABLE dates (
   moved          INTEGER NOT NULL DEFAULT 0 CHECK (moved IN (0, 1)),
   status         TEXT    NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
   cancelled_by   TEXT    CHECK (cancelled_by IN ('series', 'person')),
-  visibility     TEXT    CHECK (visibility IN ('public', 'church', 'invite_only')), -- NULL is the event's (P7)
+  visibility     TEXT    CHECK (visibility IN ('public', 'church', 'invite_only')), -- NULL is the event's
   open_reason    TEXT    NOT NULL DEFAULT '', -- text
   sequence       INTEGER NOT NULL DEFAULT 0,
   updated_at     INTEGER NOT NULL DEFAULT 0,
@@ -219,9 +218,9 @@ CREATE INDEX dates_starts ON dates(starts_at);
 CREATE INDEX dates_event_starts ON dates(event_id, starts_at);
 CREATE INDEX dates_to_remind ON dates(starts_at) WHERE reminded_at IS NULL AND status = 'scheduled';
 
--- One answer per person per date. Going, Maybe and Can't go are a person's
--- own (DEC-63); waiting is the waitlist in waiting_since order; cancelled is
--- the system taking an answer back and is never counted (DEC-54).
+-- One answer per person per date. Going, Maybe and Can't go are a person's own;
+-- waiting is the waitlist in waiting_since order; cancelled is the system taking
+-- an answer back and is never counted.
 CREATE TABLE answers (
   id            INTEGER PRIMARY KEY,
   date_id       INTEGER NOT NULL REFERENCES dates(id),
@@ -234,14 +233,14 @@ CREATE TABLE answers (
 ) STRICT;
 CREATE INDEX answers_person ON answers(person_id);
 
--- One row per person marked present on a date (R75).
+-- One row per person marked present on a date.
 CREATE TABLE attendance (
   date_id   INTEGER NOT NULL REFERENCES dates(id),
   person_id INTEGER NOT NULL REFERENCES people(id),
   PRIMARY KEY (date_id, person_id)
 ) STRICT, WITHOUT ROWID;
 
--- Everyone a date's reminder was for when it was taken, once each (R58).
+-- Everyone a date's reminder was for when it was taken, once each.
 CREATE TABLE reminders (
   id        INTEGER PRIMARY KEY,
   date_id   INTEGER NOT NULL REFERENCES dates(id),
@@ -254,8 +253,8 @@ CREATE INDEX reminders_person ON reminders(person_id);
 
 -- Every emailed secret link is a row here, so restoring a backup or turning an
 -- account off cancels them together. Only token_hash (and optional 6-digit
--- sign-in code_hash, R111) is stored; guest, email-change, and teen_request
--- payloads wait sealed until used, expired, or cancelled.
+-- sign-in code_hash) is stored; guest, email-change, and teen_request payloads
+-- wait sealed until used, expired, or cancelled.
 CREATE TABLE links (
   id              INTEGER PRIMARY KEY,
   purpose         TEXT    NOT NULL CHECK (purpose IN ('setup', 'signin', 'welcome', 'guest', 'manage', 'email_current', 'email_new', 'email_undo', 'teen_request')),
@@ -280,7 +279,7 @@ CREATE INDEX links_person ON links(person_id, purpose);
 CREATE INDEX links_address ON links(address_mac) WHERE address_mac IS NOT NULL;
 CREATE UNIQUE INDEX links_teen_request ON links(address_mac) WHERE purpose = 'teen_request';
 
--- Announcements (R54, R55, R61).
+-- Announcements.
 CREATE TABLE messages (
   id         INTEGER PRIMARY KEY,
   uid        TEXT    NOT NULL UNIQUE,      -- random: the id in URLs and the audit log
@@ -318,7 +317,7 @@ CREATE TABLE recipients (
 ) STRICT;
 CREATE INDEX recipients_waiting ON recipients(message_id) WHERE state = 'waiting';
 
--- One row per request to open the sealed audit log (P17, R6, R7, R16, R17, R79).
+-- One row per request to open the sealed audit log.
 CREATE TABLE audit_requests (
   id         INTEGER PRIMARY KEY,
   uid        TEXT    NOT NULL UNIQUE,
@@ -331,8 +330,7 @@ CREATE TABLE audit_requests (
   -- The church's time zone when it was asked, so its dates read the same
   -- if the zone changes later.
   zone       TEXT    NOT NULL,
-  -- Asked as the only admin: no approval, released once the leaders are
-  -- told (R16, R17).
+  -- Asked as the only admin: no approval, released once the leaders are told.
   lone       INTEGER NOT NULL CHECK (lone IN (0, 1)),
   state      TEXT    NOT NULL DEFAULT 'open'
     CHECK (state IN ('open', 'approved', 'released', 'downloaded', 'expired', 'refused', 'withdrawn', 'lapsed', 'stopped')),
@@ -345,8 +343,8 @@ CREATE TABLE audit_requests (
 ) STRICT;
 CREATE INDEX audit_requests_asker ON audit_requests(asker_id, created_at);
 
--- A notice stores a kind and ids, never words (P12). It is worded when read,
--- through the same visibility rules as any page.
+-- A notice stores a kind and ids, never words. It is worded when read, through
+-- the same visibility rules as any page.
 CREATE TABLE notices (
   id         INTEGER PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE, -- who it is for
@@ -363,14 +361,14 @@ CREATE TABLE notices (
 ) STRICT;
 CREATE INDEX notices_for ON notices(person_id, read_at);
 
--- The kinds of optional email a person turned off (DEC-115); no row means on.
+-- The kinds of optional email a person turned off; no row means on.
 CREATE TABLE mail_off (
   person_id INTEGER NOT NULL REFERENCES people(id),
   kind      TEXT    NOT NULL CHECK (kind IN ('group', 'event', 'leaders', 'admin', 'all')),
   PRIMARY KEY (person_id, kind)
 ) STRICT;
 
--- One row per optional email sent: its unsubscribe link (DEC-114).
+-- One row per optional email sent: its unsubscribe link.
 CREATE TABLE unsubscribes (
   id         INTEGER PRIMARY KEY,
   person_id  INTEGER NOT NULL REFERENCES people(id),
@@ -380,7 +378,7 @@ CREATE TABLE unsubscribes (
 ) STRICT;
 CREATE INDEX unsubscribes_person ON unsubscribes(person_id);
 
--- Per-stream mail stops from Postmark webhooks (R60, R70, R103, R104).
+-- Per-stream mail stops from Postmark webhooks.
 CREATE TABLE mail_stops (
   person_id INTEGER NOT NULL REFERENCES people(id),
   kind      TEXT    NOT NULL CHECK (kind IN ('bounce', 'complaint', 'broadcast', 'blocked')),
@@ -397,7 +395,7 @@ CREATE TABLE mail_reports (
   at  INTEGER NOT NULL
 ) STRICT;
 
--- One row per preview of a people spreadsheet import (R74, R91).
+-- One row per preview of a people spreadsheet import.
 CREATE TABLE imports (
   id           INTEGER PRIMARY KEY,
   uid          TEXT    NOT NULL UNIQUE,
@@ -438,8 +436,8 @@ CREATE INDEX jobs_due ON jobs(run_at) WHERE state = 'pending';
 CREATE INDEX jobs_due_priority ON jobs(state, priority DESC, run_at, id);
 CREATE INDEX jobs_ref ON jobs(kind, ref);
 
--- The sealed audit log (docs/DECISIONS.md R6, R30, P17). No page reads this
--- table. text holds the exact words one person sent another.
+-- The sealed audit log. No page reads this table. text holds the exact words one
+-- person sent another.
 CREATE TABLE audit_log (
   seq       INTEGER PRIMARY KEY,
   at        INTEGER NOT NULL,
@@ -474,8 +472,8 @@ END;
 
 -- Views.
 
--- The one definition of an active membership: the membership is active, so
--- is its person, and its group is not deleted (DEC-38).
+-- The one definition of an active membership: the membership is active, so is
+-- its person, and its group is not deleted.
 CREATE VIEW active_memberships AS
   SELECT m.id, m.group_id, m.person_id, m.role, m.created_at
   FROM memberships m

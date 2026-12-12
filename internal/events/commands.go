@@ -16,7 +16,7 @@ import (
 	"fold/internal/write"
 )
 
-// MaxReason is the most an opening's reason may say (like R31's note).
+// MaxReason is the most an opening's reason may say.
 const MaxReason = 500
 
 // Input is what the event form saves. The form checks lengths and shapes;
@@ -24,19 +24,18 @@ const MaxReason = 500
 type Input struct {
 	Title, About, Place, Visibility string
 	Pattern                         Pattern
-	// Reason is why it is opened wider than its group, if it is (DEC-28).
+	// Reason is why it is opened wider than its group, if it is.
 	Reason string
-	// VideoURL is an https link out to a video call, or "" (DEC-16, R41).
+	// VideoURL is an https link out to a video call, or "".
 	VideoURL string
-	// Seats is the most who may say Going to each date, or 0 for no limit
-	// (DEC-95). Past it, Going waits.
+	// Seats is the most who may say Going to each date, or 0 for no limit. Past it,
+	// Going waits.
 	Seats int
-	// Remind is the reminder choice (DEC-133): one of Reminds, or "" to
-	// keep an event's own, or for a new one the default.
+	// Remind is the reminder choice: one of Reminds, or "" to keep an event's own,
+	// or for a new one the default.
 	Remind string
 }
 
-// remind is the choice an input saves over an event's current one.
 func (in Input) remind(current string) (string, bool) {
 	if in.Remind == "" {
 		return current, true
@@ -52,8 +51,8 @@ func actor(tx *write.Tx) *policy.Person {
 }
 
 // groupOf loads a group and the actor's relation to it, inside the write, so
-// policy is asked with facts no older than the change (#164). A church-wide
-// event has none: id 0 gives the zero group.
+// policy is asked with facts no older than the change. A church-wide event has
+// none: id 0 gives the zero group.
 func groupOf(tx *write.Tx, groupID int64) (groups.Group, policy.Rel, error) {
 	if groupID == 0 {
 		return groups.Group{}, policy.NoMembership, nil
@@ -92,9 +91,9 @@ func nullable[T comparable](v T) any {
 	return v
 }
 
-// tellOpened tells a group's other leaders and every admin that an event, or
-// one date of it, was opened wider than the group (DEC-6, DEC-28). The
-// reason goes into the audit row with everyone it reached (R30).
+// tellOpened tells a group's other leaders and every admin that an event, or one
+// date of it, was opened wider than the group. The reason goes into the audit
+// row with everyone it reached.
 func tellOpened(tx *write.Tx, groupID, eventID, dateID int64, reason string) error {
 	rows, err := tx.Query(`SELECT p.id, p.uid FROM people p WHERE p.status = 'active' AND p.id <> ? AND (p.is_admin = 1
 		OR EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = ? AND am.person_id = p.id AND am.role = 'leader'))
@@ -109,10 +108,16 @@ func tellOpened(tx *write.Tx, groupID, eventID, dateID int64, reason string) err
 	var list []to
 	for rows.Next() {
 		var t to
-		rows.Scan(&t.id, &t.uid)
+		if err := rows.Scan(&t.id, &t.uid); err != nil {
+			rows.Close()
+			return err
+		}
 		list = append(list, t)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	tx.Detail("opened", "1")
 	tx.Text(reason)
 	for _, t := range list {
@@ -125,11 +130,11 @@ func tellOpened(tx *write.Tx, groupID, eventID, dateID int64, reason string) err
 	return nil
 }
 
-// Create schedules an event, in the church's zone (DEC-50), with its dates
-// stored to the horizon. With a GroupUID it is that group's, made by its
-// leaders or admins, and starts with the group's visibility unless they
-// choose otherwise (DEC-48); opening it wider than the group is told. With
-// none it is church-wide, made by an admin (DEC-7).
+// Create schedules an event, in the church's zone, with its dates stored to the
+// horizon. With a GroupUID it is that group's, made by its leaders or admins,
+// and starts with the group's visibility unless they choose otherwise; opening
+// it wider than the group is told. With none it is church-wide, made by an
+// admin.
 type Create struct {
 	GroupUID string
 	Input
@@ -189,14 +194,13 @@ func (c *Create) Apply(tx *write.Tx) error {
 		reason = c.Reason
 	}
 	c.UID = people.NewUID()
-	res, err := tx.Exec(`INSERT INTO events (uid, group_id, title, about, place, visibility, zone, starts_local, minutes, repeat, month_week, until,
+	id, err := tx.InsertID(`INSERT INTO events (uid, group_id, title, about, place, visibility, zone, starts_local, minutes, repeat, month_week, until,
 		open_reason, video_url, seats, remind, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.UID, nullable(g.ID), c.Title, c.About, c.Place, c.Visibility, zone, p.Start, p.Minutes, p.Repeat, nullable(p.MonthWeek), nullable(p.Until),
 		reason, c.VideoURL, nullable(c.Seats), remind, tx.Actor.Person.ID, tx.Now.Unix(), tx.Now.Unix())
 	if err != nil {
 		return err
 	}
-	id, _ := res.LastInsertId()
 	if err := insertDates(tx, id, ds); err != nil {
 		return err
 	}
@@ -259,28 +263,27 @@ func factsOf(tx *write.Tx, e Event) (groups.Group, policy.Rel, bool, error) {
 // and Edit.Told say how many dates and how many people.
 var ErrDropsDates = errors.New("events: the edit drops dates")
 
-// ErrMorePrivate is an edit that makes an event or a date more private,
-// which the person has not yet been asked about (R3). Nothing is saved;
-// Unseen lists who signed up would no longer see it.
+// ErrMorePrivate is an edit that makes an event or a date more private, which
+// the person has not yet been asked about. Nothing is saved; Unseen lists who
+// signed up would no longer see it.
 var ErrMorePrivate = errors.New("events: the edit makes it more private")
 
-// Edit saves an event and edits its series onto its future dates (DEC-91,
-// DEC-161). The form carries the version it was opened with; if the event
-// changed since, nothing is saved (P16). An edit that would cancel dates is
-// refused until the person has seen how many dates and people, and one
-// that makes it more private until they have seen who would lose sight of
-// it (docs/HAZARDS.md section 7, R3). Each question has its own answer.
-// The people signed up to cancelled dates are told, and answers never
-// follow a date to another day (R40); those signed up to dates back on, or
-// on new times the same day, are told too and keep their answers (DEC-91). Raising or clearing the seat limit moves the waitlist
-// up; lowering it bumps nobody. The zone never changes: edit forms use the
-// event's own (DEC-57).
+// Edit saves an event and edits its series onto its future dates. The form
+// carries the version it was opened with; if the event changed since, nothing is
+// saved. An edit that would cancel dates is refused until the person has seen
+// how many dates and people, and one that makes it more private until they have
+// seen who would lose sight of it. Each question has its own answer. The people
+// signed up to cancelled dates are told, and answers never follow a date to
+// another day; those signed up to dates back on, or on new times the same day,
+// are told too and keep their answers. Raising or clearing the seat limit moves
+// the waitlist up; lowering it bumps nobody. The zone never changes: edit forms
+// use the event's own.
 type Edit struct {
 	UID string
 	Input
 	Version   int64
 	Confirmed bool     // the person saw that dates would be cancelled
-	Private   bool     // the person saw who would no longer see it (R3)
+	Private   bool     // the person saw who would no longer see it
 	Drops     int      // set when the edit would cancel dates
 	Told      int      // with Drops: how many people that tells
 	Unseen    []Unseen // set with ErrMorePrivate
@@ -310,7 +313,11 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if oldDay, _ := e.Pattern().StartDay(); !newDay.Equal(oldDay) {
+	oldDay, err := e.Pattern().StartDay()
+	if err != nil {
+		return err
+	}
+	if !newDay.Equal(oldDay) {
 		if err := CheckStart(p, loc, tx.Now); err != nil {
 			return err
 		}
@@ -491,8 +498,8 @@ func cancelDate(tx *write.Tx, id int64, by policy.DateCancellation) error {
 const touched = `sequence = sequence + 1, updated_at = ?`
 
 // Delete deletes an event. Its row and dates stay, marked by the event, and
-// nothing shows them again. Everyone signed up to a date still to come who
-// may see it is told once (DEC-175), as Telling counts them.
+// nothing shows them again. Everyone signed up to a date still to come who may
+// see it is told once, as Telling counts them.
 type Delete struct{ UID string }
 
 func (Delete) Action() string { return "event.delete" }
@@ -556,9 +563,9 @@ var ErrDateGone = errors.New("events: that date can't be changed now")
 // written, and the page says so.
 var ErrUnchanged = errors.New("events: already so")
 
-// CancelDate cancels one date by hand (P7). A series edit never moves it or
-// brings it back; only RestoreDate does (DEC-91). Its answers stay for
-// that, and the people signed up are told, as Telling counts them.
+// CancelDate cancels one date by hand. A series edit never moves it or brings it
+// back; only RestoreDate does. Its answers stay for that, and the people signed
+// up are told, as Telling counts them.
 type CancelDate struct{ UID string }
 
 func (CancelDate) Action() string { return "date.cancel" }
@@ -582,10 +589,10 @@ func (c CancelDate) Apply(tx *write.Tx) error {
 	return tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, notices.DateCancelled))
 }
 
-// RestoreDate brings back a date cancelled by hand, on the event's times as
-// they are now, while its repeat still makes that day (DEC-91). Its answers
-// come back as they were, a Going over a lowered limit included; the people
-// signed up are told, and a free seat moves the waitlist up.
+// RestoreDate brings back a date cancelled by hand, on the event's times as they
+// are now, while its repeat still makes that day. Its answers come back as they
+// were, a Going over a lowered limit included; the people signed up are told,
+// and a free seat moves the waitlist up.
 type RestoreDate struct{ UID string }
 
 func (RestoreDate) Action() string { return "date.restore" }
@@ -616,15 +623,15 @@ func (c RestoreDate) Apply(tx *write.Tx) error {
 	return answers.Settle(tx, []int64{d.ID})
 }
 
-// OpenDate opens one date wider than its series, or puts it back to the
-// series' with "" (P7). It is never narrower than its event. Opening it
-// wider than its group is told, with the reason (DEC-28). Closing it again
-// removes nobody, and asks first with who would lose sight of it (R3).
+// OpenDate opens one date wider than its series, or puts it back to the series'
+// with "". It is never narrower than its event. Opening it wider than its group
+// is told, with the reason. Closing it again removes nobody, and asks first with
+// who would lose sight of it.
 type OpenDate struct {
 	UID        string
 	Visibility string
 	Reason     string
-	Private    bool     // the person saw who would no longer see it (R3)
+	Private    bool     // the person saw who would no longer see it
 	Unseen     []Unseen // set with ErrMorePrivate
 }
 
@@ -675,10 +682,9 @@ func (c *OpenDate) Apply(tx *write.Tx) error {
 // ErrPastStart is a single-date time edit that would put the date in the past.
 var ErrPastStart = errors.New("events: that time has already passed")
 
-// EditDate overrides one future scheduled date's same-day time, place, or
-// note without altering the rest of the series or dropping RSVPs (R112).
-// When Reset is true it restores the date to the event's usual time and
-// place and clears its note.
+// EditDate overrides one future scheduled date's same-day time, place, or note
+// without altering the rest of the series or dropping RSVPs. When Reset is true
+// it restores the date to the event's usual time and place and clears its note.
 type EditDate struct {
 	UID       string
 	StartTime string // HH:MM in the event's zone (ignored when Reset is true)
@@ -800,8 +806,8 @@ func (c EditDate) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// AddHost names a host of a church-wide event, who gets a leader's rights
-// over it alone and is told (DEC-7).
+// AddHost names a host of a church-wide event, who gets a leader's rights over
+// it alone and is told.
 type AddHost struct{ EventUID, PersonUID string }
 
 func (AddHost) Action() string { return "event.host_add" }
@@ -825,11 +831,11 @@ func (c AddHost) Apply(tx *write.Tx) error {
 	if !policy.CanNameHost(actor(tx), e.Policy(host), p.Policy()) {
 		return write.ErrNotAllowed
 	}
-	res, err := tx.Exec(`INSERT INTO event_hosts (event_id, person_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, e.ID, p.ID, tx.Now.Unix())
+	n, err := tx.ExecCount(`INSERT INTO event_hosts (event_id, person_id, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`, e.ID, p.ID, tx.Now.Unix())
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return ErrUnchanged
 	}
 	tx.Subject(e.UID)
@@ -858,11 +864,11 @@ func (c RemoveHost) Apply(tx *write.Tx) error {
 	if !policy.CanRemoveHost(actor(tx), e.Policy(host)) {
 		return write.ErrNotAllowed
 	}
-	res, err := tx.Exec(`DELETE FROM event_hosts WHERE event_id = ? AND person_id = (SELECT id FROM people WHERE uid = ?)`, e.ID, c.PersonUID)
+	n, err := tx.ExecCount(`DELETE FROM event_hosts WHERE event_id = ? AND person_id = (SELECT id FROM people WHERE uid = ?)`, e.ID, c.PersonUID)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return ErrUnchanged
 	}
 	tx.Subject(e.UID)
@@ -874,7 +880,7 @@ func (c RemoveHost) Apply(tx *write.Tx) error {
 const JobExtend = "events.extend"
 
 // extend adds the days the horizon has reached. It only adds, so running it
-// twice is the same as once; it is upkeep, not something a person did (R19).
+// twice is the same as once; it is upkeep, not something a person did.
 type extend struct{}
 
 func (extend) Action() string { return "event.extend" }
@@ -896,6 +902,9 @@ func (extend) Apply(tx *write.Tx) error {
 		list = append(list, e)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	added := int64(0)
 	for _, e := range list {
 		loc, err := clock.LoadZone(e.Zone)
@@ -910,12 +919,11 @@ func (extend) Apply(tx *write.Tx) error {
 			if !d.StartsAt.After(tx.Now) {
 				continue
 			}
-			res, err := tx.Exec(`INSERT INTO dates (uid, event_id, day, starts_at, ends_at, starts_local, moved, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			n, err := tx.ExecCount(`INSERT INTO dates (uid, event_id, day, starts_at, ends_at, starts_local, moved, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (event_id, day) DO NOTHING`, people.NewUID(), e.ID, d.Day, d.StartsAt.Unix(), d.EndsAt.Unix(), d.StartsLocal, d.Moved, tx.Now.Unix())
 			if err != nil {
 				return err
 			}
-			n, _ := res.RowsAffected()
 			added += n
 		}
 	}
@@ -925,7 +933,6 @@ func (extend) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Extend is the JobExtend handler.
 func Extend(e *write.Executor) write.Handler {
 	return func(ctx context.Context, _ write.Job) error { return e.Run(ctx, write.System(), extend{}) }
 }

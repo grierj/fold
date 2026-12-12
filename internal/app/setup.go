@@ -22,9 +22,8 @@ import (
 )
 
 // The setup code stops a stranger who reaches a fresh install from making
-// themselves its admin (docs/HAZARDS.md section 5). It lives only in memory
-// and in the server's log, and fold setup-code prints it; a restart makes a
-// new one.
+// themselves its admin. It lives only in memory and in the server's log, and
+// fold setup-code prints it; a restart makes a new one.
 type setupCode struct {
 	mu   sync.Mutex
 	code string
@@ -48,7 +47,6 @@ func (a *App) currentCode() string {
 	return a.setup.code
 }
 
-// unlockValue is the cookie that says this browser entered the current code.
 func (a *App) unlockValue() string {
 	code := a.currentCode()
 	if code == "" {
@@ -241,8 +239,8 @@ func (a *App) renderSetupForm(w http.ResponseWriter, r *http.Request, status int
 	a.render(w, r, status, "setup", "", page{Data: d})
 }
 
-// broadcastField is Postmark's broadcast stream (R67), in setup and in the
-// admin's email settings.
+// broadcastField is Postmark's broadcast stream, in setup and in the admin's
+// email settings.
 func broadcastField(value, problem string) Field {
 	return Field{ID: "broadcast", Name: "broadcast", Label: "Postmark broadcast stream", Value: value, MaxLength: 64, Autocomplete: "off", Error: problem,
 		Hint: "Announcements and reminders go on it. Leave it empty for Postmark's own, broadcast; in Postmark it is under Message Streams."}
@@ -251,8 +249,8 @@ func broadcastField(value, problem string) Field {
 const broadcastProblem = "Enter the stream's id as Postmark shows it: lower case letters, numbers and dashes."
 
 // text reads a form value, trimmed, and says whether it is acceptable text:
-// valid UTF-8, no control characters, at most max characters. A value that
-// is not is refused before any lookup (docs/HAZARDS.md section 3).
+// valid UTF-8, no control characters, at most max characters. A value that is
+// not is refused before any lookup.
 func text(r *http.Request, name string, max int) (string, bool) {
 	v := strings.TrimSpace(r.PostFormValue(name))
 	return v, oneLine(v, max)

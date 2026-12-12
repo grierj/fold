@@ -43,9 +43,9 @@ func signInCodeFrom(t *testing.T, body string) string {
 	return m[1]
 }
 
-// R111: cross-device sign-in with the 6-digit code works once, consumes the
-// link row, expires after 15 minutes, locks after 5 wrong tries, reveals
-// nothing about unknown addresses, and preserves ?next= without open redirects.
+// Cross-device sign-in with the 6-digit code works once, consumes the link row,
+// expires after 15 minutes, locks after 5 wrong tries, reveals nothing about
+// unknown addresses, and preserves ?next= without open redirects.
 func TestSignInSixDigitCodeAndNextRedirect(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -114,7 +114,7 @@ func TestSignInCodeExpiryLockoutAndSameDeviceLink(t *testing.T) {
 	s.finishSetup()
 	s.member("Sam", "sam@example.org")
 
-	// 1. Same-device one-click link (R26) still goes straight through.
+	// 1. Same-device one-click link still goes straight through.
 	b1 := s.browser()
 	b1.post("/signin", "/signin", url.Values{"email": {"sam@example.org"}, "next": {"/groups"}})
 	s.work()

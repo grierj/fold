@@ -15,14 +15,14 @@ import (
 	"fold/internal/write"
 )
 
-// Deleting an account erases the person (R76, DEC-144): from the profile
-// for their own, typing their name, or by an admin from the person's page.
+// Deleting an account erases the person: from the profile for their own, typing
+// their name, or by an admin from the person's page.
 
 const deletePath = "/profile/delete"
 
 type deleteView struct {
 	Done     bool
-	KeptDays int         // how long a nightly backup still holds them (R97)
+	KeptDays int         // how long a nightly backup still holds them
 	Blocked  *Notice     // what must happen first
 	Code     *LinkButton // an admin gives their code again first
 	SignIn   string      // a member signs in again first, by a link to this address
@@ -115,7 +115,7 @@ func (a *App) eraseRole(r *http.Request, f pageFacts, p people.Person, soleLeade
 	text := "Deleting them erases their name, email, groups, RSVPs, attendance and sign-ins from the site, and can't be undone."
 	switch {
 	case p.IsAdmin:
-		return eraseRole{Text: "They're an administrator. Remove them as one first, which tells them; then they can be deleted."} // R94
+		return eraseRole{Text: "They're an administrator. Remove them as one first, which tells them; then they can be deleted."}
 	case soleLeader:
 		return eraseRole{Text: "They're the only leader of a group, so they can't be deleted yet. Choose who leads it next as you turn their account off, or make someone else a leader on the group's members page."}
 	case !policy.FreshCode(f.session.CodeAt, a.clock.Now()):
@@ -165,7 +165,7 @@ func (a *App) clearExports(r *http.Request) {
 }
 
 // afterSignIn is where a sign-in link or code lands: the validated local
-// destination saved before signing in (R111), or Home.
+// destination saved before signing in, or Home.
 func (a *App) afterSignIn(w http.ResponseWriter, r *http.Request) string {
 	next := localNextSignIn(a.cookie(r, "next"))
 	if a.cookie(r, "next") != "" {

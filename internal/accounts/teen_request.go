@@ -52,12 +52,8 @@ func (c RequestTeenAccount) Apply(tx *write.Tx) error {
 		return err
 	}
 	token, expires := NewToken(), tx.Now.Add(LinkLife)
-	res, err := tx.Exec(`INSERT INTO links (purpose, sealed, address_mac, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO links (purpose, sealed, address_mac, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		policy.LinkTeenRequest, tx.Seal(keys.TeenRequest, plain), mac, Hash(token), tx.Now.Unix(), expires.Unix())
-	if err != nil {
-		return err
-	}
-	id, err := res.LastInsertId()
 	if err != nil {
 		return err
 	}

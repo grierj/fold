@@ -1,37 +1,17 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { openHouse } from "./events";
+import { expect } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
 
-// Slice 2, milestone 3a: a stranger RSVPs to a public date as a guest. Runs
-// in slice 2's session after 2b: Pat is an admin.
+import { latestLink } from "./session";
 
-function day(weekday: number): string {
-  const now = new Date();
-  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 7));
-  while (d.getUTCDay() !== weekday) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
+test.use({ site: "admin" });
 
-async function mailTo(page: Page, to: string, pattern: RegExp): Promise<string> {
-  await page.goto("/dev/outbox");
-  const text = await page.locator("li", { hasText: `To ${to}` }).filter({ hasText: pattern }).first().locator("[data-outbox-text]").innerText();
-  return text.match(pattern)![0];
-}
-
-export async function milestone3a(page: Page, browser: Browser) {
-  // A public church-wide open house.
-  await page.goto("/admin/events");
-  await page.getByRole("link", { name: "Schedule a church-wide event" }).first().click();
-  await page.getByLabel("Title").fill("Open house");
-  await page.getByLabel("Date", { exact: true }).fill(day(6));
-  await page.getByLabel("Starts at").fill("10:00");
-  await page.locator("summary", { hasText: "More options" }).click();
-  await page.getByLabel("Public").check();
-  await page.getByRole("button", { name: "Schedule it" }).click();
-  await expect(page.getByText("Your event is scheduled.")).toBeVisible();
+test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }) => {
+  await openHouse(page);
   await page.getByRole("link", { name: /^Sat, / }).first().click();
   const date = page.url().split("?")[0];
 
-  // A stranger finds it and asks to RSVP.
   const asker = await (await browser.newContext()).newPage();
   await watchCSP(asker);
   await asker.goto(date);
@@ -48,9 +28,7 @@ export async function milestone3a(page: Page, browser: Browser) {
   await expect(asker.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await gate(asker, "guest check your email");
 
-  // Opened in another browser, the link asks first (R26).
-  let confirm = "";
-  await expect.poll(async () => (confirm = await mailTo(page, "vera@example.org", /http:\/\/[^\s]+\/l\/[A-Za-z0-9_-]{43}/)).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const confirm = await latestLink(page, "vera@example.org", "l");
   const elsewhere = await (await browser.newContext()).newPage();
   await watchCSP(elsewhere);
   await elsewhere.goto(confirm);
@@ -66,8 +44,7 @@ export async function milestone3a(page: Page, browser: Browser) {
 
   // The manage link shows the date and a Cancel, and dies once used; then
   // it points back to the date, where Vera may RSVP again.
-  let manage = "";
-  await expect.poll(async () => (manage = await mailTo(page, "vera@example.org", /http:\/\/[^\s]+\/g\/[A-Za-z0-9_-]{43}/)).length, { timeout: 10_000 }).toBeGreaterThan(0);
+  const manage = await latestLink(page, "vera@example.org", "g");
   await asker.goto(manage);
   await expect(asker.getByText("You're going.")).toBeVisible();
   await gate(asker, "guest manage");
@@ -78,4 +55,4 @@ export async function milestone3a(page: Page, browser: Browser) {
   await expect(asker.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
   await expect(asker.getByRole("link", { name: "Go to the date" })).toBeVisible();
   await gate(asker, "guest manage link gone");
-}
+});

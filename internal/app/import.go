@@ -18,9 +18,9 @@ import (
 	"fold/internal/write"
 )
 
-// The people import (R74, R91): the form, the preview of what it will do,
-// confirming it, and what it did. The file is read from the request into
-// memory, parsed, and dropped; only the preview's rows are kept, sealed.
+// The people import: the form, the preview of what it will do, confirming it,
+// and what it did. The file is read from the request into memory, parsed, and
+// dropped; only the preview's rows are kept, sealed.
 
 const importPath = "/admin/people/import"
 
@@ -165,7 +165,6 @@ func (a *App) postImport(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// importLine is one row as the preview lists it.
 type importLine struct {
 	Row               int
 	Name, Email, Note string
@@ -353,7 +352,6 @@ func (a *App) getImportDone(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "admin_import_done", "", f.page)
 }
 
-// andList is "A", "A and B", or "A, B and C".
 func andList(s []string) string {
 	if len(s) < 2 {
 		return strings.Join(s, "")

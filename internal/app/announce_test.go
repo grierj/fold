@@ -51,12 +51,11 @@ func sentUID(t *testing.T, r resp) string {
 	return m[1]
 }
 
-// R54, R55, DEC-130, R30: a leader writes to their group. The preview shows
-// who it will reach; the list is taken again at the send, so someone who
-// joins in between gets it. It comes From "Mel via the church", with
-// Reply-To the church's address, on the broadcast stream, with the
-// messages-from-leaders foot; the audit row keeps the words, the author
-// and the people it went to, never an address.
+// A leader writes to their group. The preview shows who it will reach; the list
+// is taken again at the send, so someone who joins in between gets it. It comes
+// From "Mel via the church", with Reply-To the church's address, on the
+// broadcast stream, with the messages-from-leaders foot; the audit row keeps the
+// words, the author and the people it went to, never an address.
 func TestALeaderWritesToTheGroup(t *testing.T) {
 	s := newSite(t)
 	_, mel, ann, group := studyGroup(t, s)
@@ -127,9 +126,9 @@ func keys(m map[string]mail.Sent) []string {
 	return out
 }
 
-// R55, R63: a group's announcements show on its page and their own to its
-// current members and leaders: a new member sees older ones, someone who
-// left loses them, and a stranger, signed out or in, finds nothing.
+// A group's announcements show on its page and their own to its current members
+// and leaders: a new member sees older ones, someone who left loses them, and a
+// stranger, signed out or in, finds nothing.
 func TestGroupAnnouncementsShowToCurrentMembers(t *testing.T) {
 	s := newSite(t)
 	_, mel, ann, group := studyGroup(t, s)
@@ -222,8 +221,6 @@ func TestAScheduledSendChecksAgain(t *testing.T) {
 	}
 }
 
-// R61: a leader's sixth announcement in a day to one group's people is
-// refused before any list is built; admins have no limit.
 func TestASixthSendInADayIsRefused(t *testing.T) {
 	s := newSite(t)
 	admin, mel, _, group := studyGroup(t, s)
@@ -252,10 +249,10 @@ func TestASixthSendInADayIsRefused(t *testing.T) {
 	}
 }
 
-// R57, R46: an event's or a date's people are those signed up with the
-// chosen answers, guests among them, tagged; a guest is never reached by a
-// group or the whole church. Someone who turned the switch off is counted
-// as not getting it, and gets nothing; someone turned off is not reached.
+// An event's or a date's people are those signed up with the chosen answers,
+// guests among them, tagged; a guest is never reached by a group or the whole
+// church. Someone who turned the switch off is counted as not getting it, and
+// gets nothing; someone turned off is not reached.
 func TestEventAudiencesAndGuests(t *testing.T) {
 	s, admin, event, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -307,15 +304,13 @@ func TestEventAudiencesAndGuests(t *testing.T) {
 		t.Fatal("the guest doesn't see it on the date page")
 	}
 	if r := ned.get("/dates/" + date); !strings.Contains(r.body, "Parking") {
-		t.Fatal("someone signed up now doesn't read it (R63)")
+		t.Fatal("someone signed up now doesn't read it")
 	}
 	if r := s.member("Pia Passer", "pia@example.org").get("/dates/" + date); strings.Contains(r.body, "Parking") {
 		t.Fatal("someone not signed up reads it")
 	}
 }
 
-// HAZARDS 2: someone signed up who can no longer see the date, here a
-// public event made invite-only, is not reached, guest or member.
 func TestAnEventMadePrivateReachesOnlyThoseWhoSeeIt(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -329,16 +324,15 @@ func TestAnEventMadePrivateReachesOnlyThoseWhoSeeIt(t *testing.T) {
 	}
 }
 
-// groupOf is the uid of an event's group.
 func (s *site) groupOf(event string) string {
 	var uid string
 	s.Writer.QueryRow(`SELECT g.uid FROM events e JOIN groups g ON g.id = e.group_id WHERE e.uid = ?`, event).Scan(&uid)
 	return uid
 }
 
-// DEC-131: a send that failed can be tried again for just the people it
-// failed for, each asked about again: someone who left since gets nothing.
-// A job that gave up after its retries counts as failed too.
+// A send that failed can be tried again for just the people it failed for, each
+// asked about again: someone who left since gets nothing. A job that gave up
+// after its retries counts as failed too.
 func TestTryAgainReachesOnlyThoseItFailedFor(t *testing.T) {
 	s := newSite(t)
 	_, mel, ann, group := studyGroup(t, s)
@@ -402,9 +396,6 @@ func TestComposerChecksAndTests(t *testing.T) {
 	}
 }
 
-// HAZARDS 2 (#350): an email that waits, here for a retry, asks again at
-// delivery whether its person may still read it: someone who left in
-// between gets nothing.
 func TestDeliveryChecksTheReaderAgain(t *testing.T) {
 	s := newSite(t)
 	_, mel, ann, group := studyGroup(t, s)
@@ -495,8 +486,6 @@ func TestAScheduledSendIsRefusedWhenItsPeopleAreGone(t *testing.T) {
 	}
 }
 
-// Someone signed up to two dates of an event is one of its people, and is
-// emailed once.
 func TestTwoDatesOneEmail(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -530,7 +519,6 @@ func TestTwoDatesOneEmail(t *testing.T) {
 	}
 }
 
-// Past the composer's limit, Try again says so on the page it returns to.
 func TestTryAgainPastTheLimitSaysSo(t *testing.T) {
 	s := newSite(t)
 	_, mel, _, group := studyGroup(t, s)

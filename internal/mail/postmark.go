@@ -14,12 +14,11 @@ import (
 	"time"
 )
 
-// Postmark is the default adapter: plain REST with a server token.
 type Postmark struct {
 	Token string
 	From  string
-	// Broadcast is the stream a Broadcast message goes on (R67); others go
-	// on the transactional stream, "outbound".
+	// Broadcast is the stream a Broadcast message goes on; others go on the
+	// transactional stream, "outbound".
 	Broadcast string
 	// API is Postmark's root; tests point it at a fake.
 	API    string
@@ -118,14 +117,13 @@ func (p *Postmark) Send(ctx context.Context, m Message) (string, error) {
 		Permanent: resp.StatusCode == http.StatusUnprocessableEntity || resp.StatusCode == http.StatusUnauthorized}
 }
 
-// Unsuppress lifts Postmark's stop on one address on the broadcast stream,
-// which the person's own unsubscribe there put on it (R103). Postmark
-// answers each address Deleted, also for one it was not stopping, or
-// Failed with why. Any answer but Deleted is checked against the stream's
-// own list of stops: an address not on it is what was asked for, and one
-// still on it is a refusal. Only reaching Postmark, its limit and its own
-// errors may clear up. Neither the address nor Postmark's words about it
-// are in the error.
+// Unsuppress lifts Postmark's stop on one address on the broadcast stream, which
+// the person's own unsubscribe there put on it. Postmark answers each address
+// Deleted, also for one it was not stopping, or Failed with why. Any answer but
+// Deleted is checked against the stream's own list of stops: an address not on
+// it is what was asked for, and one still on it is a refusal. Only reaching
+// Postmark, its limit and its own errors may clear up. Neither the address nor
+// Postmark's words about it are in the error.
 func (p *Postmark) Unsuppress(ctx context.Context, address string) error {
 	if p.Token == "" {
 		return refused{errors.New("mail: Postmark needs a server token")}

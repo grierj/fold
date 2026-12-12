@@ -63,11 +63,14 @@ func (j *Jobs) at(hour int, monthly bool) func(time.Time) time.Time {
 
 func (j *Jobs) zone() *time.Location {
 	var name string
-	j.Reader.Read(context.Background(), func(q *sql.Tx) error {
+	if err := j.Reader.Read(context.Background(), func(q *sql.Tx) error {
 		s, err := settings.Load(context.Background(), q)
 		name = s[settings.ChurchZone]
 		return err
-	})
+	}); err != nil {
+		j.Log.Warn("cannot read backup time zone, using UTC", "err", err)
+		return time.UTC
+	}
 	if name == "" {
 		return time.UTC
 	}
@@ -172,21 +175,11 @@ func (j *Jobs) tellAdmins(ctx context.Context, subject string, paras []string) e
 		if s, err = settings.Load(ctx, q); err != nil {
 			return err
 		}
-		rows, err := q.QueryContext(ctx, `SELECT email FROM people WHERE is_admin = 1 AND status = 'active' ORDER BY id`)
+		all, err := db.Column[string](q.QueryContext(ctx, `SELECT email FROM people WHERE is_admin = 1 AND status = 'active' ORDER BY id`))
 		if err != nil {
 			return err
 		}
-		var all []string
-		for rows.Next() {
-			var e string
-			rows.Scan(&e)
-			all = append(all, e)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		// Not to an address that hard bounced (DEC-112).
+		// Not to an address that hard bounced.
 		for _, e := range all {
 			may, err := notices.MayEmail(ctx, q, e, policy.Always, policy.Transactional)
 			if err != nil {

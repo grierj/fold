@@ -1,5 +1,5 @@
-// Package migrations holds the schema, one forward-only file per step
-// (docs/DECISIONS.md R11). A file is never edited once merged.
+// Package migrations holds the schema, one forward-only file per step. A file is
+// never edited once merged.
 package migrations
 
 import "embed"

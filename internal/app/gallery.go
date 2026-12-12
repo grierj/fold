@@ -5,7 +5,7 @@ import (
 )
 
 // The component gallery shows every partial in every state, for the browser
-// gates and for checking a real phone (docs/DECISIONS.md P18). Admins only.
+// gates and for checking a real phone. Admins only.
 
 type galleryData struct {
 	Buttons      [][]Button
@@ -135,8 +135,8 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 }
 
 // galleryToggle shows a fragment update working under the strict policy: a
-// one-setting toggle that answers "Saved" (DEC-98). It stores nothing; the
-// gallery has nothing to save.
+// one-setting toggle that answers "Saved". It stores nothing; the gallery has
+// nothing to save.
 func (a *App) galleryToggle(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.galleryFacts(w, r)
 	if !ok {

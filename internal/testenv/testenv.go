@@ -96,7 +96,6 @@ func New(t testing.TB) *Env {
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
 
-// Count runs a COUNT(*) style query on the writer.
 func (e *Env) Count(t testing.TB, query string, args ...any) int {
 	t.Helper()
 	var n int

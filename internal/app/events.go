@@ -39,7 +39,6 @@ func (f eventFacts) viewer() *policy.Person { return viewerFacts(f.session) }
 
 func (f eventFacts) listViewer() events.Viewer { return listViewer(f.pageFacts) }
 
-// listViewer is the viewer in the terms the date lists' SQL filter needs.
 func listViewer(f pageFacts) events.Viewer {
 	if f.session == nil {
 		return events.Viewer{}
@@ -54,8 +53,8 @@ func (f eventFacts) canManage() bool {
 	return policy.CanManageEvent(f.viewer(), f.ev(), f.group.Policy(), f.rel)
 }
 
-// seesEvent: someone who sees only a date opened wider than its series does
-// not see the event (P7).
+// seesEvent: someone who sees only a date opened wider than its series does not
+// see the event.
 func (f eventFacts) seesEvent() bool {
 	return policy.CanSeeEvent(f.viewer(), f.ev(), f.group.Policy(), f.rel)
 }
@@ -125,7 +124,6 @@ func (a *App) loadEvent(w http.ResponseWriter, r *http.Request, byDate bool, ext
 	return f, true
 }
 
-// dateItem is one date in a list.
 type dateItem struct {
 	UID, Title, When string
 	Mine             string // the viewer's own answer, in words
@@ -150,9 +148,8 @@ func dateItems(list []events.Listed, loc *time.Location, now time.Time, titled b
 	return out
 }
 
-// groupLink is the group's name and link when the viewer may see the group;
-// an event can be more open than its group is now (DEC-48), and then the
-// group stays hidden (docs/HAZARDS.md section 2).
+// groupLink is the group's name and link when the viewer may see the group; an
+// event can be more open than its group is now, and then the group stays hidden.
 func groupLink(f eventFacts) (name, href string) {
 	if !f.event.ChurchWide() && policy.CanSeeGroup(f.viewer(), f.group.Policy(), f.rel) {
 		return f.group.Name, "/groups/" + f.group.UID
@@ -289,9 +286,9 @@ func mustZone(name string) *time.Location {
 	return loc
 }
 
-// The event form: title, description, then When, then place, then more
-// options (DEC-95). Its times are in the event's zone, named on the form
-// (DEC-57); a new event takes the church's (DEC-50).
+// The event form: title, description, then When, then place, then more options.
+// Its times are in the event's zone, named on the form; a new event takes the
+// church's.
 
 type eventForm struct {
 	Title, Hours, Minutes                  string
@@ -327,9 +324,8 @@ func formOf(e events.Event) eventForm {
 		Seats: seats, Remind: e.Remind}
 }
 
-// check validates the form. It returns the input to save and an error per
-// field; every limit is checked here, before anything expands the series
-// (docs/HAZARDS.md section 4).
+// check validates the form. It returns the input to save and an error per field;
+// every limit is checked here, before anything expands the series.
 func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) (events.Input, map[string]string) {
 	errs := map[string]string{}
 	title, ok := textValue(v.Title, events.MaxTitle)
@@ -432,9 +428,9 @@ func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) 
 // MaxVideo caps a video link's length.
 const MaxVideo = 500
 
-// validVideo: an optional link out to a video call (DEC-16): https only,
-// with a host and no user name or password in it, one line, length-capped.
-// The server never fetches it.
+// validVideo: an optional link out to a video call: https only, with a host and
+// no user name or password in it, one line, length-capped. The server never
+// fetches it.
 func validVideo(v string) bool {
 	if v == "" {
 		return true
@@ -477,7 +473,7 @@ func weekMismatch(day time.Time) string {
 	return which + ", so choose " + strings.Join(names, " or ") + "."
 }
 
-// dstWarning words the nights R34 changes a date's time, or "" when none.
+// dstWarning words clock changes affecting an event, or "" when none.
 func dstWarning(ds []events.Date, loc *time.Location, now time.Time) string {
 	var parts []string
 	for _, d := range ds {
@@ -523,11 +519,10 @@ var repeatLabels = []struct{ value, label string }{
 	{events.Once, "Just once"}, {events.Weekly, "Every week"}, {events.Biweekly, "Every other week"}, {events.Monthly, "Every month"},
 }
 
-// remindLabels name the reminder choices (DEC-133).
+// remindLabels name the reminder choices.
 var remindLabels = map[string]string{events.RemindOff: "No reminder", events.Remind2h: "2 hours before", events.Remind1d: "1 day before",
 	events.Remind2d: "2 days before", events.Remind1w: "1 week before"}
 
-// remindSelect is the reminder choice; "" shows the default.
 func remindSelect(v, err string) Select {
 	s := Select{ID: "remind", Name: "remind", Label: "Reminder email", Error: err,
 		Hint: "Before each date, people going or maybe get a reminder, and anyone on the waitlist a note that they're still waiting."}
@@ -621,8 +616,8 @@ var eventVisibilityHints = map[string]string{
 	policy.InviteOnly: "Only the group's members and admins can see it.",
 }
 
-// visibilityChoices are the radios for who can see an event or date. One
-// wider than its group says who will be told (DEC-28).
+// visibilityChoices are the radios for who can see an event or date. One wider
+// than its group says who will be told.
 func visibilityChoices(prefix string, allowed []string, checked, groupVis string) []Choice {
 	var out []Choice
 	for _, vis := range allowed {
@@ -640,9 +635,9 @@ func reasonField(value, err string) Field {
 		Hint: "Shown to the group's other leaders and the admins, and kept in the church's records.", Value: value, MaxLength: events.MaxReason, Error: err}
 }
 
-// openedFrom is what a change must be wider than to open the event and be
-// told (DEC-28): its group's visibility, or its own when that is already
-// wider. "" for a church-wide event, which has no group to be wider than.
+// openedFrom is what a change must be wider than to open the event and be told:
+// its group's visibility, or its own when that is already wider. "" for a
+// church-wide event, which has no group to be wider than.
 func openedFrom(f eventFacts, current string) string {
 	if f.event.ChurchWide() {
 		return ""
@@ -661,7 +656,6 @@ func visibilities(churchWide bool) []string {
 	return out
 }
 
-// eventHome is where a new event comes from: a group, or the church.
 type eventHome struct {
 	groupUID, groupName, groupVis string // empty for a church-wide event
 	action, back                  string
@@ -691,7 +685,6 @@ func (a *App) newEventForm(w http.ResponseWriter, r *http.Request, f pageFacts, 
 	a.showNewEvent(w, r, f, h, http.StatusOK, d)
 }
 
-// createEvent saves the new-event form for a group or the church.
 func (a *App) createEvent(w http.ResponseWriter, r *http.Request, f pageFacts, h eventHome) {
 	loc := churchZone(f)
 	allowed := visibilities(h.groupUID == "")
@@ -764,8 +757,8 @@ func (a *App) postNewEvent(w http.ResponseWriter, r *http.Request) {
 	a.createEvent(w, r, f.pageFacts, groupHome(f))
 }
 
-// The church-wide event form is for admins only (DEC-7); anyone else gets
-// the not-found page.
+// The church-wide event form is for admins only; anyone else gets the not-found
+// page.
 func (a *App) getNewChurchEvent(w http.ResponseWriter, r *http.Request) {
 	if f, ok := a.adminPage(w, r, nil); ok {
 		a.newEventForm(w, r, f, churchHome)
@@ -778,7 +771,7 @@ func (a *App) postNewChurchEvent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// dstCheck is R34's warning: given once for each choice of times, when a
+// dstCheck warns about daylight saving time once for each choice of times, when a
 // date those times make falls in a skipped or doubled hour.
 func (a *App) dstCheck(in events.Input, loc *time.Location, now time.Time, v eventForm, r *http.Request) string {
 	if r.PostFormValue("timing") == v.timing() {
@@ -815,9 +808,9 @@ func (a *App) showEditEvent(w http.ResponseWriter, r *http.Request, f eventFacts
 	a.render(w, r, status, "event_form", "", f.page)
 }
 
-// postEditEvent saves the series edit. It may stop twice before saving: to
-// warn once about a daylight-saving night (R34), and to say how many dates
-// the new times would cancel (DEC-91). Each step carries every field.
+// postEditEvent saves the series edit. It may stop twice before saving: to warn
+// once about a daylight-saving night, and to say how many dates the new times
+// would cancel. Each step carries every field.
 func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.loadEvent(w, r, false, nil)
 	if !ok {
@@ -863,7 +856,7 @@ func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	switch {
 	case errors.Is(err, write.ErrConflict):
-		// Someone else saved first: show what the event says now (P16).
+		// Someone else saved first: show what the event says now.
 		cur := formOf(f.event)
 		d := eventFormView(cur, nil, f.event.Zone, allowed, gv)
 		d.Version, d.Timing, d.Conflict = f.event.Version, cur.timing(), true

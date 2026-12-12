@@ -29,8 +29,8 @@ func openness(v string) int {
 	return 0
 }
 
-// MorePrivate reports whether moving from one visibility to another lets
-// fewer people see the group. It removes nobody (R3); the page says so.
+// MorePrivate reports whether moving from one visibility to another lets fewer
+// people see the group. It removes nobody; the page says so.
 func MorePrivate(from, to string) bool { return openness(to) < openness(from) }
 
 // Person is what policy needs to know about someone. A nil *Person is a
@@ -38,12 +38,12 @@ func MorePrivate(from, to string) bool { return openness(to) < openness(from) }
 type Person struct {
 	ID    int64
 	Admin bool
-	// Teen is a 13 to 17 account (DEC-8).
+	// Teen is a 13 to 17 account.
 	Teen bool
 	// Inactive is an account that is not active (disabled or waiting). No
 	// rule hands such an account a role.
 	Inactive bool
-	// AdminSince is when they last became an admin (R99); zero for none.
+	// AdminSince is when they last became an admin; zero for none.
 	AdminSince time.Time
 }
 
@@ -55,8 +55,8 @@ type Group struct {
 	Visibility string
 }
 
-// Rel is the viewer's standing in a group. A removed member cannot rejoin
-// on their own (DEC-35). A member who left has no such restriction.
+// Rel is the viewer's standing in a group. A removed member cannot rejoin on
+// their own. A member who left has no such restriction.
 type Rel string
 
 const (
@@ -84,11 +84,10 @@ func MembershipRel(state, role string, eligible bool) Rel {
 	}
 }
 
-// CanSeeGroup: public groups are open to all, church-only groups to
-// signed-in people, invite-only groups to their members and admins (DEC-5).
-// Waiting and archived groups are limited to their leaders and admins, and a
-// deleted group to nobody. Every page answers a false here exactly as it
-// answers something missing.
+// CanSeeGroup: public groups are open to all, church-only groups to signed-in
+// people, invite-only groups to their members and admins. Waiting and archived
+// groups are limited to their leaders and admins, and a deleted group to nobody.
+// Every page answers a false here exactly as it answers something missing.
 func CanSeeGroup(p *Person, g Group, r Rel) bool {
 	if g.Status == GroupDeleted {
 		return false
@@ -121,15 +120,15 @@ func CanSeeRoster(p *Person, g Group, r Rel) bool {
 	return p != nil && CanSeeGroup(p, g, r) && (IsAdmin(p) || r.Member())
 }
 
-// CanJoinGroup: signed-in people join public and church-only groups at
-// once; invite-only groups are joined only by being added (DEC-30). Admins
-// may join any active group.
+// CanJoinGroup: signed-in people join public and church-only groups at once;
+// invite-only groups are joined only by being added. Admins may join any active
+// group.
 func CanJoinGroup(p *Person, g Group, r Rel) bool {
 	if p == nil || g.Status != GroupActive || !CanSeeGroup(p, g, r) {
 		return false
 	}
 	if r == RemovedFromGroup {
-		return false // removed people, admins too, come back only when a leader adds them (DEC-35)
+		return false // removed people, admins too, come back only when a leader adds them
 	}
 	return IsAdmin(p) || r.Member() || g.Visibility != InviteOnly
 }
@@ -137,8 +136,8 @@ func CanJoinGroup(p *Person, g Group, r Rel) bool {
 // CanCreateGroup: admins and members may propose groups; teens may not.
 func CanCreateGroup(p *Person) bool { return AdultMember(p) }
 
-// NewGroupStatus is the status a group starts in: active at once for an
-// admin, waiting for approval for everyone else (DEC-96).
+// NewGroupStatus is the status a group starts in: active at once for an admin,
+// waiting for approval for everyone else.
 func NewGroupStatus(p *Person) string {
 	if IsAdmin(p) {
 		return GroupActive
@@ -166,10 +165,10 @@ const (
 	GroupStatusNoReturn                             // back to pending, which nothing asks an admin to decide again
 )
 
-// DecideGroupStatus judges setting a group's status from one value to
-// another. Leaders may archive their own group; admins may also approve,
-// reject and reactivate. Nobody moves a group back to pending (DEC-160).
-// Deleting is its own command (CanDeleteGroup), never a status edit.
+// DecideGroupStatus judges setting a group's status from one value to another.
+// Leaders may archive their own group; admins may also approve, reject and
+// reactivate. Nobody moves a group back to pending. Deleting is its own command
+// (CanDeleteGroup), never a status edit.
 func DecideGroupStatus(p *Person, r Rel, from, to string) GroupStatusDecision {
 	if !CanManageGroup(p, Group{Status: from}, r) || to == GroupDeleted {
 		return GroupStatusForbidden
@@ -177,8 +176,8 @@ func DecideGroupStatus(p *Person, r Rel, from, to string) GroupStatusDecision {
 	if from == to {
 		return GroupStatusKept
 	}
-	// Only an admin decides a waiting group (DEC-96), and only an admin
-	// reactivates; a leader may archive their own active group.
+	// Only an admin decides a waiting group, and only an admin reactivates; a leader
+	// may archive their own active group.
 	if !IsAdmin(p) && (to != GroupArchived || from == GroupPending) {
 		return GroupStatusForbidden
 	}
@@ -197,8 +196,8 @@ func DecideGroupStatus(p *Person, r Rel, from, to string) GroupStatusDecision {
 	return GroupStatusForbidden
 }
 
-// GroupReasons are what an admin may give for a group decision (R31).
-// "other" carries a note.
+// GroupReasons are what an admin may give for a group decision. "other" carries
+// a note.
 var GroupReasons = map[string]string{
 	"similar": "A similar group already exists.",
 	"detail":  "It needs a little more detail.",
@@ -206,16 +205,15 @@ var GroupReasons = map[string]string{
 	"other":   "",
 }
 
-// CanDeleteGroup: only an admin deletes a group, and its members are told
-// (R29, DEC-177).
+// CanDeleteGroup: only an admin deletes a group, and its members are told.
 func CanDeleteGroup(p *Person, g Group) bool { return IsAdmin(p) && g.Status != GroupDeleted }
 
 // CanChangeRole decides making someone a leader or a member again.
 //   - Admins may change anyone; leaders only in their own groups.
 //   - The target must already be an active member.
-//   - Only adults lead: a teen can never be made a leader (DEC-18).
+//   - Only adults lead: a teen can never be made a leader.
 //   - A group can never lose its last leader.
-//   - A leader can't demote an admin; only another admin can (DEC-35).
+//   - A leader can't demote an admin; only another admin can.
 func CanChangeRole(p *Person, g Group, r Rel, target *Person, targetRel Rel, makeLeader bool, leaders int) bool {
 	if !CanManageGroup(p, g, r) || target == nil || target.Inactive || !targetRel.Member() {
 		return false
@@ -229,7 +227,7 @@ func CanChangeRole(p *Person, g Group, r Rel, target *Person, targetRel Rel, mak
 	return !targetRel.Leader() || leaders > 1
 }
 
-// CanRemoveMember decides taking someone off a group's roster (DEC-35).
+// CanRemoveMember decides taking someone off a group's roster.
 //   - Admins may remove anyone; leaders only in groups they lead.
 //   - A leader can't remove an admin; only another admin can.
 //   - Nobody removes the group's last leader (hand it on first).
@@ -244,8 +242,8 @@ func CanRemoveMember(p *Person, g Group, r Rel, target *Person, targetRel Rel, l
 	return !targetRel.Leader() || leaders > 1
 }
 
-// CanBeSuccessor: when an admin disables the only leader of a group, the
-// new leader is an adult active member of that group or any admin (DEC-36).
+// CanBeSuccessor: when an admin disables the only leader of a group, the new
+// leader is an adult active member of that group or any admin.
 func CanBeSuccessor(candidate *Person, candidateRel Rel) bool {
 	return AdultMember(candidate) && (candidate.Admin || candidateRel.Member())
 }
@@ -256,16 +254,15 @@ func CanLeaveGroup(r Rel, leaders int) bool {
 	return r.Member() && (!r.Leader() || leaders > 1)
 }
 
-// CanAddToGroup: a manager adds a person they found by name (P6). Leading a
-// group that is waiting or archived grants no power to add anyone; admins
-// may (DEC-88).
+// CanAddToGroup: a manager adds a person they found by name. Leading a group
+// that is waiting or archived grants no power to add anyone; admins may.
 func CanAddToGroup(p *Person, g Group, r Rel) bool {
 	return CanManageGroup(p, g, r) && (g.Status == GroupActive || IsAdmin(p))
 }
 
 // CanAddDirectly: only an admin puts someone into a group without their
-// accepting an invitation (R32), for someone who has trouble with the site
-// or is away from a computer. The person is told and can leave.
+// accepting an invitation, for someone who has trouble with the site or is away
+// from a computer. The person is told and can leave.
 func CanAddDirectly(p *Person, g Group) bool { return IsAdmin(p) && g.Status != GroupDeleted }
 
 // LeadsApprovedGroup reports whether any of the groups p actively leads is
@@ -280,11 +277,11 @@ func LeadsApprovedGroup(statuses []string) bool {
 	return false
 }
 
-// CanInvite reports whether p may invite someone by email, skipping review
-// (DEC-4). Admins may invite anyone, into any active group or none. Leaders
-// may invite into an active group they lead, or with no group if they lead
-// any active group. target is nil for an invitation into no group; an
-// invitation names only an active group, since nothing else takes members.
+// CanInvite reports whether p may invite someone by email, skipping review.
+// Admins may invite anyone, into any active group or none. Leaders may invite
+// into an active group they lead, or with no group if they lead any active
+// group. target is nil for an invitation into no group; an invitation names only
+// an active group, since nothing else takes members.
 func CanInvite(p *Person, target *Group, leadsTarget, leadsAnywhere bool) bool {
 	if !AdultMember(p) {
 		return false
@@ -295,16 +292,15 @@ func CanInvite(p *Person, target *Group, leadsTarget, leadsAnywhere bool) bool {
 	return IsAdmin(p) || leadsAnywhere
 }
 
-// CanSearchPeople: leaders of an active group and admins find people by
-// name to add them (DEC-78, R28). Results show a name, never contact
-// details.
+// CanSearchPeople: leaders of an active group and admins find people by name to
+// add them. Results show a name, never contact details.
 func CanSearchPeople(p *Person, leadsActiveGroup bool) bool {
 	return AdultMember(p) && (IsAdmin(p) || leadsActiveGroup)
 }
 
-// CanSeeEmail: admins see everyone's address (DEC-5). A leader of a group
-// the person belongs to sees an adult's address unless that adult hid it
-// (P5). Nobody else does, and a teen's address is never shown to a leader.
+// CanSeeEmail: admins see everyone's address. A leader of a group the person
+// belongs to sees an adult's address unless that adult hid it. Nobody else does,
+// and a teen's address is never shown to a leader.
 func CanSeeEmail(viewer *Person, leadsTheirGroup bool, target *Person, hidden bool) bool {
 	if viewer == nil || target == nil {
 		return false
@@ -318,9 +314,9 @@ func CanSeeEmail(viewer *Person, leadsTheirGroup bool, target *Person, hidden bo
 // CanDecideAccount: an admin approves or declines an account request.
 func CanDecideAccount(p *Person) bool { return IsAdmin(p) }
 
-// CanDisable guards disabling an account: only admins, never themselves,
-// never the last active admin, and never while a group the person alone
-// leads has no successor chosen (DEC-36). leaderless counts those groups.
+// CanDisable guards disabling an account: only admins, never themselves, never
+// the last active admin, and never while a group the person alone leads has no
+// successor chosen. leaderless counts those groups.
 func CanDisable(p, target *Person, activeAdmins, leaderless int) bool {
 	return IsAdmin(p) && target != nil && p.ID != target.ID && (!target.Admin || activeAdmins > 1) && leaderless == 0
 }

@@ -13,10 +13,10 @@ import (
 	"fold/internal/policy"
 )
 
-// RelOf is a person's relation to a group, read from the membership row
-// itself so a removal is seen (DEC-35). A membership counts as active only
-// while its person is active and its group is not deleted, the same three
-// conditions as the active_memberships view.
+// RelOf is a person's relation to a group, read from the membership row itself
+// so a removal is seen. A membership counts as active only while its person is
+// active and its group is not deleted, the same three conditions as the
+// active_memberships view.
 func RelOf(ctx context.Context, q db.Querier, groupID, personID int64) (policy.Rel, error) {
 	var role, state, personStatus, groupStatus string
 	err := q.QueryRowContext(ctx, `SELECT m.role, m.state, p.status, g.status FROM memberships m
@@ -31,7 +31,6 @@ func RelOf(ctx context.Context, q db.Querier, groupID, personID int64) (policy.R
 	return policy.MembershipRel(state, role, personStatus == "active" && groupStatus != policy.GroupDeleted), nil
 }
 
-// Group is one group's row.
 type Group struct {
 	ID             int64
 	UID            string
@@ -68,7 +67,6 @@ func ByUID(ctx context.Context, q db.Querier, uid string) (Group, error) {
 	return g, err
 }
 
-// ByID loads a group by its row id.
 func ByID(ctx context.Context, q db.Querier, id int64) (Group, error) {
 	g, err := scan(q.QueryRowContext(ctx, `SELECT `+columns+` FROM groups g WHERE g.id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
@@ -84,7 +82,6 @@ func LeaderCount(ctx context.Context, q db.Querier, groupID int64) (int, error) 
 	return n, err
 }
 
-// Listed is a group as a list shows it.
 type Listed struct {
 	Group
 	Members    int
@@ -93,22 +90,20 @@ type Listed struct {
 	NextZone   string    // that date's event's zone
 }
 
-// Viewer is who is looking at a list, in the terms the SQL filter needs.
 type Viewer struct {
 	ID    int64 // 0 when signed out
 	Admin bool
 }
 
-// visibleSQL is policy.CanSeeGroup for an active group, as SQL, so a list
-// is filtered before it is limited (docs/HAZARDS.md section 2). ?1 is the
-// viewer's id (0 signed out) and ?2 is 1 for an admin.
+// visibleSQL is policy.CanSeeGroup for an active group, as SQL, so a list is
+// filtered before it is limited. ?1 is the viewer's id (0 signed out) and ?2 is
+// 1 for an admin.
 const visibleSQL = `g.status = 'active' AND (
 	g.visibility = 'public'
 	OR (g.visibility = 'church' AND ?1 > 0)
 	OR ?2 = 1
 	OR EXISTS (SELECT 1 FROM active_memberships am WHERE am.group_id = g.id AND am.person_id = ?1))`
 
-// EscapeLike makes a search term literal inside LIKE ... ESCAPE '\'.
 func EscapeLike(s string) string { return escapeLike(s) }
 
 func escapeLike(s string) string {
@@ -117,8 +112,8 @@ func escapeLike(s string) string {
 }
 
 // nextSQL is a group's next date the viewer may see: from dates passing
-// DateVisibleSQL only, so neither the "Next" line nor the order of a list
-// gives away a hidden date (docs/HAZARDS.md section 2, #359). ?3 is now.
+// DateVisibleSQL only, so neither the "Next" line nor the order of a list gives
+// away a hidden date. ?3 is now.
 const nextSQL = `(SELECT min(d.starts_at) FROM dates d JOIN events e ON e.id = d.event_id
 	WHERE e.group_id = g.id AND d.status = 'scheduled' AND d.starts_at > ?3 AND ` + DateVisibleSQL + `)`
 
@@ -127,7 +122,7 @@ const nextZoneSQL = `(SELECT e.zone FROM dates d JOIN events e ON e.id = d.event
 	WHERE e.group_id = g.id AND d.status = 'scheduled' AND d.starts_at > ?3 AND ` + DateVisibleSQL + `
 	ORDER BY d.starts_at, d.id LIMIT 1)`
 
-// byNext sorts a list by next meeting, groups with none last (DEC-94).
+// byNext sorts a list by next meeting, groups with none last.
 const byNext = ` ORDER BY next IS NULL, next, g.name COLLATE NOCASE, g.id`
 
 // Find narrows the directory.
@@ -192,10 +187,9 @@ func Mine(ctx context.Context, q db.Querier, v Viewer, now time.Time) ([]Listed,
 }
 
 // DateVisibleSQL is policy.CanSeeDate as SQL, so a list of dates is filtered
-// before it is limited (docs/HAZARDS.md section 2). ?1 is the viewer's id
-// (0 signed out) and ?2 is 1 for an admin. It needs dates d, events e and a
-// left join of groups g. events.TestVisibleSQLMatchesPolicy holds it to
-// the policy function.
+// before it is limited. ?1 is the viewer's id (0 signed out) and ?2 is 1 for an
+// admin. It needs dates d, events e and a left join of groups g.
+// events.TestVisibleSQLMatchesPolicy holds it to the policy function.
 const DateVisibleSQL = `e.status = 'active' AND (
 	(?2 = 1 AND (e.group_id IS NULL OR g.status <> 'deleted'))
 	OR (e.group_id IS NULL AND (` + seenByVisibility + `
@@ -207,7 +201,7 @@ const DateVisibleSQL = `e.status = 'active' AND (
 		WHERE am.group_id = g.id AND am.person_id = ?1 AND am.role = 'leader')))`
 
 // seenByVisibility is the date's visibility, the wider of its own and its
-// event's (P7), letting in everyone or everyone signed in.
+// event's, letting in everyone or everyone signed in.
 const seenByVisibility = `e.visibility = 'public' OR d.visibility = 'public'
 		OR ((e.visibility = 'church' OR d.visibility = 'church') AND ?1 > 0)`
 
@@ -219,17 +213,6 @@ func Waiting(ctx context.Context, q db.Querier) ([]Listed, error) {
 
 // Leaders are the names of a group's active leaders, by name.
 func Leaders(ctx context.Context, q db.Querier, groupID int64) ([]string, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.name FROM active_memberships am JOIN people p ON p.id = am.person_id
-		WHERE am.group_id = ? AND am.role = 'leader' ORDER BY p.name COLLATE NOCASE`, groupID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var n string
-		rows.Scan(&n)
-		out = append(out, n)
-	}
-	return out, rows.Err()
+	return db.Column[string](q.QueryContext(ctx, `SELECT p.name FROM active_memberships am JOIN people p ON p.id = am.person_id
+		WHERE am.group_id = ? AND am.role = 'leader' ORDER BY p.name COLLATE NOCASE`, groupID))
 }

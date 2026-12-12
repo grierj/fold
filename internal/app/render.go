@@ -169,7 +169,7 @@ type adminNav struct {
 type viewerInfo struct {
 	Name      string
 	IsAdmin   bool
-	ZoneUnset bool // the page asks the browser for its zone (DEC-58)
+	ZoneUnset bool // the page asks the browser for its zone
 	Guest     bool // signed in as a guest: their answers, notices and signing out only
 	Admin     adminCounts
 }
@@ -204,7 +204,6 @@ func (a *App) notFound(w http.ResponseWriter, r *http.Request) {
 	a.renderPlain(w, r, http.StatusNotFound, "notfound", nil)
 }
 
-// problem is a page that says what happened and offers the next step.
 type problem struct{ Title, Text, Next, NextHref string }
 
 func (a *App) serverError(w http.ResponseWriter, r *http.Request, err error) {

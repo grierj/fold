@@ -2,8 +2,7 @@ package policy
 
 import "time"
 
-// Window is how far ahead an unanswered church-wide or public date shows
-// (DEC-77).
+// Window is how far ahead an unanswered church-wide or public date shows.
 const Window = 30 * 24 * time.Hour
 
 // Viewer kinds, for the calendar.
@@ -32,13 +31,13 @@ func Answered(answer string) bool {
 	return answer == AnswerGoing || answer == AnswerMaybe || answer == AnswerWaiting || answer == AnswerCant
 }
 
-// InScope decides one date. include is whether the calendar lists it; own
-// is whether it is in the viewer's own scope, where its answer is marked
-// (DEC-71). Just mine is my groups, church-wide dates, events I host and
-// dates I answered, but never a Can't go. Unanswered church-wide dates, and
-// unanswered public dates of groups I am not in, show only within Window
-// of now; the public ones only in Everything (DEC-73, DEC-77). Seeing is
-// the gate: the scope never shows a date the viewer may not see.
+// InScope decides one date. include is whether the calendar lists it; own is
+// whether it is in the viewer's own scope, where its answer is marked. Just mine
+// is my groups, church-wide dates, events I host and dates I answered, but never
+// a Can't go. Unanswered church-wide dates, and unanswered public dates of
+// groups I am not in, show only within Window of now; the public ones only in
+// Everything. Seeing is the gate: the scope never shows a date the viewer may
+// not see.
 func InScope(justMine bool, f CalendarFacts, now time.Time) (include, own bool) {
 	if !f.Seen {
 		return false, false

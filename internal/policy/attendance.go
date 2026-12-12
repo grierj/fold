@@ -2,8 +2,7 @@ package policy
 
 import "time"
 
-// Attendance (R75, DEC-63): who came to a date, and how many visitors
-// without an account.
+// Attendance: who came to a date, and how many visitors without an account.
 
 // AttendanceFor is how long after a date ends the people running its event
 // may still take attendance. Admins may correct it at any time.
@@ -27,9 +26,9 @@ func CanTakeAttendance(p *Person, e Event, g Group, r Rel, d DateState, ends, no
 	return CanSeeAttendance(p, e, g, r, d) && (IsAdmin(p) || now.Before(ends.Add(AttendanceFor)))
 }
 
-// CanSeeAttendance: how many came shows on the page of a date that is on
-// and has begun, to those RunsAttendance allows, after the week too.
-// Everyone else gets nothing about it at all (DEC-63, DEC-64).
+// CanSeeAttendance: how many came shows on the page of a date that is on and has
+// begun, to those RunsAttendance allows, after the week too. Everyone else gets
+// nothing about it at all.
 func CanSeeAttendance(p *Person, e Event, g Group, r Rel, d DateState) bool {
 	return d.Started && d.Cancellation == DateScheduled && RunsAttendance(p, e, g, r)
 }

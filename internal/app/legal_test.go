@@ -8,10 +8,10 @@ import (
 	"time"
 )
 
-// R78, R101: the privacy and terms pages are for anyone, signed in, a guest
-// or neither. Until an admin edits one, it is the template, filled in with
-// the church's name and where replies go, never the office's address,
-// dated no earlier than its words and moving with what fills it in.
+// The privacy and terms pages are for anyone, signed in, a guest or neither.
+// Until an admin edits one, it is the template, filled in with the church's name
+// and where replies go, never the office's address, dated no earlier than its
+// words and moving with what fills it in.
 func TestLegalPagesShowTheTemplate(t *testing.T) {
 	s := newSite(t)
 	if r := s.browser().get("/privacy"); r.status != http.StatusSeeOther || r.header.Get("Location") != "/setup" {
@@ -46,7 +46,6 @@ func TestLegalPagesShowTheTemplate(t *testing.T) {
 	}
 }
 
-// A guest reads them too.
 func TestGuestsReadTheLegalPages(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	g := s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -59,10 +58,10 @@ func TestGuestsReadTheLegalPages(t *testing.T) {
 
 func legalForm(text string) url.Values { return url.Values{"text": {text}} }
 
-// R78, R54: an admin edits a page as plain text with links. Everything is
-// escaped and only http and https addresses become links; the length and
-// control-character limits hold; the audit row says the page changed and
-// never what it says; using the template again puts it back.
+// An admin edits a page as plain text with links. Everything is escaped and only
+// http and https addresses become links; the length and control-character limits
+// hold; the audit row says the page changed and never what it says; using the
+// template again puts it back.
 func TestAdminEditsALegalPage(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

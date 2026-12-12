@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -27,7 +28,8 @@ import (
 // Mailer sends the account emails. The words are written here, when the job
 // runs, from the job's kind and ids.
 type Mailer struct {
-	Exec    *write.Executor // only to forget the link of an optional email not sent
+	Exec    *write.Executor
+	Log     *slog.Logger
 	Reader  *db.Reader
 	Keys    *keys.Keys
 	SiteURL string
@@ -39,7 +41,6 @@ type Mailer struct {
 	PostmarkAPI string
 }
 
-// Register adds the mailer's job handlers to the runner.
 func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(JobLinkMail, m.SendLink)
 	r.Handle(JobApprovedMail, m.SendLink)
@@ -128,8 +129,8 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 			"If you didn't ask, you can ignore this message. What was typed is erased within a day."}})
 }
 
-// SendGuestGoing emails the manage link after a confirm (JobGuestGoing),
-// saying where the person stands: going, or on the waitlist (DEC-55).
+// SendGuestGoing emails the manage link after a confirm (JobGuestGoing), saying
+// where the person stands: going, or on the waitlist.
 func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 	if j.Secret == nil {
 		return write.Permanent(errors.New("the link's token is gone"))
@@ -167,13 +168,12 @@ func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 		After:  []string{"Keep this email: the button works until you cancel or the date is over."}})
 }
 
-// send writes one email through the church's mail settings, when Fold may
-// email its address now under the email's own kind, on the stream it goes
-// on (notices.MayEmail): a hard bounce stops everything to it, a spam
-// complaint everything optional (DEC-112, DEC-113), and the person's own
-// unsubscribe from the broadcast stream everything on it (R103). Every
-// email goes through here, so none can skip the question. It reports
-// whether the email went.
+// send writes one email through the church's mail settings, when Fold may email
+// its address now under the email's own kind, on the stream it goes on
+// (notices.MayEmail): a hard bounce stops everything to it, a spam complaint
+// everything optional, and the person's own unsubscribe from the broadcast
+// stream everything on it. Every email goes through here, so none can skip the
+// question. It reports whether the email went.
 func (m *Mailer) send(ctx context.Context, s settings.Settings, to string, e mail.Email) (bool, error) {
 	kind := policy.Always
 	if e.Optional != nil {
@@ -268,8 +268,8 @@ func (m *Mailer) SendLink(ctx context.Context, j write.Job) error {
 	return m.sendRequired(ctx, l.s, l.to, e)
 }
 
-// SendWelcome emails an imported person their one welcome (JobWelcomeMail,
-// R92), naming the groups the import put them in that they are still in.
+// SendWelcome emails an imported person their one welcome (JobWelcomeMail),
+// naming the groups the import put them in that they are still in.
 func (m *Mailer) SendWelcome(ctx context.Context, j write.Job) error {
 	var w welcomeJob
 	if err := json.Unmarshal(j.Secret, &w); err != nil || !ValidTokenShape(w.Token) {
@@ -389,10 +389,10 @@ func (m *Mailer) SendNotice(ctx context.Context, j write.Job) error {
 // errNotSent is an email the site may not send to its address now.
 var errNotSent = errors.New("the address is stopped")
 
-// SendAuditMail emails an admin, a leader or the church office about a
-// request to open the audit log (notices.JobAuditMail), whatever their
-// choices. One that cannot go to its address fails, so a lone admin's
-// request is never released on an email that did not go (R17).
+// SendAuditMail emails an admin, a leader or the church office about a request
+// to open the audit log (notices.JobAuditMail), whatever their choices. One that
+// cannot go to its address fails, so a lone admin's request is never released on
+// an email that did not go.
 func (m *Mailer) SendAuditMail(ctx context.Context, j write.Job) error {
 	var a notices.AuditMail
 	if err := json.Unmarshal(j.Secret, &a); err != nil {
@@ -433,10 +433,9 @@ func (m *Mailer) SendAuditMail(ctx context.Context, j write.Job) error {
 	return err
 }
 
-// announcement is an announcement's email (R54, DEC-130): From "author via
-// church" on the church's address, Reply-To where the church's replies go
-// or else its own address, on the broadcast stream (R67). The author's own
-// address is never in it.
+// announcement is an announcement's email: From "author via church" on the
+// church's address, Reply-To where the church's replies go or else its own
+// address, on the broadcast stream. The author's own address is never in it.
 func announcement(s settings.Settings, author, subject, body string) mail.Email {
 	church := s[settings.ChurchName]
 	from := []rune(author + " via " + church)
@@ -445,9 +444,9 @@ func announcement(s settings.Settings, author, subject, body string) mail.Email 
 }
 
 // SendAnnouncement emails one recipient (announce.JobMail), reading again
-// whether their switch is on and they may still read it. One not sent,
-// or refused for good, takes its unsubscribe link with it; one whose job
-// gives up counts as failed, for Try again (DEC-131).
+// whether their switch is on and they may still read it. One not sent, or
+// refused for good, takes its unsubscribe link with it; one whose job gives up
+// counts as failed, for Try again.
 func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
 	if j.Secret == nil {
 		return write.Permanent(errors.New("the unsubscribe link's token is gone"))
@@ -465,8 +464,7 @@ func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
 		if sw, on, err = notices.OptionalFor(ctx, q, token, policy.Broadcast); err != nil || !on {
 			return err
 		}
-		// Still one of its people, who may read it now (docs/HAZARDS.md
-		// section 2, #350).
+		// Still one of its people, who may read it now.
 		if on, err = announce.ReadableBy(ctx, q, a.UID, a.PersonID, m.Clock.Now()); err != nil {
 			return err
 		}
@@ -495,9 +493,7 @@ func (m *Mailer) SendAnnouncement(ctx context.Context, j write.Job) error {
 		}
 		return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: token})
 	}
-	// It went: a failed record here must not send it twice; the job being
-	// done counts it as sent.
-	_ = m.Exec.Run(ctx, write.System(), announce.Delivered{ID: j.Ref, State: "sent"})
+	m.recordSent(ctx, announce.Delivered{ID: j.Ref, State: "sent"})
 	return nil
 }
 
@@ -570,9 +566,9 @@ func approvedEmail(church, url, site, code string) mail.Email {
 		After:  after}
 }
 
-// welcomeEmail is an imported person's one welcome (R74, R92), naming their
-// groups. It names no person, so no name typed into a spreadsheet reaches
-// its headers or its words.
+// welcomeEmail is an imported person's one welcome, naming their groups. It
+// names no person, so no name typed into a spreadsheet reaches its headers or
+// its words.
 func welcomeEmail(church, url, site string, groups []string) mail.Email {
 	before := []string{"An administrator at " + church + " made you a member of the site " + church + " uses for its small groups and what's coming up."}
 	if len(groups) > 0 {
@@ -602,8 +598,8 @@ func existsEmail(church, site string) mail.Email {
 		After:  []string{"If it wasn't you, you can ignore this message."}}
 }
 
-// SendErased tells someone an admin deleted their account (R95), at the
-// address the job keeps sealed, since their row no longer has it.
+// SendErased tells someone an admin deleted their account, at the address the
+// job keeps sealed, since their row no longer has it.
 func (m *Mailer) SendErased(ctx context.Context, j write.Job) error {
 	if j.Secret == nil {
 		return write.Permanent(errors.New("the address is gone"))
@@ -669,4 +665,16 @@ func (m *Mailer) SendInvitation(ctx context.Context, j write.Job) error {
 		After: []string{
 			"The link works for 24 hours. If you don't know " + v.Inviter + ", you can ignore this message.",
 		}})
+}
+
+// The provider already accepted the message. A bookkeeping failure must
+// be visible to the operator without retrying delivery.
+func (m *Mailer) recordSent(ctx context.Context, c write.Command) {
+	if err := m.Exec.Run(ctx, write.System(), c); err != nil {
+		log := m.Log
+		if log == nil {
+			log = slog.Default()
+		}
+		log.Error("could not record sent mail", "action", c.Action(), "err", err)
+	}
 }

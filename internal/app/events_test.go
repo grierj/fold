@@ -18,7 +18,6 @@ func eventForm(title, day, hm, repeat string) url.Values {
 		"hours": {"1"}, "minutes": {"30"}, "repeat": {repeat}, "place": {"Room 4 & the hall"}, "visibility": {"public"}}
 }
 
-// schedule makes an event for group as b and returns its uid.
 func (s *site) schedule(b *browser, group string, form url.Values) string {
 	s.t.Helper()
 	page := "/groups/" + group + "/events/new"
@@ -79,8 +78,8 @@ func TestScheduleAWeeklyEvent(t *testing.T) {
 	}
 }
 
-// Check A: an invite-only group's event answers like a missing page to
-// someone outside it, signed in or not, on every route, GET and POST.
+// An invite-only group's event answers like a missing page to someone outside
+// it, signed in or not, on every route, GET and POST.
 func TestInviteOnlyEventIsMissingToOutsiders(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -149,8 +148,6 @@ func TestInviteOnlyEventOfAPublicGroup(t *testing.T) {
 	}
 }
 
-// DEC-48: a public event stays public after its group closes, and then the
-// event's pages never show the group's name, link or id.
 func TestEventWiderThanItsGroupHidesTheGroup(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -165,7 +162,7 @@ func TestEventWiderThanItsGroupHidesTheGroup(t *testing.T) {
 	for _, p := range []string{"/events/" + uid, "/dates/" + date} {
 		r := stranger.get(p)
 		if r.status != http.StatusOK {
-			t.Fatalf("%s: %d; the event stays public (DEC-48)", p, r.status)
+			t.Fatalf("%s: %d; the event stays public", p, r.status)
 		}
 		if strings.Contains(r.body, "Secret Society") || strings.Contains(r.body, group) {
 			t.Errorf("%s shows the invite-only group", p)
@@ -173,8 +170,6 @@ func TestEventWiderThanItsGroupHidesTheGroup(t *testing.T) {
 	}
 }
 
-// An archived group's events are hidden from its members and frozen for
-// its leaders.
 func TestArchivedGroupHidesItsEvents(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -210,8 +205,6 @@ func editForm(form url.Values, version string) url.Values {
 	return form
 }
 
-// DEC-91 and HAZARDS 7: an edit that drops dates says how many and asks
-// before saving; confirming saves, carrying every field.
 func TestDroppedDatesAskFirst(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -250,7 +243,6 @@ func TestDroppedDatesAskFirst(t *testing.T) {
 	}
 }
 
-// The confirmation's hidden fields keep a description's line breaks.
 func TestDropConfirmationKeepsLineBreaks(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -263,7 +255,6 @@ func TestDropConfirmationKeepsLineBreaks(t *testing.T) {
 	}
 }
 
-// P16: a stale form saves nothing and shows what the event says now.
 func TestEventEditConflict(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -284,7 +275,6 @@ func TestEventEditConflict(t *testing.T) {
 	}
 }
 
-// HAZARDS 6: an emptied optional field is cleared.
 func TestClearingOptionalEventFields(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -313,9 +303,6 @@ func TestClearingOptionalEventFields(t *testing.T) {
 	}
 }
 
-// DEC-6, DEC-28: a leader may open an event wider than its group; the
-// admins hear, with the reason, and the event's pages never name the
-// invite-only group to those outside it.
 func TestOpeningAnEventWiderThanItsGroup(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -340,7 +327,7 @@ func TestOpeningAnEventWiderThanItsGroup(t *testing.T) {
 	var text string
 	s.Writer.QueryRow(`SELECT text FROM audit_log WHERE action = 'event.create'`).Scan(&text)
 	if text != "Everyone is welcome to this one." {
-		t.Fatalf("the reason is not in the audit row (R30): %q", text)
+		t.Fatalf("the reason is not in the audit row: %q", text)
 	}
 	stranger := s.browser()
 	r = stranger.get("/events/" + uid)
@@ -353,8 +340,6 @@ func TestOpeningAnEventWiderThanItsGroup(t *testing.T) {
 	}
 }
 
-// R34: the form warns once when a date falls in a skipped or doubled hour;
-// the date page says when its time moved.
 func TestDaylightSavingWarning(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -385,8 +370,6 @@ func TestDaylightSavingWarning(t *testing.T) {
 	}
 }
 
-// DEC-57: times show in the viewer's zone, with one quiet line naming the
-// event's clock when it differs.
 func TestTimesInTheViewersZone(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -475,7 +458,6 @@ func TestEventFormChecksEveryField(t *testing.T) {
 	}
 }
 
-// The server runs the nightly job that keeps dates 18 months ahead.
 func TestDatesAreExtendedNightly(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

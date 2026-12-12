@@ -8,8 +8,6 @@ import (
 	"time"
 )
 
-// End state: an admin disables and re-enables an account, choosing a
-// successor first when it is a group's only leader (DEC-36).
 func TestDisableNeedsASuccessorAndEnableRestores(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -38,7 +36,7 @@ func TestDisableNeedsASuccessorAndEnableRestores(t *testing.T) {
 		t.Fatal("the successor does not lead")
 	}
 	if r := mia.get("/groups/" + uid + "/members"); strings.Contains(r.body, "Mel Leader") {
-		t.Fatal("a disabled person still shows on the roster (DEC-38)")
+		t.Fatal("a disabled person still shows on the roster")
 	}
 	// A disabled person gets no sign-in link.
 	b := s.browser()
@@ -74,7 +72,6 @@ func TestLastAdminCannotBeDisabled(t *testing.T) {
 	}
 }
 
-// Check: a group's leader who is disabled mid-request cannot finish.
 func TestDisabledLeaderCannotFinish(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -97,7 +94,7 @@ func TestProfile(t *testing.T) {
 	uid := s.approvedGroup(admin, mel, "Study")
 	mia := s.member("Mia Member", "mia@example.org")
 	mia.post("/groups/"+uid, "/groups/"+uid+"/join", nil)
-	// Mia hides her address from leaders (P5).
+	// Mia hides her address from leaders.
 	if r := mel.get("/groups/" + uid + "/members"); !strings.Contains(r.body, "mia@example.org") {
 		t.Fatal("the leader should see it before")
 	}
@@ -105,7 +102,7 @@ func TestProfile(t *testing.T) {
 	if r := mel.get("/groups/" + uid + "/members"); strings.Contains(r.body, "mia@example.org") {
 		t.Fatal("a hidden address still shows to a leader")
 	}
-	// She renames herself; a stale form is a conflict (P16).
+	// She renames herself; a stale form is a conflict.
 	stale := mia.get("/profile")
 	tok := csrfPattern.FindStringSubmatch(stale.body)[1]
 	mia.post("/profile", "/profile/name", url.Values{"name": {"Mia M."}, "version": {"1"}})
@@ -136,7 +133,6 @@ func TestEnableTwiceSaysNothing(t *testing.T) {
 	}
 }
 
-// A group that takes no members needs no successor.
 func TestArchivedGroupNeedsNoSuccessor(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

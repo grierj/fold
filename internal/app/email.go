@@ -17,9 +17,8 @@ import (
 	"fold/internal/write"
 )
 
-// Email choices (DEC-115): the settings page, the unsubscribe link's page
-// and the inbox's one-click POST (DEC-114), and the church's own email
-// settings (DEC-116, DEC-130).
+// Email choices: the settings page, the unsubscribe link's page and the inbox's
+// one-click POST, and the church's own email settings.
 
 // switchHints say what each switch covers, under its name.
 var switchHints = map[policy.Switch]string{
@@ -42,10 +41,9 @@ type choicesView struct {
 	AllOff   bool
 	Status   string
 	Error    string
-	Stopped  string // why their email is stopped, if it is (R71)
-	// Broadcast is why the broadcast stream holds their announcements and
-	// reminders, if it does (R103, R104); TurnOn offers to lift it, when it
-	// is their own unsubscribe.
+	Stopped  string // why their email is stopped, if it is
+	// Broadcast is why the broadcast stream holds their announcements and reminders,
+	// if it does; TurnOn offers to lift it, when it is their own unsubscribe.
 	Broadcast string
 	TurnOn    bool
 	MyData    string // a guest's own data's download, from here
@@ -79,8 +77,8 @@ func choicesOf(m policy.Mailee, status, problem string) choicesView {
 	return v
 }
 
-// loadChoices loads the page for whoever is signed in, a member or a guest
-// (R57), with their choices.
+// loadChoices loads the page for whoever is signed in, a member or a guest, with
+// their choices.
 func (a *App) loadChoices(w http.ResponseWriter, r *http.Request) (pageFacts, policy.Mailee, bool) {
 	var m policy.Mailee
 	f, ok := a.anyone(w, r, func(q *sql.Tx, f *pageFacts) error {
@@ -152,10 +150,10 @@ func (a *App) postEmail(w http.ResponseWriter, r *http.Request) {
 	answer(http.StatusOK, choicesOf(m, "Saved.", ""))
 }
 
-// postBroadcastOn is "Turn them back on", for whoever is signed in, a
-// member or a guest (R103): their own choice, which nobody makes for them.
-// The page after it promises announcements and reminders only when their
-// switches, read again after the write, let both come.
+// postBroadcastOn is "Turn them back on", for whoever is signed in, a member or
+// a guest: their own choice, which nobody makes for them. The page after it
+// promises announcements and reminders only when their switches, read again
+// after the write, let both come.
 func (a *App) postBroadcastOn(w http.ResponseWriter, r *http.Request) {
 	f, m, ok := a.loadChoices(w, r)
 	if !ok {
@@ -219,8 +217,8 @@ type unsubscribePage struct {
 	Action      string
 }
 
-// getUnsubscribe shows the link's page. Opening it changes nothing, since
-// mail scanners open links (docs/HAZARDS.md section 9).
+// getUnsubscribe shows the link's page. Opening it changes nothing, since mail
+// scanners open links.
 func (a *App) getUnsubscribe(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	if !a.unsubscribeAllowed(r, token) {

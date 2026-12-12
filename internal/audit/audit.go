@@ -1,6 +1,5 @@
-// Package audit is the sealed log (docs/DECISIONS.md R6, P17). Only the write
-// executor appends to it, in the same transaction as the change. Nothing
-// shows it on a page.
+// Package audit is the sealed log. Only the write executor appends to it, in the
+// same transaction as the change. Nothing shows it on a page.
 //
 // Each row stores the SHA-256 of its own fields and of the row before it, so a
 // row changed behind the log's back breaks the chain. The bytes hashed are
@@ -25,10 +24,10 @@ import (
 )
 
 // Format is the version of the hashed bytes that new rows use. Format 1 rows
-// (before R30) have no text; format 2 adds it. Old rows keep their format.
+// have no text; format 2 adds it. Old rows keep their format.
 const Format = 2
 
-// MaxText bounds the text one row keeps (R30).
+// MaxText bounds the text one row keeps.
 const MaxText = 20000
 
 // Actor values that are not a person's identifier.
@@ -45,9 +44,9 @@ type Entry struct {
 	Actor    string
 	Subjects []string
 	Details  map[string]string
-	// Text is the exact words one person sent another through Fold (R30):
-	// an announcement, a message, a decision's note. It is kept forever and
-	// survives erasure. Nothing else free-form belongs here.
+	// Text is the exact words one person sent another through Fold: an announcement,
+	// a message, a decision's note. It is kept forever and survives erasure. Nothing
+	// else free-form belongs here.
 	Text string
 }
 
@@ -86,7 +85,6 @@ func (e Entry) check() error {
 	return nil
 }
 
-// Row is one stored row.
 type Row struct {
 	Seq      int64
 	At       int64
@@ -190,7 +188,6 @@ func CheckpointOf(ctx context.Context, q db.Querier) (Checkpoint, error) {
 	return Checkpoint{Seq: r.Seq, Hash: hex.EncodeToString(r.Hash)}, nil
 }
 
-// Report is the outcome of a chain check.
 type Report struct {
 	Rows     int64
 	Last     Checkpoint

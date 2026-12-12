@@ -13,10 +13,14 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
       - name: Vet, staticcheck, vulnerabilities, tests, stylesheet, sqlc
+        env:
+          BUDGET_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: make check
       - name: Build with CGO off
         run: make build

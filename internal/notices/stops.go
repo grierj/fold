@@ -14,18 +14,17 @@ import (
 	"fold/internal/write"
 )
 
-// Bounces and spam complaints (R60, DEC-112, DEC-113), as the mail
-// service's webhook reports them: each stops email to the address it was
-// about until an admin clears it. A person's own unsubscribe on Postmark's
-// broadcast stream stops announcements and reminders until they turn them
-// back on (R103).
+// Bounces and spam complaints, as the mail service's webhook reports them: each
+// stops email to the address it was about until an admin clears it. A person's
+// own unsubscribe on Postmark's broadcast stream stops announcements and
+// reminders until they turn them back on.
 
 // Stop kinds, as mail_stops keeps them.
 const (
 	StopBounce    = "bounce"
 	StopComplaint = "complaint"
-	StopBroadcast = "broadcast" // the person's own, on the broadcast stream (R103)
-	StopBlocked   = "blocked"   // the church's, on the broadcast stream (R104)
+	StopBroadcast = "broadcast" // the person's own, on the broadcast stream
+	StopBlocked   = "blocked"   // the church's, on the broadcast stream
 )
 
 // ReportLife is how long a webhook record's key is kept: far longer than
@@ -49,10 +48,9 @@ func MayEmail(ctx context.Context, q db.Querier, address string, s policy.Switch
 	return err == nil && policy.MailOn(s, on, m), err
 }
 
-// AddStop adds one stop in force, by its kind and the stream it came
-// from as live_mail_stops has them, to m, and says whether kind is a
-// stop's. A bounce or a complaint from the broadcast stream holds only the
-// mail that goes on it (R104).
+// AddStop adds one stop in force, by its kind and the stream it came from as
+// live_mail_stops has them, to m, and says whether kind is a stop's. A bounce or
+// a complaint from the broadcast stream holds only the mail that goes on it.
 func AddStop(m *policy.Mailee, kind, stream string) bool {
 	b := stream == streamOf(true)
 	switch kind {
@@ -70,9 +68,9 @@ func AddStop(m *policy.Mailee, kind, stream string) bool {
 	return true
 }
 
-// Stop is one kind of stop in force on a person: when it began, zero for
-// none, and whether it came from the broadcast stream alone, so holds only
-// the mail that goes on it (R104).
+// Stop is one kind of stop in force on a person: when it began, zero for none,
+// and whether it came from the broadcast stream alone, so holds only the mail
+// that goes on it.
 type Stop struct {
 	Since         time.Time
 	BroadcastOnly bool
@@ -110,16 +108,15 @@ func StopsOf(ctx context.Context, q db.Querier, personID int64) (Stops, error) {
 	return s, rows.Err()
 }
 
-// Report is the mail service telling Fold about an address: a hard bounce
-// or a spam complaint stops email to it, the person's own unsubscribe on
-// the broadcast stream stops announcements and reminders (R103), and the
-// service sending to it again on a stream clears the stops that came from
-// that stream (R70), as Postmark keeps its own. It is the system acting,
-// and explains why someone's email stopped, so it is audited (R20) with
-// the person's id alone. An address that is nobody's now, a soft bounce
-// or a change already made changes nothing; a record that changed
-// something is kept by its key, so the same record sent again never undoes
-// an admin's Clear.
+// Report is the mail service telling Fold about an address: a hard bounce or a
+// spam complaint stops email to it, the person's own unsubscribe on the
+// broadcast stream stops announcements and reminders, and the service sending to
+// it again on a stream clears the stops that came from that stream, as Postmark
+// keeps its own. It is the system acting, and explains why someone's email
+// stopped, so it is audited with the person's id alone. An address that is
+// nobody's now, a soft bounce or a change already made changes nothing; a record
+// that changed something is kept by its key, so the same record sent again never
+// undoes an admin's Clear.
 type Report struct{ mail.Report }
 
 func (Report) Action() string { return "email.report" }
@@ -128,11 +125,11 @@ func (c Report) Apply(tx *write.Tx) error {
 	if c.Key == "" {
 		return write.ErrNothing
 	}
-	res, err := tx.Exec(`INSERT INTO mail_reports (key, at) VALUES (?, ?) ON CONFLICT DO NOTHING`, c.Key, tx.Now.Unix())
+	n, err := tx.ExecCount(`INSERT INTO mail_reports (key, at) VALUES (?, ?) ON CONFLICT DO NOTHING`, c.Key, tx.Now.Unix())
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	var id int64
@@ -151,13 +148,12 @@ func (c Report) Apply(tx *write.Tx) error {
 			mail.BroadcastStopped: StopBroadcast, mail.BroadcastBlocked: StopBlocked}[c.Kind]
 		// A stop already in force keeps the day it began; one left from an
 		// address since changed starts again.
-		res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, ?, ?, ?, ?)
+		n, err := tx.ExecCount(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (person_id, kind, stream) DO UPDATE SET address = excluded.address, since = excluded.since WHERE address <> excluded.address`,
 			id, kind, streamOf(c.Broadcast), strings.ToLower(c.Address), tx.Now.Unix())
 		if err != nil {
 			return err
 		}
-		n, _ := res.RowsAffected()
 		changed = n > 0
 	case mail.Resubscribed:
 		if changed, err = clearStops(tx, id, c.Address, c.Broadcast); err != nil {
@@ -184,20 +180,18 @@ func streamOf(broadcast bool) string {
 // stream, the broadcast stream's or the transactional one's, and says
 // whether there were any.
 func clearStops(tx *write.Tx, personID int64, address string, broadcast bool) (bool, error) {
-	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND stream = ?`,
+	n, err := tx.ExecCount(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND stream = ?`,
 		personID, strings.ToLower(address), streamOf(broadcast))
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
 	return n > 0, nil
 }
 
-// ClearAddress is `fold clear-bounce`, run at the server (R69): it clears
-// the bounce and complaint on whoever's address it is, so a church whose
-// only admin's address bounced is never locked out. It is the system acting, audited
-// with the person's id alone. Cleared says whether there was anything to
-// clear.
+// ClearAddress is `fold clear-bounce`, run at the server: it clears the bounce
+// and complaint on whoever's address it is, so a church whose only admin's
+// address bounced is never locked out. It is the system acting, audited with the
+// person's id alone. Cleared says whether there was anything to clear.
 type ClearAddress struct {
 	Address string
 	Cleared bool
@@ -218,11 +212,11 @@ func (c *ClearAddress) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	res, err := tx.Exec(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND kind IN (?, ?)`, id, strings.ToLower(c.Address), StopBounce, StopComplaint)
+	n, err := tx.ExecCount(`DELETE FROM mail_stops WHERE person_id = ? AND address = ? AND kind IN (?, ?)`, id, strings.ToLower(c.Address), StopBounce, StopComplaint)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	c.Cleared = true
@@ -242,11 +236,11 @@ func (c ClearStop) Apply(tx *write.Tx) error {
 	if p == nil || !policy.IsAdmin(p.Policy()) || (c.Kind != StopBounce && c.Kind != StopComplaint) {
 		return write.ErrNotAllowed
 	}
-	res, err := tx.Exec(`DELETE FROM mail_stops WHERE kind = ? AND person_id = (SELECT id FROM people WHERE uid = ?)`, c.Kind, c.PersonUID)
+	n, err := tx.ExecCount(`DELETE FROM mail_stops WHERE kind = ? AND person_id = (SELECT id FROM people WHERE uid = ?)`, c.Kind, c.PersonUID)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	tx.Subject(c.PersonUID)
@@ -255,8 +249,8 @@ func (c ClearStop) Apply(tx *write.Tx) error {
 }
 
 // JobBroadcastOn lifts Postmark's own stop on the broadcast stream after a
-// person turns announcements and reminders back on (R103). Its ref is the
-// person; its secret, sealed while it waits, is a BroadcastOn.
+// person turns announcements and reminders back on. Its ref is the person; its
+// secret, sealed while it waits, is a BroadcastOn.
 const JobBroadcastOn = "mail.broadcast_on"
 
 // BroadcastOn is the stop a person lifted: the address it was on, kept
@@ -266,12 +260,12 @@ type BroadcastOn struct {
 	Since   int64
 }
 
-// TurnBroadcastOn is a person turning announcements and reminders back on
-// from their own Email settings page (R103). It is their own choice, so it
-// acts on whoever is signed in, names nobody else, and lifts only their
-// own unsubscribe (policy.MayTurnBroadcastOn). It lifts the site's stop now
-// and queues the job that lifts Postmark's after the commit. On says
-// whether there was a stop to lift.
+// TurnBroadcastOn is a person turning announcements and reminders back on from
+// their own Email settings page. It is their own choice, so it acts on whoever
+// is signed in, names nobody else, and lifts only their own unsubscribe
+// (policy.MayTurnBroadcastOn). It lifts the site's stop now and queues the job
+// that lifts Postmark's after the commit. On says whether there was a stop to
+// lift.
 type TurnBroadcastOn struct{ On bool }
 
 func (*TurnBroadcastOn) Action() string { return "email.broadcast_on" }
@@ -289,9 +283,8 @@ func (c *TurnBroadcastOn) Apply(tx *write.Tx) error {
 	case policy.BroadcastHeld(m) == policy.Sends:
 		return write.ErrNothing
 	default:
-		// The church's block, or a bounce or complaint there, which only
-		// the church lifts, in Postmark (R104); lifting Postmark's stop
-		// would undo it.
+		// The church's block, or a bounce or complaint there, which only the church
+		// lifts, in Postmark; lifting Postmark's stop would undo it.
 		return write.ErrNotAllowed
 	}
 	on := BroadcastOn{Address: p.Email}
@@ -311,11 +304,11 @@ func (c *TurnBroadcastOn) Apply(tx *write.Tx) error {
 	return tx.Enqueue(write.NewJob{Kind: JobBroadcastOn, Ref: p.ID, Secret: secret})
 }
 
-// BroadcastStillOff is the job giving up on lifting Postmark's stop: the
-// site's stop goes back on, so the page offers to turn them back on again,
-// and the person hears at the bell. It is the system acting, and explains
-// why their email stays stopped (R20). An address no longer theirs, or a
-// stop already back, changes nothing.
+// BroadcastStillOff is the job giving up on lifting Postmark's stop: the site's
+// stop goes back on, so the page offers to turn them back on again, and the
+// person hears at the bell. It is the system acting, and explains why their
+// email stays stopped. An address no longer theirs, or a stop already back,
+// changes nothing.
 type BroadcastStillOff struct {
 	PersonID int64
 	BroadcastOn
@@ -332,13 +325,13 @@ func (c BroadcastStillOff) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	res, err := tx.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, ?, ?, ?, ?)
+	n, err := tx.ExecCount(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (person_id, kind, stream) DO UPDATE SET address = excluded.address, since = excluded.since WHERE address <> excluded.address`,
 		c.PersonID, StopBroadcast, streamOf(true), strings.ToLower(c.Address), c.Since)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	tx.Subject(uid)

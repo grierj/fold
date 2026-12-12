@@ -14,7 +14,7 @@ import (
 	"fold/internal/write"
 )
 
-// The roster: adding a person found by name (P6), co-leaders, removal.
+// The roster: adding a person found by name, co-leaders, removal.
 
 // ErrUnchanged is a roster action that was already done (a second click):
 // nothing changes, and the page says nothing happened rather than repeat
@@ -35,9 +35,9 @@ func member(tx *write.Tx, groupID int64, personUID string) (people.Person, polic
 	return p, rel, err
 }
 
-// Add is an admin putting a person straight into a group, without an
-// invitation (R32). The person is told and can leave. Anyone else invites
-// (accounts.InviteByName). A removed person may be added back (DEC-35).
+// Add is an admin putting a person straight into a group, without an invitation.
+// The person is told and can leave. Anyone else invites (accounts.InviteByName).
+// A removed person may be added back.
 type Add struct{ GroupUID, PersonUID string }
 
 func (Add) Action() string { return "group.add" }
@@ -66,7 +66,7 @@ func (c Add) Apply(tx *write.Tx) error {
 }
 
 // AddAndNotify completes an admin's approved addition and tells the new member.
-// For an import the welcome email already lists their groups (R92).
+// For an import the welcome email already lists their groups.
 func AddAndNotify(tx *write.Tx, adminID, groupID, personID int64, imported bool) error {
 	if err := AddMembership(tx, groupID, personID); err != nil {
 		return err
@@ -78,7 +78,6 @@ func AddAndNotify(tx *write.Tx, adminID, groupID, personID int64, imported bool)
 	return notices.Add(tx, notices.New{PersonID: personID, Kind: kind, ActorID: adminID, GroupID: groupID})
 }
 
-// AddMembership makes a person an active member, whatever row they had.
 func AddMembership(tx *write.Tx, groupID, personID int64) error {
 	if _, err := tx.Exec(`INSERT INTO memberships (group_id, person_id, role, state, created_at, updated_at) VALUES (?, ?, 'member', 'active', ?, ?)
 		ON CONFLICT (group_id, person_id) DO UPDATE SET role = 'member', state = 'active', updated_at = excluded.updated_at WHERE memberships.state <> 'active'`,
@@ -91,8 +90,8 @@ func AddMembership(tx *write.Tx, groupID, personID int64) error {
 }
 
 // SetRole makes a member a leader, or a leader a member again. A teen never
-// leads, a group keeps at least one leader, and only an admin steps down
-// an admin (DEC-18, DEC-35).
+// leads, a group keeps at least one leader, and only an admin steps down an
+// admin.
 type SetRole struct {
 	GroupUID, PersonUID string
 	Leader              bool
@@ -136,8 +135,8 @@ func (c SetRole) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Remove takes someone off the roster. They cannot rejoin on their own
-// (DEC-35); a leader may add them back.
+// Remove takes someone off the roster. They cannot rejoin on their own; a leader
+// may add them back.
 type Remove struct{ GroupUID, PersonUID string }
 
 func (Remove) Action() string { return "group.remove" }
@@ -174,7 +173,6 @@ func (c Remove) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// RosterRow is one member as the roster shows them.
 type RosterRow struct {
 	ID            int64
 	UID           string
@@ -218,17 +216,10 @@ func FindPeople(ctx context.Context, q db.Querier, groupID int64, name string, l
 // LeadsActive reports whether a person leads any active group: what lets a
 // leader search people and invite with no group named.
 func LeadsActive(ctx context.Context, q db.Querier, personID int64) (bool, error) {
-	rows, err := q.QueryContext(ctx, `SELECT g.status FROM active_memberships am JOIN groups g ON g.id = am.group_id
-		WHERE am.person_id = ? AND am.role = 'leader'`, personID)
+	statuses, err := db.Column[string](q.QueryContext(ctx, `SELECT g.status FROM active_memberships am JOIN groups g ON g.id = am.group_id
+		WHERE am.person_id = ? AND am.role = 'leader'`, personID))
 	if err != nil {
 		return false, err
 	}
-	defer rows.Close()
-	var statuses []string
-	for rows.Next() {
-		var s string
-		rows.Scan(&s)
-		statuses = append(statuses, s)
-	}
-	return policy.LeadsApprovedGroup(statuses), rows.Err()
+	return policy.LeadsApprovedGroup(statuses), nil
 }

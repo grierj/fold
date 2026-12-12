@@ -1,32 +1,14 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
-import { signIn } from "./session";
-
-// Slice 4, milestone 1: admin basics, through the gates. Runs in slice 2's
-// session after slice 3, as Pat, the only admin. Sam is made an admin and
-// removed again, and changes his email and puts it back, so he ends as he
-// began.
+import { latestLink, signIn } from "./session";
 
 const sam = "sam@example.org";
 const samNew = "sam.new@example.org";
 
-// linkTo is the newest emailed link to exactly this address, read from the
-// development outbox in page.
-async function linkTo(page: Page, to: string): Promise<string> {
-  const line = new RegExp("To " + to.replace(/[.]/g, "\\.") + " ·");
-  let link = "";
-  await expect.poll(async () => {
-    await page.goto("/dev/outbox");
-    const item = page.locator("li").filter({ hasText: line }).filter({ hasText: "/l/" }).first();
-    if ((await item.count()) === 0) return "";
-    link = (await item.locator("[data-outbox-text]").innerText()).match(/http:\/\/[^\s]+\/l\/[A-Za-z0-9_-]{43}/)![0];
-    return link;
-  }, { timeout: 10_000 }).not.toBe("");
-  return link;
-}
+test.use({ site: "group" });
 
-export async function slice4m1(page: Page, browser: Browser) {
-  // Making and removing an admin (R77).
+test("manage administrators and confirm or undo an email change", async ({ adminPage: page, browser }) => {
   await page.goto("/admin/people?q=sam%40example.org");
   await page.getByRole("link", { name: "Sam Member" }).click();
   await expect(page.getByRole("heading", { name: "Administrator" })).toBeVisible();
@@ -43,8 +25,8 @@ export async function slice4m1(page: Page, browser: Browser) {
   await page.getByRole("dialog").getByRole("button", { name: "Remove as admin" }).click();
   await expect(page.getByText("They're no longer an administrator")).toBeVisible();
 
-  // Starting Sam's change of email for him, as if his old inbox were gone
-  // (R85). His own change below replaces it.
+  // Starting Sam's change of email for him, as if his old inbox were gone. His own
+  // change below replaces it.
   await expect(page.getByRole("heading", { name: "Change their email" })).toBeVisible();
   await page.getByLabel("Their new email").fill("not an address");
   await page.getByRole("button", { name: "Email them a link" }).click();
@@ -59,7 +41,6 @@ export async function slice4m1(page: Page, browser: Browser) {
   await expect(page.getByText("You're the only administrator, so you can't stop being one.")).toBeVisible();
   await gate(page, "admin person last admin");
 
-  // The church's settings (R77, R79).
   await page.goto("/admin/settings");
   await expect(page.getByRole("heading", { name: "Your church" })).toBeVisible();
   await gate(page, "admin settings church");
@@ -73,11 +54,10 @@ export async function slice4m1(page: Page, browser: Browser) {
   await expect(page.getByLabel("Office email")).toHaveValue("office@cloverdale.example");
   await gate(page, "admin settings church saved");
 
-  // Sam changes his email (R81): each step's page, and the profile as it
-  // waits.
+  // Sam changes his email: each step's page, and the profile as it waits.
   const samPage = await (await browser.newContext()).newPage();
   await watchCSP(samPage);
-  await signIn(samPage, sam);
+  const signin = await signIn(samPage, sam);
   await samPage.goto("/profile");
   await expect(samPage.getByRole("heading", { name: "Change your email" })).toBeVisible();
   await gate(samPage, "profile email change");
@@ -90,10 +70,10 @@ export async function slice4m1(page: Page, browser: Browser) {
   await expect(samPage.getByText("Waiting for you to confirm", { exact: true })).toBeVisible();
   await gate(samPage, "profile email waiting");
 
-  // The link to his current address, opened on another device.
   const elsewhere = await (await browser.newContext()).newPage();
   await watchCSP(elsewhere);
-  await elsewhere.goto(await linkTo(page, sam));
+  const confirm = await latestLink(page, sam, "l", signin);
+  await elsewhere.goto(confirm);
   await expect(elsewhere.getByRole("heading", { name: "Confirm you want to change your email" })).toBeVisible();
   await gate(elsewhere, "email change current link");
   await elsewhere.getByRole("button", { name: "Yes, change my email" }).click();
@@ -109,7 +89,7 @@ export async function slice4m1(page: Page, browser: Browser) {
   await samPage.getByRole("dialog").getByRole("button", { name: "Keep waiting" }).click();
 
   // The new address's link, in his own browser: a page with a button.
-  await samPage.goto(await linkTo(page, samNew));
+  await samPage.goto(await latestLink(page, samNew));
   await expect(samPage.getByRole("heading", { name: "Confirm your new email" })).toBeVisible();
   await gate(samPage, "email change new link");
   await samPage.getByRole("button", { name: "Confirm my new email" }).click();
@@ -117,8 +97,7 @@ export async function slice4m1(page: Page, browser: Browser) {
   await expect(samPage.getByText(samNew, { exact: true })).toBeVisible();
   await gate(samPage, "profile email changed");
 
-  // The old address puts it back.
-  await elsewhere.goto(await linkTo(page, sam));
+  await elsewhere.goto(await latestLink(page, sam, "l", confirm));
   await expect(elsewhere.getByRole("heading", { name: "Undo the change to your email?" })).toBeVisible();
   await gate(elsewhere, "email change undo link");
   await elsewhere.getByRole("button", { name: "Undo the change" }).click();
@@ -126,4 +105,4 @@ export async function slice4m1(page: Page, browser: Browser) {
   await gate(elsewhere, "email change undone");
   await samPage.goto("/profile");
   await expect(samPage).toHaveURL(/\/signin$/);
-}
+});

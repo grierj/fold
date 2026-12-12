@@ -80,7 +80,7 @@ func (a *App) renderSettingsWithBrand(w http.ResponseWriter, r *http.Request, f 
 	a.render(w, r, status, "admin_settings", "", f.page)
 }
 
-// getBrandLogo serves the church's re-encoded PNG logo (R113).
+// getBrandLogo serves the church's re-encoded PNG logo.
 func (a *App) getBrandLogo(w http.ResponseWriter, r *http.Request) {
 	var raw []byte
 	var hash string

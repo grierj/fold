@@ -14,20 +14,19 @@ import (
 	"fold/internal/write"
 )
 
-// Every notice also emails (R56), under its kind's switch, and each person
-// chooses which kinds of optional email they get (DEC-115).
+// Every notice also emails, under its kind's switch, and each person chooses
+// which kinds of optional email they get.
 
-// mailRule is the switch a kind's email follows: going to someone with a
-// Going or Maybe still to come on what it is about (New.Answer), which
-// makes losing it always sent (R59, R66), and other to anyone else. self,
-// when set, is the switch for the person the notice is about (SubjectID).
+// mailRule is the switch a kind's email follows: going to someone with a Going
+// or Maybe still to come on what it is about (New.Answer), which makes losing it
+// always sent, and other to anyone else. self, when set, is the switch for the
+// person the notice is about (SubjectID).
 type mailRule struct{ going, other, self policy.Switch }
 
 func both(s policy.Switch) mailRule { return mailRule{going: s, other: s} }
 
-// mailing is every notice kind and the switch its email follows
-// (docs/PLAN.md, slice 3). Add refuses a kind that is not here, so no kind
-// can be added without one.
+// mailing is every notice kind and the switch its email follows. Add refuses a
+// kind that is not here, so no kind can be added without one.
 var mailing = map[string]mailRule{
 	GuardianConsent:       both(policy.Always),
 	AccountRequested:      both(policy.AdminNotices),
@@ -37,7 +36,7 @@ var mailing = map[string]mailRule{
 	GroupRejected:         both(policy.GroupUpdates),
 	GroupDeleted:          {going: policy.Always, other: policy.GroupUpdates},
 	MemberAdded:           both(policy.GroupUpdates),
-	// An import's welcome names the groups (R92).
+	// An import's welcome names the groups.
 	MemberImported:   both(policy.Bell),
 	MadeLeader:       both(policy.GroupUpdates),
 	Invited:          both(policy.GroupUpdates),
@@ -48,7 +47,7 @@ var mailing = map[string]mailRule{
 	DatesRetimed:     both(policy.EventUpdates),
 	DateChanged:      both(policy.EventUpdates),
 	Promoted:         both(policy.Always),
-	AnswerRemoved:    both(policy.Always), // R62
+	AnswerRemoved:    both(policy.Always),
 	AnswerRemovedAll: both(policy.Always),
 	DateCancelled:    {going: policy.Always, other: policy.EventUpdates},
 	EventDeleted:     {going: policy.Always, other: policy.EventUpdates},
@@ -56,24 +55,23 @@ var mailing = map[string]mailRule{
 	DatesMoved:       {going: policy.Always, other: policy.EventUpdates},
 	// The author's own announcement not going is news only they can act on.
 	AnnouncementRefused: both(policy.Always),
-	// R103: at the bell.
+	// At the bell.
 	BroadcastNotOn: both(policy.Bell),
 	// Admin notices are an admin's switch, which a removed admin no longer
 	// has: the person it is about is always told.
 	AdminMade:    {going: policy.AdminNotices, other: policy.AdminNotices, self: policy.Always},
 	AdminRemoved: {going: policy.AdminNotices, other: policy.AdminNotices, self: policy.Always},
-	// Someone's change of email started by an admin or the server (R85):
-	// every admin hears, whatever their switches (R86).
+	// Someone's change of email started by an admin or the server: every admin
+	// hears, whatever their switches.
 	EmailChangeStarted: both(policy.Always),
-	// News about an admin's own way in, always sent: a reset (R84), a
-	// recovery code used, one set up (R87), code entry locked for the
-	// day (R88).
+	// News about an admin's own way in, always sent: a reset, a recovery code used,
+	// one set up, code entry locked for the day.
 	SecondFactorReset:  both(policy.Always),
 	RecoveryCodeUsed:   both(policy.Always),
 	AuthenticatorSetUp: both(policy.Always),
 	CodeEntryLocked:    both(policy.Always),
-	// The church's data: ready or not built, at the bell (R80); downloaded,
-	// emailed to every admin whatever their switches (R83).
+	// The church's data: ready or not built, at the bell; downloaded, emailed to
+	// every admin whatever their switches.
 	ExportReady:      both(policy.Bell),
 	ExportStopped:    both(policy.Bell),
 	ExportDownloaded: both(policy.Always),
@@ -95,7 +93,6 @@ var mailing = map[string]mailRule{
 	AuditStopped:    both(policy.Bell),
 }
 
-// MailSwitch is the switch a notice's email follows.
 func MailSwitch(n New) (policy.Switch, error) {
 	r, ok := mailing[n.Kind]
 	switch {
@@ -119,9 +116,9 @@ const (
 	// MailsPerDay is how many emails of one notice kind a person gets in a
 	// day.
 	MailsPerDay = 10
-	// UrgentPerDay is how many always-sent notice emails a person gets in a
-	// day, so nobody running an event can fill an inbox by cancelling and
-	// restoring (R59). Past it the bell still tells them (R64).
+	// UrgentPerDay is how many always-sent notice emails a person gets in a day, so
+	// nobody running an event can fill an inbox by cancelling and restoring. Past it
+	// the bell still tells them.
 	UrgentPerDay = 5
 	// OptionalPerDay is how many optional notice emails a person gets in a
 	// day, every switch together.
@@ -167,8 +164,8 @@ func queueMail(tx *write.Tx, id, person int64, kind string, s policy.Switch) err
 		}
 		job.Secret = []byte(token)
 	case kind == Promoted:
-		// A guest has no pages to sign in to: their mail carries a new
-		// manage link to the date they moved up on (DEC-55).
+		// A guest has no pages to sign in to: their mail carries a new manage link to
+		// the date they moved up on.
 		if job.Secret, err = guestManageLink(tx, id); err != nil {
 			return err
 		}
@@ -192,7 +189,6 @@ func OptionalToday(tx *write.Tx, personID int64) (int, error) {
 	return n, err
 }
 
-// MaileeOf is a person as their email choices and stops see them.
 func MaileeOf(ctx context.Context, q db.Querier, personID int64) (policy.Mailee, error) {
 	var m policy.Mailee
 	var off string
@@ -221,8 +217,8 @@ func MaileeOf(ctx context.Context, q db.Querier, personID int64) (policy.Mailee,
 const UnsubscribeLife = 365 * 24 * time.Hour
 
 // UnsubscribeLink makes the link an optional email under s carries to its
-// person, and returns its token for the job that sends it (DEC-114): one
-// per email, random, and stored only as its hash.
+// person, and returns its token for the job that sends it: one per email,
+// random, and stored only as its hash.
 func UnsubscribeLink(tx *write.Tx, personID int64, s policy.Switch) (string, error) {
 	token := keys.Token()
 	_, err := tx.Exec(`INSERT INTO unsubscribes (person_id, kind, token_hash, created_at) VALUES (?, ?, ?, ?)`,
@@ -278,19 +274,19 @@ func OptionalFor(ctx context.Context, q db.Querier, token string, on policy.Stre
 	return s, err == nil && policy.MailOn(s, on, m), err
 }
 
-// ForgetUnsubscribe deletes the link of an optional email that will not
-// be sent, so no link outlives an email nobody got. It is upkeep (R19).
+// ForgetUnsubscribe deletes the link of an optional email that will not be sent,
+// so no link outlives an email nobody got. It is upkeep.
 type ForgetUnsubscribe struct{ Token string }
 
 func (ForgetUnsubscribe) Action() string { return "unsubscribe.forget" }
 func (ForgetUnsubscribe) Upkeep()        {}
 
 func (c ForgetUnsubscribe) Apply(tx *write.Tx) error {
-	res, err := tx.Exec(`DELETE FROM unsubscribes WHERE token_hash = ?`, keys.TokenHash(c.Token))
+	n, err := tx.ExecCount(`DELETE FROM unsubscribes WHERE token_hash = ?`, keys.TokenHash(c.Token))
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	return nil
@@ -301,19 +297,18 @@ func setOff(tx *write.Tx, personID int64, s policy.Switch, off bool) (bool, erro
 	if off {
 		query = `INSERT INTO mail_off (person_id, kind) VALUES (?, ?) ON CONFLICT DO NOTHING`
 	}
-	res, err := tx.Exec(query, personID, string(s))
+	n, err := tx.ExecCount(query, personID, string(s))
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
 	return n > 0, nil
 }
 
 func onOff(off bool) string { return map[bool]string{true: "off", false: "on"}[off] }
 
 // SetMail is a person's own choice on the email settings page: one of their
-// switches, or all optional email, on or off. It saves when changed
-// (DEC-98); the last change wins.
+// switches, or all optional email, on or off. It saves when changed; the last
+// change wins.
 type SetMail struct {
 	Switch policy.Switch
 	Off    bool

@@ -17,6 +17,7 @@ import (
 	"fold/internal/auditreq/internal/sqlc"
 	"fold/internal/brand"
 	"fold/internal/db"
+	"fold/internal/downloads"
 	"fold/internal/keys"
 	"fold/internal/policy"
 	"fold/internal/settings"
@@ -30,7 +31,7 @@ var FileName = strings.ToLower(brand.Name) + "-audit-log.jsonl"
 // Store keeps a release sealed in DATA_DIR/audit-releases until its one
 // download or policy.AuditKept: beside backups/, never in it, since a
 // backup copies the database alone. It is not exports/, which an erasure
-// clears: a release is a copy of rows of the sealed log, which R30 keeps
+// clears: a release is a copy of rows of the sealed log, which retains entries
 // whatever is erased, so erasure leaves it. A file is named for its
 // request and when it was ready, so its age never rests on the disk's
 // clock.
@@ -49,26 +50,30 @@ func (s Store) path(uid string, ready time.Time) string {
 
 // Remove deletes whatever waits for the request, a write left half done
 // included.
-func (s Store) Remove(uid string) {
+func (s Store) Remove(uid string) error {
 	if uid == "" || strings.Trim(uid, "abcdefghijklmnopqrstuvwxyz0123456789") != "" {
-		return
+		return nil
 	}
-	paths, _ := filepath.Glob(filepath.Join(s.Dir, uid+"-*"))
-	for _, p := range paths {
-		os.Remove(p)
-	}
+	return downloads.RemoveMatching(s.Dir, func(name string) bool {
+		return strings.HasPrefix(name, uid+"-")
+	})
 }
 
 func (s Store) put(uid string, ready time.Time, b []byte) error {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
-	s.Remove(uid)
-	path := s.path(uid, ready)
-	if err := os.WriteFile(path+".partial", s.Keys.Seal(keys.AuditRelease, b), 0o600); err != nil {
+	if err := s.Remove(uid); err != nil {
 		return err
 	}
-	return os.Rename(path+".partial", path)
+	path := s.path(uid, ready)
+	if err := os.WriteFile(path+".partial", s.Keys.Seal(keys.AuditRelease, b), 0o600); err != nil {
+		return errors.Join(err, downloads.Remove(path+".partial"))
+	}
+	if err := os.Rename(path+".partial", path); err != nil {
+		return errors.Join(err, downloads.Remove(path+".partial"))
+	}
+	return nil
 }
 
 // take gives what the release holds, and deletes it once it has opened.
@@ -88,19 +93,7 @@ func (s Store) take(uid string, ready time.Time) ([]byte, error) {
 // Sweep deletes every release whose day is up, and anything else in the
 // folder.
 func (s Store) Sweep(now time.Time) error {
-	entries, err := os.ReadDir(s.Dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	for _, e := range entries {
-		base, sealed := strings.CutSuffix(e.Name(), ".sealed")
-		i := strings.LastIndexByte(base, '-')
-		n, perr := strconv.ParseInt(base[i+1:], 10, 64)
-		if !sealed || i < 0 || perr != nil || !now.Before(time.Unix(n, 0).Add(policy.AuditKept)) {
-			os.Remove(filepath.Join(s.Dir, e.Name()))
-		}
-	}
-	return err
+	return downloads.Sweep(s.Dir, now, policy.AuditKept)
 }
 
 // Jobs advances requests in the background.
@@ -185,7 +178,7 @@ func (j Jobs) release(ctx context.Context, r Request, now time.Time) error {
 	s := &step{id: r.ID, next: policy.AuditRelease, ready: now, details: map[string]string{
 		"rows": strconv.Itoa(n), "intact": strconv.FormatBool(rep.Intact()), "checkpoint_seq": strconv.FormatInt(cp.Seq, 10), "checkpoint": cp.Hash}}
 	if err = j.Exec.Run(ctx, write.System(), s); err != nil || !s.done {
-		j.Store.Remove(r.UID)
+		return errors.Join(err, j.Store.Remove(r.UID))
 	}
 	return err
 }

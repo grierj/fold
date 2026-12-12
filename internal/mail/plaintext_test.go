@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// R54: paragraphs and line breaks are kept, http and https addresses are
-// links, and anything else, javascript: included, stays text.
 func TestParagraphs(t *testing.T) {
 	got := Paragraphs("Hi all,\r\nsee https://example.org/a?b=1.\n\n\nBring javascript:alert(1) and <b>this</b>, or HTTP://Example.org")
 	want := []Paragraph{

@@ -10,10 +10,10 @@ import (
 	"time"
 )
 
-// DEC-93: a date downloads for a calendar app to anyone who may see it, as
-// its page shows it: the description only to those who see the event, the
-// video link only to people coming (R41), Going confirmed and Maybe
-// tentative, nobody else's answer, and an unseen date answers as missing.
+// A date downloads for a calendar app to anyone who may see it, as its page
+// shows it: the description only to those who see the event, the video link only
+// to people coming, Going confirmed and Maybe tentative, nobody else's answer,
+// and an unseen date answers as missing.
 func TestAddToCalendar(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -72,8 +72,6 @@ func TestAddToCalendar(t *testing.T) {
 	}
 }
 
-// P7, #167: one date of an invite-only group's event opened to the public
-// downloads without the event's description, and names no group.
 func TestAddToCalendarOpenedDate(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

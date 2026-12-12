@@ -73,7 +73,7 @@ Ready to spin Fold up for your congregation? You only need a small Linux VPS wit
 
 ## Developing
 
-Want to poke around the code, try Fold locally, or contribute? You only need **Go 1.27** (plus Node if you want to run the Playwright browser gates).
+Want to poke around the code, try Fold locally, or contribute? You only need **Go 1.27** (plus Node 22.13 or later for the Playwright tests).
 
 ```sh
 # Run a local site filled with a made-up church ("Grace Community Church")
@@ -88,14 +88,13 @@ Handy commands:
 - `go run ./cmd/demo -code` — print the current TOTP authenticator code for the demo admins' pages.
 - `make check` — run the stylesheet check, project budgets, `go vet`, `staticcheck`, `govulncheck`, and the full Go test suite.
 - `make e2e` — run the Playwright browser gates (accessibility, layout, and contrast at 390 px and 1280 px; needs Node, developer tooling only).
-- `make budgets` — check the hard structural ceilings (tables, routes, direct Go dependencies) and advisory line count.
+- `make budgets` — check tables, routes, direct Go dependencies and containers. Line changes are advisory. The comparison includes uncommitted and new files since the branch split from `origin/master` (or `HEAD` without that remote). Use `BUDGET_BASE=<commit> make budgets` to choose a base.
 
 ---
 
 ## Project docs
 
-Fold is entering its first live church pilot (Cloverdale Church of God, Boise, Idaho), with post-pilot slices like event sign-up slots and households/childcare queued right behind real-world feedback.
-
+- **[Behavior and testing](docs/BEHAVIOR.md)** — how to verify changes across pages, mail, and background jobs.
 - **[`AGENTS.md`](AGENTS.md)** — minimal contributor & agent judgment guidelines (architecture, CSP, partials, and budget invariants are enforced directly in tests and `make check`).
 - **[`docs/INSTALL.md`](docs/INSTALL.md)** — church server installation guide.
 - **[`docs/OPERATIONS.md`](docs/OPERATIONS.md)** — backups, restores, upgrades, and day-to-day maintenance.

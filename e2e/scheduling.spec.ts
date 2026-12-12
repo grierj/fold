@@ -1,39 +1,8 @@
-import { expect, test } from "@playwright/test";
-import { gate, watchCSP } from "./gates";
-import { signInAdmin } from "./session";
-import { milestone1b } from "./slice2b";
-import { milestone2a } from "./slice2c";
-import { milestone2b } from "./slice2d";
-import { milestone3a } from "./slice2e";
-import { milestone4a } from "./slice2f";
-import { milestone4b } from "./slice2g";
-import { slice3m1 } from "./slice3a";
-import { slice3m2 } from "./slice3b";
-import { slice3m3 } from "./slice3c";
-import { slice3m4 } from "./slice3d";
-import { slice4m1 } from "./slice4a";
-import { slice4m2 } from "./slice4b";
-import { slice4m3 } from "./slice4c";
-import { slice4m4 } from "./slice4d";
-import { slice4m5 } from "./slice4e";
-import { slice4m6 } from "./slice4f";
-import { slice4m7 } from "./slice4g";
-import { slice4m8 } from "./slice4h";
-
-// Slice 2, milestone 1a: events and dates through the gates. Runs after
-// slice1.spec.ts on the same site: Pat, an admin, co-leads Sam's
-// invite-only Tuesday Bible Study. The site runs on the real clock, so dates
-// are counted from today.
-
-const admin = "pat@cloverdale.example";
-
-// day is the first date at least a week from today on the given weekday
-// (0 is Sunday), as YYYY-MM-DD.
-function day(weekday: number, from = new Date()): string {
-  const d = new Date(Date.UTC(from.getFullYear(), from.getMonth(), from.getDate() + 7));
-  while (d.getUTCDay() !== weekday) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
+import { day } from "./events";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
+import { gate } from "./gates";
+test.use({ site: "group" });
 
 // springForward is the second Sunday of next March, when Boise's clocks
 // skip from 2:00 to 3:00 am.
@@ -45,10 +14,7 @@ function springForward(): string {
   return d.toISOString().slice(0, 10);
 }
 
-test("scheduling, the event and date pages, and the series edit, through the gates", async ({ page, browser }) => {
-  test.setTimeout(600_000);
-  await watchCSP(page);
-  await signInAdmin(page, admin);
+test("schedule, reschedule and cancel a weekly series", async ({ adminPage: page }) => {
 
   await page.goto("/groups");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
@@ -61,7 +27,6 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await expect(page.getByText("Check these, then try again")).toBeVisible();
   await gate(page, "event form errors");
 
-  // A time the clocks skip is warned about once, under When (R34).
   await page.getByLabel("Title").fill("Early prayer");
   await page.getByLabel("Date", { exact: true }).fill(springForward());
   await page.getByLabel("Starts at").fill("02:30");
@@ -69,7 +34,6 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await expect(page.getByText("The clocks change on a night this meets")).toBeVisible();
   await gate(page, "event form daylight saving");
 
-  // A weekly study.
   await page.goto("/groups");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
   await page.getByRole("link", { name: "Schedule an event" }).click();
@@ -91,7 +55,6 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await page.locator("summary", { hasText: "More" }).click();
   await gate(page, "event page more");
 
-  // The group page lists it, and a date opens.
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
   await expect(page.getByRole("link", { name: "Tuesday study night" }).first()).toBeVisible();
   await gate(page, "group coming up");
@@ -99,7 +62,6 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await expect(page.getByText("7:00 to 8:30 pm")).toBeVisible();
   await gate(page, "date page");
 
-  // The series edit: a later time saves at once.
   await page.getByRole("link", { name: "About this event and its other dates" }).click();
   await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("link", { name: "Edit the event" }).click();
@@ -110,7 +72,6 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(page.getByText("Every Tuesday, 7:30 to 9:00 pm")).toBeVisible();
 
-  // Moving it to Wednesdays cancels the Tuesdays, so it asks first.
   await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("link", { name: "Edit the event" }).click();
   await page.getByLabel("Date", { exact: true }).fill(day(3));
@@ -123,30 +84,10 @@ test("scheduling, the event and date pages, and the series edit, through the gat
   await page.getByRole("link", { name: "See all dates" }).click();
   await gate(page, "event all dates");
 
-  // Delete it; the group page says so.
   await page.goto(page.url().replace("?all=1", ""));
   await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("button", { name: "Delete the event" }).click();
   await gate(page, "event delete dialog");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("The event is deleted.")).toBeVisible();
-
-  const { zed, opened } = await milestone1b(page, browser);
-  await milestone2a(page);
-  await milestone2b(page, zed, opened);
-  await milestone3a(page, browser);
-  await milestone4a(page, browser);
-  await milestone4b(page);
-  await slice3m1(page, browser);
-  await slice3m2(page);
-  await slice3m3(page);
-  await slice3m4(page);
-  await slice4m1(page, browser);
-  await slice4m2(page, browser);
-  await slice4m3(page, browser);
-  await slice4m4(page);
-  await slice4m5(page);
-  await slice4m6(page, browser);
-  await slice4m7(page, browser);
-  await slice4m8(page, browser);
 });

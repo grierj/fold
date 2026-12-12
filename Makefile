@@ -73,6 +73,5 @@ e2e: build
 image:
 	docker build -t fold:dev .
 
-# The budgets in AGENTS.md, counted by one script (R98).
 budgets:
 	@sh scripts/budgets.sh

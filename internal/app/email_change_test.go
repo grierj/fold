@@ -61,9 +61,9 @@ func (b *browser) press(token string) resp {
 	return b.postRaw("/l/"+token, url.Values{"csrf": {m[1]}}, nil)
 }
 
-// R81, P3, docs/HAZARDS.md section 5: three links in order, each single use
-// and for 24 hours; the first only to the current address; afterwards the
-// person's other sessions and links are dead, and the new address signs in.
+// Three links in order, each single use and for 24 hours; the first only to the
+// current address; afterwards the person's other sessions and links are dead,
+// and the new address signs in.
 func TestEmailChangeInThreeSteps(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -175,8 +175,6 @@ func TestEmailChangeInThreeSteps(t *testing.T) {
 	}
 }
 
-// R26: the first link acts at once in the browser that asked; the new
-// address's link never does, even in a browser marked for that address.
 func TestEmailChangeOneClick(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -198,9 +196,9 @@ func emailSection(b *browser) string {
 	return stripTokens(between(b.get("/profile").body, `id="contact-h"`, "</section>"))
 }
 
-// docs/HAZARDS.md section 3: an address that is already someone's, a
-// member's or a guest's, gets the same pages and profile as any other, and
-// no link that confirms the change; the email there says someone tried.
+// An address that is already someone's, a member's or a guest's, gets the same
+// pages and profile as any other, and no link that confirms the change; the
+// email there says someone tried.
 func TestEmailChangeToAnAddressInUse(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -248,7 +246,7 @@ func TestEmailUndo(t *testing.T) {
 	if r := scanner.get("/l/" + undo); !strings.Contains(r.body, "Undo the change") {
 		t.Fatalf("the undo page: %d", r.status)
 	}
-	// Nor in a browser marked for either address (R26).
+	// Nor in a browser marked for either address.
 	for _, addr := range []string{"mia@example.org", "mia.new@example.org"} {
 		mia.post("/signin", "/signin", url.Values{"email": {addr}})
 		mia.get("/l/" + undo)
@@ -352,8 +350,6 @@ func TestPendingEmailIsErased(t *testing.T) {
 	}
 }
 
-// docs/HAZARDS.md section 3: the request is rate-limited per person and per
-// new address, with one answer.
 func TestEmailChangeIsRateLimited(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -480,7 +476,6 @@ func TestNewAddressStartsClean(t *testing.T) {
 	}
 }
 
-// docs/HAZARDS.md section 5: no link of an email change reaches the log.
 func TestEmailChangeLinksStayOutOfTheLog(t *testing.T) {
 	var buf bytes.Buffer
 	env := testenv.New(t)

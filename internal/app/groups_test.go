@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// member makes an active person and signs them in in a browser of their own.
 func (s *site) member(name, email string) *browser {
 	s.t.Helper()
 	if _, err := s.Writer.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (lower(hex(randomblob(16))), ?, ?, 'active', 0, 0)`, name, email); err != nil {
@@ -26,7 +25,6 @@ func groupForm(name, about, vis string) url.Values {
 	return url.Values{"name": {name}, "about": {about}, "visibility": {vis}}
 }
 
-// start makes a group as b and returns its uid.
 func (s *site) start(b *browser, name, vis string) string {
 	s.t.Helper()
 	r := b.post("/groups/new", "/groups/new", groupForm(name, "We meet on Tuesdays.", vis))
@@ -61,10 +59,10 @@ func TestGroupWaitsForApproval(t *testing.T) {
 	var text, subjects string
 	s.Writer.QueryRow(`SELECT text, subjects FROM audit_log WHERE action = 'group.approve'`).Scan(&text, &subjects)
 	if text != "Welcome! Let the office know your room." {
-		t.Fatalf("the note is not in the audit log (R30): %q", text)
+		t.Fatalf("the note is not in the audit log: %q", text)
 	}
 	if !strings.Contains(subjects, uid) || !strings.Contains(subjects, personUID(s, "mel@example.org")) {
-		t.Fatalf("the audit row does not name who received the note (R30): %s", subjects)
+		t.Fatalf("the audit row does not name who received the note: %s", subjects)
 	}
 	if r := other.get("/groups"); !strings.Contains(r.body, "Tuesday Bible Study") {
 		t.Fatal("an approved church-only group is not in the list")
@@ -126,7 +124,7 @@ func TestInviteOnlyIsMissingToOutsiders(t *testing.T) {
 		t.Fatalf("%d memberships; an outsider got in", n)
 	}
 	if r := admin.get("/groups?q=Elders"); !strings.Contains(r.body, "Elders Prayer") {
-		t.Fatal("the admin can't find it (DEC-5)")
+		t.Fatal("the admin can't find it")
 	}
 }
 
@@ -178,7 +176,7 @@ func TestJoinLeaveAndRemoved(t *testing.T) {
 		t.Fatalf("a second join: %s", r.header.Get("Location"))
 	}
 	mia.post("/groups/"+uid, "/groups/"+uid+"/leave", nil)
-	mia.post("/groups/"+uid, "/groups/"+uid+"/join", nil) // leaving is not removal (DEC-86)
+	mia.post("/groups/"+uid, "/groups/"+uid+"/join", nil) // leaving is not removal
 	if n := s.Count(t, `SELECT count(*) FROM active_memberships WHERE role = 'member'`); n != 1 {
 		t.Fatal("could not rejoin after leaving")
 	}
@@ -192,7 +190,6 @@ func TestJoinLeaveAndRemoved(t *testing.T) {
 	}
 }
 
-// Check: a leader who loses the role mid-request cannot finish the action.
 func TestDemotedLeaderCannotFinish(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -213,7 +210,6 @@ func TestDemotedLeaderCannotFinish(t *testing.T) {
 	}
 }
 
-// Check: making a group more private removes nobody and says so (R3).
 func TestMorePrivateRemovesNobody(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -241,7 +237,6 @@ func TestMorePrivateRemovesNobody(t *testing.T) {
 	}
 }
 
-// P16: a save from a stale form changes nothing and shows the group as it is.
 func TestEditConflict(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -260,8 +255,6 @@ func TestEditConflict(t *testing.T) {
 	}
 }
 
-// R29, DEC-177: an admin deletes a group; its members are told and it is
-// gone everywhere.
 func TestDeleteGroup(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -333,7 +326,6 @@ func TestStartAGroupSaysWhoApproves(t *testing.T) {
 	}
 }
 
-// One member cannot flood the admins with groups: at most 3 waiting at once.
 func TestWaitingGroupsAreBounded(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()

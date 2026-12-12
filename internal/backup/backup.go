@@ -1,17 +1,16 @@
 // Package backup takes the nightly copy of the database and restores one.
 //
 // A backup is a VACUUM INTO copy in DATA_DIR/backups, with a checkpoint file
-// beside it naming the audit log's last row and hash at that moment
-// (docs/DECISIONS.md P17). Backups stay on the server's volume; copying them
-// elsewhere is the church's choice (docs/OPERATIONS.md).
+// beside it naming the audit log's last row and hash at that moment. Backups
+// stay on the server's volume; copying them elsewhere is the church's choice
+// (docs/OPERATIONS.md).
 //
 // A restore is staged: the backup is copied to a staging file, checked,
 // migrated, and finished there (sessions ended, links expired, calendar feeds
-// turned off, pending mail dropped, the "restored" audit row written, a
-// request for the audit log whose mail was dropped stopped, and everyone
-// on the erased list erased again). Only then is it copied over
-// the live database in one step, so a crash leaves either the old database or
-// the finished one (docs/HAZARDS.md section 5).
+// turned off, pending mail dropped, the "restored" audit row written, a request
+// for the audit log whose mail was dropped stopped, and everyone on the erased
+// list erased again). Only then is it copied over the live database in one step,
+// so a crash leaves either the old database or the finished one.
 package backup
 
 import (
@@ -104,22 +103,30 @@ func snapshot(ctx context.Context, dataDir string, now time.Time, schema int, no
 	}
 	dbPath, metaPath := paths(dir, name)
 	tmp := dbPath + ".partial"
-	os.Remove(tmp)
+	if err := removeDB(tmp); err != nil {
+		return Meta{}, err
+	}
 	cp, err := vacuum(ctx, tmp)
 	if err != nil {
-		return Meta{}, err
+		return Meta{}, errors.Join(err, removeDB(tmp))
 	}
 	m := Meta{Name: name, TakenAt: now, Schema: schema, Note: note, Checkpoint: cp}
-	b, _ := json.MarshalIndent(m, "", "  ")
-	if err := os.WriteFile(metaPath, append(b, '\n'), 0o600); err != nil {
-		return Meta{}, err
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return Meta{}, errors.Join(err, removeDB(tmp))
 	}
-	return m, os.Rename(tmp, dbPath)
+	if err := os.WriteFile(metaPath, append(b, '\n'), 0o600); err != nil {
+		return Meta{}, errors.Join(err, removeDB(tmp), removeFile(metaPath))
+	}
+	if err := os.Rename(tmp, dbPath); err != nil {
+		return Meta{}, errors.Join(err, removeDB(tmp), removeFile(metaPath))
+	}
+	return m, nil
 }
 
-// BeforeMigrate keeps a copy of a database that is about to be upgraded, as
-// an ordinary backup, so going back is the old release plus fold restore
-// (docs/DECISIONS.md R11). It runs at start, before anything else writes.
+// BeforeMigrate keeps a copy of a database that is about to be upgraded, as an
+// ordinary backup, so going back is the old release plus fold restore. It runs
+// at start, before anything else writes.
 func BeforeMigrate(ctx context.Context, w *sql.DB, dataDir string, now time.Time, from int) (Meta, error) {
 	return snapshot(ctx, dataDir, now, from, fmt.Sprintf("before upgrading from schema %d", from),
 		func(ctx context.Context, path string) (audit.Checkpoint, error) {
@@ -183,23 +190,34 @@ func ReadMeta(dataDir, name string) (Meta, error) {
 }
 
 func prune(dir string) error {
+	return pruneExcept(dir, "")
+}
+
+func pruneExcept(dir, preserve string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
 	var names []string
 	for _, e := range entries {
-		if n, ok := strings.CutSuffix(e.Name(), ".db"); ok && ValidName(n) {
+		if n, ok := strings.CutSuffix(e.Name(), ".db"); ok && ValidName(n) && n != preserve {
 			names = append(names, n)
 		}
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(names)))
-	for _, n := range names[min(len(names), Keep):] {
-		d, m := paths(dir, n)
-		os.Remove(d)
-		os.Remove(m)
+	limit := Keep
+	if preserve != "" {
+		limit--
 	}
-	return nil
+	for _, n := range names[min(len(names), limit):] {
+		d, m := paths(dir, n)
+		if removeErr := removeFile(d); removeErr != nil {
+			err = errors.Join(err, removeErr)
+			continue
+		}
+		err = errors.Join(err, removeFile(m))
+	}
+	return err
 }
 
 // Prepare stages a backup for restoring and returns the staging file's path.
@@ -248,7 +266,9 @@ func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.K
 	if !rep.Intact() {
 		return "", fmt.Errorf("backup: the audit log in %s is broken: %s", name, rep.Problem)
 	}
-	if ok, err := audit.Holds(ctx, w, meta.Checkpoint); err != nil || !ok {
+	if ok, err := audit.Holds(ctx, w, meta.Checkpoint); err != nil {
+		return "", fmt.Errorf("backup: verify checkpoint: %w", err)
+	} else if !ok {
 		return "", fmt.Errorf("backup: %s does not match its checkpoint file", name)
 	}
 	if err := e.Run(ctx, write.System(), restored{meta}); err != nil {
@@ -259,8 +279,8 @@ func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.K
 	if err := e.Run(ctx, write.System(), auditreq.StopForRestore{}); err != nil {
 		return "", err
 	}
-	// The erased list is outside every backup, so whoever it names is
-	// erased again before the backup goes live (P10).
+	// The erased list is outside every backup, so whoever it names is erased again
+	// before the backup goes live.
 	if err := accounts.EraseListed(ctx, e, accounts.ErasedListIn(dataDir)); err != nil {
 		return "", err
 	}
@@ -278,8 +298,8 @@ func (restored) Action() string { return "backup.restored" }
 
 func (c restored) Apply(tx *write.Tx) error {
 	now := tx.Now.Unix()
-	// Sessions, links and browsers remembered for the authenticator app's
-	// code (R89) from the backup's day must not come back to life.
+	// Sessions, links and browsers remembered for the authenticator app's code from
+	// the backup's day must not come back to life.
 	if _, err := tx.Exec(`UPDATE sessions SET ended_at = ? WHERE ended_at IS NULL`, now); err != nil {
 		return err
 	}
@@ -328,6 +348,12 @@ func Restore(ctx context.Context, e *write.Executor, dataDir, name string) (Meta
 	if err != nil {
 		return Meta{}, fmt.Errorf("backup: no backup named %s: %w", name, err)
 	}
+	src, _ := paths(Dir(dataDir), name)
+	if info, err := os.Stat(src); err != nil {
+		return Meta{}, fmt.Errorf("backup: restore source: %w", err)
+	} else if !info.Mode().IsRegular() {
+		return Meta{}, fmt.Errorf("backup: %s is not a regular file", src)
+	}
 	// The copy comes before the staged "restored" row, so the daily check
 	// knows the restore explains it. Nothing is pruned until the end, so the
 	// backup being restored cannot be deleted under it.
@@ -336,11 +362,11 @@ func Restore(ctx context.Context, e *write.Executor, dataDir, name string) (Meta
 	}
 	staging, err := Prepare(ctx, dataDir, name, e.Clock(), e.Keys())
 	if err != nil {
-		return Meta{}, err
+		return Meta{}, errors.Join(err, pruneExcept(Dir(dataDir), name))
 	}
 	defer removeDB(staging)
 	if err := e.ReplaceWith(ctx, staging); err != nil {
-		return Meta{}, err
+		return Meta{}, errors.Join(err, pruneExcept(Dir(dataDir), name))
 	}
 	return meta, prune(Dir(dataDir))
 }
@@ -410,11 +436,17 @@ func ClearRestoreStaging(dataDir string) error {
 	return removeDB(filepath.Join(dataDir, restoreStagingDB))
 }
 
+func removeFile(path string) error {
+	err := os.Remove(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
 func removeDB(p string) (err error) {
 	for _, s := range []string{"", "-wal", "-shm"} {
-		if removeErr := os.Remove(p + s); !errors.Is(removeErr, os.ErrNotExist) {
-			err = errors.Join(err, removeErr)
-		}
+		err = errors.Join(err, removeFile(p+s))
 	}
 	return err
 }

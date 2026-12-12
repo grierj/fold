@@ -1,15 +1,15 @@
-// Package auditreq is asking to open the sealed audit log (P17, R6, R7, R16,
-// R17, R79): the request, another admin's decision or a lone admin's
-// leaders being told, and the one release, downloaded once by its asker.
-// Every step tells every admin and the church office. Nothing here is a
-// link that acts or a GET that changes anything, and only the release job
-// reads the log.
+// Package auditreq is asking to open the sealed audit log: the request, another
+// admin's decision or a lone admin's leaders being told, and the one release,
+// downloaded once by its asker. Every step tells every admin and the church
+// office. Nothing here is a link that acts or a GET that changes anything, and
+// only the release job reads the log.
 package auditreq
 
 import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"strconv"
 	"time"
 
@@ -39,7 +39,6 @@ var (
 	ErrUnopened = errors.New("auditreq: the release does not open")
 )
 
-// Request is one request, as its page and its steps read it.
 type Request struct {
 	policy.AuditRequest
 	ID                              int64
@@ -89,7 +88,6 @@ func loadByID(ctx context.Context, q db.Querier, id int64) (Request, error) {
 	return requestFromRow(sqlc.GetByUIDRow(row)), nil
 }
 
-// ByUID is the request a page names.
 func ByUID(ctx context.Context, q db.Querier, uid string) (Request, error) {
 	row, err := sqlc.New(db.ReadDBTX(q)).GetByUID(ctx, uid)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -101,10 +99,10 @@ func ByUID(ctx context.Context, q db.Querier, uid string) (Request, error) {
 	return requestFromRow(row), nil
 }
 
-// Asking is what asking depends on for an admin: policy's facts, the
-// church's unfinished request if there is one, and the leaders a request
-// with nobody to approve it also tells, of approved, active groups,
-// besides the asker, whom the site may email (R16, R17, R99).
+// Asking is what asking depends on for an admin: policy's facts, the church's
+// unfinished request if there is one, and the leaders a request with nobody to
+// approve it also tells, of approved, active groups, besides the asker, whom the
+// site may email.
 type Asking struct {
 	policy.AuditAsk
 	Current string
@@ -341,10 +339,10 @@ func (c *Download) Apply(tx *write.Tx) error {
 	if err := notices.AuditTold(tx, notices.AuditDownloaded, r.ID, p.ID, nil); err != nil {
 		return err
 	}
-	if c.File, err = c.Store.take(r.UID, r.ReadyAt); errors.Is(err, ErrUnopened) {
-		return err
+	if c.File, err = c.Store.take(r.UID, r.ReadyAt); errors.Is(err, os.ErrNotExist) {
+		return write.ErrNotAllowed
 	} else if err != nil {
-		return write.ErrNotAllowed // deleted already
+		return err
 	}
 	tx.Detail("bytes", strconv.Itoa(len(c.File)))
 	return nil
@@ -366,7 +364,9 @@ func (c Unopened) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Detail("why", "unopened")
-	c.Store.Remove(r.UID)
+	if err := c.Store.Remove(r.UID); err != nil {
+		return err
+	}
 	return r.move(tx, policy.AuditExpired, 0)
 }
 
@@ -427,8 +427,8 @@ func AskerGone(tx *write.Tx, personID int64) error {
 	return notices.AuditTold(tx, notices.AuditWithdrawn, r.ID, tx.Actor.Person.ID, nil)
 }
 
-// wait checks again in a minute for a lone admin's request whose emails
-// are still trying. It is upkeep (R19).
+// wait checks again in a minute for a lone admin's request whose emails are
+// still trying. It is upkeep.
 type wait struct{ id int64 }
 
 func (wait) Action() string { return "audit.wait" }

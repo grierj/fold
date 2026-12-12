@@ -19,8 +19,8 @@ const (
 	MaxNote  = 500
 )
 
-// target loads a group and the actor's relation to it, inside the write,
-// so policy is asked with facts no older than the change (#164).
+// target loads a group and the actor's relation to it, inside the write, so
+// policy is asked with facts no older than the change.
 func target(tx *write.Tx, uid string) (Group, policy.Rel, error) {
 	g, err := ByUID(tx.Context(), tx, uid)
 	if errors.Is(err, ErrNotFound) {
@@ -45,9 +45,8 @@ func actor(tx *write.Tx) *policy.Person {
 	return tx.Actor.Person.Policy()
 }
 
-// Create starts a group. An admin's is active at once; anyone else's waits
-// for an admin, who gets a notice (DEC-96). The person who starts it leads
-// it.
+// Create starts a group. An admin's is active at once; anyone else's waits for
+// an admin, who gets a notice. The person who starts it leads it.
 type Create struct {
 	Name, About, Visibility string
 	UID                     string // set on success
@@ -79,12 +78,11 @@ func (c *Create) Apply(tx *write.Tx) error {
 	}
 	c.UID = people.NewUID()
 	status := policy.NewGroupStatus(p)
-	res, err := tx.Exec(`INSERT INTO groups (uid, name, about, visibility, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO groups (uid, name, about, visibility, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		c.UID, c.Name, c.About, c.Visibility, status, tx.Now.Unix(), tx.Now.Unix())
 	if err != nil {
 		return err
 	}
-	id, _ := res.LastInsertId()
 	if _, err := tx.Exec(`INSERT INTO memberships (group_id, person_id, role, state, created_at, updated_at) VALUES (?, ?, 'leader', 'active', ?, ?)`,
 		id, p.ID, tx.Now.Unix(), tx.Now.Unix()); err != nil {
 		return err
@@ -98,9 +96,9 @@ func (c *Create) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Decide is an admin approving or turning down a waiting group, with a
-// reason and an optional note (R31). The group's leaders hear the answer;
-// the note is kept in the audit log (R30).
+// Decide is an admin approving or turning down a waiting group, with a reason
+// and an optional note. The group's leaders hear the answer; the note is kept in
+// the audit log.
 type Decide struct {
 	UID     string
 	Approve bool
@@ -150,9 +148,9 @@ func toLeaders(tx *write.Tx, groupID int64, n notices.New) error {
 	return toMembers(tx, groupID, n, true)
 }
 
-// toMembers tells a group's active members, or its leaders. Each notice
-// carries the member's Going or Maybe on any of the group's dates still to
-// come, which makes the group's deletion always emailed to them (R66).
+// toMembers tells a group's active members, or its leaders. Each notice carries
+// the member's Going or Maybe on any of the group's dates still to come, which
+// makes the group's deletion always emailed to them.
 func toMembers(tx *write.Tx, groupID int64, n notices.New, leadersOnly bool) error {
 	q := `SELECT m.person_id, p.uid, coalesce((SELECT a.status FROM answers a JOIN dates d ON d.id = a.date_id JOIN events e ON e.id = d.event_id
 			WHERE a.person_id = m.person_id AND e.group_id = m.group_id AND e.status = 'active' AND d.status = 'scheduled'
@@ -173,16 +171,22 @@ func toMembers(tx *write.Tx, groupID int64, n notices.New, leadersOnly bool) err
 	var to []recipient
 	for rows.Next() {
 		var r recipient
-		rows.Scan(&r.id, &r.uid, &r.answer)
+		if err := rows.Scan(&r.id, &r.uid, &r.answer); err != nil {
+			rows.Close()
+			return err
+		}
 		to = append(to, r)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
 	for _, r := range to {
 		if tx.Actor.Person != nil && r.id == tx.Actor.Person.ID {
 			continue // nobody is told about what they did themselves
 		}
-		// The audit row names everyone told, so it shows who received any
-		// words it keeps (R30).
+		// The audit row names everyone told, so it shows who received any words it
+		// keeps.
 		tx.Subject(r.uid)
 		n.PersonID, n.Answer = r.id, r.answer
 		if err := notices.Add(tx, n); err != nil {
@@ -192,9 +196,9 @@ func toMembers(tx *write.Tx, groupID int64, n notices.New, leadersOnly bool) err
 	return nil
 }
 
-// SetStatus archives or reactivates a group: a leader may archive their
-// own active group; an admin may also bring an archived one back
-// (DEC-160). Approving and turning down are Decide.
+// SetStatus archives or reactivates a group: a leader may archive their own
+// active group; an admin may also bring an archived one back. Approving and
+// turning down are Decide.
 type SetStatus struct {
 	UID string
 	To  string
@@ -224,10 +228,9 @@ func (c SetStatus) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Edit saves a group's name, about and visibility. It never changes status
-// or roles (#94, #165). The form carries the version it was opened with; if
-// the group changed since, nothing is saved (P16). Making a group more
-// private removes nobody (R3).
+// Edit saves a group's name, about and visibility. It never changes status or
+// roles. The form carries the version it was opened with; if the group changed
+// since, nothing is saved. Making a group more private removes nobody.
 type Edit struct {
 	UID                     string
 	Name, About, Visibility string
@@ -259,10 +262,9 @@ func (c Edit) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Delete is an admin deleting a group. Its members are told, and so is
-// everyone else signed up to a date still to come of its events, once each
-// (DEC-177, answers.GroupAudience); the row stays, marked deleted, so those
-// notices can name it, and nothing shows it again (R29).
+// Delete is an admin deleting a group. Its members are told, and so is everyone
+// else signed up to a date still to come of its events, once each; the row stays, marked deleted, so those notices can
+// name it, and nothing shows it again.
 type Delete struct{ UID string }
 
 func (Delete) Action() string { return "group.delete" }
@@ -299,8 +301,8 @@ func (c Delete) Apply(tx *write.Tx) error {
 // click): nothing changes, and the page says so.
 var ErrAlreadyMember = errors.New("groups: already a member")
 
-// Join adds the actor to a group they may join (DEC-30). Someone who left
-// may join again (DEC-86); someone a leader removed may not (DEC-35).
+// Join adds the actor to a group they may join. Someone who left may join again;
+// someone a leader removed may not.
 type Join struct{ UID string }
 
 func (Join) Action() string { return "group.join" }
@@ -345,7 +347,7 @@ func (c Leave) Apply(tx *write.Tx) error {
 		tx.Now.Unix(), g.ID, tx.Actor.Person.ID); err != nil {
 		return err
 	}
-	// Leaving takes the person off the group's dates still to come (DEC-74).
+	// Leaving takes the person off the group's dates still to come.
 	n, err := answers.Withdraw(tx, g.ID, tx.Actor.Person.ID)
 	if err != nil {
 		return err

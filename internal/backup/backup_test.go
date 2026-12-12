@@ -3,7 +3,9 @@ package backup_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -207,9 +209,9 @@ func (sealToken) Apply(tx *write.Tx) error {
 	return settings.SaveSealed(tx, settings.PostmarkToken, "pm-token")
 }
 
-// An import waiting in a backup does not come back with it: its batches
-// were cancelled with the backup's other jobs, and its rows are personal
-// data with nothing left to finish them (R91).
+// An import waiting in a backup does not come back with it: its batches were
+// cancelled with the backup's other jobs, and its rows are personal data with
+// nothing left to finish them.
 func TestRestoreDropsImports(t *testing.T) {
 	env := testenv.New(t)
 	ctx := context.Background()
@@ -252,5 +254,70 @@ func TestRestoreDropsUnfinishedTeenRequests(t *testing.T) {
 	}
 	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = ? AND state = 'cancelled' AND secret IS NULL`, accounts.JobTeenRequest); n != 1 {
 		t.Fatal("the restore retained the request's pending email")
+	}
+}
+
+func TestMissingRestoreSourceDoesNotCreateSafetyCopies(t *testing.T) {
+	env := testenv.New(t)
+	m, err := backup.Take(t.Context(), env.Exec, env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(backup.Dir(env.Dir), m.Name+".db")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := backup.Restore(t.Context(), env.Exec, env.Dir, m.Name); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("restore with no database: %v", err)
+	}
+	list, err := backup.List(env.Dir)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("unexpected backups after failed restore: %v, %v", list, err)
+	}
+}
+
+func TestBackupReportsFailedRetention(t *testing.T) {
+	env := testenv.New(t)
+	dir := backup.Dir(env.Dir)
+	blocked := filepath.Join(dir, "20000101-000000.db")
+	if err := os.MkdirAll(blocked, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(blocked, "keep"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for i := range backup.Keep {
+		env.Clock.Advance(time.Hour)
+		_, err := backup.Take(t.Context(), env.Exec, env.Dir)
+		if i < backup.Keep-1 && err != nil {
+			t.Fatal(err)
+		}
+		if i == backup.Keep-1 && (err == nil || !strings.Contains(err.Error(), blocked)) {
+			t.Fatalf("expected the failed removal to be reported, got %v", err)
+		}
+	}
+}
+
+func TestFailedRestorePreservesSourceAndLimitsCopies(t *testing.T) {
+	env := testenv.New(t)
+	source, err := backup.Take(t.Context(), env.Exec, env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(backup.Dir(env.Dir), source.Name+".db")
+	if err := os.WriteFile(path, []byte("damaged database"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for range backup.Keep {
+		env.Clock.Advance(time.Hour)
+		if _, err := backup.Restore(t.Context(), env.Exec, env.Dir, source.Name); err == nil {
+			t.Fatal("restored a broken database")
+		}
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("lost the requested backup: %v", err)
+	}
+	list, err := backup.List(env.Dir)
+	if err != nil || len(list) != backup.Keep {
+		t.Fatalf("kept %d backups: %v", len(list), err)
 	}
 }

@@ -22,16 +22,16 @@ func TestParsePostmark(t *testing.T) {
 			"Name":"Hard bounce","Tag":"event","MessageID":"883953f4-6105-42a2-a16a-77a8eac79483","ServerID":23,"Description":"The server was unable to deliver your message",
 			"Details":"Test bounce details","Email":" Mia@Example.org ","From":"office@cloverdale.example","BouncedAt":"2026-11-25T16:33:54.9070259Z",
 			"DumpAvailable":true,"Inactive":true,"CanActivate":true,"Subject":"Test subject","Content":"..."}`, HardBounce, false},
-		{"a badly formed address (R72)", `{"RecordType":"Bounce","ID":3,"Type":"BadEmailAddress","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, false},
-		{"deactivated by hand (R72)", `{"RecordType":"Bounce","ID":4,"Type":"ManuallyDeactivated","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, false},
+		{"a badly formed address", `{"RecordType":"Bounce","ID":3,"Type":"BadEmailAddress","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, false},
+		{"deactivated by hand", `{"RecordType":"Bounce","ID":4,"Type":"ManuallyDeactivated","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, false},
 		{"a soft bounce", `{"RecordType":"Bounce","ID":1,"Type":"SoftBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, "", false},
 		{"a transient bounce", `{"RecordType":"Bounce","ID":1,"Type":"Transient","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, "", false},
 		{"a spam complaint", `{"RecordType":"SpamComplaint","MessageStream":"broadcast","ID":42,"Type":"SpamComplaint","TypeCode":512,"Tag":"leaders",
 			"MessageID":"00000000-0000-0000-0000-000000000000","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z","Inactive":true}`, Complaint, true},
 		{"a hard bounce on the broadcast stream", `{"RecordType":"Bounce","MessageStream":"broadcast","ID":5,"Type":"HardBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, true},
 		{"a hard bounce on no stream said", `{"RecordType":"Bounce","ID":6,"Type":"HardBounce","MessageID":"m","Email":"mia@example.org","BouncedAt":"2026-11-25T16:33:54Z"}`, HardBounce, false},
-		// R103: the person's own unsubscribe on the broadcast stream, and
-		// that stream sending to them again.
+		// The person's own unsubscribe on the broadcast stream, and that stream sending
+		// to them again.
 		{"an unsubscribe on the broadcast stream", `{"RecordType":"SubscriptionChange","MessageID":"883953f4","ServerID":123456,"MessageStream":"broadcast",
 			"ChangedAt":"2026-11-25T10:53:34.416071Z","Recipient":"mia@example.org","Origin":"Recipient","SuppressSending":true,
 			"SuppressionReason":"ManualSuppression","Tag":"leaders","Metadata":{"a":"b"}}`, BroadcastStopped, true},
@@ -40,17 +40,17 @@ func TestParsePostmark(t *testing.T) {
 		{"the transactional stream sending again", change("outbound", "Customer", "", false), Resubscribed, false},
 		{"an unsubscribe on a stream the site no longer sends on", change("old-news", "Recipient", "ManualSuppression", true), "", false},
 		{"an unsubscribe on no stream", change("", "Recipient", "ManualSuppression", true), "", false},
-		// A hard bounce or a complaint is one on either stream; on the
-		// broadcast stream it holds only what goes on it (R104).
+		// A hard bounce or a complaint is one on either stream; on the broadcast stream
+		// it holds only what goes on it.
 		{"Postmark's own suppression after a hard bounce", change("outbound", "Recipient", "HardBounce", true), HardBounce, false},
 		{"after a hard bounce on the broadcast stream", change("broadcast", "Recipient", "HardBounce", true), HardBounce, true},
 		{"Postmark's own suppression after a complaint", change("outbound", "", "SpamComplaint", true), Complaint, false},
 		{"after a complaint on the broadcast stream", change("broadcast", "Recipient", "SpamComplaint", true), Complaint, true},
-		// R72 on the transactional stream: the church's block is a bounce.
-		{"suppressed in Postmark's pages (R72)", change("outbound", "Customer", "ManualSuppression", true), HardBounce, false},
-		{"suppressed through the API (R72)", change("outbound", "Admin", "ManualSuppression", true), HardBounce, false},
-		{"a manual suppression from nobody said (R72)", change("outbound", "", "ManualSuppression", true), HardBounce, false},
-		// R104 on the broadcast stream: any other block is the person's or
+		// On the transactional stream: the church's block is a bounce.
+		{"suppressed in Postmark's pages", change("outbound", "Customer", "ManualSuppression", true), HardBounce, false},
+		{"suppressed through the API", change("outbound", "Admin", "ManualSuppression", true), HardBounce, false},
+		{"a manual suppression from nobody said", change("outbound", "", "ManualSuppression", true), HardBounce, false},
+		// On the broadcast stream: any other block is the person's or
 		// the church's, and stops announcements and reminders alone.
 		{"suppressed in Postmark's pages on the broadcast stream", change("broadcast", "Customer", "ManualSuppression", true), BroadcastBlocked, true},
 		{"suppressed through the API on the broadcast stream", change("broadcast", "Admin", "ManualSuppression", true), BroadcastBlocked, true},

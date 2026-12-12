@@ -19,9 +19,6 @@ import (
 	"fold/internal/testenv"
 )
 
-// R103: the composer counts someone who unsubscribed from the broadcast
-// stream in their email app among those who won't get it, the reason only
-// to an admin.
 func TestTheComposerCountsABroadcastStop(t *testing.T) {
 	s := newSite(t)
 	admin, mel, _, group := studyGroup(t, s)
@@ -36,10 +33,9 @@ func TestTheComposerCountsABroadcastStop(t *testing.T) {
 	}
 }
 
-// R103: someone who unsubscribed from the broadcast stream gets no
-// announcement and no reminder, each recorded as not emailed, while a
-// notice under event updates, which goes on the transactional stream, and
-// a sign-in link still reach them.
+// Someone who unsubscribed from the broadcast stream gets no announcement and no
+// reminder, each recorded as not emailed, while a notice under event updates,
+// which goes on the transactional stream, and a sign-in link still reach them.
 func TestABroadcastStopHoldsAnnouncementsAndReminders(t *testing.T) {
 	s, admin, _, date := reminderEvent(t, "")
 	ann := s.member("Ann Member", "ann@example.org")
@@ -163,14 +159,13 @@ func (s *site) runOnly(kind string) {
 
 const stoppedLine = "Announcements and reminders are stopped, because you unsubscribed from one in your email app."
 
-// R103: the person's own Email settings page says what stopped and offers
-// Turn them back on, a POST with its CSRF token. It lifts the site's stop
-// at once, audited as them, and the job after it lifts Postmark's: one
-// request to the church's broadcast stream with the server token and the
-// address, which is sealed in the job, gone when it ends, and in no log.
-// The same unsubscribe sent again stops nothing; a new one stops them
-// again. The admin's person page says so with no Clear, and neither its
-// Clear nor an admin's own press lifts it.
+// The person's own Email settings page says what stopped and offers Turn them
+// back on, a POST with its CSRF token. It lifts the site's stop at once, audited
+// as them, and the job after it lifts Postmark's: one request to the church's
+// broadcast stream with the server token and the address, which is sealed in the
+// job, gone when it ends, and in no log. The same unsubscribe sent again stops
+// nothing; a new one stops them again. The admin's person page says so with no
+// Clear, and neither its Clear nor an admin's own press lifts it.
 func TestTurningThemBackOn(t *testing.T) {
 	var buf bytes.Buffer
 	pm := &fakePostmark{status: http.StatusOK}
@@ -331,7 +326,7 @@ func TestAStopPostmarkNoLongerHolds(t *testing.T) {
 	}
 }
 
-// R70, narrowed: Postmark keeps its stops per stream, and so does the site.
+// Postmark keeps its stops per stream, and so does the site.
 // Turning announcements and reminders back on, and Postmark's record of
 // the lift on the broadcast stream, leave a bounce from the transactional
 // stream, which keeps sign-in links from going until that stream sends
@@ -409,20 +404,20 @@ func TestTheConfirmationSaysWhatIsTrue(t *testing.T) {
 	}
 }
 
-// churchBlock is the church blocking an address on the broadcast stream,
-// in Postmark's pages (R104).
+// churchBlock is the church blocking an address on the broadcast stream, in
+// Postmark's pages.
 func churchBlock(n int, email string) string {
 	return subscriptionChange(n, email, "broadcast", "ManualSuppression", "Customer", true)
 }
 
 const blockedLine = "Announcements and reminders are stopped for your address. Ask an admin if you&#39;d like them again."
 
-// R104: a block the church made on the broadcast stream stops
-// announcements and reminders and nothing else: a sign-in link and a
-// notice still go. The person's page says the church stopped them, with
-// no button, and a press from an old page lifts nothing; the admin's page
-// says so with no Clear. The composer gives the reason to an admin.
-// Reactivating the address on the broadcast stream lifts it (R70).
+// A block the church made on the broadcast stream stops announcements and
+// reminders and nothing else: a sign-in link and a notice still go. The person's
+// page says the church stopped them, with no button, and a press from an old
+// page lifts nothing; the admin's page says so with no Clear. The composer gives
+// the reason to an admin. Reactivating the address on the broadcast stream lifts
+// it.
 func TestAChurchBlockStopsOnlyAnnouncements(t *testing.T) {
 	s := newSite(t)
 	admin, mel, ann, group := studyGroup(t, s)
@@ -480,9 +475,9 @@ func TestAChurchBlockStopsOnlyAnnouncements(t *testing.T) {
 	}
 }
 
-// R104: a hard bounce on the broadcast stream holds announcements and
-// reminders but not a sign-in link or a notice, and says so on both pages
-// in its own words; so does a spam complaint there.
+// A hard bounce on the broadcast stream holds announcements and reminders but
+// not a sign-in link or a notice, and says so on both pages in its own words; so
+// does a spam complaint there.
 func TestABroadcastBounceHoldsOnlyBroadcastMail(t *testing.T) {
 	s := newSite(t)
 	admin, mel, ann, group := studyGroup(t, s)
@@ -525,7 +520,6 @@ func TestABroadcastBounceHoldsOnlyBroadcastMail(t *testing.T) {
 	}
 }
 
-// Guests get the same on their Email settings page (R57).
 func TestAGuestTurnsThemBackOn(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	g := s.guestGoing(date, "Gina Guest", "gina@example.org")

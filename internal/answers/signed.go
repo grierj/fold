@@ -29,7 +29,7 @@ type Signed struct {
 	DateVis  string
 	StartsAt int64
 	person   policy.Person
-	guest    bool // asked about as a signed-out visitor (R15)
+	guest    bool // asked about as a signed-out visitor
 	rel      policy.Rel
 	host     bool
 }
@@ -46,10 +46,9 @@ func (s Signed) Sees(e Event, eventVis, dateVis string) bool {
 	return policy.CanSeeDate(p, ev, dateVis, e.Group, s.rel)
 }
 
-// Teen reports whether the attendee needs a teen badge for event managers.
 func (s Signed) Teen() bool { return s.person.Teen }
 
-// Guest: the person is a guest (R46).
+// Guest: the person is a guest.
 func (s Signed) Guest() bool { return s.guest }
 
 // Member: the person is an active member of the event's group.
@@ -87,11 +86,11 @@ func signed(ctx context.Context, q db.Querier, e Event, states []string, where, 
 	return out, rows.Err()
 }
 
-// Audience is who a change to dates tells: everyone in list who may see
-// their date with the event at eventVis, but the person making the change.
-// Each person is told once, about their first date, and always by email
-// when any of theirs was Going or Maybe (R59). Every confirmation that says how many
-// people will be told counts with this.
+// Audience is who a change to dates tells: everyone in list who may see their
+// date with the event at eventVis, but the person making the change. Each person
+// is told once, about their first date, and always by email when any of theirs
+// was Going or Maybe. Every confirmation that says how many people will be told
+// counts with this.
 func Audience(list []Signed, e Event, eventVis string, except int64, kind string) []notices.New {
 	at := map[int64]int{}
 	var out []notices.New
@@ -112,7 +111,6 @@ func Audience(list []Signed, e Event, eventVis string, except int64, kind string
 	return out
 }
 
-// EventOf loads what Audience and Settle need about a date's event.
 func EventOf(ctx context.Context, q db.Querier, eventID int64) (Event, error) {
 	var e Event
 	err := q.QueryRowContext(ctx, `SELECT e.id, coalesce(e.group_id, 0), e.visibility, e.group_id IS NULL, coalesce(g.status, ''), coalesce(g.visibility, '')
@@ -121,23 +119,15 @@ func EventOf(ctx context.Context, q db.Querier, eventID int64) (Event, error) {
 	return e, err
 }
 
-// GroupAudience is who deleting a group tells besides its members: everyone
-// else signed up to a date still to come of its events, who may see it
-// (DEC-177). Each is told once, about their first date, as the event going
-// away (R59). It is read before the group is marked deleted, and is what
-// the delete confirmation counts.
+// GroupAudience is who deleting a group tells besides its members: everyone else
+// signed up to a date still to come of its events, who may see it. Each is told
+// once, about their first date, as the event going away. It is read before the
+// group is marked deleted, and is what the delete confirmation counts.
 func GroupAudience(ctx context.Context, q db.Querier, groupID int64, now time.Time, except int64) ([]notices.New, error) {
-	rows, err := q.QueryContext(ctx, `SELECT id FROM events WHERE group_id = ? AND status = 'active' ORDER BY id`, groupID)
+	ids, err := db.Column[int64](q.QueryContext(ctx, `SELECT id FROM events WHERE group_id = ? AND status = 'active' ORDER BY id`, groupID))
 	if err != nil {
 		return nil, err
 	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		ids = append(ids, id)
-	}
-	rows.Close()
 	type first struct {
 		at     int
 		starts int64

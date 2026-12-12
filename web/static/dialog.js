@@ -1,5 +1,4 @@
-// Progressive fallback for HTML Invoker Commands (commandfor/command) on
-// older browsers such as Safari < 26.2 (iOS 17/18) and Firefox < 144.
+// Browsers without native invoker commands still need confirmation dialogs.
 (() => {
   if ("commandForElement" in HTMLButtonElement.prototype) return;
   document.addEventListener("click", (e) => {

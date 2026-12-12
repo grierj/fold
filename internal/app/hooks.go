@@ -17,8 +17,8 @@ import (
 	"fold/internal/write"
 )
 
-// Postmark's webhook (R60): bounces, spam complaints and unsubscribes at
-// Postmark, proved by the secret an admin made on the settings page.
+// Postmark's webhook: bounces, spam complaints and unsubscribes at Postmark,
+// proved by the secret an admin made on the settings page.
 
 const (
 	hookPath = "/hooks/postmark"
@@ -27,7 +27,6 @@ const (
 	hookBody = 64 << 10
 )
 
-// isHook is the route postPostmarkHook answers, exactly.
 func isHook(r *http.Request) bool { return r.Method == http.MethodPost && r.URL.Path == hookPath }
 
 // postPostmarkHook takes one webhook record. The body's declared size is
@@ -195,7 +194,6 @@ func (a *App) stopViews(r *http.Request, f pageFacts, uid string, s notices.Stop
 	return out
 }
 
-// postClearStop is an admin's Clear on a bounce or a spam complaint.
 func (a *App) postClearStop(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.adminPage(w, r, nil)
 	if !ok {

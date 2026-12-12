@@ -30,7 +30,6 @@ type Change struct {
 	Date Date
 }
 
-// Plan is what a series edit does to the stored dates.
 type Plan struct {
 	Move    []Change // scheduled dates onto their new times
 	Cancel  []int64  // scheduled dates the new repeat no longer makes
@@ -38,11 +37,10 @@ type Plan struct {
 	Add     []Date   // days no row has yet
 }
 
-// PlanSeries edits a series onto its future dates (DEC-91, DEC-161). A date
-// that has started is history and is never touched. Dates are matched by the
-// day the repeat puts them on, so a date keeps its row, and in time its
-// answers, while its clock moves. A day gets a new row only when no row has
-// it at all, past or cancelled.
+// PlanSeries edits a series onto its future dates. A date that has started is
+// history and is never touched. Dates are matched by the day the repeat puts
+// them on, so a date keeps its row, and in time its answers, while its clock
+// moves. A day gets a new row only when no row has it at all, past or cancelled.
 func PlanSeries(stored []Row, next []Date, now time.Time) Plan {
 	byDay := make(map[string]Date, len(next))
 	for _, d := range next {
@@ -68,7 +66,7 @@ func PlanSeries(stored []Row, next []Date, now time.Time) Plan {
 				p.Restore = append(p.Restore, Change{s.ID, d})
 			}
 		case policy.DateCancelledByPerson:
-			// Only the restore command brings back a date cancelled by hand (DEC-91).
+			// Only the restore command brings back a date cancelled by hand.
 		}
 	}
 	for _, d := range next {

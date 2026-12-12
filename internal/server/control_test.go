@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -15,14 +17,7 @@ import (
 	"fold/internal/write"
 )
 
-// R69: fold clear-bounce reaches the running server over the control
-// socket and clears the bounce and complaint on an address, as the
-// system, audited with the person's id and "from the server" alone; their
-// own unsubscribe from announcements and reminders stays theirs (R103). It
-// answers plainly whether or not there was one, and the address reaches no
-// log.
-// shortSocketDir returns a directory short enough for a Unix domain socket
-// even when TMPDIR or test names are deeply nested.
+// A deep TMPDIR or long test name can exceed the Unix socket path limit.
 func shortSocketDir(t *testing.T) string {
 	t.Helper()
 	if d := t.TempDir(); len(socketPath(d)) < maxSocketPath {
@@ -87,12 +82,12 @@ func TestClearBounceFromTheServer(t *testing.T) {
 	}
 }
 
-// R86: fold change-email reaches the running server over the control
-// socket and starts R85's flow for any active account, admins included:
-// the link goes to the new address alone and nothing changes until it is
-// opened. It is audited as the system, from the server, with the person's
-// id alone, tells every admin, answers alike for any old address, sends no
-// confirming link to an address in use, and no address reaches the log.
+// Fold change-email reaches the running server over the control socket and
+// starts an email change for any active account, admins included: the link goes to
+// the new address alone and nothing changes until it is opened. It is audited as
+// the system, from the server, with the person's id alone, tells every admin,
+// answers alike for any old address, sends no confirming link to an address in
+// use, and no address reaches the log.
 func TestChangeEmailFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
@@ -147,12 +142,11 @@ func TestChangeEmailFromTheServer(t *testing.T) {
 	}
 }
 
-// R84: fold reset-second-factor reaches the running server over the
-// control socket and resets an admin's second factor: the secret and
-// recovery codes go, every session of theirs ends, and they and every
-// admin are told. It is audited as the system, from the server, with the
-// person's id alone; any other address changes nothing and answers alike;
-// no address reaches the log.
+// Fold reset-second-factor reaches the running server over the control socket
+// and resets an admin's second factor: the secret and recovery codes go, every
+// session of theirs ends, and they and every admin are told. It is audited as
+// the system, from the server, with the person's id alone; any other address
+// changes nothing and answers alike; no address reaches the log.
 func TestResetSecondFactorFromTheServer(t *testing.T) {
 	env := testenv.New(t)
 	var buf bytes.Buffer
@@ -213,7 +207,7 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 	if env.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'second_factor.reset'`) != 1 || env.Count(t, `SELECT count(*) FROM second_factors`) != 1 {
 		t.Fatal("an address with no second factor changed something")
 	}
-	// The reset lifted that account's code lock (R88), and only that one.
+	// The reset lifted that account's code lock, and only that one.
 	if len(unlocked) != 1 || unlocked[0] != "u1" {
 		t.Fatalf("code locks lifted: %v", unlocked)
 	}
@@ -322,5 +316,34 @@ func TestMakeAdminFromTheServer(t *testing.T) {
 	}
 	if strings.Contains(buf.String(), "@") {
 		t.Fatalf("an address in the log:\n%s", buf.String())
+	}
+}
+
+func TestServerBoundsSlowConnections(t *testing.T) {
+	srv := httpServer("localhost:0", nil, slog.Default())
+	if srv.ReadHeaderTimeout <= 0 || srv.ReadTimeout <= 0 || srv.WriteTimeout <= 0 || srv.IdleTimeout <= 0 {
+		t.Fatal("the HTTP server must bound header, body, write and idle time")
+	}
+}
+
+func TestControlCallDistinguishesUnavailableServerFromFailedCommand(t *testing.T) {
+	dir := shortSocketDir(t)
+	if ok, err := Call(dir, "GET", "/setup-code", nil, nil); ok || err != nil {
+		t.Fatalf("absent server: %v, %v", ok, err)
+	}
+	if _, err := Call(dir, "bad method", "/", nil, nil); err == nil {
+		t.Fatal("invalid control request was ignored")
+	}
+	ln, err := net.Listen("unix", socketPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unreadable response", http.StatusServiceUnavailable)
+	})}
+	go srv.Serve(ln)
+	defer srv.Close()
+	if ok, err := Call(dir, "GET", "/setup-code", nil, nil); !ok || err == nil || !strings.Contains(err.Error(), "503") {
+		t.Fatalf("failed command: %v, %v", ok, err)
 	}
 }

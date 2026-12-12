@@ -1,10 +1,12 @@
-import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { openHouse } from "./events";
+import { expect } from "@playwright/test";
 import { gate } from "./gates";
 
-// Slice 3, milestone 3: reminders, through the gates. Runs in slice 2's
-// session after milestone 2, as Pat, an admin, on a church-wide event.
+test.use({ site: "admin" });
 
-export async function slice3m3(page: Page) {
+test("change the reminder for a church event", async ({ adminPage: page }) => {
+  await openHouse(page);
   await page.goto("/admin/events");
   await page.locator("main ul a").first().click();
   await page.locator("summary", { hasText: "More" }).click();
@@ -19,4 +21,4 @@ export async function slice3m3(page: Page) {
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(page.getByText("People coming get a reminder email 2 hours before each date.")).toBeVisible();
   await gate(page, "event reminder");
-}
+});

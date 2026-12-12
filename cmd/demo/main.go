@@ -34,9 +34,9 @@ import (
 	"fold/internal/write"
 )
 
-// demoSecret is the demo admins' second-factor secret (R73), the same for
-// both, so make demo works without a phone. It lives only here: the
-// Dockerfile builds ./cmd/fold alone, and every real admin's is random.
+// demoSecret is the demo admins' second-factor secret, the same for both, so
+// make demo works without a phone. It lives only here: the Dockerfile builds
+// ./cmd/fold alone, and every real admin's is random.
 var demoSecret = []byte("fold-demo-admins-key")
 
 func main() {
@@ -246,27 +246,25 @@ func (s *seeder) build() {
 		s.run(email(kick.leader), &events.MarkPresent{DateUID: met, PersonUID: s.person(m).UID, Present: true})
 	}
 	s.run(email(kick.leader), &events.SetVisitors{DateUID: met, Count: 2})
-	// One date cancelled by hand, and one date of an invite-only group's
-	// event opened to the church (P7, DEC-28).
+	// One date cancelled by hand, and one date of an invite-only group's event
+	// opened to the church.
 	s.run(email(groupList[0].leader), events.CancelDate{UID: s.nthDate(made[eventList[0].title], 2)})
 	grief := groupNamed(openedDate.group)
 	s.run(email(grief.leader), &events.OpenDate{UID: s.nthDate(made[openedDate.event], 1), Visibility: policy.Church, Reason: openedDate.reason})
-	// A visitor RSVPs to the choir's public rehearsal as a guest (R35).
+	// A visitor RSVPs to the choir's public rehearsal as a guest.
 	rehearsal := s.nthDate(made["Christmas cantata rehearsal"], 0)
 	s.run("", accounts.RequestGuest{Name: guestName, Email: email(guestName), DateUID: rehearsal})
 	s.run("", &accounts.UseGuestLink{Token: s.token(email(guestName))})
-	// A church-wide event with two hosts (DEC-7).
+	// A church-wide event with two hosts.
 	wide := &events.Create{Input: events.Input{Title: churchEvent.title, Place: churchEvent.place, Visibility: policy.Church, Pattern: pattern(churchEvent)}}
 	s.run(adminEmail, wide)
 	for _, h := range churchHosts {
 		s.run(adminEmail, events.AddHost{EventUID: wide.UID, PersonUID: s.person(email(h)).UID})
 	}
 
-	// The leader of the first group writes to it twice and to the people
-	// signed up for its study, and schedules one for next week (R55).
+	// The leader of the first group writes to it twice and to the people signed up
+	// for its study, and schedules one for next week.
 	s.announce(groupList[0].leader, uids[groupList[0].name], made[eventList[0].title], today)
-	// The church's foot for optional email, and one member who turned
-	// event updates off (DEC-115, DEC-116).
 	s.run(adminEmail, settings.SaveEmail{Address: churchAddress, ReplyTo: churchReplyTo})
 	s.run(email(demoMember), notices.SetMail{Switch: policy.EventUpdates, Off: true})
 	s.run(adminEmail, accounts.Disable{PersonUID: s.person(email(disabledPerson)).UID})
@@ -274,8 +272,8 @@ func (s *seeder) build() {
 		s.run("", accounts.RequestAccount{Name: name, Email: email(name)})
 	}
 	s.drain()
-	// One member's address bounced, as Postmark's webhook would say, after
-	// the announcements reached her (DEC-112).
+	// One member's address bounced, as Postmark's webhook would say, after the
+	// announcements reached her.
 	bounce, _ := mail.ParsePostmark(fmt.Appendf(nil, `{"RecordType":"Bounce","ID":1,"Type":"HardBounce","MessageID":"demo","Email":%q,"BouncedAt":%q}`,
 		email(bouncingPerson), time.Now().UTC().Format(time.RFC3339)), mail.DefaultBroadcast)
 	if s.err == nil {
@@ -421,7 +419,6 @@ func draw(rng *rand.Rand, pool []string, n int, skip []string) []string {
 	return out
 }
 
-// email makes a reserved example.org address from a name.
 func email(name string) string {
 	local := strings.Map(func(r rune) rune {
 		switch {

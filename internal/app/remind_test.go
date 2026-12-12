@@ -1,9 +1,12 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fold/internal/testenv"
 	"html"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -23,7 +26,10 @@ import (
 // and the date.
 func reminderEvent(t *testing.T, seats string) (*site, *browser, string, string) {
 	t.Helper()
-	s := newSite(t)
+	return reminderEventOn(newSite(t), seats)
+}
+
+func reminderEventOn(s *site, seats string) (*site, *browser, string, string) {
 	admin := s.finishSetup()
 	group := s.start(admin, "Supper Club", "public")
 	f := eventForm("Supper", "2026-12-01", "18:00", "once")
@@ -67,11 +73,10 @@ func (s *site) reminders(n int) map[string]mail.Sent {
 	return out
 }
 
-// R58, R41, R67, DEC-44, DEC-57: at its time, Going and Maybe get the
-// reminder with the video link, the waitlist the note with each one's
-// number and no link, and Can't go nothing. Each is in the reader's own
-// zone, names nobody else, goes on the broadcast stream with the event
-// updates foot, and never reaches the bell.
+// At its time, Going and Maybe get the reminder with the video link, the
+// waitlist the note with each one's number and no link, and Can't go nothing.
+// Each is in the reader's own zone, names nobody else, goes on the broadcast
+// stream with the event updates foot, and never reaches the bell.
 func TestRemindersGoToThoseComing(t *testing.T) {
 	s, _, _, date := reminderEvent(t, "2")
 	for _, p := range []struct{ name, email, answer string }{
@@ -233,10 +238,10 @@ func TestGoneDatesSendNothing(t *testing.T) {
 	}
 }
 
-// HAZARDS 2, DEC-28: a date of an invite-only group's event opened to
-// everyone reminds the outsider going to it as its page shows it: the
-// event's title and place, the video link for Going, and the date's page,
-// never the group, its leaders or the event's description.
+// A date of an invite-only group's event opened to everyone reminds the outsider
+// going to it as its page shows it: the event's title and place, the video link
+// for Going, and the date's page, never the group, its leaders or the event's
+// description.
 func TestAnOpenedDateRemindsWithoutTheGroup(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -344,8 +349,6 @@ func TestTurningRemindersOffStopsTheirMail(t *testing.T) {
 	}
 }
 
-// R57, DEC-55: a guest is reminded with a fresh manage link to cancel in one
-// step; past the day's manage links, the email links to the date's page.
 func TestGuestsAreRemindedWithAManageLink(t *testing.T) {
 	s, _, _, date := reminderEvent(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -373,8 +376,6 @@ func TestGuestsAreRemindedWithAManageLink(t *testing.T) {
 	}
 }
 
-// R56: the event updates switch, or all optional email turned off, stops a
-// reminder, and leaves no unsubscribe link behind.
 func TestTheEventUpdatesSwitchStopsReminders(t *testing.T) {
 	s, _, _, date := reminderEvent(t, "")
 	mia := s.member("Mia Going", "mia@example.org")
@@ -395,8 +396,6 @@ func TestTheEventUpdatesSwitchStopsReminders(t *testing.T) {
 	}
 }
 
-// HAZARDS 2 (#350): someone who can no longer see the date gets nothing,
-// whether that was so at the sweep or only by the time the email went.
 func TestSomeoneWhoCanNoLongerSeeTheDateGetsNothing(t *testing.T) {
 	s, _, event, date := reminderEvent(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -425,10 +424,10 @@ func TestSomeoneWhoCanNoLongerSeeTheDateGetsNothing(t *testing.T) {
 	}
 }
 
-// DEC-133: the reminder choice is in the event form's More options, 1 day
-// before to start with; it saves with the event, audited, and shows on the
-// event page to those running it. An edit that leaves it out keeps it, and
-// each confirmation carries it.
+// The reminder choice is in the event form's More options, 1 day before to start
+// with; it saves with the event, audited, and shows on the event page to those
+// running it. An edit that leaves it out keeps it, and each confirmation carries
+// it.
 func TestTheEventFormOffersReminders(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -478,8 +477,8 @@ func TestTheEventFormOffersReminders(t *testing.T) {
 		t.Fatal("an edit without the choice changed it")
 	}
 
-	// Through the question about dropped dates, and the one about making it
-	// more private (R3).
+	// Through the question about dropped dates, and the one about making it more
+	// private.
 	for _, c := range []struct{ choice, ask, day, vis string }{{"2h", "Save and cancel", "2026-12-02", "public"}, {"2d", "Make it Church only", "2026-12-02", "church"}} {
 		form := editForm(eventForm("Study Group", c.day, "19:00", "weekly"), strconv.Itoa(s.Count(t, `SELECT version FROM events`)))
 		form.Set("remind", c.choice)
@@ -498,5 +497,23 @@ func TestTheEventFormOffersReminders(t *testing.T) {
 		if s.Count(t, `SELECT count(*) FROM events WHERE remind = ?`, c.choice) != 1 {
 			t.Fatalf("%s didn't save the choice", c.ask)
 		}
+	}
+}
+
+func TestDeliveredReminderIsNotRetriedIfRecordingFails(t *testing.T) {
+	env := testenv.New(t)
+	var log bytes.Buffer
+	env.Log = slog.New(slog.NewTextHandler(&log, nil))
+	s, _, _, date := reminderEventOn(newSiteOn(t, env), "")
+	answer(s.member("Mia Going", "mia@example.org"), date, "going", "date")
+	if _, err := s.Writer.Exec(`CREATE TRIGGER fail_delivery BEFORE UPDATE OF state ON reminders
+		WHEN NEW.state = 'sent' BEGIN SELECT RAISE(ABORT, 'recording failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	sent := len(s.outbox.All())
+	s.remindAt("2026-11-30T18:00")
+	s.remindAt("2026-11-30T19:00")
+	if len(s.reminders(sent)) != 1 || !strings.Contains(log.String(), "recording failed") {
+		t.Fatal("expected a single delivery and a logged failure")
 	}
 }

@@ -1,7 +1,7 @@
-// Package announce is announcements (R54, R55, R61, R63): a leader, host or
-// admin writes to the people of a group, an event or one date, or an admin
-// to the whole church. The send takes its list as it stands when it goes,
-// and the mail goes out a few jobs at a time (docs/HAZARDS.md section 7).
+// Package announce is announcements: a leader, host or admin writes to the
+// people of a group, an event or one date, or an admin to the whole church. The
+// send takes its list as it stands when it goes, and the mail goes out a few
+// jobs at a time.
 package announce
 
 import (
@@ -34,10 +34,9 @@ const (
 // Answers an event or date audience may reach, and the ones it starts with.
 var (
 	Answers        = []string{policy.AnswerGoing, policy.AnswerMaybe, policy.AnswerWaiting}
-	DefaultAnswers = Answers // everyone signed up, as reminders reach (R58)
+	DefaultAnswers = Answers // everyone signed up, as reminders reach
 )
 
-// Audience is who an announcement is for.
 type Audience struct {
 	Kind    string // policy.AudienceGroup, Event, Date or Church
 	GroupID int64
@@ -61,8 +60,8 @@ func (a Audience) ValidAnswers() bool {
 }
 
 // ValidText: a subject of one line and a body of plain text, within their
-// lengths, and together short enough for the audit row that keeps them
-// (R30), which counts bytes.
+// lengths, and together short enough for the audit row that keeps them, which
+// counts bytes.
 func ValidText(subject, body string) bool {
 	if subject == "" || body == "" || !utf8.ValidString(subject+body) || utf8.RuneCountInString(subject) > MaxSubject ||
 		utf8.RuneCountInString(body) > MaxBody || len(auditText(subject, body)) > audit.MaxText {
@@ -83,7 +82,6 @@ func ValidText(subject, body string) bool {
 
 func auditText(subject, body string) string { return subject + "\n\n" + body }
 
-// Message is one announcement's row.
 type Message struct {
 	ID       int64
 	UID      string
@@ -161,7 +159,7 @@ func Facts(ctx context.Context, q db.Querier, a Audience, personID int64, at tim
 }
 
 // SentToday counts the announcements an author sent in the last day to the
-// people of an audience's group or event, for R61's limit. With due it
+// people of an audience's group or event, for the limit. With due it
 // also counts those of theirs due to go now but not sent yet, as a new
 // one to go now must.
 func SentToday(ctx context.Context, q db.Querier, authorID int64, a Audience, due bool, now time.Time) (int, error) {
@@ -176,7 +174,6 @@ func SentToday(ctx context.Context, q db.Querier, authorID int64, a Audience, du
 	return n, err
 }
 
-// Reached is one person an announcement reaches.
 type Reached struct {
 	ID          int64
 	UID, Name   string
@@ -185,12 +182,11 @@ type Reached struct {
 	Why         policy.NoMail // why not, for an admin's eyes only
 }
 
-// Reach is everyone an audience reaches now, by name: what the preview
-// shows and what the send takes, through the same rules. A group's are its
-// active members and leaders; an event's or date's, the active accounts
-// and guests with the chosen answers who may still see their date, a guest
-// only while a date of theirs is still to come (R57); the church's, every
-// active member.
+// Reach is everyone an audience reaches now, by name: what the preview shows and
+// what the send takes, through the same rules. A group's are its active members
+// and leaders; an event's or date's, the active accounts and guests with the
+// chosen answers who may still see their date, a guest only while a date of
+// theirs is still to come; the church's, every active member.
 func Reach(ctx context.Context, q db.Querier, a Audience, now time.Time) ([]Reached, error) {
 	var out []Reached
 	switch a.Kind {
@@ -293,14 +289,20 @@ func Name(ctx context.Context, q db.Querier, a Audience, church string) (string,
 			return e.Title, err
 		}
 		d, err := events.DateByID(ctx, q, a.DateID)
-		day, _ := time.Parse(events.DayLayout, d.Day)
-		return e.Title + ", " + day.Format("Mon, Jan 2"), err
+		if err != nil {
+			return "", err
+		}
+		day, err := time.Parse(events.DayLayout, d.Day)
+		if err != nil {
+			return "", err
+		}
+		return e.Title + ", " + day.Format("Mon, Jan 2"), nil
 	}
 	return "Everyone at " + church, nil
 }
 
-// Readable asks policy whether someone may read an announcement now (R55,
-// R63); nil is a signed-out visitor.
+// Readable asks policy whether someone may read an announcement now; nil is a
+// signed-out visitor.
 func Readable(ctx context.Context, q db.Querier, m Message, p *people.Person, now time.Time) (bool, error) {
 	r := policy.AnnouncementRead{Kind: m.Kind, Sent: m.State == "sent"}
 	if p == nil {
@@ -370,7 +372,6 @@ func ReadableBy(ctx context.Context, q db.Querier, uid string, personID int64, n
 	return Readable(ctx, q, m, &p, now)
 }
 
-// Listed is one announcement in a list.
 type Listed struct {
 	Message
 	Counts
@@ -389,7 +390,6 @@ const status = `CASE
 		FROM jobs j WHERE j.kind = '` + JobMail + `' AND j.ref = r.id ORDER BY j.id DESC LIMIT 1), 'failed')
 	END`
 
-// CountsOf is what became of one announcement's emails.
 func CountsOf(ctx context.Context, q db.Querier, messageID int64) (Counts, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+status+`, count(*) FROM recipients r WHERE r.message_id = ? GROUP BY 1`, messageID)
 	if err != nil {

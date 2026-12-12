@@ -28,13 +28,12 @@ const (
 	ChurchName = "church.name"
 	ChurchZone = "church.zone"
 	SetupDone  = "setup.done"
-	// MailingAddress is the church's postal address, at the foot of
-	// optional email (DEC-116); ReplyTo is where replies to announcements
-	// go (DEC-130). Each is one line, or "".
+	// MailingAddress is the church's postal address, at the foot of optional email;
+	// ReplyTo is where replies to announcements go. Each is one line, or "".
 	MailingAddress = "church.address"
 	ReplyTo        = "mail.reply_to"
-	// OfficeEmail is the church office's address (R79), told at once when
-	// someone asks to open the audit log. A plain address, or "".
+	// OfficeEmail is the church office's address, told at once when someone asks to
+	// open the audit log. A plain address, or "".
 	OfficeEmail = "church.office_email"
 
 	// ErasureGeneration counts erasures, each adding one in its write, so
@@ -47,16 +46,16 @@ const (
 	ErasureStuck      = "erasure.stuck"
 
 	MailProvider  = "mail.provider" // postmark, smtp, or outbox (development only)
-	MailFrom      = "mail.from"     // the church's address, not a person's (R23)
+	MailFrom      = "mail.from"     // the church's address, not a person's
 	SMTPHost      = "mail.smtp.host"
 	SMTPPort      = "mail.smtp.port"
 	SMTPUsername  = "mail.smtp.username"
 	SMTPPassword  = "mail.smtp.password.sealed"
 	PostmarkToken = "mail.postmark.token.sealed"
-	// PostmarkBroadcast names the Postmark stream announcements and
-	// reminders go on (R67); "" is Postmark's own default.
+	// PostmarkBroadcast names the Postmark stream announcements and reminders go on;
+	// "" is Postmark's own default.
 	PostmarkBroadcast = "mail.postmark.broadcast"
-	// PostmarkHook verifies the webhook's secret (R60): the SHA-256 of its
+	// PostmarkHook verifies the webhook's secret: the SHA-256 of its
 	// "username:password", in hex. The secret itself is kept nowhere.
 	PostmarkHook = "mail.postmark.hook"
 )
@@ -81,7 +80,6 @@ func (s Settings) Done() bool { return s[SetupDone] == "1" }
 // Has reports whether a sealed secret is stored, without opening it.
 func (s Settings) Has(key string) bool { return s[key] != "" }
 
-// Save writes one plain value inside a command.
 func Save(tx *write.Tx, key, value string) error {
 	if strings.HasSuffix(key, ".sealed") {
 		return fmt.Errorf("settings: %s must be saved sealed", key)
@@ -129,9 +127,8 @@ func ValidMailingAddress(s string) bool { return oneLine(s, MaxMailingAddress) }
 // MaxChurchName is the longest church name, in characters.
 const MaxChurchName = 100
 
-// ValidChurchName: one line of text, never empty. It goes into every
-// email's subject and From, so nothing in it can start a header
-// (docs/HAZARDS.md section 6).
+// ValidChurchName: one line of text, never empty. It goes into every email's
+// subject and From, so nothing in it can start a header.
 func ValidChurchName(s string) bool {
 	return s != "" && s == strings.TrimSpace(s) && oneLine(s, MaxChurchName)
 }
@@ -152,9 +149,9 @@ func oneLine(s string, max int) bool {
 func ValidOffice(s string) bool { return mail.ValidAddress(s) && s == strings.ToLower(s) }
 
 // SaveChurch is an admin saving the church's name, its time zone and the
-// office's address (R77, R79). The zone is the one new events start in;
-// every event keeps its own (R37). An empty office address clears it. No
-// value goes in the audit row, only which changed.
+// office's address. The zone is the one new events start in; every event keeps
+// its own. An empty office address clears it. No value goes in the audit row,
+// only which changed.
 type SaveChurch struct {
 	Name, Zone, Office string
 }
@@ -231,10 +228,9 @@ func (c SaveEmail) Apply(tx *write.Tx) error {
 	return saveChanged(tx, [][2]string{{MailingAddress, c.Address}, {ReplyTo, c.ReplyTo}, {PostmarkBroadcast, c.Broadcast}})
 }
 
-// Webhook reports whether the church's mail service reports bounces to the
-// site: Postmark does; the development outbox stands in for it, so the
-// webhook can be tried locally; SMTP gets them in the church's own mailbox
-// (R60).
+// Webhook reports whether the church's mail service reports bounces to the site:
+// Postmark does; the development outbox stands in for it, so the webhook can be
+// tried locally; SMTP gets them in the church's own mailbox.
 func (s Settings) Webhook() bool { return s[MailProvider] == "postmark" || s[MailProvider] == "outbox" }
 
 // HookPrint names the webhook's secret without revealing it, for a page to
@@ -258,13 +254,13 @@ func (s Settings) HookAllows(user, password string) bool {
 }
 
 // NewHook is an admin making the webhook's secret: a random username and
-// password Postmark sends as HTTP basic auth (R60). With Replaces it makes
-// a new one, and the old stops working at once. Only the hash is kept, so
-// the page that made it shows it once; User and Password are set on
-// success for that page and written nowhere else, the audit row included.
-// Like a feed link it does what it says once: making the first when there
-// is one, or replacing one already replaced, is ErrHookUnchanged, so a
-// page sent again never kills the secret just pasted into Postmark.
+// password Postmark sends as HTTP basic auth. With Replaces it makes a new one,
+// and the old stops working at once. Only the hash is kept, so the page that
+// made it shows it once; User and Password are set on success for that page and
+// written nowhere else, the audit row included. Like a feed link it does what it
+// says once: making the first when there is one, or replacing one already
+// replaced, is ErrHookUnchanged, so a page sent again never kills the secret
+// just pasted into Postmark.
 type NewHook struct {
 	Replaces       string // HookPrint of the secret to replace; "" for the first
 	User, Password string

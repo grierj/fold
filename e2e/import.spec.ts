@@ -1,14 +1,8 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect, type Page } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
 import { latestLink } from "./session";
 import { giveCode } from "./totp";
-
-// Slice 4, milestone 3: the people import, through the gates. Runs in slice
-// 2's session after milestone 2, as Pat. The file is saved with semicolons
-// and holds a new person, Noor; Una, whose account request from slice 3
-// waits and is approved (R93); Vera, slice 2's guest, who becomes a member;
-// Sam, who leads the group already; Ivy, who joins it; and rows that cannot
-// be used. Noor opens her one welcome, which names her group (R92).
 
 const pat = "pat@cloverdale.example";
 const noor = "noor@example.org";
@@ -39,7 +33,9 @@ async function importIt(page: Page) {
   }
 }
 
-export async function slice4m3(page: Page, browser: Browser) {
+test.use({ site: "import" });
+
+test("preview and import members, guests and pending requests", async ({ adminPage: page, browser }) => {
   await page.goto("/admin/people");
   await page.getByRole("link", { name: "Import people" }).click();
   await expect(page.getByRole("heading", { name: "Import people" })).toBeVisible();
@@ -69,7 +65,6 @@ export async function slice4m3(page: Page, browser: Browser) {
   }
   await gate(page, "import preview");
 
-  // The adult tick is required.
   await importIt(page);
   await expect(page.getByText("Confirm everyone here is 18 or older to import them.")).toBeVisible();
   await gate(page, "import preview no tick");
@@ -81,9 +76,7 @@ export async function slice4m3(page: Page, browser: Browser) {
   await expect(page.getByText("1 guest is becoming a member.")).toBeVisible();
   await gate(page, "import done");
 
-  // Noor's welcome opens on a page with a button, then signs her in.
-  let link = "";
-  await expect.poll(async () => (link = await latestLink(page, noor)), { timeout: 10_000 }).not.toBe("");
+  const link = await latestLink(page, noor);
   await expect(page.locator("li", { hasText: `To ${noor}` }).first()).toContainText("You're in “Tuesday Bible Study”.");
   const welcome = await (await browser.newContext()).newPage();
   await watchCSP(welcome);
@@ -94,4 +87,4 @@ export async function slice4m3(page: Page, browser: Browser) {
   await expect(welcome.getByRole("heading", { name: /^Good (morning|afternoon|evening), Noor Import$/ })).toBeVisible();
   await welcome.goto("/groups");
   await expect(welcome.getByRole("link", { name: "Tuesday Bible Study" })).toBeVisible();
-}
+});

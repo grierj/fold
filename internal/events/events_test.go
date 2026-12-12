@@ -28,7 +28,7 @@ func setup(t *testing.T) *testenv.Env {
 		exec(t, env, `INSERT INTO sessions (token_hash, person_id, created_at, renewed_at, expires_at) VALUES (?, ?, 0, 0, ?)`,
 			[]byte{byte(id)}, id, testenv.Start.Add(1000*24*time.Hour).Unix())
 	}
-	// The admin's session has given its second factor's code (R73).
+	// The admin's session has given its second factor's code.
 	exec(t, env, `INSERT INTO second_factors (person_id, sealed, session_id, live_at, recovery, created_at) VALUES (1, x'00', 0, 0, zeroblob(320), 0)`)
 	exec(t, env, `UPDATE sessions SET code_at = 0 WHERE person_id = 1`)
 	return env
@@ -147,7 +147,6 @@ func TestVisibleSQLMatchesPolicy(t *testing.T) {
 	}
 }
 
-// Hidden dates that sort first do not push a visible one past the limit.
 func TestUpcomingFiltersBeforeLimiting(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)
@@ -196,9 +195,9 @@ func count(m map[string]string, suffix string) int {
 	return n
 }
 
-// DEC-91: the series edit moves future dates, cancels the ones it drops
-// after asking, brings them back when a later edit makes them again, and
-// never touches a date that has started. Testenv's clock is Wed 25 Nov 2026.
+// The series edit moves future dates, cancels the ones it drops after asking,
+// brings them back when a later edit makes them again, and never touches a date
+// that has started. Testenv's clock is Wed 25 Nov 2026.
 func TestSeriesEdit(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)
@@ -254,8 +253,6 @@ func TestSeriesEdit(t *testing.T) {
 	}
 }
 
-// docs/HAZARDS.md section 6: clearing the last day really clears it, and the
-// series grows back to the horizon.
 func TestClearingUntilRegrows(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)
@@ -279,7 +276,6 @@ func TestClearingUntilRegrows(t *testing.T) {
 	}
 }
 
-// P16: a stale form saves nothing.
 func TestEditConflictSavesNothing(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)
@@ -389,9 +385,9 @@ func dateUID(t *testing.T, env *testenv.Env, event, day string) string {
 	return uid
 }
 
-// P7 and DEC-91: one date cancelled by hand stays cancelled through a series
-// edit, keeps its clock, and comes back only by hand, on the event's
-// current times, while the repeat still makes its day.
+// One date cancelled by hand stays cancelled through a series edit, keeps its
+// clock, and comes back only by hand, on the event's current times, while the
+// repeat still makes its day.
 func TestCancelAndRestoreOneDate(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)
@@ -459,9 +455,9 @@ func noticesOf(t *testing.T, env *testenv.Env, kind string) map[int64]int {
 	return out
 }
 
-// DEC-6, DEC-28: opening an event or one date wider than its group tells
-// the group's other leaders and the admins, once each, with the reason kept
-// in the audit row; a later edit that opens nothing tells nobody.
+// Opening an event or one date wider than its group tells the group's other
+// leaders and the admins, once each, with the reason kept in the audit row; a
+// later edit that opens nothing tells nobody.
 func TestOpeningWiderIsTold(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.InviteOnly)
@@ -520,8 +516,6 @@ func TestOpeningWiderIsTold(t *testing.T) {
 	}
 }
 
-// DEC-7: only admins make church-wide events, public or church only; hosts
-// run them, a disabled or removed host does not, and the series grows nightly.
 func TestChurchWideEventsAndHosts(t *testing.T) {
 	env := setup(t)
 	in := weekly("2026-12-06T10:00")
@@ -597,9 +591,6 @@ func answerRows(t *testing.T, env *testenv.Env, person int) map[string]string {
 	return out
 }
 
-// DEC-71, DEC-92: one date, this and following, or every date to come, each
-// in one write; only dates the person may answer; a series answer is only
-// for someone who may see the series.
 func TestAnswers(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.InviteOnly)
@@ -662,9 +653,6 @@ func TestAnswers(t *testing.T) {
 	}
 }
 
-// DEC-74, HAZARDS 7: leaving takes back every answer on dates to come,
-// Can't go included, never past ones; joining again, the person answers
-// again.
 func TestLeavingTakesBackAnswers(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)
@@ -692,5 +680,28 @@ func TestLeavingTakesBackAnswers(t *testing.T) {
 	run(t, env, 2, groups.Remove{GroupUID: "g1", PersonUID: "p3"})
 	if got := answerRows(t, env, 3); got["2026-12-01"] != "cancelled" {
 		t.Fatalf("after removal: %v", got)
+	}
+}
+
+func TestSeriesAnswerRollsBackOnUnreadableDate(t *testing.T) {
+	env := setup(t)
+	addGroup(t, env, 1, policy.GroupActive, policy.InviteOnly)
+	in := weekly("2026-12-01T19:00")
+	in.Visibility = policy.InviteOnly
+	event := &events.Create{GroupUID: "g1", Input: in}
+	if err := run(t, env, 2, event); err != nil {
+		t.Fatal(err)
+	}
+	first := dateUID(t, env, event.UID, "2026-12-01")
+	// Make SQLite fail during iteration, after it has found eligible dates.
+	exec(t, env, `CREATE TEMP VIEW dates AS
+		SELECT CASE WHEN day = '2026-12-22' THEN abs(-9223372036854775808)
+			ELSE note END AS note, d.* FROM main.dates d`)
+	err := run(t, env, 3, &events.Answer{DateUID: first, Status: "going", Scope: "all"})
+	if err == nil || !strings.Contains(err.Error(), "integer overflow") {
+		t.Fatalf("expected the date read failure, got %v", err)
+	}
+	if n := env.Count(t, "SELECT count(*) FROM answers"); n != 0 {
+		t.Fatalf("stored %d answers after a failed read", n)
 	}
 }

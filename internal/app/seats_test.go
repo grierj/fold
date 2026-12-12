@@ -33,9 +33,9 @@ func htmxPost(b *browser, page, path, target string, form url.Values) resp {
 	return b.postRaw(path, form, http.Header{"Hx-Request": {"true"}, "Hx-Target": {target}})
 }
 
-// DEC-95, DEC-84: a full date says so; Going waits with a place in line;
-// those running it remove someone beside their name, in place, and the
-// next person moves up and is told by bell and email (R36).
+// A full date says so; Going waits with a place in line; those running it remove
+// someone beside their name, in place, and the next person moves up and is told
+// by bell and email.
 func TestAFullDateAndItsWaitlist(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -89,7 +89,7 @@ func TestAFullDateAndItsWaitlist(t *testing.T) {
 	}
 	s.work()
 	if m, ok := s.outbox.LatestTo("ned@example.org"); !ok || !strings.Contains(m.Text, "A seat opened") {
-		t.Fatal("the person moved up isn't emailed (R36)")
+		t.Fatal("the person moved up isn't emailed")
 	}
 	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action = 'answer.remove'`); n != 1 {
 		t.Fatalf("%d audit rows for one removal", n)
@@ -104,7 +104,7 @@ func TestAFullDateAndItsWaitlist(t *testing.T) {
 	if begun.status != http.StatusOK || !strings.Contains(begun.body, "That date has begun") || answerOf(s, "ned@example.org") != "going" {
 		t.Fatalf("removing from a date that has begun: %d %s", begun.status, begun.body)
 	}
-	// Clearing the limit means no limit (HAZARDS 6).
+	// Clearing the limit means no limit.
 	edit := "/events/" + uid + "/edit"
 	cleared := editForm(eventForm("Supper", "2026-12-01", "18:00", "once"), "1")
 	cleared.Set("seats", "")
@@ -116,8 +116,6 @@ func TestAFullDateAndItsWaitlist(t *testing.T) {
 	}
 }
 
-// DEC-175: the delete and cancel confirmations say how many people will be
-// told, and they are.
 func TestDeleteAndCancelSayHowMany(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -134,7 +132,7 @@ func TestDeleteAndCancelSayHowMany(t *testing.T) {
 		t.Fatal("the delete confirmation has no count")
 	}
 	if r := admin.get("/groups/" + group); !strings.Contains(r.body, "So will 1 other person signed up to its dates.") {
-		t.Fatal("the group delete confirmation has no count (DEC-177)")
+		t.Fatal("the group delete confirmation has no count")
 	}
 	admin.post("/events/"+uid, "/events/"+uid+"/delete", nil)
 	if r := mia.get("/notices"); !strings.Contains(r.body, "“Supper” was deleted, so its dates are off, starting Tue, Dec 1.") {
@@ -145,14 +143,14 @@ func TestDeleteAndCancelSayHowMany(t *testing.T) {
 	}
 	s.work()
 	if m, ok := s.outbox.LatestTo("mia@example.org"); !ok || !strings.Contains(m.Text, "was deleted") {
-		t.Fatal("a Going isn't emailed when its event is deleted (R36)")
+		t.Fatal("a Going isn't emailed when its event is deleted")
 	}
 }
 
-// R3: making an event more private asks first, lists who signed up would
-// lose sight of it with Remove beside each, swapped in place, and saves
-// every field through the confirmation; the drop confirmation carries the
-// seat limit and says how many people it tells.
+// Making an event more private asks first, lists who signed up would lose sight
+// of it with Remove beside each, swapped in place, and saves every field through
+// the confirmation; the drop confirmation carries the seat limit and says how
+// many people it tells.
 func TestMorePrivateAsksWithTheList(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -174,14 +172,14 @@ func TestMorePrivateAsksWithTheList(t *testing.T) {
 	ned404 := "/events/" + uid + "/people/" + s.uidOf("ned@example.org") + "/remove"
 	if r.status != http.StatusOK || !strings.Contains(r.body, "Nobody is removed.") || !strings.Contains(r.body, `Ned Outsider <span class="tag">Teen</span>`) ||
 		!strings.Contains(r.body, `action="`+ned404+`"`) || !strings.Contains(r.body, `hx-target="#unseen-`) {
-		t.Fatalf("no R3 list: %d %s", r.status, between(r.body, "<main", "</main>"))
+		t.Fatalf("no visibility review list: %d %s", r.status, between(r.body, "<main", "</main>"))
 	}
 	if s.Count(t, `SELECT count(*) FROM events WHERE visibility = 'invite_only'`) != 0 {
 		t.Fatal("saved before asking")
 	}
 	h := htmxPost(admin, "/events/"+uid, ned404, "unseen-"+s.uidOf("ned@example.org"), nil)
 	if h.status != http.StatusOK || !strings.Contains(h.body, "Ned Outsider is off 1 date.") || !strings.Contains(h.body, "autofocus") {
-		t.Fatalf("remove in R3's list: %d %s", h.status, h.body)
+		t.Fatalf("remove in the visibility review list: %d %s", h.status, h.body)
 	}
 	narrowed.Set("private", "yes")
 	if r := admin.post(edit, edit, narrowed); r.status != http.StatusSeeOther {

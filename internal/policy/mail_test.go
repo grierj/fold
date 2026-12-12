@@ -29,11 +29,11 @@ func TestMailOn(t *testing.T) {
 		{"admin notices off", AdminNotices, off(admin, AdminNotices), false},
 		{"event updates to a guest", EventUpdates, guest, true},
 		{"messages from leaders to a guest", LeaderMessages, guest, true},
-		{"group updates to a guest (R57)", GroupUpdates, guest, false},
+		{"group updates to a guest", GroupUpdates, guest, false},
 		{"a guest's event updates off", EventUpdates, off(guest, EventUpdates), false},
 		{"a guest's all off", LeaderMessages, off(guest, AllOptional), false},
 		{"no such switch", Switch("other"), member, false},
-		{"the bell alone (R92)", Bell, member, false},
+		{"the bell alone", Bell, member, false},
 		{"the bell alone, to an admin", Bell, admin, false},
 	}
 	for _, c := range cases {
@@ -92,11 +92,10 @@ func TestUnsubscribeWorks(t *testing.T) {
 	}
 }
 
-// DEC-112, DEC-113: a hard bounce stops every email, sign-in links
-// included; a spam complaint stops optional email only; R103: the
-// person's own unsubscribe from the broadcast stream stops what goes on it,
-// announcements and reminders, and nothing on the transactional stream.
-// Each says why.
+// A hard bounce stops every email, sign-in links included; a spam complaint
+// stops optional email only; the person's own unsubscribe from the
+// broadcast stream stops what goes on it, announcements and reminders, and
+// nothing on the transactional stream. Each says why.
 func TestWhyNoMail(t *testing.T) {
 	bouncing, complained := Mailee{Bouncing: true}, Mailee{Complained: true}
 	both := Mailee{Bouncing: true, Complained: true}
@@ -134,7 +133,7 @@ func TestWhyNoMail(t *testing.T) {
 		{"unsubscribed from the broadcast stream and complained", LeaderMessages, Broadcast, Mailee{Broadcast: BroadcastStops{Unsubscribed: true}, Complained: true}, BroadcastStopped},
 		{"unsubscribed from the broadcast stream with the switch off", LeaderMessages, Broadcast, Mailee{Broadcast: BroadcastStops{Unsubscribed: true}, Off: off.Off}, BroadcastStopped},
 		{"unsubscribed from the broadcast stream and bouncing", LeaderMessages, Broadcast, Mailee{Broadcast: BroadcastStops{Unsubscribed: true}, Bouncing: true}, Bouncing},
-		// R104: the broadcast stream's own stops hold only what goes on it.
+		// The broadcast stream's own stops hold only what goes on it.
 		{"blocked by the church: announcements stop", LeaderMessages, Broadcast, blocked, BroadcastBlocked},
 		{"blocked by the church: reminders stop", EventUpdates, Broadcast, blocked, BroadcastBlocked},
 		{"blocked by the church: notices still go", EventUpdates, Transactional, blocked, Sends},
@@ -155,9 +154,9 @@ func TestWhyNoMail(t *testing.T) {
 	}
 }
 
-// R103, R104: what the broadcast stream's own stops hold back, leaving
-// aside the other stream's and the switches, and whether the person may
-// lift it: only when it is their own unsubscribe.
+// What the broadcast stream's own stops hold back, leaving aside the other
+// stream's and the switches, and whether the person may lift it: only when it is
+// their own unsubscribe.
 func TestBroadcastHeld(t *testing.T) {
 	off := map[Switch]bool{LeaderMessages: true, AllOptional: true}
 	cases := []struct {

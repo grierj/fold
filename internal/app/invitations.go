@@ -9,8 +9,8 @@ import (
 	"fold/internal/write"
 )
 
-// The invited person's side of an invitation (R32): by name, from their
-// notice; by email, from the emailed link.
+// The invited person's side of an invitation: by name, from their notice; by
+// email, from the emailed link.
 
 func (a *App) getInvitation(w http.ResponseWriter, r *http.Request) {
 	var v accounts.Invitation
@@ -86,8 +86,11 @@ func (a *App) redeemForm(v accounts.Invitation, token, name, age string, errs ma
 	return p
 }
 
-// getRedeem shows an emailed invitation. Opening it changes nothing.
 func (a *App) getRedeem(w http.ResponseWriter, r *http.Request) {
+	a.showRedeem(w, r, "", "", nil)
+}
+
+func (a *App) showRedeem(w http.ResponseWriter, r *http.Request, name, age string, errs map[string]string) {
 	token := r.PathValue("token")
 	var v accounts.Invitation
 	var found bool
@@ -107,8 +110,14 @@ func (a *App) getRedeem(w http.ResponseWriter, r *http.Request) {
 	if !found {
 		v = accounts.Invitation{}
 	}
-	f.Data = a.redeemForm(v, token, v.Name, "", nil)
-	a.render(w, r, http.StatusOK, "redeem", "", f.page)
+	status := http.StatusOK
+	if len(errs) > 0 {
+		status = http.StatusUnprocessableEntity
+	} else {
+		name = v.Name
+	}
+	f.Data = a.redeemForm(v, token, name, age, errs)
+	a.render(w, r, status, "redeem", "", f.page)
 }
 
 func (a *App) postRedeem(w http.ResponseWriter, r *http.Request) {
@@ -126,18 +135,7 @@ func (a *App) postRedeem(w http.ResponseWriter, r *http.Request) {
 		delete(errs, "name") // nothing will be kept, so no name is needed
 	}
 	if len(errs) > 0 {
-		var v accounts.Invitation
-		var f pageFacts
-		a.reader.Read(r.Context(), func(q *sql.Tx) error {
-			var err error
-			if f, err = a.load(r.Context(), r, q); err != nil {
-				return err
-			}
-			v, _, err = accounts.InvitationForToken(r.Context(), q, token, a.clock.Now())
-			return err
-		})
-		f.Data = a.redeemForm(v, token, name, age, errs)
-		a.render(w, r, http.StatusUnprocessableEntity, "redeem", "", f.page)
+		a.showRedeem(w, r, name, age, errs)
 		return
 	}
 	c := &accounts.RedeemInvitation{Token: token, Name: name, Adult: age == "adult"}

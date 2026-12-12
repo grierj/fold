@@ -76,7 +76,6 @@ func newSiteOn(t *testing.T, env *testenv.Env, jobs ...func(*server.JobDeps)) *s
 		secrets: map[string][]byte{}, recovery: map[string][]string{}, steps: map[string]int64{}}
 }
 
-// work runs everything queued: sign-in requests, then due jobs.
 func (s *site) work() {
 	s.t.Helper()
 	s.queue.Drain(context.Background())
@@ -85,7 +84,6 @@ func (s *site) work() {
 	}
 }
 
-// browser is one person's browser: its own cookies.
 type browser struct {
 	s *site
 	c *http.Client
@@ -109,7 +107,10 @@ func (b *browser) get(path string) resp {
 		b.s.t.Fatal(err)
 	}
 	defer r.Body.Close()
-	body, _ := io.ReadAll(r.Body)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		b.s.t.Fatal(err)
+	}
 	return resp{r.StatusCode, string(body), r.Header}
 }
 
@@ -142,13 +143,15 @@ func (b *browser) postRaw(path string, form url.Values, header http.Header) resp
 		b.s.t.Fatal(err)
 	}
 	defer r.Body.Close()
-	body, _ := io.ReadAll(r.Body)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		b.s.t.Fatal(err)
+	}
 	return resp{r.StatusCode, string(body), r.Header}
 }
 
 var linkPattern = regexp.MustCompile(`/l/([A-Za-z0-9_-]{43})`)
 
-// linkIn is the token in the newest email to addr.
 func (s *site) linkIn(addr string) string {
 	s.t.Helper()
 	m, ok := s.outbox.LatestTo(addr)
@@ -182,7 +185,6 @@ func setupForm(email string) url.Values {
 	}
 }
 
-// unlock enters the setup code in b.
 func (b *browser) unlock() {
 	b.s.t.Helper()
 	r := b.post("/setup", "/setup/code", url.Values{"code": {b.s.app.SetupCode()}})
@@ -191,7 +193,6 @@ func (b *browser) unlock() {
 	}
 }
 
-// finishSetup runs the whole setup and returns the admin's browser.
 func (s *site) finishSetup() *browser {
 	s.t.Helper()
 	b := s.browser()
@@ -205,8 +206,8 @@ func (s *site) finishSetup() *browser {
 		s.t.Fatalf("finish: %d %s", r.status, r.body)
 	}
 	b.setUpSecondFactor("pat@cloverdale.example")
-	// Setting it up tells every admin (R87), Pat himself here: that email
-	// goes, and its notice is read, so a test starts with an empty bell.
+	// Setting it up tells every admin, Pat himself here: that email goes, and its
+	// notice is read, so a test starts with an empty bell.
 	s.work()
 	b.post("/notices", "/notices/read", nil)
 	return b
@@ -269,7 +270,6 @@ func (s *site) sessionFor(email string) *browser {
 	return b
 }
 
-// sessionToken is the session cookie b holds.
 func (b *browser) sessionToken() string {
 	u, _ := url.Parse(b.s.srv.URL)
 	for _, c := range b.c.Jar.Cookies(u) {
@@ -299,7 +299,6 @@ func (s *site) code(email string) string {
 	return totp.Code(secret, step)
 }
 
-// giveCode gives the admin's code in b, as the code's page would.
 func (b *browser) giveCode(email string) {
 	b.s.t.Helper()
 	if r := b.post("/second-factor", "/second-factor", url.Values{"code": {b.s.code(email)}}); r.status != http.StatusSeeOther {
@@ -307,8 +306,8 @@ func (b *browser) giveCode(email string) {
 	}
 }
 
-// greeted reports whether a home page greets someone by name (DEC-94),
-// whatever the time of day.
+// greeted reports whether a home page greets someone by name, whatever the time
+// of day.
 func greeted(body, name string) bool {
 	return regexp.MustCompile(`Good (morning|afternoon|evening), ` + regexp.QuoteMeta(name)).MatchString(body)
 }

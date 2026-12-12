@@ -1,13 +1,6 @@
-// Package write is the one door for changes (AGENTS.md, "One door for
-// writes"). It holds the only writer connection. Every change is a Command
-// run by Executor.Run: begin the write, load the actor fresh, let the command
-// ask policy and apply itself, append the audit row, commit.
-//
-// Commands marked Upkeep (session renewal) skip the audit row (R19). The
-// other writes in this package are the executor's own machinery: job
-// bookkeeping (a job's enqueue was audited by the command that queued it),
-// and the maintenance operations Backup and Restore, which write their own
-// audit rows.
+// Package write owns the SQLite writer. Executor.Run reloads the actor inside
+// the transaction, applies the command and records its audit entry. Upkeep
+// commands skip the audit entry. Live notifications wait until commit.
 package write
 
 import (
@@ -33,8 +26,8 @@ var (
 	// ErrSignedOut is an actor whose session ended, expired, or whose account
 	// is no longer active, between the page and the write.
 	ErrSignedOut = errors.New("write: the session is no longer valid")
-	// ErrConflict is a save whose row changed since the form was opened
-	// (P16). Nothing is saved; the form shows the current values.
+	// ErrConflict is a save whose row changed since the form was opened. Nothing is
+	// saved; the form shows the current values.
 	ErrConflict = errors.New("write: changed by someone else")
 	// ErrNothing is a command deciding there is nothing to change. The
 	// transaction is rolled back, no audit row is written, and Run returns nil.
@@ -58,7 +51,6 @@ const (
 	bySession
 )
 
-// ActorRef names who is acting. The actor itself is loaded inside the write.
 type ActorRef struct {
 	kind        actorKind
 	sessionHash []byte
@@ -105,13 +97,12 @@ type Command interface {
 
 // Upkeep marks a command that keeps the service's own records current (a
 // session's expiry) rather than doing something a person chose to do. It goes
-// through the same door, with the actor loaded fresh, but writes no audit
-// row: the log is for what people do (docs/DECISIONS.md R19).
+// through the same door, with the actor loaded fresh, but writes no audit row:
+// the log is for what people do.
 type Upkeep interface {
 	Upkeep()
 }
 
-// Executor runs commands on the single writer connection.
 type Executor struct {
 	w     *sql.DB
 	clock clock.Clock
@@ -189,6 +180,22 @@ func (t *Tx) Exec(query string, args ...any) (sql.Result, error) {
 	return t.tx.ExecContext(t.ctx, query, args...)
 }
 
+func (t *Tx) ExecCount(query string, args ...any) (int64, error) {
+	result, err := t.Exec(query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+func (t *Tx) InsertID(query string, args ...any) (int64, error) {
+	result, err := t.Exec(query, args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
 func (t *Tx) QueryRow(query string, args ...any) *sql.Row {
 	return t.tx.QueryRowContext(t.ctx, query, args...)
 }
@@ -216,7 +223,7 @@ func (t *Tx) QueryRowContext(ctx context.Context, query string, args ...any) *sq
 	return t.tx.QueryRowContext(ctx, query, args...)
 }
 
-// Text keeps the words one person sent another in the audit row (R30).
+// Text keeps the words one person sent another in the audit row.
 func (t *Tx) Text(s string) { t.text = s }
 
 // Subject adds a person's (or thing's) random identifier to the audit row.

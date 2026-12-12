@@ -12,12 +12,11 @@ import (
 	"fold/internal/write"
 )
 
-// Disable turns an account off. Its memberships and answers stay, hidden
-// and not counted, until it is turned on again (DEC-38); each seat it held
-// moves the waitlist up. Every session ends and every link stops working,
-// unsubscribe links too, so nothing of it comes back on re-enabling.
-// A group the person alone leads needs a successor first (DEC-36), named in
-// Successors by group uid.
+// Disable turns an account off. Its memberships and answers stay, hidden and not
+// counted, until it is turned on again; each seat it held moves the waitlist up.
+// Every session ends and every link stops working, unsubscribe links too, so
+// nothing of it comes back on re-enabling. A group the person alone leads needs
+// a successor first, named in Successors by group uid.
 type Disable struct {
 	PersonUID  string
 	Successors map[string]string // group uid -> successor's person uid
@@ -66,8 +65,8 @@ func (c Disable) Apply(tx *write.Tx) error {
 		}
 		handovers = append(handovers, handover{g, s})
 	}
-	// The target as an account, guest or not: an admin may turn a guest off
-	// too (R48), though policy sees a guest as nobody everywhere else.
+	// The target as an account, guest or not: an admin may turn a guest off too,
+	// though policy sees a guest as nobody everywhere else.
 	whom := &policy.Person{ID: target.ID, Admin: target.IsAdmin}
 	if !policy.CanDisable(tx.Actor.Person.Policy(), whom, admins, leaderless) {
 		return write.ErrNotAllowed
@@ -107,10 +106,9 @@ func closeAccountAccess(tx *write.Tx, id int64) error {
 }
 
 // Enable turns an account on again, as the member or guest it was. Its
-// memberships come back with it,
-// since no group has a member limit yet. Its answers come back where there
-// is room; a Going on a date now full is dropped and the person told to ask
-// a leader (DEC-47).
+// memberships come back with it, since no group has a member limit yet. Its
+// answers come back where there is room; a Going on a date now full is dropped
+// and the person told to ask a leader.
 type Enable struct {
 	PersonUID string
 	Waiting   bool // re-enabled teen whose consent ended during suspension
@@ -155,20 +153,13 @@ func (c *Enable) Apply(tx *write.Tx) error {
 // or archived group takes no members and needs no new leader; it keeps its
 // leader, hidden, until they are turned on again.
 func SoleLed(ctx context.Context, q db.Querier, personID int64) ([]groups.Group, error) {
-	rows, err := q.QueryContext(ctx, `SELECT g.uid FROM active_memberships am JOIN groups g ON g.id = am.group_id
+	uids, err := db.Column[string](q.QueryContext(ctx, `SELECT g.uid FROM active_memberships am JOIN groups g ON g.id = am.group_id
 		WHERE am.person_id = ? AND am.role = 'leader' AND g.status = 'active'
 		AND (SELECT count(*) FROM active_memberships x WHERE x.group_id = g.id AND x.role = 'leader') = 1
-		ORDER BY g.name COLLATE NOCASE`, personID)
+		ORDER BY g.name COLLATE NOCASE`, personID))
 	if err != nil {
 		return nil, err
 	}
-	var uids []string
-	for rows.Next() {
-		var u string
-		rows.Scan(&u)
-		uids = append(uids, u)
-	}
-	rows.Close()
 	var out []groups.Group
 	for _, u := range uids {
 		g, err := groups.ByUID(ctx, q, u)
@@ -180,8 +171,8 @@ func SoleLed(ctx context.Context, q db.Querier, personID int64) ([]groups.Group,
 	return out, nil
 }
 
-// EditName saves a person's own name, checking the version the form was
-// opened with (P16).
+// EditName saves a person's own name, checking the version the form was opened
+// with.
 type EditName struct {
 	Name    string
 	Version int64
@@ -192,7 +183,7 @@ func (EditName) Action() string { return "profile.name" }
 func (c EditName) Apply(tx *write.Tx) error {
 	p := tx.Actor.Person
 	if p.Policy() == nil {
-		return write.ErrNotAllowed // a guest has no profile (R15)
+		return write.ErrNotAllowed // a guest has no profile
 	}
 	if p.Version != c.Version {
 		return write.ErrConflict
@@ -205,8 +196,7 @@ func (c EditName) Apply(tx *write.Tx) error {
 }
 
 // SetContactHidden is the person's one switch for whether leaders of their
-// groups see their email (P5). It saves when changed (DEC-98); the last
-// change wins.
+// groups see their email. It saves when changed; the last change wins.
 type SetContactHidden struct{ Hidden bool }
 
 func (SetContactHidden) Action() string { return "profile.contact" }
@@ -227,10 +217,10 @@ func (c SetContactHidden) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// SetZone saves a person's own time zone, which their pages and email use
-// (DEC-58). First is the browser's guess on a first visit: it saves only
-// while the person has none, so it never overrides a choice. The zone
-// stays out of the audit row, like the rest of a profile (R30).
+// SetZone saves a person's own time zone, which their pages and email use. First
+// is the browser's guess on a first visit: it saves only while the person has
+// none, so it never overrides a choice. The zone stays out of the audit row,
+// like the rest of a profile.
 type SetZone struct {
 	Zone  string
 	First bool
@@ -241,7 +231,7 @@ func (SetZone) Action() string { return "profile.zone" }
 func (c SetZone) Apply(tx *write.Tx) error {
 	p := tx.Actor.Person
 	if p.Policy() == nil {
-		return write.ErrNotAllowed // a guest has no profile (R15)
+		return write.ErrNotAllowed // a guest has no profile
 	}
 	if _, err := clock.LoadZone(c.Zone); err != nil {
 		return write.ErrNotAllowed

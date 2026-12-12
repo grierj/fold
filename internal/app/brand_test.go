@@ -68,9 +68,10 @@ func makeTestJPEG(t *testing.T, w, h int) []byte {
 	return buf.Bytes()
 }
 
-// R113: default appearance stays crisp without configuration; admins can choose
-// one of the six curated WCAG-AA palettes (reflected in HTML and email) and
-// upload/remove a church logo (re-encoded to PNG, safe headers, immutable cache).
+// Default appearance stays crisp without configuration; admins can choose one of
+// the six curated WCAG-AA palettes (reflected in HTML and email) and
+// upload/remove a church logo (re-encoded to PNG, safe headers, immutable
+// cache).
 func TestChurchBrandingPaletteAndLogo(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

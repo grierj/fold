@@ -43,9 +43,9 @@ func byDay(ds []Date) map[string]Date {
 
 var farOff = time.Date(2028, 1, 1, 0, 0, 0, 0, time.UTC)
 
-// Check A: a weekly 7:00 pm event stays at 7:00 pm on both sides of each
-// daylight-saving change, in the event's zone. Carried from Fold's
-// expand_test.go, with Chicago added.
+// A weekly 7:00 pm event stays at 7:00 pm on both sides of each daylight-saving
+// change, in the event's zone. Carried from Fold's expand_test.go, with Chicago
+// added.
 func TestWeeklyLocalTimeAcrossDST(t *testing.T) {
 	type sample struct {
 		day     string
@@ -82,12 +82,12 @@ func TestWeeklyLocalTimeAcrossDST(t *testing.T) {
 	}
 }
 
-// Check A and R34: a time a daylight-saving change skips moves forward by
-// the gap and says so; a time that happens twice is the first. Real
-// transition days: the US on 2026-11-01 and 2027-03-14, London on
-// 2026-10-25 and 2027-03-28, Lord Howe's half-hour change on 2026-10-04 and
-// 2027-04-04, and Havana's historical 2025-03-09 midnight jump (a past date
-// so future tzdata rule changes cannot shift it).
+// A time a daylight-saving change skips moves forward by the gap and says so; a
+// time that happens twice is the first. Real transition days: the US on
+// 2026-11-01 and 2027-03-14, London on 2026-10-25 and 2027-03-28, Lord Howe's
+// half-hour change on 2026-10-04 and 2027-04-04, and Havana's historical
+// 2025-03-09 midnight jump (a past date so future tzdata rule changes cannot
+// shift it).
 func TestDaylightSavingGapsAndOverlaps(t *testing.T) {
 	cases := []struct {
 		tz, wall       string
@@ -135,7 +135,6 @@ func days(ds []Date, n int) []string {
 	return out
 }
 
-// R33 and R37: monthly on the Nth weekday, or the last.
 func TestMonthly(t *testing.T) {
 	second := expand(t, Pattern{Start: "2026-12-12T09:00", Minutes: 120, Repeat: Monthly, MonthWeek: 2}, "America/Boise", farOff)
 	if want := []string{"2026-12-12", "2027-01-09", "2027-02-13", "2027-03-13"}; !slices.Equal(days(second, 4), want) {
@@ -221,7 +220,7 @@ func TestHorizonAndOnce(t *testing.T) {
 	}
 }
 
-func TestCheckRefusesWhatR33DoesNotAllow(t *testing.T) {
+func TestUnsupportedRepeatPatterns(t *testing.T) {
 	ok := Pattern{Start: "2026-12-01T19:00", Minutes: 60, Repeat: Weekly}
 	cases := []struct {
 		name string

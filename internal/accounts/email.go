@@ -31,8 +31,8 @@ const (
 	JobEmailTaken          = "mail.email_taken"
 )
 
-// The link purpose records how far an email change has progressed (R81).
-// After confirmation, undo links from earlier changes can still be live.
+// The link purpose records how far an email change has progressed. After
+// confirmation, undo links from earlier changes can still be live.
 type emailChangeStage string
 
 const (
@@ -72,12 +72,11 @@ func emailLink(tx *write.Tx, personID int64, stage emailChangeStage, address, jo
 		life = EmailUndoLife
 	}
 	expires := tx.Now.Add(life)
-	res, err := tx.Exec(`INSERT INTO links (purpose, person_id, sealed, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO links (purpose, person_id, sealed, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		stage, personID, tx.Seal(keys.EmailChange, []byte(address)), Hash(token), tx.Now.Unix(), expires.Unix())
 	if err != nil {
 		return err
 	}
-	id, _ := res.LastInsertId()
 	if job != "" {
 		if err := tx.Enqueue(write.NewJob{Kind: job, Ref: id, Secret: []byte(token)}); err != nil {
 			return err
@@ -223,11 +222,10 @@ func newAddressLink(tx *write.Tx, personID int64, addr string) error {
 	return emailLink(tx, personID, awaitingNewInbox, addr, job)
 }
 
-// StartEmailChange is an admin starting someone's change of email when
-// their old inbox is gone, having checked who they are in person (R85).
-// It begins at step 2: the new address's link goes there alone, and the
-// person still opens it, as in their own change. The admin never sees the
-// link, and every admin is told.
+// StartEmailChange is an admin starting someone's change of email when their old
+// inbox is gone, having checked who they are in person. It begins at step 2: the
+// new address's link goes there alone, and the person still opens it, as in
+// their own change. The admin never sees the link, and every admin is told.
 type StartEmailChange struct{ PersonUID, Email string }
 
 func (StartEmailChange) Action() string { return "email.change_started" }
@@ -240,8 +238,8 @@ func (c StartEmailChange) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	// Asked here with the target as the write reads them: one made an
-	// admin since the page was drawn is refused (R86).
+	// Asked here with the target as the write reads them: one made an admin since
+	// the page was drawn is refused.
 	if !policy.CanStartEmailChange(tx.Actor.Person.Policy(), target.Policy()) {
 		return write.ErrNotAllowed
 	}
@@ -257,12 +255,11 @@ func (c StartEmailChange) Apply(tx *write.Tx) error {
 	return notices.ToAdmins(tx, notices.New{Kind: notices.EmailChangeStarted, ActorID: tx.Actor.Person.ID, SubjectID: target.ID})
 }
 
-// ServerEmailChange is fold change-email (R86): the operator at the server
-// starting a change of email for any active account, admins included,
-// whose old inbox is gone. It is R85's flow: the link goes to the new
-// address alone, the person opens it there, and every admin is told. An
-// address with no active account changes nothing, and the server's answer
-// says the same either way.
+// ServerEmailChange is fold change-email: the operator at the server starting a
+// change of email for any active account, admins included, whose old inbox is
+// gone. The link goes to the new address alone, the person
+// opens it there, and every admin is told. An address with no active account
+// changes nothing, and the server's answer says the same either way.
 type ServerEmailChange struct{ Old, New string }
 
 func (ServerEmailChange) Action() string { return "email.change_started" }
@@ -395,7 +392,6 @@ func (c *UndoEmailChange) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// CancelEmailChange is the profile's Cancel on a change still waiting.
 type CancelEmailChange struct{}
 
 func (CancelEmailChange) Action() string { return "email.change_cancel" }
@@ -519,9 +515,8 @@ func (m *Mailer) SendEmailChange(ctx context.Context, j write.Job) error {
 	return m.sendRequired(ctx, s, to, e)
 }
 
-// takenEmail goes to an address someone tried to change their email to
-// that is already someone's (JobEmailTaken): the hint the profile cannot
-// give (docs/HAZARDS.md section 3).
+// takenEmail goes to an address someone tried to change their email to that is
+// already someone's (JobEmailTaken): the hint the profile cannot give.
 func takenEmail(church, site string) mail.Email {
 	return mail.Email{Church: church, Subject: "Someone tried to use your email at " + church, Footer: footer(church),
 		Before: []string{"Someone with an account at " + church + " asked to change the email they sign in with to this address. It's already in use there, so nothing changed."},

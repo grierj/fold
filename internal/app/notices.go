@@ -15,7 +15,6 @@ import (
 
 // The bell's list: opening a notice marks it read and goes where it points.
 
-// noticeReader is a signed-in person as the notices package reads them.
 func (a *App) noticeReader(p people.Person) notices.Reader {
 	return notices.Reader{ID: p.ID, Admin: policy.IsAdmin(p.Policy()), Guest: p.Guest(), Now: a.clock.Now()}
 }
@@ -39,7 +38,6 @@ func (a *App) getNotices(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "notices", "", f.page)
 }
 
-// postNoticeOpen marks a notice read and goes where it points.
 func (a *App) postNoticeOpen(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	var n notices.Notice

@@ -40,10 +40,10 @@ func (s *site) present(date string) int {
 	return s.Count(s.t, `SELECT count(*) FROM attendance t JOIN dates d ON d.id = t.date_id WHERE d.uid = ?`, date)
 }
 
-// R75, DEC-98: the list starts from Going and Maybe, guests marked; each
-// press saves in place and says so; marking twice changes nothing; anyone
-// may be added by name; visitors are a number from 0 to 500; the date page
-// counts them; and the audit log has ids, never names.
+// The list starts from Going and Maybe, guests marked; each press saves in place
+// and says so; marking twice changes nothing; anyone may be added by name;
+// visitors are a number from 0 to 500; the date page counts them; and the audit
+// log has ids, never names.
 func TestTakeAttendance(t *testing.T) {
 	s, _, lee, date := attendanceSite(t)
 	page := "/dates/" + date + "/attendance"
@@ -158,9 +158,9 @@ func TestTakeAttendance(t *testing.T) {
 	}
 }
 
-// DEC-63, DEC-64, docs/HAZARDS.md section 2: a member, a guest, a leader of
-// another group and a stranger get the not-found page and every POST
-// refused, and the date page shows them no attendance at all.
+// A member, a guest, a leader of another group and a stranger get the not-found
+// page and every POST refused, and the date page shows them no attendance at
+// all.
 func TestAttendanceIsHiddenFromEveryoneElse(t *testing.T) {
 	s, _, lee, date := attendanceSite(t)
 	page := "/dates/" + date + "/attendance"
@@ -188,9 +188,9 @@ func TestAttendanceIsHiddenFromEveryoneElse(t *testing.T) {
 	}
 }
 
-// R75: those running the event take attendance from its start until a week
-// after it ends, and then see only the count; admins take it any time
-// after the start. Nobody takes it before the start or on a cancelled date.
+// Those running the event take attendance from its start until a week after it
+// ends, and then see only the count; admins take it any time after the start.
+// Nobody takes it before the start or on a cancelled date.
 func TestAttendanceWindow(t *testing.T) {
 	s, _, lee, date := attendanceSite(t)
 	page := "/dates/" + date + "/attendance"
@@ -256,8 +256,6 @@ func TestNoAttendanceBeforeTheStartOrOnACancelledDate(t *testing.T) {
 	}
 }
 
-// R75: people on the waitlist who came are on the list, marked so, guests
-// included, and can be marked present.
 func TestWaitlistedPeopleAreOnTheList(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -288,7 +286,6 @@ func TestWaitlistedPeopleAreOnTheList(t *testing.T) {
 	}
 }
 
-// DEC-7: a church-wide event's host takes its attendance; a member doesn't.
 func TestAHostTakesAttendance(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -311,8 +308,6 @@ func TestAHostTakesAttendance(t *testing.T) {
 	}
 }
 
-// R75: a date that lasts days gives its leaders a week from its end, not
-// its start.
 func TestAMultiDayDatesWeekRunsFromItsEnd(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

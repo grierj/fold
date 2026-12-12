@@ -18,7 +18,7 @@ notices), as the law in many places asks of such mail; until it is set, that mai
 without it and the settings page says so. "Where replies go" is the address replies to
 announcements reach, such as the church office; left empty, replies go nowhere. The privacy
 and terms pages give it as the address for questions, so anyone can read it there; left empty,
-they say "the church office" (R101). Each is one line.
+they say "the church office". Each is one line.
 
 Every email a person can turn off carries a link that turns off just that kind, and the
 one-click unsubscribe headers (RFC 8058). Whether an inbox shows its own Unsubscribe button
@@ -59,7 +59,7 @@ deleted, so made an administrator again they set it up again.
 ## Importing people
 
 To bring the church's people in from a spreadsheet, an administrator opens Admin, People,
-Import people (R74). The file is a CSV file of at most 1 MB and 2,000 people. From Excel,
+Import people. The file is a CSV file of at most 1 MB and 2,000 people. From Excel,
 choose File, Save As, then "CSV UTF-8"; from Google Sheets, File, Download, then
 "Comma-separated values". The page offers an example to download.
 
@@ -74,10 +74,10 @@ choose File, Save As, then "CSV UTF-8"; from Google Sheets, File, Download, then
   missing or malformed name or address, an address in the file more than once (every row
   with it is refused, since only you know which is right), or a group name that matches no
   active group or more than one. Nobody's name or address is changed. Someone whose account
-  request is waiting is approved, and a guest becomes a member, keeping their RSVPs (R93);
+  request is waiting is approved, and a guest becomes a member, keeping their RSVPs;
   an active member only joins the groups listed for them; someone turned off, or an active
   member whose email bounces, is left as they are. The preview says when someone it changes
-  can't be emailed because their email bounces. The file itself is never stored (R91): what
+  can't be emailed because their email bounces. The file itself is never stored: what
   was read is kept sealed for an hour, for you alone, and a newer file replaces it.
 - **Importing.** Tick "Everyone here is 18 or older" and press Import. It needs your
   authenticator app's code from the last ten minutes, so it may ask for it first. Every row is
@@ -87,10 +87,10 @@ choose File, Save As, then "CSV UTF-8"; from Google Sheets, File, Download, then
   follows says what is under way.
 - **What people get.** Everyone the import makes a member (new, approved, or a guest until
   now) gets one welcome email from the site, naming the church and the groups it put them in,
-  and no other email (R92). Its button signs them in once, within 24 hours; after that they
+  and no other email. Its button signs them in once, within 24 hours; after that they
   ask for a new link at `/signin`, as anyone does. A former guest's links to manage their
   RSVPs stop working; they manage them signed in now. Joining a group is an administrator's
-  direct add (R32): each person is told at the bell, not by email, and can leave.
+  direct add: each person is told at the bell, not by email, and can leave.
 - **Limits.** An administrator can make at most 2,000 people members by import a day, counted
   when they press Import, and check 20 files an hour; a restart of the server forgets both
   counts. A restore drops any import that was
@@ -101,21 +101,21 @@ choose File, Save As, then "CSV UTF-8"; from Google Sheets, File, Download, then
 
 Administrators open the admin pages with a 6-digit code from an authenticator app on their
 phone (Google Authenticator, Microsoft Authenticator, 1Password, the iPhone's Passwords app) as
-well as the emailed link (R73). Everything else on the site needs only the link.
+well as the emailed link. Everything else on the site needs only the link.
 
 - **Setting it up.** The first admin page an administrator opens without one, the first
   administrator of a site that was running before this came in included, asks them to set it
   up: they scan a QR code with the app, or type the key shown under it, and enter the app's
   first code. Only then does it count. The page then shows ten recovery codes, once; they print
   them or save them away from the phone. Every administrator, them included, is emailed that
-  they set it up, whatever their settings (R87): if it wasn't them, reset it at once.
+  they set it up, whatever their settings: if it wasn't them, reset it at once.
 - **Someone made an administrator** is signed out everywhere, and any sign-in link they had
   stops working, so they set it up after a fresh sign-in by email: no session from before can
   set it up first.
 - **Giving the code.** After signing in, the first admin page asks for the code and then opens.
-  The browser is then remembered for 30 days (R89), so each browser asks once a month. A code
+  The browser is then remembered for 30 days, so each browser asks once a month. A code
   works once. Five codes that don't work in fifteen minutes pause code entry for that account
-  for fifteen minutes, and twenty in a day pause it for a day (R88); the page says until when,
+  for fifteen minutes, and twenty in a day pause it for a day; the page says until when,
   and a day's pause is emailed to every administrator, since someone may have that person's
   email. A reset lifts the pause, and so does a restart of the server, which forgets the count.
 - **Forgetting a browser.** Signing out (which signs out everywhere), a reset, removing the
@@ -149,16 +149,16 @@ Under Admin, Settings, "Your church". The name leads every page and email; it is
 at most 100 characters. The time zone is the one new events start in: every event already
 scheduled keeps its own zone and its times, so changing it moves nothing. "Office email" is
 the church office's address. Asking to open the audit log needs it set, and tells the office
-at once (R79; see "Asking for the audit log"). It stays private: no page shows it.
+at once (see "Asking for the audit log"). It stays private: no page shows it.
 
 ## The privacy and terms pages
 
 Every page and every email links the church's privacy page (`/privacy`) and terms page
-(`/terms`) at its foot, and anyone can read them, signed in or not (R78). Nobody ticks a box to
+(`/terms`) at its foot, and anyone can read them, signed in or not. Nobody ticks a box to
 agree to them.
 
 Until an administrator edits them, each shows a built-in template filled in with the church's
-name, "Where replies go" as the address for questions (R101), and how long backups are kept. The templates are honest about what the
+name, "Where replies go" as the address for questions, and how long backups are kept. The templates are honest about what the
 site keeps and where, but they are a starting point written for every church, not legal
 advice. **Before the church goes live, someone who knows it should read both pages, change
 anything that isn't true for it, and add what its own laws ask for**, such as a state's privacy
@@ -183,7 +183,7 @@ words.
 
 ## Changing an email address
 
-People change their own address from their profile (R77, R81). It takes three emailed links:
+People change their own address from their profile. It takes three emailed links:
 one to the address they have now, proving it is them; one to the new address, confirming it;
 and then the old address is told, with a link that puts it back for seven days. Once the
 change is made, every other device signed in to the account is signed out, every sign-in link
@@ -197,7 +197,7 @@ working, since each can only turn one kind of email off.
   use it, so the site never tells a member whose address is whose.
 - A bounce or spam mark belongs to the address it was about: a new address starts clean, and
   putting the old one back brings its mark back with it.
-- **When someone's old mailbox no longer works** (R85), the first link cannot reach them, so
+- **When someone's old mailbox no longer works**, the first link cannot reach them, so
   an administrator starts the change for them: on the person's page under Admin, People,
   "Change their email". Check who they are in person first, because whoever opens the link
   signs in as them from then on. Type the new address; the site emails a link to it alone, and
@@ -207,7 +207,7 @@ working, since each can only turn one kind of email off.
   administrator never sees the link and is never signed in as the person. An administrator can
   start five of these an hour. Making someone an administrator cancels a change waiting for
   them; they can start their own again.
-- **Not for an administrator** (R86). No administrator can start a change for another
+- **Not for an administrator**. No administrator can start a change for another
   administrator, or for themselves, since that would let one take over another's account. For
   an administrator whose old mailbox is gone, the person at the server runs:
 
@@ -237,7 +237,7 @@ server, choose Message Streams, and create a Broadcasts stream if there is none;
 usually `broadcast`. If you gave it another id, enter it under Admin, Settings, "Postmark
 broadcast stream". A church on SMTP sends announcements like every other email.
 
-**Postmark's own unsubscribe** (`docs/DECISIONS.md` R103). On the broadcast stream, Postmark
+**Postmark's own unsubscribe**. On the broadcast stream, Postmark
 adds its own "Unsubscribe" line at the foot of every announcement and reminder, and puts its
 own address in place of the site's for the inbox's Unsubscribe button; a broadcast stream
 cannot use the site's instead. Pressing either one stops both announcements and reminders to
@@ -276,7 +276,7 @@ Each event has a reminder email, chosen in its form under More options: off, 2 h
 date's time comes, the people going or maybe get a reminder and anyone on the waitlist a note
 with their place, unless they turned event updates off. They go on the broadcast stream, like
 announcements, with replies going to "Where replies go". Each date is reminded once, to the
-people signed up when its time comes (R68): changing its time afterwards sends the usual "time
+people signed up when its time comes: changing its time afterwards sends the usual "time
 changed" email instead. A date made, or its reminders turned on, less than half an hour before
 it starts gets none, and turning reminders off stops any not yet sent.
 
@@ -287,7 +287,7 @@ again.
 ## Attendance
 
 From a date's page, its group's leaders, a church-wide event's hosts and the administrators
-open "Take attendance" once the date has begun (R75). The list starts with everyone who said
+open "Take attendance" once the date has begun. The list starts with everyone who said
 Going or Maybe or is on the waitlist, marked "Guest" and "On the waitlist" where so; each tap
 on a name saves at once. "Add someone who
 came" finds any active member by name, and "Visitors without an account" is a number from 0
@@ -312,7 +312,7 @@ holds nobody else's name or address. A group or event they can no longer see, ha
 been removed, is named "A group you can no longer see" or "An event you can no longer see";
 groups and events an administrator deleted are left out. Three a day.
 
-**The church's.** Under Admin, Settings, "Download the church's data" (R80). The administrator
+**The church's.** Under Admin, Settings, "Download the church's data". The administrator
 gives their authenticator app's code again if it was more than a few minutes ago, and the site
 puts the zip together in the background: people (with their status and whether each is an
 administrator), groups, memberships, events, dates (with visitor counts), RSVPs and attendance.
@@ -325,7 +325,7 @@ nothing is made, and the bell says it could not be put together and to ask again
 
 When it is ready the page shows a Download button, and a notice arrives at the bell. Only the
 administrator who asked can download it, and only within 24 hours; downloading it deletes it
-from the server, and every administrator is emailed who downloaded it (R83), whatever their
+from the server, and every administrator is emailed who downloaded it, whatever their
 email choices (within the usual five always-sent emails a day to one person). Nothing about it
 is ever a link in an email. A download cut off part way has still used it up: ask for it again,
 after the hour if need be. Removing an administrator deletes any waiting for them.
@@ -343,7 +343,7 @@ nothing waiting) writes no row.
 ## Deleting a person
 
 **Your own account.** "Delete my account" on the profile opens a page that says what goes and
-what stays; the person types their name to confirm (R76). It needs a sign-in made in the last
+what stays; the person types their name to confirm. It needs a sign-in made in the last
 ten minutes: an older one gets a button that emails a fresh link, which brings them back to the
 page in that browser. An administrator gives their authenticator app's code again instead. No
 email follows: the page they see is enough. Guests have no profile, so a guest who wants to be
@@ -351,12 +351,12 @@ deleted asks an administrator, who deletes them.
 
 **Someone else's.** An administrator deletes a member or a guest, turned off or not, from their
 page under Admin, People: "Delete this person", behind a dialog, after giving their code again
-if it was more than a few minutes ago (DEC-144). Another administrator is removed as one first,
-which tells them (R94). The person gets one last email, "Your account at *church* was deleted
-by an admin", unless their address is stopped by a bounce (R95); the address waits encrypted in
+if it was more than a few minutes ago. Another administrator is removed as one first,
+which tells them. The person gets one last email, "Your account at *church* was deleted
+by an admin", unless their address is stopped by a bounce; the address waits encrypted in
 that email's job and is gone once it is sent. Every administrator is told at the bell and by
 email, whatever their email choices; so they are when an administrator deletes their own
-account. A member deleting their own account tells nobody (R96).
+account. A member deleting their own account tells nobody.
 
 **First.** Nobody is deleted while they are the only leader of an active group: make another
 member a leader from the group's members page, or archive the group, or (for an administrator
@@ -381,19 +381,19 @@ Settings) was their address, it is cleared, and every administrator is told at t
 it a new one.
 
 **What stays.** Announcements they sent, on their group's or event's page, from "a former
-member" (R82); groups and events they started; notices to other people about them, which name
-"a former member"; and the sealed audit log, which keeps what they sent through the site (R30)
-and is opened only by the announced request (R6). The audit log records each deletion with
+member"; groups and events they started; notices to other people about them, which name
+"a former member"; and the sealed audit log, which keeps what they sent through the site
+and is opened only by the announced request. The audit log records each deletion with
 counts of what went, never a name or an address. Their address is free afterwards: a new
 account, an invitation or a later import with it is a new person. Importing an old spreadsheet
 that still lists them makes them a new account and sends its welcome, so take them out of it
 first.
 
 **Backups and the audit log.** The nightly backups, kept for up to 14 days, still hold their
-details until they age out, and the delete page and dialog say so (R97); restoring one never
+details until they age out, and the delete page and dialog say so; restoring one never
 brings them back (below). Once those 14 days pass, the sealed audit log still holds the erased
-person's random identifier and any messages they sent through the site (R30), but the live
-database no longer maps that identifier back to a name or email address (R96, R116).
+person's random identifier and any messages they sent through the site, but the live
+database no longer maps that identifier back to a name or email address.
 
 ## When no administrator is left
 
@@ -412,8 +412,7 @@ and every administrator, them included, is emailed.
 
 ## Bounces and spam complaints
 
-With Postmark, the site hears about bounces and spam complaints from Postmark's webhook
-(`docs/DECISIONS.md` R60). Set it up once:
+With Postmark, the site hears about bounces and spam complaints from Postmark's webhook. Set it up once:
 
 1. Under Admin, Settings, "Bounces and spam complaints", choose Make a webhook secret. The page
    shows the webhook URL (`https://your-site/hooks/postmark`), a username and a password. It
@@ -433,8 +432,8 @@ Then:
 - **A hard bounce** (the address does not exist, or its server refuses it for good) stops all
   email to that address, sign-in links included, until it is cleared. So do Postmark's other
   stops on the transactional stream: an address it found badly formed, or one deactivated or
-  suppressed by hand in Postmark's own pages (R72). The person's page under Admin, People says "Email bouncing since"
-  and the day, and so does the person's own Email settings page, in its own words (R71); a
+  suppressed by hand in Postmark's own pages. The person's page under Admin, People says "Email bouncing since"
+  and the day, and so does the person's own Email settings page, in its own words; a
   waiting account request says so beside it, since the approval email won't reach them. A soft
   bounce, such as a full mailbox, changes nothing. The sign-in form still answers as it does for
   every address; the link just isn't sent.
@@ -446,7 +445,7 @@ Then:
   a reminder, stops both for that person until they turn them back on (see "Announcements").
   It is not a bounce, and turns no switch off.
 - **On the broadcast stream**, which announcements and reminders go on, every stop holds only
-  those (R104); sign-in links and notices still go. A hard bounce there shows on the person's
+  those; sign-in links and notices still go. A hard bounce there shows on the person's
   page as "Announcements and reminders bouncing since", and a spam complaint as "Marked an
   announcement or reminder as spam on", each with Clear. A block the church makes there by
   hand, in Postmark's pages or its API, shows as "Blocked from announcements and reminders in
@@ -459,7 +458,7 @@ Then:
 
 **Clearing.** Postmark keeps its own list of addresses it will not send to (under each stream,
 Suppressions), and an address that bounced or complained is on it too. Reactivating an address
-there tells the site, which clears its own stop at once (R70), so that is the one place to do
+there tells the site, which clears its own stop at once, so that is the one place to do
 it. Postmark keeps one list per stream, and so does the site: reactivating an address on one
 stream clears only the stops that came from that stream, so an address that bounced on both
 is reactivated on both. Clear on the person's page, beside each one, clears only the site's; if Postmark still lists
@@ -468,7 +467,7 @@ unsubscribe from announcements and reminders is lifted only by reactivating the 
 broadcast stream, or by the person.
 
 If no administrator can sign in, because the only one's address is the one bouncing, clear it
-from the server (R69):
+from the server:
 
 ```sh
 docker compose exec app /fold clear-bounce pat@example.org
@@ -543,7 +542,7 @@ brings back bounces and spam complaints that were cleared after the backup was t
 again. An unsubscribe from announcements and reminders made since is lost on the site, but Postmark
 keeps its own stop, so those emails still don't reach them; one turned back on since comes back,
 and they press Turn them back on again. Nothing
-keeps them outside the backup (`docs/DECISIONS.md` R65), and the restore command says so
+keeps them outside the backup, and the restore command says so
 when it finishes. If you know who turned email off in that time, let them know.
 
 **Teen consent also returns to the backup date.** If a guardian withdrew consent after that date,
@@ -626,8 +625,8 @@ docker compose exec app /fold verify
 
 ## Asking for the audit log
 
-The site keeps a sealed log of every change people make (R6, P17): who did what and when, by
-random ids and never names or addresses, with the words of announcements and messages (R30).
+The site keeps a sealed log of every change people make: who did what and when, by
+random ids and never names or addresses, with the words of announcements and messages.
 No page shows it. An administrator can ask to open it, under Admin, Settings, "Ask for the
 audit log", and asking sets off something serious on purpose.
 
@@ -635,14 +634,14 @@ audit log", and asking sets off something serious on purpose.
 ten minutes ago, then chooses why (a safeguarding concern, a legal request or a security
 incident) and what (everything about one person, chosen by name; a range of dates, on the
 church's clock, which the request keeps, so its days stay the same if the time zone is
-changed later; or everything). It is refused while the office email is unset (R79), while
+changed later; or everything). It is refused while the office email is unset, while
 another request is unfinished (the church has one at a time), and within a day of that
 administrator's last request. The request is written to the audit log.
 
 **Who is told, at once.** Every administrator and the office address are emailed who asked,
 when, why and for what (the person's name, if one was chosen), whatever their email choices.
 These are security notices that must not be suppressible, so they also go outside the usual
-five always-sent emails a day (this amends R64 for them alone): nobody can be kept from
+five always-sent emails a day: nobody can be kept from
 hearing by being sent other mail first. Every administrator also gets it at the bell, and for
 30 days every admin page says who asked, on which day and why, with a link to the request.
 Each later step (approved, refused, withdrawn, lapsed, downloaded, stopped) is written to the
@@ -650,7 +649,7 @@ log and emailed the same way to every administrator and the office. A leader who
 administrator gets one email, as an administrator. Leaders are told only of the asking. Each email to the office goes to
 the address set when it was queued, so changing the setting afterwards doesn't redirect it.
 
-**Who can approve (R99).** Another administrator who has been one for 30 days or more, with
+**Who can approve.** Another administrator who has been one for 30 days or more, with
 their code given in the last ten minutes, approves or refuses on the request's page;
 approving is confirmed in a dialog. An administrator made in the last 30 days can't approve,
 and doesn't count as another administrator, so a second account made to approve one's own
@@ -665,10 +664,10 @@ it fails closed, and it lapses 7 days after the approval. The date someone becam
 administrators from before this release it was taken from their latest promotion in the
 audit log.
 
-**With nobody to approve it (R16, R17, R99).** When no administrator but the asker has been
+**With nobody to approve it.** When no administrator but the asker has been
 one for 30 days or more, every leader of an approved, active group other than the asker is
 emailed too, and the request's page and the emails say why. A leader whose address has
-bounced isn't counted as another leader under R17, since the site can't reach them. There is
+bounced isn't counted as another leader, since the site can't reach them. There is
 no approval and no hold: the file is put together once every one of those emails has gone.
 If one of them still can't be sent after its retries, nothing is released (it fails closed,
 and the request's page says so), and the request lapses after 7 days unless the asker
@@ -692,7 +691,7 @@ still used it up: ask again, the next day. One nobody downloads is deleted after
 that no longer opens, because the secret key was changed and `SECRET_KEY_PREVIOUS` removed
 since it was made, is deleted when the asker tries to download it, and the page says to ask
 again. Deleting a person's account leaves it: it is a copy of the sealed log, which keeps what
-people sent (R30).
+people sent.
 
 **After a restore.** A restore cancels the email waiting in the backup, so a request open or
 approved in it may never have been announced. It is stopped instead, before the restored

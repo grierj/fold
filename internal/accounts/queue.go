@@ -7,13 +7,8 @@ import (
 	"fold/internal/write"
 )
 
-// Queue hands requests from the public forms (a sign-in link, an account) to
-// one worker. A form answers as soon as its request is queued, so neither
-// the answer nor its timing says whether the address has an account, and a
-// stranger's request never waits on the writer. A full queue drops the
-// request; the person sees the usual answer and can ask again. Requests in
-// memory are lost on restart, which is the same: each one leads to an email,
-// so a person who gets none asks again.
+// Queue decouples the public response from account lookups. Even a full
+// queue must return the same answer without waiting for the writer.
 type Queue struct {
 	exec *write.Executor
 	log  *slog.Logger
@@ -33,10 +28,14 @@ func (q *Queue) Add(c write.Command) {
 	}
 }
 
-// Run works the queue until ctx ends.
-func (q *Queue) Run(ctx context.Context) {
+// Close stop after HTTP intake ends. Cancellation is reserved for a hard
+// deadline so an in-flight command can commit before the worker drains.
+func (q *Queue) Run(ctx context.Context, stop <-chan struct{}) {
 	for {
 		select {
+		case <-stop:
+			q.Drain(ctx)
+			return
 		case <-ctx.Done():
 			return
 		case c := <-q.ch:
@@ -54,7 +53,7 @@ func (q *Queue) handle(ctx context.Context, c write.Command) {
 // Drain handles everything queued, then returns. Tests use it in place of
 // Run, so nothing happens behind their back.
 func (q *Queue) Drain(ctx context.Context) {
-	for {
+	for ctx.Err() == nil {
 		select {
 		case c := <-q.ch:
 			q.handle(ctx, c)

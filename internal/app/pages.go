@@ -15,7 +15,6 @@ import (
 // Helpers every page shares: who may load it, the church's clock, and the
 // public forms' mail allowance.
 
-// signedIn loads a page for a signed-in person, or sends them to sign in.
 func (a *App) signedIn(w http.ResponseWriter, r *http.Request, extra func(q *sql.Tx, f *pageFacts) error) (pageFacts, bool) {
 	var f pageFacts
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
@@ -74,7 +73,7 @@ func (a *App) adminPage(w http.ResponseWriter, r *http.Request, extra func(q *sq
 		if !admin {
 			return nil
 		}
-		// P17: every admin page says the log was asked for, for 30 days.
+		// Every admin page says the log was asked for, for 30 days.
 		now := a.clock.Now()
 		asked, err := auditreq.Recent(r.Context(), q, now)
 		for _, x := range asked {

@@ -62,7 +62,6 @@ func TestRedactPath(t *testing.T) {
 	}
 }
 
-// A secret in a path never reaches the access log, nor does a query string.
 func TestAccessLogKeepsSecretsOut(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, nil))

@@ -42,7 +42,6 @@ type Field struct {
 	Autofocus             bool
 }
 
-// FileInput is a file sent with its form: the import's spreadsheet (R91).
 type FileInput struct {
 	ID, Name, Label, Hint string
 	Accept                string
@@ -50,8 +49,8 @@ type FileInput struct {
 	Required              bool
 }
 
-// Select is a drop-down of options. With Trigger set it saves when changed
-// (DEC-98), posting to Trigger by htmx.
+// Select is a drop-down of options. With Trigger set it saves when changed,
+// posting to Trigger by htmx.
 type Select struct {
 	ID, Name, Label, Hint string
 	Options               []Option
@@ -78,8 +77,8 @@ type Choice struct {
 type Chip struct {
 	ID, Label, Name, Value, Type string
 	Pressed, Disabled            bool
-	Row                          bool     // a whole row of a list, such as a name to tick (R75)
-	Tags                         []string // beside the label, such as "Guest" (R46)
+	Row                          bool     // a whole row of a list, such as a name to tick
+	Tags                         []string // beside the label, such as "Guest"
 }
 
 type Segment struct {
@@ -139,8 +138,8 @@ type Notice struct {
 
 type FieldError struct{ ID, Message string }
 
-// Banner is a group's or event's made face (docs/UI-PLAN.md): a hue and a
-// pattern derived from its UID, never from words a person wrote.
+// Banner is a group's or event's made face: a hue and a pattern derived from its
+// UID, never from words a person wrote.
 type Banner struct {
 	Hue, Pattern int
 	Small        bool
@@ -152,24 +151,21 @@ type Medal struct {
 	Weekday, Num, Month, Note string
 }
 
-// People is who is coming at a glance: initial avatars and a count in
-// words. Names stay in the disclosure that follows (DEC-63).
+// People is who is coming at a glance: initial avatars and a count in words.
+// Names stay in the disclosure that follows.
 type People struct {
 	Initials []Avatar
 	Words    string
 }
 
-// Avatar is one person's initials on a banner-soft ground.
 type Avatar struct {
 	Initials string
 	Hue      int
 	Name     string
 }
 
-// Hidden is a value a form carries back unchanged.
 type Hidden struct{ Name, Value string }
 
-// NoticeItem is one row of the notice list.
 type NoticeItem struct {
 	ID               int64
 	Text, Note, When string
@@ -177,7 +173,6 @@ type NoticeItem struct {
 	CSRF             string
 }
 
-// errorSummary lists the fields' errors in form order.
 func errorSummary(fields ...Field) []FieldError {
 	var out []FieldError
 	for _, f := range fields {
@@ -188,7 +183,6 @@ func errorSummary(fields ...Field) []FieldError {
 	return out
 }
 
-// focusable is a control that can show an error and take focus.
 type focusable interface{ focus() (wrong bool) }
 
 func (f *Field) focus() bool {

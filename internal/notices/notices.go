@@ -1,7 +1,7 @@
 // Package notices is the bell. A notice stores a kind and ids, written in the
-// same transaction as the change (DEC-42); its words are written when it is
-// read, through the same visibility rules as any page (P12), so a notice can
-// never carry an address or a phone number.
+// same transaction as the change; its words are written when it is read, through
+// the same visibility rules as any page, so a notice can never carry an address
+// or a phone number.
 package notices
 
 import (
@@ -27,8 +27,8 @@ const (
 	GroupApproved         = "group.approved"  // to the group's leaders
 	GroupRejected         = "group.rejected"  // to the group's leaders
 	GroupDeleted          = "group.deleted"   // to the group's members
-	MemberAdded           = "member.added"    // to the person a leader added (P6)
-	MemberImported        = "member.imported" // to the person an import added to a group: the bell alone (R92)
+	MemberAdded           = "member.added"    // to the person a leader added
+	MemberImported        = "member.imported" // to the person an import added to a group: the bell alone
 	MadeLeader            = "member.leader"   // to the person made a leader
 	Invited               = "member.invited"  // to the person invited; actor: who invited; group, if any
 	EventOpened           = "event.opened"    // to a group's other leaders and the admins; actor; event, and date if one date
@@ -37,53 +37,51 @@ const (
 	// To the people signed up to a date (Going, Maybe or waiting), about
 	// that date; event and date. Where one change touches many dates, each
 	// person gets one notice naming the first of theirs.
-	Promoted      = "answer.promoted" // moved up off the waitlist (DEC-84)
-	NoRoom        = "answer.no_room"  // turned back on, and a date said Going to is full (DEC-47)
+	Promoted      = "answer.promoted" // moved up off the waitlist
+	NoRoom        = "answer.no_room"  // turned back on, and a date said Going to is full
 	DateCancelled = "date.cancelled"  // one date cancelled by hand
-	EventDeleted  = "event.deleted"   // the event deleted (DEC-175)
-	DatesDropped  = "dates.dropped"   // a series edit no longer makes the dates (DEC-91)
-	DatesMoved    = "dates.moved"     // a series edit moved the dates to other days (R40)
-	DatesRestored = "dates.restored"  // dates back on, answers as they were (DEC-91)
+	EventDeleted  = "event.deleted"   // the event deleted
+	DatesDropped  = "dates.dropped"   // a series edit no longer makes the dates
+	DatesMoved    = "dates.moved"     // a series edit moved the dates to other days
+	DatesRestored = "dates.restored"  // dates back on, answers as they were
 	DatesRetimed  = "dates.retimed"   // a series edit moved the dates to new times the same day; answers stay
-	DateChanged   = "date.changed"    // a single date's time, place or note changed; answers stay (R112)
-	// To a person those running an event took off it; actor (R44).
+	DateChanged   = "date.changed"    // a single date's time, place or note changed; answers stay
+	// To a person those running an event took off it; actor.
 	AnswerRemoved    = "answer.removed"     // off one date
 	AnswerRemovedAll = "answer.removed_all" // off every date still to come; date: the first
 
 	// To an announcement's author, when its send found they may no longer
-	// write to those people or had sent R61's five that day; message.
+	// write to those people or had sent five that day; message.
 	AnnouncementRefused = "announcement.refused"
-	// To a person who turned announcements and reminders back on, when
-	// Postmark would not lift its own stop (R103).
+	// To a person who turned announcements and reminders back on, when Postmark
+	// would not lift its own stop.
 	BroadcastNotOn = "email.broadcast_not_on"
 
-	// To every admin and to the person it is about, who may no longer be
-	// one (R77); actor; subject.
+	// To every admin and to the person it is about, who may no longer be one; actor;
+	// subject.
 	AdminMade    = "admin.made"
 	AdminRemoved = "admin.removed"
-	// To every admin: an admin, or the server, started someone's change of
-	// email (R85, R86); actor, none for the server; subject.
-	EmailChangeStarted = "admin.email_change"
-	// To every admin, the person it is about among them: their
-	// authenticator app was reset by an admin or from the server (R84);
+	// To every admin: an admin, or the server, started someone's change of email;
 	// actor, none for the server; subject.
+	EmailChangeStarted = "admin.email_change"
+	// To every admin, the person it is about among them: their authenticator app was
+	// reset by an admin or from the server; actor, none for the server; subject.
 	SecondFactorReset = "admin.second_factor_reset"
 	// To an admin who used one of their recovery codes; subject: them.
 	RecoveryCodeUsed = "admin.recovery_code"
-	// To every admin: an admin set up their authenticator app (R87);
-	// actor and subject: them.
+	// To every admin: an admin set up their authenticator app; actor and subject:
+	// them.
 	AuthenticatorSetUp = "admin.authenticator_set_up"
-	// To every admin: an account's code entry locked for the day (R88);
-	// subject.
+	// To every admin: an account's code entry locked for the day; subject.
 	CodeEntryLocked = "admin.code_locked"
-	// To the admin who asked: the church's data is ready to download
-	// (R80), or was not built, their session gone or code too old. To
-	// every admin: an admin downloaded it (R83); actor.
+	// To the admin who asked: the church's data is ready to download, or was not
+	// built, their session gone or code too old. To every admin: an admin downloaded
+	// it; actor.
 	ExportReady      = "admin.export_ready"
 	ExportStopped    = "admin.export_stopped"
 	ExportDownloaded = "admin.export_downloaded"
-	// To every admin: an admin deleted someone's account, or an admin
-	// their own (R76, DEC-144); actor; subject, now a tombstone.
+	// To every admin: an admin deleted someone's account, or an admin their own;
+	// actor; subject, now a tombstone.
 	PersonErased = "admin.person_erased"
 	// To every admin: the church's office email or where replies go was the
 	// address of someone erased, and was cleared.
@@ -94,9 +92,9 @@ const (
 	// To every admin, the person it is about among them: made an admin
 	// from the server (fold make-admin); subject.
 	AdminMadeFromServer = "admin.made_server"
-	// A request to open the audit log (P17), worded from the request: to
-	// every admin, its asking and how it ended (AuditTold), and to its
-	// asker, its release being ready.
+	// A request to open the audit log, worded from the request: to every admin, its
+	// asking and how it ended (AuditTold), and to its asker, its release being
+	// ready.
 	AuditAsked      = "audit.asked"
 	AuditApproved   = "audit.approved"
 	AuditRefused    = "audit.refused"
@@ -107,7 +105,6 @@ const (
 	AuditStopped    = "audit.stopped"
 )
 
-// New is one notice to add inside a command.
 type New struct {
 	PersonID  int64 // who it is for
 	Kind      string
@@ -120,7 +117,7 @@ type New struct {
 	RequestID int64 // a request to open the audit log, 0 if none
 	// Answer is the person's answer to the date, or for a group's deletion
 	// their Going or Maybe on any of its dates still to come, for the mail
-	// rules of R59 and R66. It is not stored.
+	// rules for mandatory email. It is not stored.
 	Answer string
 }
 
@@ -131,7 +128,6 @@ func nullID(id int64) any {
 	return id
 }
 
-// Add writes a notice and queues its email.
 func Add(tx *write.Tx, n New) error { return AddMany(tx, []New{n}) }
 
 const batch = 200
@@ -192,17 +188,10 @@ func AddMany(tx *write.Tx, ns []New) error {
 
 // ToAdmins adds a notice for every active admin.
 func ToAdmins(tx *write.Tx, n New) error {
-	rows, err := tx.Query(`SELECT id FROM people WHERE is_admin = 1 AND status = 'active'`)
+	ids, err := db.Column[int64](tx.Query(`SELECT id FROM people WHERE is_admin = 1 AND status = 'active'`))
 	if err != nil {
 		return err
 	}
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		ids = append(ids, id)
-	}
-	rows.Close()
 	for _, id := range ids {
 		n.PersonID = id
 		if err := Add(tx, n); err != nil {
@@ -212,14 +201,13 @@ func ToAdmins(tx *write.Tx, n New) error {
 	return nil
 }
 
-// Notice is one notice as a person reads it.
 type Notice struct {
 	ID      int64
 	Kind    string
 	Text    string // worded now, for this reader
 	Href    string // where opening it goes
 	Subject string // an email subject, for mailed kinds
-	Note    string // an admin's note on a group decision, shown beneath (R31)
+	Note    string // an admin's note on a group decision, shown beneath
 	At      time.Time
 	Read    bool
 }
@@ -234,11 +222,10 @@ type row struct {
 	read                      sql.NullInt64
 }
 
-// Reader is who is reading: what wording and visibility need.
 type Reader struct {
 	ID    int64
 	Admin bool
-	Guest bool      // reads as a signed-out visitor sees (R15)
+	Guest bool      // reads as a signed-out visitor sees
 	Now   time.Time // for whether an invitation is still open
 }
 
@@ -260,6 +247,9 @@ func List(ctx context.Context, q db.Querier, r Reader, limit int) ([]Notice, err
 		raw = append(raw, x)
 	}
 	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	var out []Notice
 	for _, x := range raw {
 		n, ok, err := word(ctx, q, r, x)
@@ -273,8 +263,8 @@ func List(ctx context.Context, q db.Querier, r Reader, limit int) ([]Notice, err
 	return out, nil
 }
 
-// Unread is the bell's one plain count (DEC-44): exactly the unread
-// notices the reader's list would show, worded through the same rules.
+// Unread is the bell's one plain count: exactly the unread notices the reader's
+// list would show, worded through the same rules.
 func Unread(ctx context.Context, q db.Querier, r Reader) (int, error) {
 	list, err := List(ctx, q, r, 200)
 	if err != nil {
@@ -293,7 +283,6 @@ func Unread(ctx context.Context, q db.Querier, r Reader) (int, error) {
 // for them.
 var ErrGone = errors.New("notices: gone")
 
-// One reads a single notice for its person.
 func One(ctx context.Context, q db.Querier, r Reader, id int64) (Notice, error) {
 	var x row
 	err := q.QueryRowContext(ctx, `SELECT id, person_id, kind, actor_id, subject_id, group_id, event_id, date_id, message_id, request_id, created_at, read_at
@@ -363,7 +352,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		err := q.QueryRowContext(ctx, `SELECT name, teen_birth_date IS NOT NULL, CASE WHEN status = 'guest' AND requested_at IS NOT NULL THEN 'pending' ELSE status END
 			FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&name, &teen, &status)
 		if errors.Is(err, sql.ErrNoRows) {
-			return n, false, nil // declined: nothing about them is kept (R27)
+			return n, false, nil // declined: nothing about them is kept
 		}
 		if err != nil {
 			return n, false, err
@@ -425,9 +414,8 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 	return n, false, nil
 }
 
-// subject reads the person a notice is about: the way to their admin page
-// and their name, or once they are erased the list of people and "a former
-// member" (R82).
+// subject reads the person a notice is about: the way to their admin page and
+// their name, or once they are erased the list of people and "a former member".
 func subject(ctx context.Context, q db.Querier, x row) (page, name string, err error) {
 	var uid string
 	err = q.QueryRowContext(ctx, `SELECT uid, name FROM people WHERE id = ?`, x.subjectID.Int64).Scan(&uid, &name)
@@ -602,7 +590,6 @@ func wordExport(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (N
 	return n, r.Admin, nil
 }
 
-// wordRefused tells an announcement's author it was not sent, and why.
 func wordRefused(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
 	var uid, subject, why string
 	err := q.QueryRowContext(ctx, `SELECT uid, subject, refused FROM messages WHERE id = ? AND author_id = ? AND state = 'refused'`,
@@ -676,10 +663,9 @@ func wordGroup(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 // audiences words who an opened event or date now lets in.
 var audiences = map[string]string{policy.Public: "everyone", policy.Church: "everyone signed in at the church"}
 
-// wordEvent words the event notices, while the event is not deleted. An
-// opening shows to an admin, or to someone who still leads the event's
-// group, with the reason given (DEC-28); a host's notice only while they
-// are still its host.
+// wordEvent words the event notices, while the event is not deleted. An opening
+// shows to an admin, or to someone who still leads the event's group, with the
+// reason given; a host's notice only while they are still its host.
 func wordEvent(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (Notice, bool, error) {
 	if !x.event.Valid {
 		return n, false, nil
@@ -733,19 +719,18 @@ func wordEvent(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 	return n, true, nil
 }
 
-// Open marks one of the actor's notices read. It is upkeep (R19).
 type Open struct{ ID int64 }
 
 func (Open) Action() string { return "notice.read" }
 func (Open) Upkeep()        {}
 
 func (c Open) Apply(tx *write.Tx) error {
-	res, err := tx.Exec(`UPDATE notices SET read_at = ? WHERE id = ? AND person_id = ? AND read_at IS NULL`,
+	n, err := tx.ExecCount(`UPDATE notices SET read_at = ? WHERE id = ? AND person_id = ? AND read_at IS NULL`,
 		tx.Now.Unix(), c.ID, tx.Actor.Person.ID)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	return nil
@@ -758,20 +743,20 @@ func (ReadAll) Action() string { return "notice.read_all" }
 func (ReadAll) Upkeep()        {}
 
 func (ReadAll) Apply(tx *write.Tx) error {
-	res, err := tx.Exec(`UPDATE notices SET read_at = ? WHERE person_id = ? AND read_at IS NULL`, tx.Now.Unix(), tx.Actor.Person.ID)
+	n, err := tx.ExecCount(`UPDATE notices SET read_at = ? WHERE person_id = ? AND read_at IS NULL`, tx.Now.Unix(), tx.Actor.Person.ID)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	return nil
 }
 
 // JobCleanup deletes old notices daily: read ones after 90 days, unread ones
-// after 180 (DEC-45). It also deletes unsubscribe links older than
-// UnsubscribeLife, which then answer as any dead link, and the mail
-// service's records older than ReportLife.
+// after 180. It also deletes unsubscribe links older than UnsubscribeLife, which
+// then answer as any dead link, and the mail service's records older than
+// ReportLife.
 const JobCleanup = "notices.cleanup"
 
 type cleanup struct{}
@@ -791,11 +776,10 @@ func (cleanup) Apply(tx *write.Tx) error {
 		{`DELETE FROM unsubscribes WHERE created_at < ?`, []any{now.Add(-UnsubscribeLife).Unix()}},
 		{`DELETE FROM mail_reports WHERE at < ?`, []any{now.Add(-ReportLife).Unix()}},
 	} {
-		res, err := tx.Exec(q.sql, q.args...)
+		n, err := tx.ExecCount(q.sql, q.args...)
 		if err != nil {
 			return err
 		}
-		n, _ := res.RowsAffected()
 		gone += n
 	}
 	if gone == 0 {
@@ -804,7 +788,6 @@ func (cleanup) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Cleanup is the JobCleanup handler.
 func Cleanup(e *write.Executor) write.Handler {
 	return func(ctx context.Context, _ write.Job) error { return e.Run(ctx, write.System(), cleanup{}) }
 }
@@ -880,8 +863,8 @@ const JobManageMail = "mail.guest_going"
 // day; past it their answer still stands, and their latest link works.
 const ManageMailsPerDay = 5
 
-// SendManage makes a manage link to a date and queues the "You're going"
-// email that carries it (DEC-55), within ManageMailsPerDay.
+// SendManage makes a manage link to a date and queues the "You're going" email
+// that carries it, within ManageMailsPerDay.
 func SendManage(tx *write.Tx, personID, dateID int64) error {
 	var today int
 	if err := tx.QueryRow(`SELECT count(*) FROM jobs j JOIN links l ON l.id = j.ref WHERE j.kind = ? AND l.person_id = ? AND j.created_at > ?`,
@@ -912,17 +895,16 @@ func CappedManageLink(tx *write.Tx, personID, dateID int64) (string, error) {
 	return token, err
 }
 
-// ManageLink makes a standing link to one date for the person who answered
-// it (DEC-55): random, stored hashed, never logged, and working until they
-// cancel or the date ends (policy.ManageLinkWorks). It lives here because a
-// guest's mail is where it travels.
+// ManageLink makes a standing link to one date for the person who answered it:
+// random, stored hashed, never logged, and working until they cancel or the date
+// ends (policy.ManageLinkWorks). It lives here because a guest's mail is where
+// it travels.
 func ManageLink(tx *write.Tx, personID, dateID int64) (int64, string, error) {
 	token := keys.Token()
-	res, err := tx.Exec(`INSERT INTO links (purpose, person_id, date_id, token_hash, created_at, expires_at)
+	id, err := tx.InsertID(`INSERT INTO links (purpose, person_id, date_id, token_hash, created_at, expires_at)
 		SELECT 'manage', ?, d.id, ?, ?, d.ends_at FROM dates d WHERE d.id = ?`, personID, keys.TokenHash(token), tx.Now.Unix(), dateID)
 	if err != nil {
 		return 0, "", err
 	}
-	id, _ := res.LastInsertId()
 	return id, token, nil
 }

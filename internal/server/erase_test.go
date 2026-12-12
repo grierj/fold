@@ -22,10 +22,10 @@ import (
 var notAboutOnePerson = map[string]bool{
 	"backup.nightly": true, "audit.check": true, "audit.monthly": true, "notices.cleanup": true, "invitations.cleanup": true,
 	"guests.cleanup": true, "announce.batch": true, "import.batch": true, "remind.sweep": true, "remind.batch": true, "events.extend": true, "teens.birthdays": true,
-	// R95: the erasure itself queues this one, after cancelling the rest.
+	// The erasure itself queues this one, after cancelling the rest.
 	accounts.JobErasedMail: true,
-	// About a request for the audit log, which the log's uids outlive
-	// (R30); its emails read who they are for when they go.
+	// About a request for the audit log, which the log's uids outlive; its emails
+	// read who they are for when they go.
 	"audit.advance": true, "mail.audit": true,
 }
 
@@ -46,9 +46,6 @@ func TestEveryJobHasAnErasureDecision(t *testing.T) {
 	}
 }
 
-// P10: on every start, anyone on the erased list whom the database still
-// holds, put back by hand from a backup, is erased again before anything
-// reads it.
 func TestStartErasesTheList(t *testing.T) {
 	env := testenv.New(t)
 	uid := "s" + "aaaaaaaaaaaaaaaaaaaaaaaaa"

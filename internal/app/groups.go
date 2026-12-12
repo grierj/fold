@@ -19,10 +19,9 @@ import (
 	"fold/internal/write"
 )
 
-// Group pages. Every /groups/{uid} route loads through groupFacts, which
-// asks policy and answers exactly as if the group did not exist when the
-// viewer may not see it (AGENTS.md, "Every read and every write asks
-// policy").
+// Group pages. Every /groups/{uid} route loads through groupFacts, which asks
+// policy and answers exactly as if the group did not exist when the viewer may
+// not see it.
 
 var visibilityLabels = map[string]string{
 	policy.Public:     "Public",
@@ -190,7 +189,6 @@ func findTimes(day, part string, today time.Time) string {
 	return string(b)
 }
 
-// clearFilters is /groups with the search kept and the day and time gone.
 func clearFilters(search string) string {
 	if search == "" {
 		return "/groups"
@@ -294,7 +292,6 @@ type groupFormData struct {
 	Approves    bool // a new group waits for an administrator
 }
 
-// readGroupForm reads and checks the group form.
 func readGroupForm(r *http.Request) (name, about, vis string, errs map[string]string) {
 	errs = map[string]string{}
 	name, okName := text(r, "name", groups.MaxName)
@@ -427,7 +424,7 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p, g := f.viewer(), f.group.Policy()
-	// DEC-74: leaving says first how many dates it takes the person off.
+	// Leaving says first how many dates it takes the person off.
 	leaveText := "You can join again any time."
 	switch {
 	case standing == 1:
@@ -502,8 +499,8 @@ func (a *App) getEditGroup(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "group_form", "", f.page)
 }
 
-// postEditGroup saves the form. Making the group more private first asks
-// for a confirmation that says nobody is removed (R3).
+// postEditGroup saves the form. Making the group more private first asks for a
+// confirmation that says nobody is removed.
 func (a *App) postEditGroup(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.loadGroup(w, r, nil)
 	if !ok {
@@ -540,7 +537,7 @@ func (a *App) postEditGroup(w http.ResponseWriter, r *http.Request) {
 		groups.Edit{UID: f.group.UID, Name: name, About: about, Visibility: vis, Version: version})
 	switch {
 	case errors.Is(err, write.ErrConflict):
-		// Someone else saved first: show what the group says now (P16).
+		// Someone else saved first: show what the group says now.
 		d := a.groupForm(f.group.Name, f.group.About, f.group.Visibility, nil)
 		d.Version, d.Conflict = f.group.Version, true
 		show(http.StatusConflict, d)
@@ -674,7 +671,7 @@ func (a *App) postDecideGroup(approve bool) http.HandlerFunc {
 }
 
 // signedTold says how many people outside the group signed up to its dates a
-// delete tells (DEC-177). The number is shown, not bound to the press.
+// delete tells. The number is shown, not bound to the press.
 func signedTold(n int) string {
 	switch n {
 	case 0:

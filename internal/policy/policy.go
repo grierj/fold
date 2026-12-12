@@ -1,6 +1,5 @@
-// Package policy holds every permission as a pure function of facts the
-// caller loaded. Handlers and commands load facts and ask; they never decide
-// (AGENTS.md, "Every permission is a pure function").
+// Package policy holds every permission as a pure function of facts the caller
+// loaded. Handlers and commands load facts and ask; they never decide.
 package policy
 
 import "time"
@@ -16,7 +15,6 @@ func StartSetup(s Setup, codeVerified bool) bool {
 	return !s.Done && codeVerified
 }
 
-// Link is what a link row says, read inside the write that would use it.
 type Link struct {
 	Found     bool
 	Purpose   string
@@ -38,18 +36,17 @@ func FinishSetup(s Setup, l Link, now time.Time) bool {
 	return !s.Done && LinkUsable(l, "setup", now)
 }
 
-// LinkWelcome is the sign-in link in an imported person's welcome email
-// (R74).
+// LinkWelcome is the sign-in link in an imported person's welcome email.
 const LinkWelcome = "welcome"
 
 // LinkTeenRequest verifies a teen applicant's inbox when they submit the form.
 const LinkTeenRequest = "teen_request"
 
 // LinkActsWhenOpened: an emailed link acts as soon as it is opened only in the
-// browser that asked for it (R26). Anywhere else, a mail scanner included,
-// it shows a page with a button, so a scanner cannot use it up. A link to a
-// new address, one that undoes a change, a welcome, or a teen's account
-// request always needs a POST.
+// browser that asked for it. Anywhere else, a mail scanner included, it shows a
+// page with a button, so a scanner cannot use it up. A link to a new address,
+// one that undoes a change, a welcome, or a teen's account request always needs
+// a POST.
 func LinkActsWhenOpened(purpose string, usable, sameDevice bool) bool {
 	switch purpose {
 	case LinkEmailNew, LinkEmailUndo, LinkWelcome, LinkTeenRequest:
@@ -58,10 +55,9 @@ func LinkActsWhenOpened(purpose string, usable, sameDevice bool) bool {
 	return usable && sameDevice
 }
 
-// Account is the facts about the person a sign-in is for.
 type Account struct {
 	Exists bool
-	Active bool // the account may sign in: active, or a guest (R15)
+	Active bool // the account may sign in: active, or a guest
 }
 
 // SendSignInLink: only an active account gets a sign-in link. The form's

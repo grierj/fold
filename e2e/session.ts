@@ -1,31 +1,35 @@
 import { expect, type Page } from "@playwright/test";
 import { giveCode } from "./totp";
 
-// Signing in by the emailed link, read from the development outbox.
-
-export async function latestLink(page: Page, to: string): Promise<string> {
+async function newest(page: Page, to: string, kind: "l" | "invite" | "g") {
   await page.goto("/dev/outbox");
-  const item = page.locator("li", { hasText: `To ${to}` }).filter({ hasText: "/l/" }).first();
-  if ((await item.count()) === 0) return "";
+  const item = page.locator("li", { hasText: `To ${to} ·` }).filter({ hasText: `/${kind}/` }).first();
+  if (!(await item.count())) return "";
   const text = await item.locator("[data-outbox-text]").innerText();
-  return text.match(/http:\/\/[^\s]+\/l\/[A-Za-z0-9_-]{43}/)![0];
+  return text.match(new RegExp(`http://[^\\s]+/${kind}/[A-Za-z0-9_-]{43}`))?.[0] ?? "";
 }
 
-// signIn waits for a link newer than any already in the outbox, so it
-// never opens one used before.
+// The outbox is a snapshot. Reload it on each attempt while the mail job runs.
+export async function latestLink(page: Page, to: string, kind: "l" | "invite" | "g" = "l", previous = "") {
+  let link = "";
+  await expect.poll(async () => {
+    link = await newest(page, to, kind);
+    return link !== "" && link !== previous;
+  }, { timeout: 10_000, message: `new /${kind}/ link for ${to}` }).toBe(true);
+  return link;
+}
+
 export async function signIn(page: Page, email: string) {
-  const before = await latestLink(page, email);
+  const before = await newest(page, email, "l");
   await page.goto("/signin");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a sign-in link" }).click();
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
-  let link = "";
-  await expect.poll(async () => (link = await latestLink(page, email)), { timeout: 10_000 }).not.toBe(before);
+  const link = await latestLink(page, email, "l", before);
   await page.goto(link);
+  return link;
 }
 
-// signInAdmin signs an admin in and gives their authenticator app's code, so
-// the admin pages open.
 export async function signInAdmin(page: Page, email: string) {
   await signIn(page, email);
   await page.goto("/second-factor?next=%2F");

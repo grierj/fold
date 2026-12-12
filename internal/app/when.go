@@ -10,12 +10,10 @@ import (
 	"fold/internal/settings"
 )
 
-// Every date and time a page shows is worded here, in one place
-// (docs/HAZARDS.md section 1).
+// Every date and time a page shows is worded here, in one place.
 
-// viewerZone is where a page's times are shown: the person's own zone when
-// it is set, else the church's (DEC-57, DEC-58). Signed-out visitors get the
-// church's.
+// viewerZone is where a page's times are shown: the person's own zone when it is
+// set, else the church's. Signed-out visitors get the church's.
 func viewerZone(f pageFacts) *time.Location {
 	if f.session != nil {
 		if loc, err := clock.LoadZone(f.session.Person.Zone); err == nil {
@@ -33,7 +31,7 @@ func churchZone(f pageFacts) *time.Location {
 	return time.UTC
 }
 
-// Dates are written the American way (R38).
+// Dates are written the American way.
 
 // stamp words when something happened: "Mon, Jan 2, 3:04 pm".
 func stamp(t time.Time, loc *time.Location) string { return t.In(loc).Format("Mon, Jan 2, 3:04 pm") }
@@ -69,8 +67,8 @@ func timeSpan(start, end, now time.Time) string {
 	return clockWords(start) + " to " + dayWords(end, now) + ", " + clockWords(end)
 }
 
-// meetingWords is when a group next meets: "Tue, Dec 8, 7:00 pm", naming
-// the viewer's zone when the event keeps another (DEC-57).
+// meetingWords is when a group next meets: "Tue, Dec 8, 7:00 pm", naming the
+// viewer's zone when the event keeps another.
 func meetingWords(t time.Time, eventZone string, loc *time.Location, now time.Time) string {
 	t = t.In(loc)
 	return dayWords(t, now) + ", " + clockWords(t) + zoneNote(eventZone, loc)
@@ -154,8 +152,8 @@ func length(minutes int) string {
 	return strings.Join(parts, " ")
 }
 
-// zoneLine is the one quiet line a page adds when an event keeps a clock
-// other than the viewer's (DEC-57), or "" when they agree.
+// zoneLine is the one quiet line a page adds when an event keeps a clock other
+// than the viewer's, or "" when they agree.
 func zoneLine(eventZone string, viewer *time.Location) string {
 	if eventZone == viewer.String() {
 		return ""

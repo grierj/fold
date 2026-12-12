@@ -1,21 +1,32 @@
 #!/bin/sh
-# The budgets in AGENTS.md (R13, R98, R110). Run from the repo root,
-# or through `make budgets`.
 set -eu
 cd "$(dirname "$0")/.."
 
-# The counter must give the known answer for its samples (5 code lines of Go,
-# 3 of template), or every number below is wrong.
-sample=$(awk -f scripts/loc.awk scripts/testdata/sample.go scripts/testdata/sample.html)
-if [ "$sample" != 8 ]; then
-	echo "scripts/loc.awk counts $sample code lines in its samples, not 8" >&2
-	exit 1
-fi
+# A private index lets the diff include new files without staging anyone's work.
+report_lines() (
+    base=${BUDGET_BASE:-$(git merge-base HEAD origin/master 2>/dev/null || echo HEAD)}
+    git rev-parse --verify --quiet "$base^{commit}" >/dev/null || return 1
+    dir=$(mktemp -d) || return 1
+    trap 'rm -rf "$dir"' EXIT
+    export GIT_INDEX_FILE="$dir/index"
+    git read-tree HEAD || return 1
+    git add --intent-to-add -- . || return 1
+    git diff --numstat --find-renames "$base" -- > "$dir/changes" || return 1
+    awk -v base="$base" '
+        $1 != "-" { added += $1; removed += $2 }
+        END {
+            printf "Lines since %s: +%d added, -%d removed (net %+d)\n", base, added, removed, added - removed
+            if (added > removed)
+                print "Please justify why the extra lines are necessary for this specific change."
+        }
+    ' "$dir/changes"
+)
 
-# Code lines of Go and templates: tracked metric (R110), not a hard ceiling.
-lines=$(find . \( -path ./e2e -o -path ./cmd/demo -o -path ./scripts -o -path ./.git \) -prune -o \
-	\( -name '*.go' -o -name '*.html' \) ! -name '*_test.go' -print |
-	LC_ALL=C sort | xargs awk -f scripts/loc.awk)
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    report_lines || echo "Line comparison unavailable. Check BUDGET_BASE and local history." >&2
+else
+    echo "Line comparison unavailable outside a Git checkout."
+fi
 
 # Distinct table names; the copy made to rebuild a table ("people_new") is
 # not a table of its own.
@@ -41,7 +52,6 @@ containers=$(awk '
 	END { print n + 0 }
 ' docker-compose.yml)
 
-echo "Go and templates, code lines: $lines (tracked, R110)"
 echo "Tables: $tables of 35"
 echo "Routes: $routes of 200"
 echo "Direct Go dependencies: $deps of 8"

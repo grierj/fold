@@ -2,20 +2,20 @@ package policy
 
 import "slices"
 
-// Email choices (DEC-115, R56, R57). A Switch is a kind of optional email a
-// person can turn off; Always is mail that has none.
+// Email choices. A Switch is a kind of optional email a person can turn off;
+// Always is mail that has none.
 type Switch string
 
 const (
-	Always         Switch = "always" // account mail, and the event mail of R59 and R62
+	Always         Switch = "always" // account mail, and mandatory event updates
 	GroupUpdates   Switch = "group"
 	EventUpdates   Switch = "event"
-	LeaderMessages Switch = "leaders" // announcements (DEC-119)
+	LeaderMessages Switch = "leaders" // announcements
 	AdminNotices   Switch = "admin"
 	// AllOptional is "Turn off all optional email". Each switch keeps its
 	// own choice under it.
 	AllOptional Switch = "all"
-	// Bell is a notice the bell alone shows: it is never emailed (R92).
+	// Bell is a notice the bell alone shows: it is never emailed.
 	Bell Switch = "bell"
 )
 
@@ -24,9 +24,8 @@ var SwitchName = map[Switch]string{
 	GroupUpdates: "group updates", EventUpdates: "event updates", LeaderMessages: "messages from leaders", AdminNotices: "admin notices",
 }
 
-// Stream is the mail service's stream an email goes on (R67):
-// announcements and reminders on the broadcast stream, the rest on the
-// transactional one.
+// Stream is the mail service's stream an email goes on: announcements and
+// reminders on the broadcast stream, the rest on the transactional one.
 type Stream bool
 
 const (
@@ -34,29 +33,28 @@ const (
 	Broadcast     Stream = true
 )
 
-// Mailee is a person as the email choices see them.
 type Mailee struct {
 	Guest, Admin bool
 	Off          map[Switch]bool // the switches they turned off; none means all on
-	// Bouncing and Complained are a hard bounce and a spam complaint about
-	// the address they have now (DEC-112, DEC-113), from the transactional
-	// stream, until an admin clears it.
+	// Bouncing and Complained are a hard bounce and a spam complaint about the
+	// address they have now, from the transactional stream, until an admin clears
+	// it.
 	Bouncing, Complained bool
-	// Broadcast is the stops from the broadcast stream, which hold only the
-	// mail that goes on it (R104).
+	// Broadcast is the stops from the broadcast stream, which hold only the mail
+	// that goes on it.
 	Broadcast BroadcastStops
 }
 
 // BroadcastStops are the stops Postmark's broadcast stream reported.
 type BroadcastStops struct {
 	Bouncing, Complained bool
-	Unsubscribed         bool // their own unsubscribe, in their email app (R103)
-	Blocked              bool // a block the church made in Postmark (R104)
+	Unsubscribed         bool // their own unsubscribe, in their email app
+	Blocked              bool // a block the church made in Postmark
 }
 
-// Switches are the kinds a person can turn off, in the settings page's
-// order: a guest has only event updates and messages from leaders (R57),
-// and only an admin gets admin notices.
+// Switches are the kinds a person can turn off, in the settings page's order: a
+// guest has only event updates and messages from leaders, and only an admin gets
+// admin notices.
 func (m Mailee) Switches() []Switch {
 	switch {
 	case m.Guest:
@@ -67,7 +65,6 @@ func (m Mailee) Switches() []Switch {
 	return []Switch{GroupUpdates, EventUpdates, LeaderMessages}
 }
 
-// NoMail is why an email does not go to someone; "" is that it goes.
 type NoMail string
 
 const (
@@ -75,22 +72,21 @@ const (
 	SwitchedOff NoMail = "off" // their switch, or all optional email, is off; or s is not theirs
 	Bouncing    NoMail = "bouncing"
 	Complained  NoMail = "complained"
-	// BroadcastStopped: they unsubscribed from announcements and reminders
-	// in their email app (R103).
+	// BroadcastStopped: they unsubscribed from announcements and reminders in their
+	// email app.
 	BroadcastStopped NoMail = "broadcast"
-	// BroadcastBlocked: the church blocked announcements and reminders to
-	// them in Postmark (R104).
+	// BroadcastBlocked: the church blocked announcements and reminders to them in
+	// Postmark.
 	BroadcastBlocked NoMail = "blocked"
 )
 
-// WhyNoMail decides whether Fold may email m under s, on the stream on,
-// now, and says why not: nothing goes to an address that hard bounced, not
-// even a sign-in link (DEC-112); only always-sent email goes to one that
-// marked our email as spam (DEC-113); a stop from the broadcast stream,
-// whether a bounce, a complaint, their own unsubscribe (R103) or the
-// church's block, holds only the mail that goes on it (R104); and optional
-// email goes only under a switch of theirs that is on. Every sender asks
-// it, through MailOn, when the email goes.
+// WhyNoMail decides whether Fold may email m under s, on the stream on, now, and
+// says why not: nothing goes to an address that hard bounced, not even a sign-in
+// link; only always-sent email goes to one that marked our email as spam; a stop
+// from the broadcast stream, whether a bounce, a complaint, their own
+// unsubscribe or the church's block, holds only the mail that goes on it; and
+// optional email goes only under a switch of theirs that is on. Every sender
+// asks it, through MailOn, when the email goes.
 func WhyNoMail(s Switch, on Stream, m Mailee) NoMail {
 	b := on == Broadcast
 	switch {
@@ -119,10 +115,9 @@ func BroadcastHeld(m Mailee) NoMail {
 	return WhyNoMail(LeaderMessages, Broadcast, Mailee{Guest: m.Guest, Admin: m.Admin, Broadcast: m.Broadcast})
 }
 
-// MayTurnBroadcastOn: a person lifts the broadcast stream's stop
-// themselves only when it is their own unsubscribe that holds their
-// announcements and reminders. A block the church made, or a bounce, is
-// lifted by the church in Postmark (R70, R104).
+// MayTurnBroadcastOn: a person lifts the broadcast stream's stop themselves only
+// when it is their own unsubscribe that holds their announcements and reminders.
+// A block the church made, or a bounce, is lifted by the church in Postmark.
 func MayTurnBroadcastOn(m Mailee) bool { return BroadcastHeld(m) == BroadcastStopped }
 
 // MayChoose: a person sets one of their own switches, or all optional
@@ -140,9 +135,9 @@ type Unsubscribe struct {
 	Switch   Switch
 }
 
-// UnsubscribeWorks: a link turns off its one kind while its person is
-// active, or is a guest with a date still to come, and the kind is still
-// one of theirs. Anything else answers as a link never made (DEC-114).
+// UnsubscribeWorks: a link turns off its one kind while its person is active, or
+// is a guest with a date still to come, and the kind is still one of theirs.
+// Anything else answers as a link never made.
 func UnsubscribeWorks(u Unsubscribe) bool {
 	m := Mailee{Guest: u.Status == "guest", Admin: u.Admin}
 	live := u.Status == "active" || (m.Guest && u.Upcoming)

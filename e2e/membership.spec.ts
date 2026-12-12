@@ -1,14 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
 import { latestLink, signInAdmin } from "./session";
 
-// Slice 1 pages through the gates. Runs after slice0.spec.ts, on the same
-// site: the church is set up and Pat is its first admin.
-
 const admin = "pat@cloverdale.example";
 
-test("account requests and notices, through the gates", async ({ page, browser }) => {
-  await watchCSP(page);
+test.use({ site: "admin" });
+
+test("approve a request, form a group, invite members and verify teen consent", async ({ adminPage: page, browser, context }) => {
+  await context.clearCookies();
   const visitor = await (await browser.newContext()).newPage();
   await watchCSP(visitor);
 
@@ -28,8 +28,7 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await visitor.getByLabel("Your email").fill("teen-request@example.org");
   await visitor.getByRole("button", { name: "Ask for an account" }).click();
   await expect(visitor.getByText("for a link to finish your request")).toBeVisible();
-  let teenLink = "";
-  await expect.poll(async () => (teenLink = await latestLink(visitor, "teen-request@example.org"))).not.toBe("");
+  const teenLink = await latestLink(visitor, "teen-request@example.org");
   await visitor.goto(teenLink);
   await expect(visitor.getByRole("heading", { name: "Finish your account request" })).toBeVisible();
   await gate(visitor, "finish teen account request");
@@ -44,8 +43,6 @@ test("account requests and notices, through the gates", async ({ page, browser }
 
   await signInAdmin(page, admin);
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Pat Admin$/ })).toBeVisible();
-  // Sam's request, and slice 0's notice that Pat set up his authenticator
-  // app (R87).
   await expect(page.locator(".site-nav .badge")).toHaveText(/2/);
   await page.goto("/notices");
   await expect(page.getByText("Sam Member asked for an account.")).toBeVisible();
@@ -67,7 +64,6 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await visitor.goto("/notices");
   await gate(visitor, "notices empty");
 
-  // Sam starts a group; it waits; Pat approves it.
   await visitor.goto("/groups");
   await gate(visitor, "groups empty");
   await visitor.getByRole("link", { name: "Start a group" }).first().click();
@@ -103,7 +99,6 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await visitor.getByRole("button", { name: "Make it Invite only" }).click();
   await expect(visitor.getByText("Saved.")).toBeVisible();
 
-  // Pat, an admin, sees and joins it; the list and home show it.
   await page.goto("/groups");
   await gate(page, "groups list");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
@@ -136,11 +131,9 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await expect(visitor.getByText("Invitation sent.")).toBeVisible();
   await gate(visitor, "roster after invite");
 
-  // Nia opens her emailed invitation in her own browser, says she is an
-  // adult and accepts (R32).
-  await page.goto("/dev/outbox");
-  const niaText = await page.locator("li", { hasText: "To nia@example.org" }).filter({ hasText: "/invite/" }).first().locator("[data-outbox-text]").innerText();
-  const niaLink = niaText.match(/http:\/\/[^\s]+\/invite\/[A-Za-z0-9_-]{43}/)![0];
+  // Nia opens her emailed invitation in her own browser, says she is an adult and
+  // accepts.
+  const niaLink = await latestLink(page, "nia@example.org", "invite");
   const nia = await (await browser.newContext()).newPage();
   await watchCSP(nia);
   await nia.goto(niaLink);
@@ -150,7 +143,6 @@ test("account requests and notices, through the gates", async ({ page, browser }
   await nia.getByRole("button", { name: "Accept the invitation" }).click();
   await expect(nia.getByText("You joined the group.")).toBeVisible();
 
-  // Sam's profile: the email switch saves when changed.
   await visitor.goto("/profile");
   await gate(visitor, "profile");
   await visitor.getByRole("button", { name: "Show my email to leaders of my groups" }).click();

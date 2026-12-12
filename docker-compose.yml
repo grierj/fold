@@ -1,6 +1,4 @@
-# Everything a church runs: the app, and Caddy in front of it for HTTPS
-# (docs/DECISIONS.md R9). Settings come from .env beside this file; see
-# .env.example and docs/INSTALL.md.
+# Caddy terminates HTTPS. See .env.example and docs/INSTALL.md.
 services:
   app:
     # A published release, pinned to an exact version in .env.

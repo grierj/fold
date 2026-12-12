@@ -1,12 +1,6 @@
+import { test } from "./fixtures";
 import { expect, type Page } from "@playwright/test";
 import { gate } from "./gates";
-
-// Slice 4, milestone 4: attendance, through the gates. Runs in slice 2's
-// session after milestone 3, as Pat, who co-leads the Tuesday Bible Study.
-// A three-day retreat began yesterday at noon, so it has started on the
-// real clock and can still be answered. Pat says Going, ticks himself, adds
-// Noor (imported in milestone 3) by name, and counts two visitors. A supper
-// two days ago is under the event page's recent dates.
 
 function daysAgo(n: number): string {
   return new Date(Date.now() - n * 24 * 3600 * 1000).toLocaleDateString("en-CA", { timeZone: "America/Boise" });
@@ -25,7 +19,9 @@ async function schedule(page: Page, title: string, day: string, hours: string) {
   await expect(page.getByText("Your event is scheduled.")).toBeVisible();
 }
 
-export async function slice4m4(page: Page) {
+test.use({ site: "members" });
+
+test("record attendance and visitors for a date in progress", async ({ adminPage: page }) => {
   await schedule(page, "Fall retreat", daysAgo(1), "72");
   await page.locator('a[href^="/dates/"]').first().click();
   await page.getByRole("button", { name: "Going", exact: true }).click();
@@ -42,7 +38,6 @@ export async function slice4m4(page: Page) {
   await expect(pat).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Saved.").first()).toBeVisible();
 
-  // Someone who didn't answer is added by name.
   await page.getByLabel("Find someone by name").fill("Noor");
   await page.getByRole("button", { name: "Find", exact: true }).click();
   await expect(page.getByText("Noor Import")).toBeVisible();
@@ -50,7 +45,6 @@ export async function slice4m4(page: Page) {
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.getByRole("button", { name: "Noor Import" })).toHaveAttribute("aria-pressed", "true");
 
-  // Visitors are a count.
   await page.getByRole("button", { name: "One more visitor" }).click();
   await expect(page.getByLabel("Visitors", { exact: true })).toHaveValue("1");
   await page.getByRole("button", { name: "One more visitor" }).click();
@@ -65,4 +59,4 @@ export async function slice4m4(page: Page) {
   await schedule(page, "Harvest supper", daysAgo(2), "2");
   await expect(page.getByRole("heading", { name: "Recent dates" })).toBeVisible();
   await gate(page, "event recent dates");
-}
+});

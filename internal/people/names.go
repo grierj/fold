@@ -6,7 +6,6 @@ import (
 	"fold/internal/db"
 )
 
-// Named holds the name and teen badge used in name searches.
 type Named struct {
 	UID, Name string
 	Teen      bool

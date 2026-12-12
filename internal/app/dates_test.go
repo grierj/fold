@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// P7, DEC-91: those who run an event cancel one date and bring it back; the
-// date page says why it is off; members never see the cancelled date in a
-// list, and can't cancel one.
 func TestCancelAndRestoreOneDate(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -55,8 +52,6 @@ func TestCancelAndRestoreOneDate(t *testing.T) {
 	}
 }
 
-// P7, DEC-28: one date of an invite-only group's event opened to the public
-// is seen by strangers; the event is not, and nothing names the group.
 func TestOpenOneDateWider(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -98,8 +93,6 @@ func TestOpenOneDateWider(t *testing.T) {
 	}
 }
 
-// DEC-7: an admin makes a church-wide event and names hosts, who run it;
-// nobody else may.
 func TestChurchWideEventAndHosts(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -215,8 +208,6 @@ func TestOpeningNoticeGoesWithItsGroup(t *testing.T) {
 	}
 }
 
-// An opening that is undone takes its notice with it; the audit row keeps
-// the history.
 func TestUndoneOpeningLeavesTheBell(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -231,7 +222,7 @@ func TestUndoneOpeningLeavesTheBell(t *testing.T) {
 	narrowed := editForm(eventForm("Open house", "2026-12-02", "19:00", "once"), "1")
 	narrowed.Set("visibility", "invite_only")
 	if r := mel.post(edit, edit, narrowed); r.status != http.StatusOK || !strings.Contains(r.body, "Nobody is removed.") {
-		t.Fatalf("narrowing didn't ask first (R3): %d", r.status)
+		t.Fatalf("narrowing didn't ask first: %d", r.status)
 	}
 	narrowed.Set("private", "yes")
 	if r := mel.post(edit, edit, narrowed); r.status != http.StatusSeeOther {

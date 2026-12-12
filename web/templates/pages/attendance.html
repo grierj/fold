@@ -33,14 +33,14 @@
   {{else}}{{template "empty" (empty "not-found.svg" "No one said they were coming" "Find the people who came by name, below." nil)}}{{end}}
 </div>{{end}}
 
-{{/* present: one person, as one switch that saves when pressed (DEC-98). */}}
+
 {{define "present"}}<form class="flex items-center gap-2" method="post" action="/dates/{{.DateUID}}/attendance" hx-post="/dates/{{.DateUID}}/attendance" hx-target="this" hx-swap="outerHTML">
   {{template "csrf" .}}{{template "hidden" (hidden "person" .UID)}}{{template "chip" .Chip}}{{template "status" .Status}}
 </form>{{end}}
 {{define "marked"}}{{template "present" .Data.Row}}{{end}}
 
-{{/* visitors: a count, and nothing else about them (R75). The −, the
-     number and the + are three forms, so each sends only its own value. */}}
+{{/* visitors: a count, and nothing else about them. The −, the number and the + are
+     three forms, so each sends only its own value. */}}
 {{define "visitors"}}{{with .Data.Visitors}}<section id="visitors" class="section mt-10" aria-labelledby="visitors-h" data-live="/live/attendance/{{$.Data.UID}}" data-live-v="{{$.Data.LiveVer}}" hx-get="/dates/{{$.Data.UID}}/attendance" hx-trigger="live" hx-swap="outerHTML">
   <h2 id="visitors-h" class="text-xl font-bold">Visitors without an account</h2>
   <p class="mt-2 text-text-muted">Count anyone who came without an account. Nothing else about them is kept.</p>

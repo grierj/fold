@@ -167,3 +167,26 @@ func TestReadDBTXRefusesWrites(t *testing.T) {
 		t.Fatal("QueryContext returned no rows")
 	}
 }
+
+func TestFailedListDoesNotReturnPartialResults(t *testing.T) {
+	w, err := db.OpenWriter(filepath.Join(t.TempDir(), "list.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	for name, query := range map[string]string{
+		"query":     "SELECT id FROM missing",
+		"scan":      "SELECT 1 UNION ALL SELECT NULL",
+		"iteration": "SELECT 1 UNION ALL SELECT abs(-9223372036854775808)",
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := db.Column[int64](w.QueryContext(t.Context(), query))
+			if err == nil || len(got) != 0 {
+				t.Fatalf("failed query returned %v, error %v", got, err)
+			}
+			if w.Stats().InUse != 0 {
+				t.Fatal("query still holds the writer")
+			}
+		})
+	}
+}

@@ -130,7 +130,6 @@ func TestLockout(t *testing.T) {
 	}
 }
 
-// A right fifth try is given back, so it does not lock.
 func TestLockoutRightFifth(t *testing.T) {
 	l := NewLockout(clock.NewFake(time.Unix(0, 0)), Rule{N: 5, Per: 15 * time.Minute})
 	for range 5 {
@@ -182,7 +181,6 @@ func TestLockoutDaily(t *testing.T) {
 	}
 }
 
-// A cleared key starts again with no tries and no lock.
 func TestLockoutClear(t *testing.T) {
 	l := NewLockout(clock.NewFake(time.Unix(0, 0)), Rule{N: 5, Per: 15 * time.Minute})
 	for range 5 {

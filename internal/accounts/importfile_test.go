@@ -144,7 +144,6 @@ func TestParseImportRows(t *testing.T) {
 	}
 }
 
-// Formula-looking cells stay text: nothing in a cell is run.
 func TestParseImportKeepsFormulasAsText(t *testing.T) {
 	f := parse(t, "name,email,groups\n\"=HYPERLINK(\"\"http://evil.example\"\")\",formula@example.org,=1+1\n+SUM(A1),plus@example.org,@me\n")
 	if f.Rows[0].Name != `=HYPERLINK("http://evil.example")` || f.Rows[0].Groups[0] != "=1+1" || f.Rows[1].Name != "+SUM(A1)" || f.Rows[1].Groups[0] != "@me" {

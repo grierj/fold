@@ -19,13 +19,13 @@ import (
 )
 
 const (
-	// LinkLife is how long an emailed link works (R8).
+	// LinkLife is how long an emailed link works.
 	LinkLife = 24 * time.Hour
-	// SignInCodeLife is how long a 6-digit email sign-in code works (R111).
+	// SignInCodeLife is how long a 6-digit email sign-in code works.
 	SignInCodeLife = 15 * time.Minute
 	// MaxSignInCodeTries caps guesses against a single 6-digit code in the database.
 	MaxSignInCodeTries = 5
-	// SessionLife is how long a session lasts without a visit (R8).
+	// SessionLife is how long a session lasts without a visit.
 	SessionLife = 7 * 24 * time.Hour
 	// RenewEvery is how often a visit renews a session. Renewing writes a row
 	// and an audit row, so it happens at most hourly; a session therefore
@@ -48,7 +48,6 @@ const (
 // linkJobs are the job kinds that carry a link's token.
 var linkJobs = []string{JobLinkMail, JobApprovedMail, JobWelcomeMail}
 
-// NewToken is a new link or session token.
 func NewToken() string { return keys.Token() }
 
 // Hash is what the database stores for a token: links and sessions are
@@ -88,8 +87,8 @@ func loadLink(ctx context.Context, q db.Querier, token string) (linkRow, error) 
 }
 
 // LinkInfo is what the page behind an emailed link needs before acting: the
-// purpose, whether the link can still be used, and the address it was sent
-// to, which the same-device check compares (R26).
+// purpose, whether the link can still be used, and the address it was sent to,
+// which the same-device check compares.
 type LinkInfo struct {
 	Purpose string
 	Usable  bool
@@ -122,8 +121,8 @@ func LookUpLink(ctx context.Context, q db.Querier, k *keys.Keys, token string, n
 	return LinkInfo{Purpose: l.facts.Purpose, Usable: policy.LinkUsable(l.facts, l.facts.Purpose, now), Email: l.Email}, nil
 }
 
-// issueLink cancels the person's earlier links of the same purpose (asking for
-// a new one cancels the old, R8), creates a new one and queues its email.
+// issueLink cancels the person's earlier links of the same purpose (asking for a
+// new one cancels the old), creates a new one and queues its email.
 func issueLink(tx *write.Tx, personID int64, purpose string) (int64, error) {
 	return issueLinkAs(tx, personID, purpose, JobLinkMail)
 }
@@ -134,23 +133,15 @@ func issueLinkAs(tx *write.Tx, personID int64, purpose, jobKind string) (int64, 
 	return issueLinkWith(tx, personID, purpose, jobKind, func(token string) []byte { return []byte(token) })
 }
 
-// issueLinkWith is issueLinkAs with what the email's job carries, made from
-// the token: a welcome's carries the groups it names too (R92). For every
-// sign-in link (purpose "signin", whether requested or sent on account
-// approval), a 6-digit one-time code is also generated and stored hashed on
-// the same link row (R111).
+// issueLinkWith is issueLinkAs with what the email's job carries, made from the
+// token: a welcome's carries the groups it names too. For every sign-in link
+// (purpose "signin", whether requested or sent on account approval), a 6-digit
+// one-time code is also generated and stored hashed on the same link row.
 func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret func(token string) []byte) (int64, error) {
-	rows, err := tx.Query(`SELECT id FROM links WHERE person_id = ? AND purpose = ? AND used_at IS NULL AND cancelled_at IS NULL`, personID, purpose)
+	old, err := db.Column[int64](tx.Query(`SELECT id FROM links WHERE person_id = ? AND purpose = ? AND used_at IS NULL AND cancelled_at IS NULL`, personID, purpose))
 	if err != nil {
 		return 0, err
 	}
-	var old []int64
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		old = append(old, id)
-	}
-	rows.Close()
 	for _, id := range old {
 		if _, err := tx.Exec(`UPDATE links SET cancelled_at = ? WHERE id = ?`, tx.Now.Unix(), id); err != nil {
 			return 0, err
@@ -171,12 +162,11 @@ func issueLinkWith(tx *write.Tx, personID int64, purpose, jobKind string, secret
 		codeExpires = tx.Now.Add(SignInCodeLife).Unix()
 		jobSecret = []byte(token + "\n" + code)
 	}
-	res, err := tx.Exec(`INSERT INTO links (purpose, person_id, token_hash, code_hash, code_expires_at, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO links (purpose, person_id, token_hash, code_hash, code_expires_at, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		purpose, personID, Hash(token), codeHash, codeExpires, tx.Now.Unix(), tx.Now.Add(LinkLife).Unix())
 	if err != nil {
 		return 0, err
 	}
-	id, _ := res.LastInsertId()
 	if err := tx.Enqueue(write.NewJob{Kind: jobKind, Ref: id, Secret: jobSecret}); err != nil {
 		return 0, err
 	}
@@ -216,16 +206,15 @@ func NormalizeSignInCode(s string) (string, bool) {
 	return out, len(out) == 6
 }
 
-// useLink marks a link used, inside the write that acts on it.
 func useLink(tx *write.Tx, id int64) error {
 	_, err := tx.Exec(`UPDATE links SET used_at = ? WHERE id = ? AND used_at IS NULL`, tx.Now.Unix(), id)
 	return err
 }
 
-// startSession creates a session and returns its token, for the cookie.
-// remember is the hash of the browser's remembered-browser cookie, if any:
-// one of this person's still in date marks the session as signed in by a
-// browser where the code was given (R89).
+// startSession creates a session and returns its token, for the cookie. remember
+// is the hash of the browser's remembered-browser cookie, if any: one of this
+// person's still in date marks the session as signed in by a browser where the
+// code was given.
 func startSession(tx *write.Tx, personID int64, remember []byte) (string, error) {
 	var rid sql.NullInt64
 	if remember != nil {

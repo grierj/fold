@@ -51,7 +51,6 @@ func (o *Outbox) All() []Sent {
 	return out
 }
 
-// LatestTo is the newest message to an address.
 func (o *Outbox) LatestTo(addr string) (Sent, bool) {
 	for _, s := range o.All() {
 		if s.To == addr {

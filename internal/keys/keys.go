@@ -44,24 +44,23 @@ const (
 	// EmailChange seals the address an email change's link is about. A
 	// rotation drops a change still waiting, like a guest's confirm link.
 	EmailChange Purpose = "email-change/v1"
-	// SecondFactor seals an admin's authenticator secret (R73). It lasts
-	// as long as the admin does, so a rotation reseals it rather than
-	// dropping it.
+	// SecondFactor seals an admin's authenticator secret. It lasts as long as the
+	// admin does, so a rotation reseals it rather than dropping it.
 	SecondFactor Purpose = "second-factor/v1"
-	// Import seals an import's preview: the rows of a spreadsheet as parsed
-	// (R91). It lasts an hour, so a rotation drops one still waiting.
+	// Import seals an import's preview: the rows of a spreadsheet as parsed. It
+	// lasts an hour, so a rotation drops one still waiting.
 	Import Purpose = "import/v1"
-	// Export seals the church's data while it waits for its download
-	// (R80). It lasts a day, so a rotation drops one still waiting.
+	// Export seals the church's data while it waits for its download. It lasts a
+	// day, so a rotation drops one still waiting.
 	Export Purpose = "export/v1"
-	// AuditRelease seals a released audit log while it waits for its one
-	// download (P17). It lasts a day, so a rotation drops one waiting.
+	// AuditRelease seals a released audit log while it waits for its one download.
+	// It lasts a day, so a rotation drops one waiting.
 	AuditRelease Purpose = "audit-release/v1"
 	// Inbox keys the rate limits counted per inbox, so the process holds a
 	// MAC of each address and never the address.
 	Inbox Purpose = "inbox/v1"
-	// SignInCode keys the HMAC of 6-digit email sign-in codes (R111) so a
-	// database copy alone cannot offline brute-force a 6-digit code.
+	// SignInCode keys the HMAC of 6-digit email sign-in codes so a database copy
+	// alone cannot offline brute-force a 6-digit code.
 	SignInCode Purpose = "signin-code/v1"
 )
 
@@ -151,7 +150,6 @@ func Parse(currentHex, previousHex string) (*Keys, error) {
 	return k, nil
 }
 
-// FromBytes is for tests and dev.
 func FromBytes(secret []byte) *Keys { return &Keys{current: secret} }
 
 func decode(s string) ([]byte, error) {
@@ -173,7 +171,6 @@ func derive(secret []byte, p Purpose) []byte {
 	return k
 }
 
-// MAC is HMAC-SHA256 under the purpose key.
 func (k *Keys) MAC(p Purpose, msg []byte) []byte {
 	m := hmac.New(sha256.New, derive(k.current, p))
 	m.Write(msg)

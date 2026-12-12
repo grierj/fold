@@ -18,8 +18,8 @@ import (
 	"fold/internal/write"
 )
 
-// Admin people pages: find a person, disable or enable their account, and
-// choose a successor for any group they alone lead (DEC-36).
+// Admin people pages: find a person, disable or enable their account, and choose
+// a successor for any group they alone lead.
 
 // peopleAlertFrom is the single predicate shared by the People nav badge and
 // the Needs attention section on /admin/people so the badge count always
@@ -200,7 +200,10 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 			for rows.Next() {
 				var uid, name string
 				var admin, member bool
-				rows.Scan(&uid, &name, &admin, &member)
+				if err := rows.Scan(&uid, &name, &admin, &member); err != nil {
+					rows.Close()
+					return err
+				}
 				hint := "A member of the group"
 				if !member {
 					hint = "An administrator"
@@ -208,6 +211,9 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 				sc.Choices = append(sc.Choices, Choice{ID: "succ-" + g.UID + "-" + uid, Name: "successor-" + g.UID, Type: "radio", Value: uid, Label: name, Hint: hint})
 			}
 			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
 			succession = append(succession, sc)
 		}
 		return nil
@@ -224,13 +230,13 @@ func (a *App) showAdminPersonWith(w http.ResponseWriter, r *http.Request, status
 		Person       people.Person
 		Groups       []groupItem
 		Succession   []successorChoice
-		Stops        []stopView // a bounce or a spam complaint (DEC-112, DEC-113), or their own unsubscribe (R103)
+		Stops        []stopView // a bounce or a spam complaint, or their own unsubscribe
 		Admin        adminRole
-		SecondFactor *secondFactorRole // another admin's (R84)
-		EmailStart   *Field            // an admin starting their change of email (R85)
+		SecondFactor *secondFactorRole // another admin's
+		EmailStart   *Field            // an admin starting their change of email
 		Erase        eraseRole
 		Self         bool
-		Guest        bool // a guest, or one turned off (R48)
+		Guest        bool // a guest, or one turned off
 		Message      string
 		Status       string
 	}{p, groupItems(mine, viewerZone(f), a.clock.Now()), succession, a.stopViews(r, f, p.UID, stops), a.adminRole(r, f, p, guest, otherAdmins), a.secondFactorRole(r, f, p, live), emailStartField(f, p, newEmail, emailErr), a.eraseRole(r, f, p, len(succession) > 0), self, guest, msg, map[string]string{
@@ -265,13 +271,16 @@ func (a *App) postDisable(w http.ResponseWriter, r *http.Request) {
 		// or why it can't be done at all.
 		missing := map[string]bool{}
 		var msg string
-		a.reader.Read(r.Context(), func(q *sql.Tx) error {
+		if err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 			var id int64
 			var admin bool
 			if err := q.QueryRowContext(r.Context(), `SELECT id, is_admin FROM people WHERE uid = ?`, uid).Scan(&id, &admin); err != nil {
-				return nil
+				return err
 			}
-			sole, _ := accounts.SoleLed(r.Context(), q, id)
+			sole, err := accounts.SoleLed(r.Context(), q, id)
+			if err != nil {
+				return err
+			}
 			for _, g := range sole {
 				if succ[g.UID] == "" {
 					missing[g.UID] = true
@@ -286,7 +295,10 @@ func (a *App) postDisable(w http.ResponseWriter, r *http.Request) {
 				msg = "That could not be done. The page shows how things stand now."
 			}
 			return nil
-		})
+		}); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			a.serverError(w, r, err)
+			return
+		}
 		a.showAdminPerson(w, r, http.StatusUnprocessableEntity, msg, missing)
 		return
 	case errors.Is(err, write.ErrSignedOut):
@@ -322,8 +334,8 @@ func (a *App) postEnable(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/admin/people/"+uid+done, http.StatusSeeOther)
 }
 
-// adminRole is the person page's Administrator section (R77): Make an
-// admin, or Remove as admin, each behind a dialog, as policy allows.
+// adminRole is the person page's Administrator section: Make an admin, or Remove
+// as admin, each behind a dialog, as policy allows.
 type adminRole struct {
 	Show         bool
 	Text         string
@@ -358,7 +370,6 @@ func (a *App) adminRole(r *http.Request, f pageFacts, p people.Person, guest boo
 	return adminRole{}
 }
 
-// postAdminRole makes someone an admin, or removes one (R77).
 func (a *App) postAdminRole(grant bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		f, ok := a.adminPage(w, r, nil)
@@ -377,7 +388,9 @@ func (a *App) postAdminRole(grant bool) http.HandlerFunc {
 		}
 		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 		if err == nil && !grant {
-			a.exports.Remove(uid) // the church's data waiting for them goes with the role
+			if err := a.exports.Remove(uid); err != nil {
+				a.log.Error("remove former administrator export", "err", err)
+			}
 		}
 		switch {
 		case errors.Is(err, write.ErrNotAllowed):
@@ -395,8 +408,8 @@ func (a *App) postAdminRole(grant bool) http.HandlerFunc {
 	}
 }
 
-// emailStartField is the new address an admin types when someone's old
-// inbox is gone (R85), or nil where policy does not offer it.
+// emailStartField is the new address an admin types when someone's old inbox is
+// gone, or nil where policy does not offer it.
 func emailStartField(f pageFacts, p people.Person, value, problem string) *Field {
 	if !policy.CanStartEmailChange(f.session.Person.Policy(), p.Policy()) {
 		return nil
@@ -405,9 +418,9 @@ func emailStartField(f pageFacts, p people.Person, value, problem string) *Field
 		Hint: "We'll email a link to it, and nothing changes until they open it there.", MaxLength: maxEmail, Autocomplete: "off", Autofocus: problem != ""}
 }
 
-// postStartEmailChange is an admin starting someone's change of email when
-// their old inbox is gone (R85). It answers the same whether or not the
-// new address is someone's, and shows no link.
+// postStartEmailChange is an admin starting someone's change of email when their
+// old inbox is gone. It answers the same whether or not the new address is
+// someone's, and shows no link.
 func (a *App) postStartEmailChange(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.adminPage(w, r, nil)
 	if !ok {

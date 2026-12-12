@@ -1,6 +1,5 @@
 package policy
 
-// TeenConsent is the relationship as it stands in this read or write.
 type TeenConsent struct {
 	GuardianID                   int64
 	Verified, Granted, SoleAdmin bool

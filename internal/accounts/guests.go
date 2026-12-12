@@ -18,10 +18,10 @@ import (
 	"fold/internal/write"
 )
 
-// Guests answer a public date by emailed link (R15, R35, DEC-55, DEC-56).
-// A stranger's form becomes a confirm link: the name and email wait sealed
-// in its row, and no person or answer exists until it is opened. Opening
-// it answers Going and sends a manage link for that one date.
+// Guests answer a public date by emailed link. A stranger's form becomes a
+// confirm link: the name and email wait sealed in its row, and no person or
+// answer exists until it is opened. Opening it answers Going and sends a manage
+// link for that one date.
 
 const (
 	// JobGuestConfirm emails a confirm link. Its ref is the link and its
@@ -41,7 +41,6 @@ const (
 	MaxGuestPending = 3
 )
 
-// sealedGuest is what waits in a confirm link's row.
 type sealedGuest struct {
 	Name  string `json:"n"`
 	Email string `json:"e"`
@@ -71,10 +70,10 @@ func dateFacts(ctx context.Context, q db.Querier, d events.Row, e events.Event, 
 	return d, e, g, policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), !d.EndsAt.After(now)), nil
 }
 
-// RequestGuest is the guest form, run from the queue so the form answers
-// at once and the same for every address (docs/HAZARDS.md section 3). It
-// looks up no person at all: every address gets the same row and the same
-// email. Asking again for the same date replaces the waiting link.
+// RequestGuest is the guest form, run from the queue so the form answers at once
+// and the same for every address. It looks up no person at all: every address
+// gets the same row and the same email. Asking again for the same date replaces
+// the waiting link.
 type RequestGuest struct {
 	Name, Email, DateUID string
 }
@@ -96,17 +95,10 @@ func (c RequestGuest) Apply(tx *write.Tx) error {
 		return write.ErrNothing
 	}
 	mac := tx.MAC(keys.GuestAddress, []byte(c.Email))
-	rows, err := tx.Query(`SELECT id FROM links WHERE purpose = 'guest' AND address_mac = ? AND date_id = ?`, mac, d.ID)
+	old, err := db.Column[int64](tx.Query(`SELECT id FROM links WHERE purpose = 'guest' AND address_mac = ? AND date_id = ?`, mac, d.ID))
 	if err != nil {
 		return err
 	}
-	var old []int64
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		old = append(old, id)
-	}
-	rows.Close()
 	for _, id := range old {
 		if _, err := tx.Exec(`DELETE FROM links WHERE id = ?`, id); err != nil {
 			return err
@@ -128,25 +120,23 @@ func (c RequestGuest) Apply(tx *write.Tx) error {
 		return err
 	}
 	token := NewToken()
-	res, err := tx.Exec(`INSERT INTO links (purpose, date_id, sealed, address_mac, token_hash, created_at, expires_at) VALUES ('guest', ?, ?, ?, ?, ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO links (purpose, date_id, sealed, address_mac, token_hash, created_at, expires_at) VALUES ('guest', ?, ?, ?, ?, ?, ?)`,
 		d.ID, tx.Seal(keys.Guest, plain), mac, Hash(token), tx.Now.Unix(), tx.Now.Add(LinkLife).Unix())
 	if err != nil {
 		return err
 	}
-	id, _ := res.LastInsertId()
 	tx.Subject(d.UID)
 	tx.Subject(e.UID)
 	if len(old) > 0 {
 		tx.Detail("replaced", "1")
 	}
-	// The sealed name and email go the moment the link expires (R35).
+	// The sealed name and email go the moment the link expires.
 	if err := tx.Enqueue(write.NewJob{Kind: JobLinkCleanup, RunAt: tx.Now.Add(LinkLife)}); err != nil {
 		return err
 	}
 	return tx.Enqueue(write.NewJob{Kind: JobGuestConfirm, Ref: id, Secret: []byte(token)})
 }
 
-// openGuest opens a confirm link's sealed name and email.
 func openGuest(k interface {
 	Open(keys.Purpose, []byte) ([]byte, bool, error)
 }, sealed []byte) (sealedGuest, error) {
@@ -158,10 +148,10 @@ func openGuest(k interface {
 	return g, json.Unmarshal(plain, &g)
 }
 
-// UseGuestLink opens a confirm link (R35): its row is deleted whatever
-// happens next, and the date is asked about again. Outcome says what it
-// did (policy.ConfirmGuest). Where it answers, the person is signed in in
-// that browser, and a manage link for the date is emailed (DEC-55).
+// UseGuestLink opens a confirm link: its row is deleted whatever happens next,
+// and the date is asked about again. Outcome says what it did
+// (policy.ConfirmGuest). Where it answers, the person is signed in in that
+// browser, and a manage link for the date is emailed.
 type UseGuestLink struct {
 	Token        string
 	Outcome      string // set on success; "" is a link that could not be read
@@ -234,12 +224,11 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 	switch c.Outcome {
 	case policy.ConfirmNew:
 		uid := people.NewUID()
-		res, err := tx.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'guest', ?, ?)`,
+		pid, err := tx.InsertID(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'guest', ?, ?)`,
 			uid, who.Name, who.Email, tx.Now.Unix(), tx.Now.Unix())
 		if err != nil {
 			return err
 		}
-		pid, _ := res.LastInsertId()
 		p = people.Person{ID: pid, UID: uid, Status: people.StatusGuest}
 	case policy.ConfirmAsThem:
 	default:
@@ -265,9 +254,9 @@ type Manage struct {
 	Answer   string
 }
 
-// LookUpManage reads a manage link (DEC-55). Anything but a working one
-// comes back as the zero Manage, so every failure answers alike, but for
-// one policy.ManageLinkAskAgain names, which carries its date.
+// LookUpManage reads a manage link. Anything but a working one comes back as the
+// zero Manage, so every failure answers alike, but for one
+// policy.ManageLinkAskAgain names, which carries its date.
 func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time) (Manage, error) {
 	if !ValidTokenShape(token) {
 		return Manage{}, nil
@@ -397,20 +386,18 @@ func (c GuestCancel) Apply(tx *write.Tx) error {
 }
 
 // cleanupLinks deletes the links with something sealed in them that expired,
-// were cancelled or were used: a guest's name and email (R35), an email
-// change's address (R81); and the import previews done with (R91). It is
-// upkeep (R19).
+// were cancelled or were used: a guest's name and email, an email change's
+// address; and the import previews done with. It is upkeep.
 type cleanupLinks struct{}
 
 func (cleanupLinks) Action() string { return "guest.cleanup" }
 func (cleanupLinks) Upkeep()        {}
 
 func (cleanupLinks) Apply(tx *write.Tx) error {
-	res, err := tx.Exec(`DELETE FROM links WHERE sealed IS NOT NULL AND (expires_at <= ? OR cancelled_at IS NOT NULL OR used_at IS NOT NULL)`, tx.Now.Unix())
+	links, err := tx.ExecCount(`DELETE FROM links WHERE sealed IS NOT NULL AND (expires_at <= ? OR cancelled_at IS NOT NULL OR used_at IS NOT NULL)`, tx.Now.Unix())
 	if err != nil {
 		return err
 	}
-	links, _ := res.RowsAffected()
 	imports, err := cleanupImports(tx)
 	if err != nil {
 		return err
@@ -421,7 +408,6 @@ func (cleanupLinks) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// CleanupLinks is the JobLinkCleanup handler.
 func CleanupLinks(e *write.Executor) write.Handler {
 	return func(ctx context.Context, _ write.Job) error { return e.Run(ctx, write.System(), cleanupLinks{}) }
 }

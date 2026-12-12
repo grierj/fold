@@ -7,9 +7,9 @@ import (
 	"time"
 )
 
-// Made banners and date medallions (docs/UI-PLAN.md). A banner is derived
-// only from a server-made UID, so it needs no storage, no upload and no
-// moderation, and erasing a person never touches it.
+// Made banners and date medallions. A banner is derived only from a server-made
+// UID, so it needs no storage, no upload and no moderation, and erasing a person
+// never touches it.
 
 func bannerFor(uid string) Banner {
 	if uid == "" {

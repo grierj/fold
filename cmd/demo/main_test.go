@@ -59,7 +59,7 @@ func TestSeed(t *testing.T) {
 			AND subjects = json_array((SELECT uid FROM people WHERE email = ?))`, adminEmail, email(secondAdmin)); n != 1 {
 			t.Error("the second admin was not made by the first")
 		}
-		// Both admins open the admin pages with the demo secret's codes (R73).
+		// Both admins open the admin pages with the demo secret's codes.
 		if n := count(q, `SELECT count(*) FROM second_factors f JOIN people p ON p.id = f.person_id WHERE p.is_admin = 1 AND f.live_at IS NOT NULL`); n != 2 {
 			t.Errorf("%d admins with a second factor, want 2", n)
 		}

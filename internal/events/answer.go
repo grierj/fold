@@ -11,16 +11,16 @@ import (
 	"fold/internal/write"
 )
 
-// Answer is a person's Going, Maybe or Can't go to a date (DEC-63), or, on
-// a series date, to it and the dates after it, or to every date still to
-// come (DEC-71). Every date it writes is one the person may answer; dates
-// added later are not answered (DEC-92). All of them go in one statement.
+// Answer is a person's Going, Maybe or Can't go to a date, or, on a series date,
+// to it and the dates after it, or to every date still to come. Every date it
+// writes is one the person may answer; dates added later are not answered. All
+// of them go in one statement.
 type Answer struct {
 	DateUID string
 	Status  string
 	Scope   string
-	// Confirmed: the person saw how many dates a Can't go for more than one
-	// would answer (Fold's 5.4).
+	// Confirmed: the person saw how many dates a Can't go for more than one would
+	// answer.
 	Confirmed bool
 	Dates     int // how many dates it answers
 	Waiting   int // of those it wrote, how many were full, so the Going waits
@@ -69,8 +69,8 @@ func (c *Answer) Apply(tx *write.Tx) error {
 		if !policy.CanAnswerSeries(p, ev, g.Policy(), rel, e.Repeat != Once) {
 			return write.ErrNotAllowed
 		}
-		// Only dates on now are answered. One cancelled now and brought back
-		// later comes back unanswered, like a date added later (DEC-92).
+		// Only dates on now are answered. One cancelled now and brought back later comes
+		// back unanswered, like a date added later.
 		from := d.StartsAt
 		if c.Scope == policy.ScopeAll {
 			from = tx.Now
@@ -91,6 +91,9 @@ func (c *Answer) Apply(tx *write.Tx) error {
 			}
 		}
 		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
 	}
 	c.Dates = len(ids)
 	if c.Status == policy.AnswerCant && len(ids) > 1 && !c.Confirmed {
@@ -112,8 +115,8 @@ func (c *Answer) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// asGuest is a signed-in guest's answer: Going, for this date alone, on a
-// date a signed-out visitor may answer (DEC-56, R15).
+// asGuest is a signed-in guest's answer: Going, for this date alone, on a date a
+// signed-out visitor may answer.
 func (c *Answer) asGuest(tx *write.Tx, d Row, e Event, g groups.Group) error {
 	if !policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.NoMembership) || c.Status != policy.AnswerGoing || c.Scope != policy.ScopeDate {
 		return write.ErrNotAllowed

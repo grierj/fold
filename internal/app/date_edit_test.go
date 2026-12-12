@@ -26,10 +26,10 @@ func dateUIDs(body string) []string {
 	return out
 }
 
-// R112: a leader edits a single date's time, place, and note; RSVPs stay,
-// Going/Maybe are notified, ICS and Calendar reflect the override, other dates
-// in the series stay untouched, series retimes preserve the customized date,
-// and Reset restores the event's usual time and place.
+// A leader edits a single date's time, place, and note; RSVPs stay, Going/Maybe
+// are notified, ICS and Calendar reflect the override, other dates in the series
+// stay untouched, series retimes preserve the customized date, and Reset
+// restores the event's usual time and place.
 func TestSingleDateOverrides(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -103,7 +103,7 @@ func TestSingleDateOverrides(t *testing.T) {
 		t.Fatalf("Mia's notices page missing date.changed wording: %s", noticesPage.body)
 	}
 
-	// Overnight duration crossing into the next local day is refused (R112 same-day rule).
+	// Overnight duration crossing into the next local day is refused.
 	overnight := url.Values{
 		"time":    {"23:00"},
 		"hours":   {"2"},

@@ -14,9 +14,9 @@ import (
 	"fold/internal/write"
 )
 
-// Attendance (R75): who came to a date, marked one person at a time by
-// those policy.CanTakeAttendance allows, and how many visitors came without
-// an account. The audit rows name the date and the person by id alone.
+// Attendance: who came to a date, marked one person at a time by those
+// policy.CanTakeAttendance allows, and how many visitors came without an
+// account. The audit rows name the date and the person by id alone.
 
 // attendanceDate loads a date and refuses anyone who may not take its
 // attendance now.
@@ -76,11 +76,11 @@ func (c *MarkPresent) Apply(tx *write.Tx) error {
 		}
 		query = `INSERT INTO attendance (date_id, person_id) VALUES (?, ?) ON CONFLICT DO NOTHING`
 	}
-	res, err := tx.Exec(query, d.ID, id)
+	n, err := tx.ExecCount(query, d.ID, id)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		// Someone neither marked nor markable is not on the list: the page
 		// shows no name for them.
 		if !markable {
@@ -139,11 +139,11 @@ func (c *SetVisitors) Apply(tx *write.Tx) error {
 		return write.ErrNotAllowed
 	}
 	c.Result = c.Count
-	res, err := tx.Exec(`UPDATE dates SET visitors = ? WHERE id = ? AND visitors <> ?`, c.Count, d.ID, c.Count)
+	n, err := tx.ExecCount(`UPDATE dates SET visitors = ? WHERE id = ? AND visitors <> ?`, c.Count, d.ID, c.Count)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	c.Changed = true
@@ -152,7 +152,6 @@ func (c *SetVisitors) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Attendee is one person on a date's attendance list.
 type Attendee struct {
 	UID, Name                     string
 	Guest, Teen, Waiting, Present bool
@@ -190,9 +189,8 @@ func Attended(ctx context.Context, q db.Querier, dateID int64) (came, visitors i
 	return came, visitors, err
 }
 
-// FindAttendees searches active people by name who are not on a date's
-// list yet: names only (DEC-78). The caller has asked
-// policy.CanTakeAttendance.
+// FindAttendees searches active people by name who are not on a date's list yet:
+// names only. The caller has asked policy.CanTakeAttendance.
 func FindAttendees(ctx context.Context, q db.Querier, dateID int64, name string, limit int) ([]people.Named, error) {
 	return people.Names(ctx, q, `FROM people p WHERE p.status = 'active' AND p.name LIKE ?1 ESCAPE '\'
 		AND NOT EXISTS (SELECT 1 FROM attendance t WHERE t.date_id = ?2 AND t.person_id = p.id)

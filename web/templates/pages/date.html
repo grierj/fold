@@ -54,9 +54,9 @@
   {{end}}
 </div>{{end}}
 
-{{/* answer: what answering swaps (htmx): the control, the status line that
-     stays, who is coming and the video link. Can't go is here only for
-     those running the event (DEC-64). */}}
+{{/* answer: what answering swaps (htmx): the control, the status line that stays,
+     who is coming and the video link. Can't go is here only for those running the
+     event. */}}
 {{define "answer"}}{{with .Data.Answer}}<section id="answer" class="section mt-6" aria-labelledby="answer-h"{{if not .Confirm}} data-live="/live/date/{{.UID}}" data-live-v="{{.LiveVer}}" hx-get="/dates/{{.UID}}?seq={{.Seq}}" hx-trigger="live" hx-swap="outerHTML"{{end}}>
   <h2 id="answer-h" class="text-lg font-bold">{{.Heading}}</h2>
   {{if .Confirm}}
@@ -107,8 +107,8 @@
   <p class="text-sm text-text-muted">Only people coming, and the people running the event, see this link.</p>{{end}}
 </section>{{end}}{{end}}
 
-{{/* names: who gave one answer. Those running the event get Remove beside
-     each (DEC-84); everyone else, names alone. */}}
+{{/* names: who gave one answer. Those running the event get Remove beside each;
+     everyone else, names alone. */}}
 {{define "names"}}{{if (index . 0).Remove}}<ul class="mt-1 divide-y divide-border">{{range .}}<li class="flex flex-wrap items-center justify-between gap-2 py-1">
   <span class="wrap-anywhere">{{.Name}}{{template "teenbadge" .Teen}}{{if .Guest}} <span class="tag">Guest</span>{{end}}</span>{{template "dialog" .Remove}}
 </li>{{end}}</ul>{{else}}<p class="wrap-anywhere">{{range $i, $n := .}}{{if $i}}, {{end}}{{$n.Name}}{{template "teenbadge" $n.Teen}}{{if $n.Guest}} <span class="tag">Guest</span>{{end}}{{end}}</p>{{end}}{{end}}
