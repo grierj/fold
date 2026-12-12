@@ -98,7 +98,6 @@ func marked(t *testing.T) map[string]bool {
 	return out
 }
 
-// personal reports whether a column's name says it could hold a person.
 func personal(col string) bool {
 	switch col {
 	case "person_id", "actor_id", "subject_id", "author_id", "inviter_id", "actor", "subjects", "details", "name", "text", "sealed", "secret":
@@ -129,10 +128,10 @@ func listed(t *testing.T) map[string]string {
 	return out
 }
 
-// P10: every column that points at a person, or that a migration marks
-// personal or text, or whose name says it could hold someone, is cleared,
-// tombstoned or kept by a decision, and every table has its erasure
-// decision. A table or column added later fails here until it has one.
+// Every column that points at a person, or that a migration marks personal or
+// text, or whose name says it could hold someone, is cleared, tombstoned or kept
+// by a decision, and every table has its erasure decision. A table or column
+// added later fails here until it has one.
 func TestInventoryIsComplete(t *testing.T) {
 	env := testenv.New(t)
 	tables, toPeople := schema(t, env.Writer)
@@ -239,8 +238,8 @@ func load(t *testing.T) loaded {
 	byEmail := exec(`INSERT INTO invitations (uid, inviter_id, name, email, token_hash, created_at, expires_at) VALUES ('i2', ?, ?, ?, x'30', ?, ?)`, l.pat, samName, samEmail, now, now+3600)
 	exec(`INSERT INTO invitations (uid, inviter_id, name, email, token_hash, created_at, expires_at) VALUES ('i3', ?, 'Xavier', 'x@example.org', x'31', ?, ?)`, l.sam, now, now+3600)
 	exec(`INSERT INTO imports (uid, person_id, sealed, rows, created_at, expires_at) VALUES ('m1', ?, x'cc', 1, ?, ?)`, l.pat, now, now+3600)
-	// Pat's announcement names Sam, and stays (R30); Sam's own sent one stays
-	// from a former member (R82), and his scheduled one is cancelled.
+	// Pat's announcement names Sam, and stays; Sam's own sent one stays from a
+	// former member, and his scheduled one is cancelled.
 	pats := exec(`INSERT INTO messages (uid, author_id, audience, group_id, subject, body, state, send_at, sent_at, created_at, updated_at)
 		VALUES ('a1', ?, 'group', ?, 'Welcome', 'Say hello to Sam Member.', 'sent', ?, ?, ?, ?)`, l.pat, g1, now, now, now, now)
 	l.sent = exec(`INSERT INTO messages (uid, author_id, audience, group_id, subject, body, state, send_at, sent_at, created_at, updated_at)
@@ -257,7 +256,6 @@ func load(t *testing.T) loaded {
 	return l
 }
 
-// erase runs Pat's erasure of Sam.
 func (l loaded) erase(t *testing.T) {
 	t.Helper()
 	err := l.env.Exec.Run(context.Background(), write.Session(Hash(l.patToken)), Erase{PersonUID: l.samUID, List: ErasedListIn(l.env.Dir)})
@@ -266,10 +264,10 @@ func (l loaded) erase(t *testing.T) {
 	}
 }
 
-// R76, P10: a person with a row of every kind is erased. Nothing of theirs
-// is left but the tombstone; their name and address remain only in the
-// sealed log's own rows (R30) and in announcements others wrote; seats
-// they held go to the next person waiting; and the chain still holds.
+// A person with a row of every kind is erased. Nothing of theirs is left but the
+// tombstone; their name and address remain only in the sealed log's own rows and
+// in announcements others wrote; seats they held go to the next person waiting;
+// and the chain still holds.
 func TestEraseLeavesNothingOfThem(t *testing.T) {
 	l := load(t)
 	env := l.env
@@ -362,7 +360,7 @@ func TestEraseLeavesNothingOfThem(t *testing.T) {
 	}
 }
 
-// said is any command whose audit row keeps words one person sent (R30).
+// said is any command whose audit row keeps words one person sent.
 type said struct{ words string }
 
 func (said) Action() string { return "test.said" }
@@ -385,9 +383,9 @@ func (c failAfter) Apply(tx *write.Tx) error {
 	return errAfter
 }
 
-// P10: the erased list has their uid before the write commits, so an
-// erasure whose commit fails is done at the next start; one done already,
-// or a uid nobody has, is passed over without a row.
+// The erased list has their uid before the write commits, so an erasure whose
+// commit fails is done at the next start; one done already, or a uid nobody has,
+// is passed over without a row.
 func TestTheErasedListComesFirst(t *testing.T) {
 	l := load(t)
 	env, ctx := l.env, context.Background()
@@ -426,7 +424,6 @@ func TestTheErasedListComesFirst(t *testing.T) {
 	}
 }
 
-// An erased person can never be changed again, nor signed in as.
 func TestATombstoneStays(t *testing.T) {
 	l := load(t)
 	l.erase(t)

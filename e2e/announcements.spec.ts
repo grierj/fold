@@ -1,8 +1,7 @@
-import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { openHouse } from "./events";
+import { expect } from "@playwright/test";
 import { gate } from "./gates";
-
-// Slice 3, milestone 2: announcements, through the gates. Runs in slice 2's
-// session after milestone 1, as Pat, who co-leads Tuesday Bible Study.
 
 function weekAhead(): string {
   const d = new Date();
@@ -10,7 +9,10 @@ function weekAhead(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export async function slice3m2(page: Page) {
+test.use({ site: "group" });
+
+test("preview, schedule and publish announcements", async ({ adminPage: page }) => {
+  await openHouse(page);
   await page.goto("/groups");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).first().click();
   await page.getByRole("link", { name: "Write to the group" }).click();
@@ -57,7 +59,6 @@ export async function slice3m2(page: Page) {
   await expect(page.getByRole("link", { name: "Room change tonight" })).toBeVisible();
   await gate(page, "group announcements");
 
-  // An event's people: who answered what.
   await page.goto("/admin/events");
   await page.locator("main ul a").first().click();
   await page.getByRole("link", { name: "Write to the people signed up" }).click();
@@ -70,4 +71,4 @@ export async function slice3m2(page: Page) {
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Announcements" }).click();
   await expect(page.getByRole("link", { name: "Snacks this week" })).toBeVisible();
   await gate(page, "announcements list");
-}
+});

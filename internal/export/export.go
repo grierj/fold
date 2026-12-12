@@ -1,6 +1,6 @@
-// Package export builds the spreadsheets a person downloads of their own
-// data and an admin downloads of the church's (R80), and keeps the
-// church's sealed until its download (R83).
+// Package export builds the spreadsheets a person downloads of their own data
+// and an admin downloads of the church's, and keeps the church's sealed until
+// its download.
 package export
 
 import (
@@ -28,8 +28,7 @@ var (
 	ChurchName = strings.ToLower(brand.Name) + "-church-data.zip"
 )
 
-// Safe keeps a spreadsheet from running a cell as a formula
-// (docs/HAZARDS.md section 6).
+// Safe keeps a spreadsheet from running a cell as a formula.
 func Safe(s string) string {
 	if s != "" && strings.IndexByte("=+-@\t\r", s[0]) >= 0 {
 		return "'" + s
@@ -85,11 +84,10 @@ var words = map[string]map[string]string{
 	"switch": {"group": "Group updates", "event": "Event updates", "leaders": "Messages from leaders", "admin": "Admin notices", "all": "All optional email"},
 }
 
-// build reads one export in one read: everyone's rows (only 0), or one
-// person's. A group or event is named only as the viewer may see it now
-// (docs/HAZARDS.md section 2). Every query takes the same arguments: ?1 is
-// the viewer's id (0 for a guest, read as a signed-out visitor), ?2 is 1
-// for an admin, ?3 is only.
+// build reads one export in one read: everyone's rows (only 0), or one person's.
+// A group or event is named only as the viewer may see it now. Every query takes
+// the same arguments: ?1 is the viewer's id (0 for a guest, read as a signed-out
+// visitor), ?2 is 1 for an admin, ?3 is only.
 type build struct {
 	ctx    context.Context
 	q      db.Querier
@@ -220,7 +218,6 @@ func (b *build) sheet(name string) *sheet {
 	return s
 }
 
-// at is a stored instant on the church's clock, or "" for none.
 func (b *build) at(unix string) string {
 	n, err := strconv.ParseInt(unix, 10, 64)
 	if err != nil {

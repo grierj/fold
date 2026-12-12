@@ -20,7 +20,6 @@ import (
 
 const importPage = "/admin/people/import"
 
-// upload sends a spreadsheet to the import form, as a browser would.
 func (b *browser) upload(file string) resp {
 	b.s.t.Helper()
 	m := csrfPattern.FindStringSubmatch(b.get(importPage).body)
@@ -66,7 +65,6 @@ func (b *browser) confirmImport(uid string, adult bool) resp {
 	return b.post(importPage+"/"+uid, importPage+"/"+uid+"/confirm", form)
 }
 
-// person is someone put straight into the database, in any state.
 func (s *site) person(name, email, status string) {
 	s.t.Helper()
 	if _, err := s.Writer.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (lower(hex(randomblob(16))), ?, ?, ?, 0, 0)`, name, email, status); err != nil {
@@ -140,10 +138,9 @@ const mixedFile = "name,email,groups\r\n" +
 	"Wes Waiting,wes@example.org,Board Games\r\n" +
 	"Pam Pending,pam@example.org,\r\n"
 
-// R74, docs/PLAN.md slice 4: the preview lists who will be created, who
-// already has an account and what happens to them, which groups each
-// joins, and every row that cannot be used and why; and it writes nothing
-// to people, groups or memberships.
+// The preview lists who will be created, who already has an account and what
+// happens to them, which groups each joins, and every row that cannot be used
+// and why; and it writes nothing to people, groups or memberships.
 func TestImportPreviewListsAndWritesNothing(t *testing.T) {
 	s, pat := importChurch(t)
 	s.work()
@@ -201,11 +198,10 @@ func TestImportPreviewListsAndWritesNothing(t *testing.T) {
 	}
 }
 
-// Confirming rechecks every row against the database as it is then: an
-// address taken since the preview is skipped, not joined to groups; an
-// existing account is never changed; and what is created is exactly what the
-// preview listed. Group adds are an admin's direct add (R32): the person is
-// told.
+// Confirming rechecks every row against the database as it is then: an address
+// taken since the preview is skipped, not joined to groups; an existing account
+// is never changed; and what is created is exactly what the preview listed.
+// Group adds are an admin's direct add: the person is told.
 func TestImportConfirmDoesWhatThePreviewListed(t *testing.T) {
 	s, pat := importChurch(t)
 	_, uid := pat.preview(mixedFile)
@@ -231,13 +227,13 @@ func TestImportConfirmDoesWhatThePreviewListed(t *testing.T) {
 		!s.inGroup("ann@example.org", "Choir") || !s.inGroup("ann@example.org", "Youth") || !s.inGroup("ann@example.org", "Prayer Team") {
 		t.Fatal("Ann isn't an active member of her groups, the invite-only one too")
 	}
-	// R93: the waiting requests are approved and the guest is a member,
-	// each in their groups; Pam's welcome cannot go, her email bouncing.
+	// The waiting requests are approved and the guest is a member, each in their
+	// groups; Pam's welcome cannot go, her email bouncing.
 	if s.Count(t, `SELECT count(*) FROM people WHERE email IN ('pete@example.org', 'gus@example.org', 'pam@example.org') AND status = 'active' AND requested_at IS NULL`) != 3 ||
 		!s.inGroup("pete@example.org", "Youth") || !s.inGroup("gus@example.org", "Choir") {
 		t.Fatal("a waiting request or a guest isn't an active member of their groups")
 	}
-	// R92: one email each, the welcome, and no other.
+	// One email each, the welcome, and no other.
 	for email, want := range map[string]int{"ann@example.org": 1, "mia+choir@example.org": 1, "pete@example.org": 1, "gus@example.org": 1, "pam@example.org": 0, "mia@example.org": 0} {
 		if got := s.mailsTo(email, ""); got != want || s.mailsTo(email, "Welcome to Cloverdale Church of God") != want {
 			t.Errorf("%s got %d emails, want %d welcome", email, got, want)
@@ -368,7 +364,6 @@ func TestImportPreviewExpires(t *testing.T) {
 	}
 }
 
-// Confirming needs the code given within ten minutes (policy.FreshCode).
 func TestImportConfirmNeedsAFreshCode(t *testing.T) {
 	s, pat := importChurch(t)
 	_, uid := pat.preview(mixedFile)
@@ -501,7 +496,6 @@ func TestImportWelcomeEmail(t *testing.T) {
 	}
 }
 
-// Making someone an admin ends their welcome link with their other ways in.
 func TestMakingAnAdminEndsTheWelcome(t *testing.T) {
 	s, pat := importChurch(t)
 	_, uid := pat.preview("name,email\nAnn New,ann@example.org\n")
@@ -566,8 +560,6 @@ func TestImportDailyCap(t *testing.T) {
 	}
 }
 
-// R92: someone imported into three groups gets exactly one email, the
-// welcome, naming all three; each group's notice is at the bell.
 func TestImportWelcomeNamesTheGroups(t *testing.T) {
 	s, pat := importChurch(t)
 	_, uid := pat.preview("name,email,groups\nAnn New,ann@example.org,Choir;Youth;Prayer Team\n")
@@ -594,8 +586,6 @@ func TestImportWelcomeNamesTheGroups(t *testing.T) {
 	}
 }
 
-// R93: an import makes a guest a member, keeping their answers; their
-// manage links end, and the welcome is their one email, not an approval.
 func TestImportMakesAGuestAMember(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")

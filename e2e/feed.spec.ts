@@ -1,10 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { gate } from "./gates";
 
-// Slice 2, milestone 4b: the personal calendar feed on the profile, and the
-// group finder's day and time filters. Runs in slice 2's session after 4a.
+test.use({ site: "group" });
 
-export async function milestone4b(page: Page) {
+test("subscribe, rotate and revoke a calendar feed and filter groups", async ({ adminPage: page }) => {
   await page.goto("/profile");
   await expect(page.getByRole("heading", { name: "Calendar feed" })).toBeVisible();
   await gate(page, "profile feed off");
@@ -16,7 +16,6 @@ export async function milestone4b(page: Page) {
   await expect(page.getByRole("link", { name: "Subscribe on iPhone or Mac" })).toHaveAttribute("href", webcal);
   await expect(page.getByRole("link", { name: "Add to Google Calendar" })).toHaveAttribute("href", `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}`);
   await expect(page.getByRole("img", { name: "QR code for your calendar feed" })).toBeVisible();
-  // Kept for checking the code scans (zbarimg), by hand or in CI.
   await page.getByRole("img", { name: "QR code for your calendar feed" }).screenshot({ path: "test-results/screens/feed-qr.png" });
   await gate(page, "profile feed made");
   const feed = await page.request.get(first);
@@ -41,7 +40,6 @@ export async function milestone4b(page: Page) {
   await expect(page.getByText("Your calendar feed is off.")).toBeVisible();
   expect((await page.request.get(second)).status()).toBe(404);
 
-  // From the calendar, the way to the feed.
   await page.goto("/calendar");
   await page.getByRole("link", { name: "Put your calendar on your phone" }).click();
   await expect(page).toHaveURL(/\/profile#feed$/);
@@ -57,4 +55,4 @@ export async function milestone4b(page: Page) {
   await expect(page.getByRole("heading", { name: "No groups match that search on those days and times" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Clear filters" })).toHaveAttribute("href", "/groups?q=nothing-matches-this");
   await gate(page, "groups filtered none");
-}
+});

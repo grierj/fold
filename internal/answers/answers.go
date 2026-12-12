@@ -1,5 +1,5 @@
-// Package answers applies RSVP transitions and settles waitlists in the
-// caller's transaction (docs/HAZARDS.md, section 7).
+// Package answers applies RSVP transitions and settles waitlists in the caller's
+// transaction.
 package answers
 
 import (
@@ -128,7 +128,7 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 		if next == policy.AnswerWaiting {
 			since = tx.Now.Unix()
 		}
-		res, err := tx.Exec(`INSERT INTO answers (date_id, person_id, status, waiting_since, created_at, updated_at)
+		n, err := tx.ExecCount(`INSERT INTO answers (date_id, person_id, status, waiting_since, created_at, updated_at)
 			SELECT d.id, ?, ?, ?, ?, ? FROM dates d WHERE d.id IN (`+placeholders(len(list))+`)
 			ON CONFLICT (date_id, person_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at,
 			waiting_since = CASE WHEN answers.status = 'waiting' AND excluded.status = 'waiting' THEN answers.waiting_since ELSE excluded.waiting_since END
@@ -137,7 +137,6 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 		if err != nil {
 			return Result{}, err
 		}
-		n, _ := res.RowsAffected()
 		r.Written += int(n)
 		if n > 0 {
 			changed = append(changed, list...)
@@ -153,7 +152,7 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 }
 
 // Settle runs in the same transaction as changes that free a seat or add
-// capacity. Each promoted person hears about their earliest date (R59).
+// capacity. Each promoted person hears about their earliest date.
 func Settle(tx *write.Tx, dateIDs []int64) error {
 	type first struct {
 		eventID, dateID int64
@@ -183,8 +182,8 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 		if err != nil {
 			return err
 		}
-		// Someone kept on the list who can no longer see the date (R3)
-		// keeps their place, and the seat goes to someone who can come.
+		// Someone kept on the list who can no longer see the date keeps their place, and
+		// the seat goes to someone who can come.
 		var queue []int64
 		for _, w := range waiting {
 			if w.Sees(e, e.Visibility, w.DateVis) {
@@ -195,13 +194,12 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 		if len(up) == 0 {
 			continue
 		}
-		res, err := tx.Exec(`UPDATE answers SET status = 'going', waiting_since = NULL, updated_at = ?
+		n, err := tx.ExecCount(`UPDATE answers SET status = 'going', waiting_since = NULL, updated_at = ?
 			WHERE date_id = ? AND status IN (`+quoted(policy.MovePromote.From())+`) AND person_id IN (`+placeholders(len(up))+`)`,
 			append([]any{tx.Now.Unix(), dateID}, ids(up)...)...)
 		if err != nil {
 			return err
 		}
-		n, _ := res.RowsAffected()
 		moved += int(n)
 		if n > 0 {
 			promotedDates = append(promotedDates, dateID)
@@ -241,9 +239,9 @@ func goingOn(tx *write.Tx, personID int64, where string, args ...any) ([]int64, 
 		WHERE a.person_id = ? AND a.status = 'going' AND `+where, append([]any{personID}, args...)...)
 }
 
-// Withdraw also clears future answers on cancelled dates so they stay gone
-// if the series restores a date. Its count matches the leave confirmation
-// (StandingOnGroup, DEC-74).
+// Withdraw also clears future answers on cancelled dates so they stay gone if
+// the series restores a date. Its count matches the leave confirmation
+// (StandingOnGroup).
 func Withdraw(tx *write.Tx, groupID, personID int64) (int, error) {
 	n, err := StandingOnGroup(tx.Context(), tx, groupID, personID, tx.Now)
 	if err != nil {
@@ -273,10 +271,10 @@ func Withdraw(tx *write.Tx, groupID, personID int64) (int, error) {
 }
 
 // Remove takes a person off dates that have not begun, as those running the
-// event choose (MoveRemove, DEC-84): their answer is taken back, and the
-// next waiting person moves up only where that frees a seat. The caller has
-// asked policy.CanRemoveAnswer. It returns how many answers it took back,
-// and the first of their dates it took them off.
+// event choose (MoveRemove): their answer is taken back, and the next waiting
+// person moves up only where that frees a seat. The caller has asked
+// policy.CanRemoveAnswer. It returns how many answers it took back, and the
+// first of their dates it took them off.
 func Remove(tx *write.Tx, personID int64, dateIDs []int64) (int, int64, error) {
 	if len(dateIDs) == 0 {
 		return 0, 0, nil
@@ -293,13 +291,12 @@ func Remove(tx *write.Tx, personID int64, dateIDs []int64) (int, int64, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	res, err := tx.Exec(`UPDATE answers SET status = 'cancelled', waiting_since = NULL, updated_at = ?
+	n, err := tx.ExecCount(`UPDATE answers SET status = 'cancelled', waiting_since = NULL, updated_at = ?
 		WHERE person_id = ? AND status IN (`+quoted(policy.MoveRemove.From())+`) AND date_id IN (SELECT d.id FROM dates d WHERE `+in+`)`,
 		append([]any{tx.Now.Unix(), personID}, args...)...)
 	if err != nil {
 		return 0, 0, err
 	}
-	n, _ := res.RowsAffected()
 	if n > 0 {
 		if err := notifyDates(tx, dateIDs); err != nil {
 			return 0, 0, err
@@ -330,10 +327,9 @@ func GuestCancel(tx *write.Tx, personID, dateID int64) (bool, error) {
 	return true, Settle(tx, []int64{dateID})
 }
 
-// Disabled moves the waitlist up on every date still to come that a
-// person, whose account was just turned off, held a seat on: their answers
-// stay, hidden and not counted (DEC-38). Call it after the account's
-// status changes.
+// Disabled moves the waitlist up on every date still to come that a person,
+// whose account was just turned off, held a seat on: their answers stay, hidden
+// and not counted. Call it after the account's status changes.
 func Disabled(tx *write.Tx, personID int64) error {
 	affected, err := scanIDs(tx, `SELECT a.date_id FROM answers a JOIN dates d ON d.id = a.date_id
 		WHERE a.person_id = ? AND a.status IN ('going', 'maybe', 'cant', 'waiting') AND d.ends_at > ?`,
@@ -351,12 +347,12 @@ func Disabled(tx *write.Tx, personID int64) error {
 	return Settle(tx, freed)
 }
 
-// Restored brings a person's answers back when their account is turned on
-// again (DEC-38, DEC-47). Each comes back as it was where there is room: a
-// Going on a date still to come that is now full is dropped (MoveNoRoom),
-// and the person is told once to ask a leader. A place on a waitlist comes
-// back where it was, and moves up if a seat is free. Call it after the
-// account's status changes. It returns how many answers it dropped.
+// Restored brings a person's answers back when their account is turned on again.
+// Each comes back as it was where there is room: a Going on a date still to come
+// that is now full is dropped (MoveNoRoom), and the person is told once to ask a
+// leader. A place on a waitlist comes back where it was, and moves up if a seat
+// is free. Call it after the account's status changes. It returns how many
+// answers it dropped.
 func Restored(tx *write.Tx, personID int64) (int, error) {
 	rows, err := tx.Query(`SELECT d.id, d.event_id, coalesce(e.seats, 0),
 		(SELECT count(*) FROM counted_answers c WHERE c.date_id = d.id AND c.status = 'going' AND c.person_id <> ?)
@@ -475,11 +471,10 @@ func Place(ctx context.Context, q db.Querier, dateID, personID int64) (int, erro
 	return n, err
 }
 
-// StandingOnGroup counts a person's answers on a group's dates that are on
-// and have not started, in events not deleted: the dates leaving takes them
-// off, as the leave confirmation states it and the audit row records it
-// (docs/HAZARDS.md section 7). A member of an active group sees all of
-// these; nobody else is offered the leave confirmation.
+// StandingOnGroup counts a person's answers on a group's dates that are on and
+// have not started, in events not deleted: the dates leaving takes them off, as
+// the leave confirmation states it and the audit row records it. A member of an
+// active group sees all of these; nobody else is offered the leave confirmation.
 func StandingOnGroup(ctx context.Context, q db.Querier, groupID, personID int64, now time.Time) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM answers a JOIN dates d ON d.id = a.date_id JOIN events e ON e.id = d.event_id
@@ -489,9 +484,9 @@ func StandingOnGroup(ctx context.Context, q db.Querier, groupID, personID int64,
 	return n, err
 }
 
-// GoingOrMaybe reports whether a person said Going or Maybe to any date of
-// an event that has not ended: what shows them its video link on the event
-// page (R41). A place on the waitlist is not a seat.
+// GoingOrMaybe reports whether a person said Going or Maybe to any date of an
+// event that has not ended: what shows them its video link on the event page. A
+// place on the waitlist is not a seat.
 func GoingOrMaybe(ctx context.Context, q db.Querier, eventID, personID int64, now time.Time) (bool, error) {
 	var yes bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM answers a JOIN dates d ON d.id = a.date_id

@@ -26,24 +26,16 @@ type AuditMail struct {
 	Office string `json:"office,omitempty"`
 }
 
-// AuditTold tells of a step in a request: every admin at the bell, and by
-// email every admin, the office (R79) and the leaders given (R16). These
-// are security notices that must not be suppressible: they go whatever
-// anyone's switches, and outside the day's caps (amending R64 for these
-// kinds only), so no one can be kept from hearing by being sent other
-// mail first.
+// AuditTold tells of a step in a request: every admin at the bell, and by email
+// every admin, the office and the leaders given. These are security notices that
+// must not be suppressible: they go whatever anyone's switches, and outside the
+// day's caps, so no one can be kept from
+// hearing by being sent other mail first.
 func AuditTold(tx *write.Tx, kind string, requestID, actorID int64, leaders []int64) error {
-	rows, err := tx.Query(`SELECT id FROM people WHERE is_admin = 1 AND status = 'active' ORDER BY id`)
+	admins, err := db.Column[int64](tx.Query(`SELECT id FROM people WHERE is_admin = 1 AND status = 'active' ORDER BY id`))
 	if err != nil {
 		return err
 	}
-	var admins []int64
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		admins = append(admins, id)
-	}
-	rows.Close()
 	var ns []New
 	for _, id := range admins {
 		ns = append(ns, New{PersonID: id, Kind: kind, ActorID: actorID, RequestID: requestID})

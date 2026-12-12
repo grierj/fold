@@ -1,6 +1,6 @@
-// The date page's Share (DEC-93): the device's share sheet where there is
-// one, else copying the link. Without this script the link is in a field
-// to select and copy.
+// The date page's Share: the device's share sheet where there is one, else
+// copying the link. Without this script the link is in a field to select and
+// copy.
 (() => {
   const actions = document.getElementById("share-actions");
   const field = document.getElementById("share-link");

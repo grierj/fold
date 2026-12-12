@@ -19,9 +19,8 @@ import (
 	"rsc.io/qr"
 )
 
-// A person's calendar feed (DEC-71, PLAN slice 2 milestone 4b): their Just
-// mine, read by a calendar app with the link alone, since it cannot sign
-// in. The link is a standing secret (AGENTS.md, "Links are secrets").
+// A person's calendar feed: their Just mine, read by a calendar app with the
+// link alone, since it cannot sign in. The link is a standing secret.
 
 const (
 	feedBack    = 30 * 24 * time.Hour
@@ -63,8 +62,8 @@ func (a *App) getFeed(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		// Read as a member: the link alone opens it, and an admin's sight
-		// needs the authenticator app's code (R73).
+		// Read as a member: the link alone opens it, and an admin's sight needs the
+		// authenticator app's code.
 		s := events.Scope{Viewer: events.Viewer{ID: p.ID}, Answerer: p.ID, JustMine: true, Cancelled: true, Details: true}
 		list, err := events.Calendar(r.Context(), q, s, now.Add(-feedBack), now.Add(feedAhead), time.Unix(0, 0), now, feedRows)
 		if err != nil {
@@ -97,7 +96,7 @@ func (a *App) getFeed(w http.ResponseWriter, r *http.Request) {
 type feedView struct {
 	On           bool
 	URL          Field
-	Subscribe    template.URL // the webcal:// link calendar apps subscribe from (R52)
+	Subscribe    template.URL // the webcal:// link calendar apps subscribe from
 	Google       string       // Google Calendar's page that adds it
 	QR           qrCode       // the webcal:// link, for a phone to scan
 	Status       string
@@ -118,10 +117,9 @@ func (a *App) feedSection(r *http.Request, print, token, status string) feedView
 			CancelLabel: "Keep it on", ConfirmLabel: "Turn off", ConfirmKind: "danger", Action: "/profile/feed/off", CSRF: a.csrfToken(r)}}
 	if token != "" && accounts.ValidTokenShape(token) {
 		v.URL = Field{ID: "feed-url", Name: "feed", Label: "Your calendar's address", Value: a.origin + feedPath(token), ReadOnly: true}
-		// webcal:// is the scheme calendar apps subscribe from; html/template
-		// lets only http, https and mailto through unless the URL is typed.
-		// It is built here alone, from the configured site and a token of
-		// the server's own making (R52).
+		// webcal:// is the scheme calendar apps subscribe from; html/template lets only
+		// http, https and mailto through unless the URL is typed. It is built here
+		// alone, from the configured site and a token of the server's own making.
 		webcal := "webcal://" + a.cfg.SiteURL.Host + feedPath(token)
 		v.Subscribe = template.URL(webcal)
 		v.Google = "https://calendar.google.com/calendar/r?cid=" + url.QueryEscape(webcal)

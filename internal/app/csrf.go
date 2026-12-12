@@ -29,7 +29,6 @@ func (a *App) ensureCSRFCookie(w http.ResponseWriter, r *http.Request) {
 	r.AddCookie(&http.Cookie{Name: a.cookieName("csrf"), Value: v})
 }
 
-// csrfToken is the token this request's forms carry.
 func (a *App) csrfToken(r *http.Request) string {
 	var msg []byte
 	if t := a.sessionToken(r); t != "" {
@@ -44,10 +43,10 @@ func (a *App) csrfToken(r *http.Request) string {
 	return base64.RawURLEncoding.EncodeToString(a.keys.MAC(keys.CSRF, msg))
 }
 
-// csrfExempt is the only two POSTs without a CSRF token, each from the
-// mail provider and proved by its own secret: the inbox's one-click
-// unsubscribe, by its link (DEC-114), and Postmark's webhook, by its basic
-// credential (R60). Each matches its one route exactly.
+// csrfExempt is the only two POSTs without a CSRF token, each from the mail
+// provider and proved by its own secret: the inbox's one-click unsubscribe, by
+// its link, and Postmark's webhook, by its basic credential. Each matches its
+// one route exactly.
 func csrfExempt(r *http.Request) bool { return isOneClick(r) || isHook(r) }
 
 func (a *App) checkCSRF(r *http.Request) bool {

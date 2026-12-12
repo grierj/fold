@@ -16,14 +16,13 @@ import (
 	"fold/internal/write"
 )
 
-// The admins' second factor (R73, R84): setting it up, giving its code,
-// and the recovery codes. Setup and the code's page need only the sign-in
-// link; every admin page sends an admin here until the code is given.
+// The admins' second factor: setting it up, giving its code, and the recovery
+// codes. Setup and the code's page need only the sign-in link; every admin page
+// sends an admin here until the code is given.
 
-// codeTries lock code entry for an account (docs/HAZARDS.md section 9):
-// five wrong codes in fifteen minutes for fifteen minutes, and twenty in a
-// day for a day, so someone holding an admin's inbox cannot guess steadily
-// at five every quarter hour.
+// codeTries lock code entry for an account: five wrong codes in fifteen minutes
+// for fifteen minutes, and twenty in a day for a day, so someone holding an
+// admin's inbox cannot guess steadily at five every quarter hour.
 var codeTries = []ratelimit.Rule{{N: 5, Per: 15 * time.Minute}, {N: 20, Per: 24 * time.Hour}}
 
 const maxCode = 40
@@ -73,11 +72,10 @@ func localNext(s string) string {
 	return out
 }
 
-// ClearCodeLock lifts an account's code lock: a reset does (R88).
+// ClearCodeLock lifts an account's code lock: a reset does.
 func (a *App) ClearCodeLock(personUID string) { a.limits.codeTries.Clear(personUID) }
 
-// remembered is the hash of the browser's remembered-browser cookie (R89),
-// or nil.
+// remembered is the hash of the browser's remembered-browser cookie, or nil.
 func (a *App) remembered(r *http.Request) []byte {
 	if t := a.cookie(r, "remember"); accounts.ValidTokenShape(t) {
 		return accounts.Hash(t)
@@ -85,7 +83,7 @@ func (a *App) remembered(r *http.Request) []byte {
 	return nil
 }
 
-// remember keeps the browser where the code was just given (R89).
+// remember keeps the browser where the code was just given.
 func (a *App) remember(w http.ResponseWriter, token string) {
 	a.setCookie(w, "remember", token, accounts.RememberFor)
 }
@@ -115,7 +113,6 @@ func (a *App) askAgain(w http.ResponseWriter, r *http.Request, back string) {
 	http.Redirect(w, r, "/second-factor?next="+url.QueryEscape(back), http.StatusSeeOther)
 }
 
-// codeView is the page that asks for the code.
 type codeView struct {
 	Again    bool // an admin who gave it before, for an action that needs it fresh
 	Recovery bool // asking for a recovery code instead
@@ -142,7 +139,6 @@ func (a *App) showCode(w http.ResponseWriter, r *http.Request, f pageFacts, stat
 	a.render(w, r, status, "second_factor", "", f.page)
 }
 
-// lockedText is the calm answer while code entry is locked.
 func lockedText(until, now time.Time, loc *time.Location) string {
 	at := until.In(loc).Format("3:04 pm")
 	if y, m, d := until.In(loc).Date(); y != now.In(loc).Year() || m != now.In(loc).Month() || d != now.In(loc).Day() {
@@ -178,8 +174,8 @@ func (a *App) getCode(w http.ResponseWriter, r *http.Request) {
 	a.showCode(w, r, f, http.StatusOK, v)
 }
 
-// postCode checks a code. Each try is spent before the comparison, and
-// given back when it was right (docs/HAZARDS.md sections 4 and 9).
+// postCode checks a code. Each try is spent before the comparison, and given
+// back when it was right.
 func (a *App) postCode(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.signedIn(w, r, nil)
 	if !ok {
@@ -225,7 +221,7 @@ func (a *App) postCode(w http.ResponseWriter, r *http.Request) {
 			a.log.Warn("second factor: code entry locked for an account after codes that didn't work")
 			v.Code.Error, v.Locked = "", lockedText(until, a.clock.Now(), viewerZone(f))
 			if until.Sub(a.clock.Now()) > codeTries[0].Per {
-				// Locked for the day: every admin is told (R88).
+				// Locked for the day: every admin is told.
 				if err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), accounts.NoteCodeLock{}); err != nil {
 					a.log.Error("second factor: telling the admins of a day's lock", "err", err)
 				}
@@ -383,7 +379,6 @@ func (a *App) showRecoveryCodes(w http.ResponseWriter, r *http.Request, codes []
 	}{setUp, codes, next, Button{Kind: "secondary", Label: "Print them", Type: "button", ID: "print"}})
 }
 
-// manageView is an admin's own authenticator app page.
 type manageView struct {
 	Since  string
 	Left   int
@@ -440,8 +435,8 @@ func (a *App) postNewRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// secondFactorRole is the person page's Authenticator app section, for an
-// admin looking at another admin (R84).
+// secondFactorRole is the person page's Authenticator app section, for an admin
+// looking at another admin.
 type secondFactorRole struct {
 	Text  string
 	Reset *Dialog
@@ -491,7 +486,7 @@ func (a *App) postResetSecondFactor(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.serverError(w, r, err)
 	default:
-		a.ClearCodeLock(uid) // a reset lifts the lock (R88)
+		a.ClearCodeLock(uid) // a reset lifts the lock
 		http.Redirect(w, r, back+"?done=second-factor-reset", http.StatusSeeOther)
 	}
 }

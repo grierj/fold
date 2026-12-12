@@ -16,8 +16,6 @@ func (s *site) approvedGroup(admin, leader *browser, name string) string {
 	return uid
 }
 
-// P5 and DEC-78: leaders see members' addresses unless hidden; members see
-// names only; outsiders get the not-found page.
 func TestRosterShowsWhatEachMaySee(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -40,14 +38,12 @@ func TestRosterShowsWhatEachMaySee(t *testing.T) {
 		t.Fatalf("an outsider sees the roster: %d", r.status)
 	}
 	if r := admin.get("/groups/" + uid + "/members"); !strings.Contains(r.body, "hal@example.org") {
-		t.Fatal("an admin can't see every address (DEC-5)")
+		t.Fatal("an admin can't see every address")
 	}
 }
 
 var invitationPattern = regexp.MustCompile(`/invitations/([a-z0-9]+)`)
 
-// R32: a leader invites someone found by name; nothing changes until they
-// join, so their email shows on the roster only after they chose the group.
 func TestInviteByName(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -83,7 +79,7 @@ func TestInviteByName(t *testing.T) {
 		t.Fatalf("accept: %s", r.header.Get("Location"))
 	}
 	if r := mel.get("/groups/" + uid + "/members"); !strings.Contains(r.body, "ann@example.org") {
-		t.Fatal("the member's address should show once they joined (P5)")
+		t.Fatal("the member's address should show once they joined")
 	}
 	// A member cannot invite by name.
 	mia := s.member("Mia Member", "mia@example.org")
@@ -111,7 +107,6 @@ func TestDeclinedInvitationChangesNothing(t *testing.T) {
 	}
 }
 
-// R32: admins may add someone directly; the person is told and can leave.
 func TestAdminAddsDirectly(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -154,7 +149,7 @@ func TestCoLeadersAndRemoval(t *testing.T) {
 	if r := mel.post("/groups/"+uid, "/groups/"+uid+"/join", nil); !strings.HasSuffix(r.header.Get("Location"), "done=refused") {
 		t.Fatal("a removed person rejoined on their own")
 	}
-	// A leader invites them back, and they accept (DEC-35, R32).
+	// A leader invites them back, and they accept.
 	mia.post("/groups/"+uid+"/members", "/groups/"+uid+"/members/ask", url.Values{"person": {melUID}})
 	var inv string
 	s.Writer.QueryRow(`SELECT uid FROM invitations WHERE state = 'open'`).Scan(&inv)
@@ -180,9 +175,9 @@ func (s *site) inviteLink(email string) string {
 	return l[1]
 }
 
-// DEC-4, R32: an emailed invitation skips review, but the invited person
-// says they are an adult and accepts before anything exists. Nothing on the
-// roster changes until then, whatever the address.
+// An emailed invitation skips review, but the invited person says they are an
+// adult and accepts before anything exists. Nothing on the roster changes until
+// then, whatever the address.
 func TestInviteByEmail(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -229,8 +224,6 @@ func TestInviteByEmail(t *testing.T) {
 	}
 }
 
-// R32: the invited person, not the inviter, says whether they are an adult.
-// Under 18, nothing is created.
 func TestInvitationUnder18CreatesNothing(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -250,7 +243,6 @@ func TestInvitationUnder18CreatesNothing(t *testing.T) {
 	}
 }
 
-// #155: an invitation is checked against the inviter's right when used.
 func TestInvitationDiesWithTheInvitersRight(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -263,7 +255,7 @@ func TestInvitationDiesWithTheInvitersRight(t *testing.T) {
 		t.Fatal("an invitation into a group archived since worked")
 	}
 	if r := mel.post("/groups/"+uid+"/members", "/groups/"+uid+"/invite", url.Values{"name": {"Y"}, "email": {"y@example.org"}, "adult": {"yes"}}); !strings.HasSuffix(r.header.Get("Location"), "done=refused") {
-		t.Fatal("a leader of an archived group invited (DEC-88)")
+		t.Fatal("a leader of an archived group invited")
 	}
 }
 
@@ -280,8 +272,8 @@ func TestAdminInvitesWithNoGroup(t *testing.T) {
 }
 
 // A second click says nothing changed rather than repeating its success; a
-// one-letter search asks for more; an admin re-inviting an account is told
-// the truth (admins see everyone, DEC-5).
+// one-letter search asks for more; an admin re-inviting an account is told the
+// truth (admins see everyone).
 func TestRosterAnswersTruthfully(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -317,8 +309,6 @@ func TestUnder18AnswerDeletesTheInvitation(t *testing.T) {
 	}
 }
 
-// An invitation whose inviter lost the right to invite shows nothing of the
-// group: not on the page, not at the bell, not in a later email (#155).
 func TestInvitationClosesWhenTheInviterLosesTheRight(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -363,5 +353,17 @@ func TestFinishedInvitationsAreCleanedUp(t *testing.T) {
 	s.work()
 	if n := s.Count(t, `SELECT count(*) FROM invitations`); n != 0 {
 		t.Fatalf("%d invitations kept after they ended", n)
+	}
+}
+
+func TestRedeemValidationReportsDatabaseFailure(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	if _, err := s.Writer.Exec("DROP TABLE invitations"); err != nil {
+		t.Fatal(err)
+	}
+	r := s.browser().post("/signin", "/invite/"+strings.Repeat("a", 43), nil)
+	if r.status != http.StatusInternalServerError || strings.Contains(r.body, "no such table") {
+		t.Fatalf("expected a generic server error, got %d", r.status)
 	}
 }

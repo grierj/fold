@@ -34,7 +34,7 @@ const (
 )
 
 var (
-	// ErrLimit is a leader or host past R61's daily limit for these people.
+	// ErrLimit is a leader or host past the daily limit for these people.
 	ErrLimit = errors.New("announce: five sent to these people today")
 	// ErrPast is a time to send at that passed before it was saved.
 	ErrPast = errors.New("announce: that time has passed")
@@ -43,8 +43,8 @@ var (
 )
 
 // Save is an author writing a new announcement, or with UID changing their
-// own scheduled one (P16: Version). SendAt is when it goes, up to a year
-// ahead; zero is now. Its right and, for one going now, R61's limit are checked
+// own scheduled one (checked by version). SendAt is when it goes, up to a year
+// ahead; zero is now. Its right and, for one going now, the limit are checked
 // before any list is built; the send checks both again.
 type Save struct {
 	UID      string
@@ -115,13 +115,12 @@ func (c *Save) Apply(tx *write.Tx) error {
 	}
 	if c.UID == "" {
 		m.UID = people.NewUID()
-		res, err := tx.Exec(`INSERT INTO messages (uid, author_id, audience, group_id, event_id, date_id, answers, subject, body, send_at, created_at, updated_at)
+		m.ID, err = tx.InsertID(`INSERT INTO messages (uid, author_id, audience, group_id, event_id, date_id, answers, subject, body, send_at, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, m.UID, p.ID, a.Kind, nullID(a.GroupID), nullID(a.EventID), nullID(a.DateID),
 			strings.Join(a.Answers, " "), c.Subject, c.Body, c.SendAt.Unix(), tx.Now.Unix(), tx.Now.Unix())
 		if err != nil {
 			return err
 		}
-		m.ID, _ = res.LastInsertId()
 		m.Version = 1
 	} else {
 		if _, err := tx.Exec(`UPDATE messages SET answers = ?, subject = ?, body = ?, send_at = ?, version = version + 1, updated_at = ? WHERE id = ?`,
@@ -169,12 +168,11 @@ func (c Cancel) Apply(tx *write.Tx) error {
 	return tx.CancelJobs(JobSend, m.ID)
 }
 
-// send sends one announcement at its time. It asks again whether its author
-// may write to those people (a date's must be on and not over) and is
-// within R61's limit, counted and spent
-// here, in this write; then it takes the list as it stands, keeps it in
-// recipients, and starts the batches. The audit row keeps the words, the
-// author and everyone it went to (R30).
+// send sends one announcement at its time. It asks again whether its author may
+// write to those people (a date's must be on and not over) and is within the
+// limit, counted and spent here, in this write; then it takes the list as it
+// stands, keeps it in recipients, and starts the batches. The audit row keeps
+// the words, the author and everyone it went to.
 type send struct{ ID int64 }
 
 func (send) Action() string { return "announcement.send" }
@@ -240,7 +238,6 @@ func (c send) Apply(tx *write.Tx) error {
 	return tx.Enqueue(write.NewJob{Kind: JobBatch, Ref: m.ID})
 }
 
-// refuse marks an announcement not sent, and tells its author at the bell.
 func refuse(tx *write.Tx, m Message, why string) error {
 	if _, err := tx.Exec(`UPDATE messages SET state = 'refused', refused = ?, updated_at = ? WHERE id = ?`, why, tx.Now.Unix(), m.ID); err != nil {
 		return err
@@ -250,8 +247,8 @@ func refuse(tx *write.Tx, m Message, why string) error {
 }
 
 // batch makes the next BatchSize email jobs of a send, each with its own
-// unsubscribe link (DEC-114), asking each person's switch again; while more
-// are waiting it queues the next batch. It is the send's machinery (R19).
+// unsubscribe link, asking each person's switch again; while more are waiting it
+// queues the next batch. It is the send's machinery.
 type batch struct{ ID int64 }
 
 func (batch) Action() string { return "announcement.batch" }
@@ -305,8 +302,8 @@ func (c batch) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Delivered records what became of one recipient's email: sent, or off
-// when their switch was turned off before it went. It is upkeep (R19).
+// Delivered records what became of one recipient's email: sent, or off when
+// their switch was turned off before it went. It is upkeep.
 type Delivered struct {
 	ID    int64
 	State string
@@ -323,10 +320,10 @@ func (c Delivered) Apply(tx *write.Tx) error {
 	return err
 }
 
-// Retry sends a sent announcement again to just the people it failed for
-// (DEC-131), each asked about again: someone no longer among its people,
-// or with the switch off now, is not sent to. Its author may, while they
-// may still write to those people, and so may an admin.
+// Retry sends a sent announcement again to just the people it failed for, each
+// asked about again: someone no longer among its people, or with the switch off
+// now, is not sent to. Its author may, while they may still write to those
+// people, and so may an admin.
 type Retry struct {
 	UID   string
 	Again int // set on success: how many it goes to again
@@ -433,7 +430,6 @@ func (c Test) Apply(tx *write.Tx) error {
 	return tx.Enqueue(write.NewJob{Kind: JobTest, Ref: p.ID, Secret: words})
 }
 
-// TestWords is what a test email's job carries.
 type TestWords struct {
 	Subject string `json:"s"`
 	Body    string `json:"b"`
@@ -453,7 +449,6 @@ type Mail struct {
 	Subject, Body, UID string
 }
 
-// ForMail reads one recipient's email.
 func ForMail(ctx context.Context, q db.Querier, recipientID int64) (Mail, error) {
 	var m Mail
 	err := q.QueryRowContext(ctx, `SELECT p.email, p.status, p.id, `+people.ShownSQL("a.name")+`, m.subject, m.body, m.uid

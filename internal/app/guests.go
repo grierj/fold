@@ -14,9 +14,9 @@ import (
 	"fold/internal/write"
 )
 
-// A stranger on a public date RSVPs as a guest (R15, R35, DEC-55, DEC-56):
-// a short form, one answer for every address, a confirm link by email, and
-// a manage link to that one date once it is confirmed.
+// A stranger on a public date RSVPs as a guest: a short form, one answer for
+// every address, a confirm link by email, and a manage link to that one date
+// once it is confirmed.
 
 // guestOpen reports whether a date takes guests now: the viewer is signed
 // out and a signed-out visitor may answer it.
@@ -69,10 +69,9 @@ func (a *App) getGuest(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "guest_form", "", f.page)
 }
 
-// postGuest answers the same for every address (docs/HAZARDS.md section
-// 3): each field is checked for length and characters before anything
-// else, the limits are spent in memory, and the request waits in the queue,
-// which looks up no person at all.
+// postGuest answers the same for every address: each field is checked for length
+// and characters before anything else, the limits are spent in memory, and the
+// request waits in the queue, which looks up no person at all.
 func (a *App) postGuest(w http.ResponseWriter, r *http.Request) {
 	name, nameOK := text(r, "name", maxName)
 	raw, emailOK := text(r, "email", maxEmail)
@@ -162,9 +161,9 @@ func (a *App) useGuestLink(w http.ResponseWriter, r *http.Request, token string)
 	a.render(w, r, http.StatusOK, "link", "", f.page)
 }
 
-// The manage link's page (DEC-55): the date and a Cancel. It never acts on
-// a GET, signs nobody in, and every link that does not work answers alike,
-// but a guest's that may RSVP again (policy.ManageLinkAskAgain).
+// The manage link's page: the date and a Cancel. It never acts on a GET, signs
+// nobody in, and every link that does not work answers alike, but a guest's that
+// may RSVP again (policy.ManageLinkAskAgain).
 
 func (a *App) showManage(w http.ResponseWriter, r *http.Request, status string) {
 	token := r.PathValue("token")
@@ -258,7 +257,6 @@ func (a *App) postManage(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "link", "", f.page)
 }
 
-// postGuestCancel is a signed-in guest's Cancel on the date page.
 func (a *App) postGuestCancel(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.loadEvent(w, r, true, nil)
 	if !ok {

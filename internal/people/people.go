@@ -1,5 +1,4 @@
-// Package people reads the people table, where every name and email lives
-// (AGENTS.md, structural choice 3).
+// Package people reads the people table, where every name and email lives.
 package people
 
 import (
@@ -26,18 +25,16 @@ const (
 	StatusPending  Status = "pending"
 	StatusActive   Status = "active"
 	StatusDisabled Status = "disabled"
-	// StatusGuest answered a public date by emailed link and is not a
-	// member (R15, R35). A guest signs in by link and may only see and
-	// manage their own answers.
+	// StatusGuest answered a public date by emailed link and is not a member. A
+	// guest signs in by link and may only see and manage their own answers.
 	StatusGuest Status = "guest"
-	// StatusErased is the tombstone an erased person leaves (P10): the row
-	// and its uid stay, since ids everywhere point at it, and nothing else.
-	// It never signs in, is never found, and is never changed again.
+	// StatusErased is the tombstone an erased person leaves: the row and its uid
+	// stay, since ids everywhere point at it, and nothing else. It never signs in,
+	// is never found, and is never changed again.
 	StatusErased Status = "erased"
 )
 
-// FormerMember stands in for an erased person's name wherever one would
-// show (R82).
+// FormerMember stands in for an erased person's name wherever one would show.
 const FormerMember = "a former member"
 
 // Shown is a name as pages and email show it: FormerMember for the
@@ -49,13 +46,11 @@ func Shown(name string) string {
 	return name
 }
 
-// ShownSQL is Shown for a name column in a query.
 func ShownSQL(col string) string { return "coalesce(nullif(" + col + ", ''), '" + FormerMember + "')" }
 
-// SignsIn: an active account or a guest may sign in by link (R15).
+// SignsIn: an active account or a guest may sign in by link.
 func (p Person) SignsIn() bool { return p.Status == StatusActive || p.Status == StatusGuest }
 
-// Guest reports whether the person is a guest.
 func (p Person) Guest() bool { return p.Status == StatusGuest }
 
 type Person struct {
@@ -67,15 +62,15 @@ type Person struct {
 	Teen          bool
 	IsAdmin       bool // the role; through a session, only once its code is given there (BySession)
 	Zone          string
-	ContactHidden bool // P5: leaders of their groups do not see the address
+	ContactHidden bool // leaders of their groups do not see the address
 	Version       int64
 	FeedPrint     string    // its calendar feed's fingerprint (accounts.FeedPrint), "" for none; the link itself is never loaded
 	AdminSince    time.Time // when they last became an admin; zero for none
 }
 
-// Policy is the person in policy's terms. A guest is a signed-out visitor
-// to every rule: what a guest may do besides has its own rules, asked with
-// the guest's id (R15).
+// Policy is the person in policy's terms. A guest is a signed-out visitor to
+// every rule: what a guest may do besides has its own rules, asked with the
+// guest's id.
 func (p Person) Policy() *policy.Person {
 	if p.Guest() {
 		return nil
@@ -110,10 +105,9 @@ func notFound(err error) error {
 	return err
 }
 
-// Session is a signed-in visit: the person and the session row. Its
-// person is an admin (IsAdmin) only once the second factor's code is given
-// in this session, or in the remembered browser that signed it in
-// (R89).
+// Session is a signed-in visit: the person and the session row. Its person is an
+// admin (IsAdmin) only once the second factor's code is given in this session,
+// or in the remembered browser that signed it in.
 type Session struct {
 	ID           int64
 	Person       Person

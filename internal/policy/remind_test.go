@@ -37,9 +37,6 @@ func TestReminderDue(t *testing.T) {
 	}
 }
 
-// R58, R57, R41: Going and Maybe get the reminder, the waitlist the note,
-// everyone else nothing, and nobody who may no longer see the date or once
-// it no longer reminds.
 func TestReminderFor(t *testing.T) {
 	on := RemindDate{EventActive: true, GroupActive: true}
 	for _, c := range []struct {
@@ -66,7 +63,7 @@ func TestReminderFor(t *testing.T) {
 			t.Errorf("%q sees=%v %+v: %q, want %q", c.answer, c.sees, c.d, got, c.want)
 		}
 	}
-	// The video link goes with the reminder, never the note (R41, R49).
+	// The video link goes with the reminder, never the note.
 	if !CanSeeVideo(false, AnswerGoing) || !CanSeeVideo(false, AnswerMaybe) || CanSeeVideo(false, AnswerWaiting) {
 		t.Error("the video link's rule")
 	}

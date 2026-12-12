@@ -21,8 +21,8 @@ import (
 	"fold/web"
 )
 
-// The church's privacy and terms pages (R78): anyone may read them, every
-// page and email links them, and admins edit them from a template.
+// The church's privacy and terms pages: anyone may read them, every page and
+// email links them, and admins edit them from a template.
 
 type legalPage struct {
 	Name, Title, Heading string
@@ -51,7 +51,7 @@ func legalTemplate(name string) string {
 }
 
 // text is what the page says: the church's own words, or the template
-// filled in with its name, where replies go (R101; never the office, whose
+// filled in with its name, where replies go (never the office, whose
 // address is kept for audit-log alerts) and how long backups keep a person.
 func (l legalPage) text(s settings.Settings) string {
 	if t := s[l.key]; t != "" {
@@ -80,7 +80,6 @@ type legalView struct {
 	Body           []mail.Paragraph
 }
 
-// getLegal is the page for anyone, signed in or not.
 func (a *App) getLegal(name string) http.HandlerFunc {
 	l := legalPages[name]
 	return func(w http.ResponseWriter, r *http.Request) {

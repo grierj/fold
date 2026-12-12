@@ -16,8 +16,8 @@ import (
 	"fold/internal/write"
 )
 
-// One date's page, and what the people running its event do to that date
-// alone: cancel it, bring it back, or open it wider than its series (P7).
+// One date's page, and what the people running its event do to that date alone:
+// cancel it, bring it back, or open it wider than its series.
 
 var dateStatuses = map[string]string{
 	"cancelled": "This date is cancelled.",
@@ -31,8 +31,8 @@ var dateStatuses = map[string]string{
 	"many":      "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
 
-// answerFacts are what the date page shows about answers, read in the
-// page's one read. Can't go is read only for those who may see it (DEC-64).
+// answerFacts are what the date page shows about answers, read in the page's one
+// read. Can't go is read only for those who may see it.
 type answerFacts struct {
 	mine                        string
 	place                       int // on the waitlist, from 1
@@ -52,7 +52,6 @@ type attendedBlock struct {
 	Take bool
 }
 
-// loadDate loads a date page's facts and its answers.
 func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answerFacts, bool) {
 	af := answerFacts{liveVer: a.live.Version("date:" + r.PathValue("uid"))}
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
@@ -112,10 +111,10 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 	return f, af, ok
 }
 
-// answerBlock is the part of the date page that answering swaps: the
-// control, the status line that stays (DEC-92), the person's place on the
-// waitlist, who is coming, and the video link. Can't go is in it only for
-// those running the event (DEC-64), and so is Remove beside each name.
+// answerBlock is the part of the date page that answering swaps: the control,
+// the status line that stays, the person's place on the waitlist, who is coming,
+// and the video link. Can't go is in it only for those running the event, and so
+// is Remove beside each name.
 type answerBlock struct {
 	UID                         string
 	CanAnswer, SignIn           bool
@@ -139,16 +138,14 @@ type answerBlock struct {
 	Seq                         int
 }
 
-// nameRow is one name in who's coming, with Remove for those running the
-// event (DEC-84).
 type nameRow struct {
 	Name   string
 	Teen   bool
-	Guest  bool // marked "Guest" (R46)
+	Guest  bool // marked "Guest"
 	Remove *Dialog
 }
 
-// answerConfirm asks before a Can't go for several dates (Fold's 5.4).
+// answerConfirm asks before a Can't go for several dates.
 type answerConfirm struct {
 	Count string
 	Scope string
@@ -156,10 +153,10 @@ type answerConfirm struct {
 
 var answerLabels = map[string]string{policy.AnswerGoing: "Going", policy.AnswerMaybe: "Maybe", policy.AnswerCant: "Can't go"}
 
-// answerStatus is the line that stays after an answer (DEC-92). dates is the
-// count the answer itself wrote, and waiting how many of them were full; a
-// redirect, which can't carry a count it can vouch for, words it for one
-// date. A single date's place on the waitlist has its own line.
+// answerStatus is the line that stays after an answer. dates is the count the
+// answer itself wrote, and waiting how many of them were full; a redirect, which
+// can't carry a count it can vouch for, words it for one date. A single date's
+// place on the waitlist has its own line.
 func answerStatus(answer string, dates, waiting int) string {
 	switch answer {
 	case policy.AnswerGoing:
@@ -349,7 +346,12 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	state := f.date.State(now)
 	var stillOn bool
 	if manages && !state.Started && state.Cancellation == policy.DateCancelledByPerson {
-		_, stillOn, _ = f.event.FutureDateOn(f.date.Day, now)
+		var err error
+		_, stillOn, err = f.event.FutureDateOn(f.date.Day, now)
+		if err != nil {
+			a.serverError(w, r, err)
+			return
+		}
 	}
 	groupName, groupHref := groupLink(f)
 	opened := ""
@@ -363,28 +365,28 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	place := f.date.EffectivePlace(f.event)
 	overrideTitle, overrideText := dateOverrideSummary(f.date, f.event)
 	f.Data = struct {
-		Event                        events.Event
-		Day, When, ZoneLine          string
-		Moved, Opened                string
-		Visibility                   string
-		Cancelled, BySeries          bool
-		Past, SeesEvent              bool
-		GroupName, GroupHref         string
-		Place, Maps                  string
-		HasOverride                  bool
-		OverrideTitle, OverrideText  string
-		DateNote                     string
-		Status                       string
-		CanCancel, CanOpen, CanEdit  bool
-		CanRestore                   bool
-		UID                          string
-		Cancel, Restore              Dialog
-		Answer                       answerBlock
-		Share                        Field
-		News                         newsBlock
-		Attended                     *attendedBlock
-		Banner                       Banner
-		Medal                        Medal
+		Event                       events.Event
+		Day, When, ZoneLine         string
+		Moved, Opened               string
+		Visibility                  string
+		Cancelled, BySeries         bool
+		Past, SeesEvent             bool
+		GroupName, GroupHref        string
+		Place, Maps                 string
+		HasOverride                 bool
+		OverrideTitle, OverrideText string
+		DateNote                    string
+		Status                      string
+		CanCancel, CanOpen, CanEdit bool
+		CanRestore                  bool
+		UID                         string
+		Cancel, Restore             Dialog
+		Answer                      answerBlock
+		Share                       Field
+		News                        newsBlock
+		Attended                    *attendedBlock
+		Banner                      Banner
+		Medal                       Medal
 	}{
 		News: af.news, Attended: af.attended, Banner: heroBanner(f.event.UID), Medal: medalFor(start, now.In(loc)),
 		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
@@ -441,10 +443,9 @@ func dateOverrideSummary(d events.Row, e events.Event) (title, text string) {
 	return "Note for this date", ""
 }
 
-// getDateICS downloads one date for a calendar app (DEC-93), to anyone who
-// may see the date, with what its page shows: the event's description only
-// to someone who may see the event (docs/HAZARDS.md section 2, #167), no
-// group, and the video link as the page gives it (R41, R49).
+// getDateICS downloads one date for a calendar app, to anyone who may see the
+// date, with what its page shows: the event's description only to someone who
+// may see the event, no group, and the video link as the page gives it.
 func (a *App) getDateICS(w http.ResponseWriter, r *http.Request) {
 	var mine string
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
@@ -479,10 +480,10 @@ func (a *App) getDateICS(w http.ResponseWriter, r *http.Request) {
 	w.Write(events.ICS("", 0, []events.ICSEvent{e}))
 }
 
-// dateEvent is one date as a calendar file gives it, the same in the
-// one-date download and the feed: About and Video are already cleared for
-// the viewer. Going is confirmed, Maybe and waiting tentative (DEC-71), and
-// a cancelled date says so, so a calendar app takes it off.
+// dateEvent is one date as a calendar file gives it, the same in the one-date
+// download and the feed: About and Video are already cleared for the viewer.
+// Going is confirmed, Maybe and waiting tentative, and a cancelled date says so,
+// so a calendar app takes it off.
 func (a *App) dateEvent(c events.CalDate) events.ICSEvent {
 	e := events.ICSEvent{UID: c.UID + "@" + a.cfg.SiteURL.Hostname(), Stamp: a.clock.Now(), Title: c.Title, Description: c.About,
 		Link: a.origin + "/dates/" + c.UID, Video: c.Video, Location: c.Place, Zone: c.Zone, Start: c.StartsAt, End: c.EndsAt,
@@ -506,7 +507,7 @@ func (a *App) postAnswer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	who := f.someone() // a guest answers too, as guests may (R15)
+	who := f.someone() // a guest answers too, as guests may
 	if who == nil {
 		http.Redirect(w, r, "/signin", http.StatusSeeOther)
 		return
@@ -566,8 +567,8 @@ func (a *App) postAnswer(w http.ResponseWriter, r *http.Request) {
 	again(http.StatusOK, answerStatus(c.Status, c.Dates, c.Waiting), nil)
 }
 
-// willTell says how many people a change will tell (DEC-175). The number is
-// shown, not bound to the press.
+// willTell says how many people a change will tell. The number is shown, not
+// bound to the press.
 func willTell(n int) string {
 	switch n {
 	case 0:
@@ -624,9 +625,8 @@ func (a *App) postRestoreDate(w http.ResponseWriter, r *http.Request) {
 	a.runDate(w, r, events.RestoreDate{UID: r.PathValue("uid")}, "restored")
 }
 
-// The form that opens one date wider than its series (P7): the series'
-// visibility, or anything wider, with a reason when that is wider than the
-// group (DEC-28).
+// The form that opens one date wider than its series: the series' visibility, or
+// anything wider, with a reason when that is wider than the group.
 
 type openDateData struct {
 	Event      events.Event
@@ -822,7 +822,8 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 	place, okPlace := text(r, "place", events.MaxPlace)
 	rawNote := r.PostFormValue("note")
 	errs := map[string]string{}
-	if t, err := time.Parse("15:04", hm); err != nil || t.Format("15:04") != hm {
+	hmParsed, timeErr := time.Parse("15:04", hm)
+	if timeErr != nil || hmParsed.Format("15:04") != hm {
 		errs["time"] = "Choose the time it starts, like 7:00 pm."
 	}
 	hours, herr := strconv.Atoi(orZero(hoursStr))
@@ -832,14 +833,16 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		errs["hours"] = "Choose how long it lasts: at least a minute, and on the same day."
 	} else if errs["time"] == "" {
 		loc := mustZone(f.event.Zone)
-		if day, err := time.ParseInLocation(events.DayLayout, f.date.Day, loc); err == nil {
-			hmParsed, _ := time.Parse("15:04", hm)
-			sAt, _, _ := events.Resolve(day.Year(), day.Month(), day.Day(), hmParsed.Hour(), hmParsed.Minute(), loc)
-			eAt := sAt.Add(time.Duration(total) * time.Minute)
-			sameSchedule := sAt.Equal(f.date.StartsAt) && eAt.Equal(f.date.EndsAt)
-			if !sameSchedule && eAt.In(loc).Format(events.DayLayout) != f.date.Day {
-				errs["hours"] = "Keep the end time on the same day."
-			}
+		day, err := time.ParseInLocation(events.DayLayout, f.date.Day, loc)
+		if err != nil {
+			a.serverError(w, r, err)
+			return
+		}
+		sAt, _, _ := events.Resolve(day.Year(), day.Month(), day.Day(), hmParsed.Hour(), hmParsed.Minute(), loc)
+		eAt := sAt.Add(time.Duration(total) * time.Minute)
+		sameSchedule := sAt.Equal(f.date.StartsAt) && eAt.Equal(f.date.EndsAt)
+		if !sameSchedule && eAt.In(loc).Format(events.DayLayout) != f.date.Day {
+			errs["hours"] = "Keep the end time on the same day."
 		}
 	}
 	if !okPlace {

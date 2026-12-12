@@ -10,7 +10,7 @@ const (
 	AnswerGoing     = "going"
 	AnswerMaybe     = "maybe"
 	AnswerCant      = "cant"
-	AnswerCancelled = "cancelled" // taken back by the system, never chosen (DEC-54)
+	AnswerCancelled = "cancelled" // taken back by the system, never chosen
 	// AnswerWaiting is Going on a full date: never chosen, only given by
 	// the write that finds no seat.
 	AnswerWaiting = "waiting"
@@ -26,20 +26,20 @@ type AnswerMove string
 const (
 	// A person's own answer, for one date or across a series.
 	MoveAnswer AnswerMove = "answer"
-	// A person leaves a group, or a leader or admin removes them: their
-	// answers on its dates still to come are taken back, Can't go included,
-	// so the people running it no longer see them listed (DEC-74).
+	// A person leaves a group, or a leader or admin removes them: their answers on
+	// its dates still to come are taken back, Can't go included, so the people
+	// running it no longer see them listed.
 	MoveLeaveGroup AnswerMove = "leave the group"
-	// A seat frees and the earliest waiting person takes it (DEC-84).
+	// A seat frees and the earliest waiting person takes it.
 	MovePromote AnswerMove = "move up from the waitlist"
-	// Those running the event take someone off a date, or off all of its
-	// dates still to come (DEC-84, R3).
+	// Those running the event take someone off a date, or off all of its dates still
+	// to come.
 	MoveRemove AnswerMove = "remove from a date"
-	// An account turned on again finds a date it said Going to full: that
-	// answer is dropped and the person told to ask a leader (DEC-47).
+	// An account turned on again finds a date it said Going to full: that answer is
+	// dropped and the person told to ask a leader.
 	MoveNoRoom AnswerMove = "no room on turning back on"
-	// A guest takes back their own Going, or their place on the waitlist,
-	// from the date page or their manage link (DEC-55).
+	// A guest takes back their own Going, or their place on the waitlist, from the
+	// date page or their manage link.
 	MoveGuestCancel AnswerMove = "guest cancels"
 )
 
@@ -60,12 +60,12 @@ var answerMoves = map[AnswerMove]struct{ from, to []string }{
 // comes back: Going, Maybe and waiting. Can't go has nothing to lose.
 var SignedUp = []string{AnswerGoing, AnswerMaybe, AnswerWaiting}
 
-// Urgent: a date going away is always emailed to people who said Going or
-// Maybe to it (R59); to someone waiting on it, under event updates.
+// Urgent: a date going away is always emailed to people who said Going or Maybe
+// to it; to someone waiting on it, under event updates.
 func Urgent(answer string) bool { return answer == AnswerGoing || answer == AnswerMaybe }
 
-// Cutoff is how close to its start a date stops moving people up (Fold's
-// 5.4): a seat freed later goes to whoever says Going next.
+// Cutoff is how close to its start a date stops moving people up: a seat freed
+// later goes to whoever says Going next.
 const Cutoff = 2 * time.Hour
 
 // CanPromote: a freed seat moves the waitlist up only on a date that is on,
@@ -99,7 +99,6 @@ func ValidSeats(n int) bool { return n >= 0 && n <= MaxSeats }
 // has not begun. A date that has begun is history.
 func CanRemoveAnswer(manages, started bool) bool { return manages && !started }
 
-// From is the states a move starts from.
 func (m AnswerMove) From() []string { return slices.Clone(answerMoves[m].from) }
 
 // Allows: the move may take an answer from one state (AnswerNone: none yet)
@@ -109,20 +108,19 @@ func (m AnswerMove) Allows(from, to string) bool {
 	return ok && slices.Contains(r.from, from) && slices.Contains(r.to, to)
 }
 
-// CanAnswer: a signed-in, active person answers a date they may see, while
-// it is on and has not ended. That covers a group's members, every member
-// for a church-wide event (DEC-72), anyone signed in for a public date
-// (DEC-73), and anyone a date was opened to (P7). It adds nobody to a group.
-// Someone removed from the group answers none of its dates, public ones
-// included (R42).
+// CanAnswer: a signed-in, active person answers a date they may see, while it is
+// on and has not ended. That covers a group's members, every member for a
+// church-wide event, anyone signed in for a public date, and anyone a date was
+// opened to. It adds nobody to a group. Someone removed from the group answers
+// none of its dates, public ones included.
 func CanAnswer(p *Person, e Event, dateVisibility string, g Group, r Rel, cancelled, ended bool) bool {
 	return p != nil && !p.Inactive && r != RemovedFromGroup && !cancelled && !ended && CanSeeDate(p, e, dateVisibility, g, r)
 }
 
 // CanSeeAttendeeNames: those running the event see names. Otherwise anyone
-// signed in who may see the date does, except that people outside an
-// invite-only group see only counts for its date opened wider (DEC-48,
-// DEC-63). Signed-out visitors see counts only.
+// signed in who may see the date does, except that people outside an invite-only
+// group see only counts for its date opened wider. Signed-out visitors see
+// counts only.
 func CanSeeAttendeeNames(p *Person, e Event, dateVisibility string, g Group, r Rel) bool {
 	if p == nil || !CanSeeDate(p, e, dateVisibility, g, r) {
 		return false
@@ -133,12 +131,12 @@ func CanSeeAttendeeNames(p *Person, e Event, dateVisibility string, g Group, r R
 	return e.ChurchWide || g.Visibility != InviteOnly || r.Member()
 }
 
-// CanSeeCantGo: only those running the event see who can't go, or how many
-// (DEC-64). Everyone else gets nothing about it at all.
+// CanSeeCantGo: only those running the event see who can't go, or how many.
+// Everyone else gets nothing about it at all.
 func CanSeeCantGo(p *Person, e Event, g Group, r Rel) bool { return CanManageEvent(p, e, g, r) }
 
-// CanSeeVideo: an event's video link is for those running it and for people
-// who said Going or Maybe to the date (R41). Seeing the date is not enough.
+// CanSeeVideo: an event's video link is for those running it and for people who
+// said Going or Maybe to the date. Seeing the date is not enough.
 func CanSeeVideo(manages bool, answer string) bool {
 	return CanSeeEventVideo(manages, answer == AnswerGoing || answer == AnswerMaybe)
 }
@@ -146,9 +144,9 @@ func CanSeeVideo(manages bool, answer string) bool {
 // For a series, a qualifying answer on any current or future date grants access.
 func CanSeeEventVideo(manages, goingOrMaybe bool) bool { return manages || goingOrMaybe }
 
-// SeriesScopes: a series date may be answered just for itself, for it and
-// the dates after, or for all dates still to come (DEC-71). Dates added
-// later are not answered (DEC-92).
+// SeriesScopes: a series date may be answered just for itself, for it and the
+// dates after, or for all dates still to come. Dates added later are not
+// answered.
 const (
 	ScopeDate      = "date"
 	ScopeFollowing = "following"

@@ -52,10 +52,9 @@ func (b *browser) enter(code string) resp {
 
 const askCode = "/second-factor?next="
 
-// R73: setup makes a secret that counts for nothing until its first
-// correct code. The QR code and the secret to type are shown only while it
-// is set up; the first code shows ten recovery codes, once, and opens the
-// page the admin asked for.
+// Setup makes a secret that counts for nothing until its first correct code. The
+// QR code and the secret to type are shown only while it is set up; the first
+// code shows ten recovery codes, once, and opens the page the admin asked for.
 func TestSetupGoesLiveOnlyAfterACorrectCode(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -129,10 +128,10 @@ func n(s *site, query string, args ...any) int { return s.Count(s.t, query, args
 
 var adminRoute = regexp.MustCompile(`mux\.Handle\("(GET|POST) (/admin/[^"]*)"`)
 
-// R73: no admin page or admin POST opens for an admin whose session has not
-// given the code: every route under /admin/ in routes.go, and the
-// church-wide event form, sends them to give it. The same requests from a
-// session that gave it are the control.
+// No admin page or admin POST opens for an admin whose session has not given the
+// code: every route under /admin/ in routes.go, and the church-wide event form,
+// sends them to give it. The same requests from a session that gave it are the
+// control.
 func TestEveryAdminRouteNeedsTheCode(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -178,8 +177,6 @@ func TestEveryAdminRouteNeedsTheCode(t *testing.T) {
 	}
 }
 
-// R73: the executor asks too. A command an admin may run is refused to a
-// session that has not given the code, whatever page sent it.
 func TestTheExecutorAsksForTheCode(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -195,9 +192,6 @@ func TestTheExecutorAsksForTheCode(t *testing.T) {
 	}
 }
 
-// R73: after signing in, the first admin page asks for the code and then
-// goes on to it. A code works once: the same code in another session, in
-// the same 30 seconds, is refused.
 func TestACodeWorksOnce(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -226,9 +220,9 @@ func TestACodeWorksOnce(t *testing.T) {
 	}
 }
 
-// docs/HAZARDS.md section 9: five wrong codes in fifteen minutes lock code
-// entry for the account for fifteen minutes, calmly; the sixth is refused
-// even when right, and the lock lifts after.
+// Five wrong codes in fifteen minutes lock code entry for the account for
+// fifteen minutes, calmly; the sixth is refused even when right, and the lock
+// lifts after.
 func TestTheSixthWrongCodeIsRefused(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -286,9 +280,6 @@ func TestSteadyGuessingIsLockedForADay(t *testing.T) {
 	}
 }
 
-// R73: a recovery code opens the admin pages once in place of the app's
-// code, whatever its case or dashes, and the admin is told at the bell and
-// by email, always.
 func TestARecoveryCodeWorksOnceAndTellsTheAdmin(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -327,7 +318,6 @@ func TestARecoveryCodeWorksOnceAndTellsTheAdmin(t *testing.T) {
 	}
 }
 
-// R73: new recovery codes, behind a code given just now, replace all ten.
 func TestNewRecoveryCodesReplaceTheOld(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -383,10 +373,10 @@ func TestTheFreshCodeHelperRefusesAnOldCode(t *testing.T) {
 	}
 }
 
-// R84: another admin, behind a fresh code and a confirmation, resets an
-// admin's second factor. The secret and codes go, every session of theirs
-// ends, they and every admin are told, always, and it is audited. They set
-// it up again when they next open an admin page.
+// Another admin, behind a fresh code and a confirmation, resets an admin's
+// second factor. The secret and codes go, every session of theirs ends, they and
+// every admin are told, always, and it is audited. They set it up again when
+// they next open an admin page.
 func TestResetTellsEveryoneAndEndsSessions(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -461,10 +451,10 @@ func TestResetTellsEveryoneAndEndsSessions(t *testing.T) {
 	}
 }
 
-// R73: a code given for one authenticator app counts for nothing once it
-// is gone, even in a session that outlived it. Being made an admin ends
-// every session, so the session here outlives it only by the role coming
-// back behind the commands' backs.
+// A code given for one authenticator app counts for nothing once it is gone,
+// even in a session that outlived it. Being made an admin ends every session, so
+// the session here outlives it only by the role coming back behind the commands'
+// backs.
 func TestAnOldCodeDoesNotCountForANewSecondFactor(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -615,7 +605,6 @@ func (b *browser) signInHere(email string) {
 	}
 }
 
-// asked reports whether b is asked for the code on an admin page.
 func (b *browser) asked() bool {
 	b.s.t.Helper()
 	r := b.get("/admin/people")
@@ -658,8 +647,6 @@ func TestBeingMadeAnAdminEndsSessionsAndLinks(t *testing.T) {
 	fresh.setUpSecondFactor("mia@example.org")
 }
 
-// R87: setting up the authenticator app tells every admin, by bell and
-// always by email, the person themselves included.
 func TestSettingUpTellsEveryAdmin(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -679,8 +666,6 @@ func TestSettingUpTellsEveryAdmin(t *testing.T) {
 	}
 }
 
-// R88: a reset lifts the code lock, so the admin, set up again, can give
-// codes at once in another browser.
 func TestAResetLiftsTheLock(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -701,8 +686,6 @@ func TestAResetLiftsTheLock(t *testing.T) {
 	}
 }
 
-// R88: an account locked for the day tells every admin, at the bell and
-// always by email; the fifteen-minute lock tells nobody.
 func TestADayLockTellsEveryAdmin(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -733,8 +716,6 @@ func TestADayLockTellsEveryAdmin(t *testing.T) {
 	}
 }
 
-// R84: resetting an admin with no authenticator app set up changes nothing
-// and says so plainly.
 func TestResettingNothingSaysSo(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -749,9 +730,9 @@ func TestResettingNothingSaysSo(t *testing.T) {
 	}
 }
 
-// R89: a browser where the code was given is remembered for 30 days: a new
-// session it signs in is not asked again. Another browser is, and so is
-// the same one after 30 days. Actions that need a fresh code still ask.
+// A browser where the code was given is remembered for 30 days: a new session it
+// signs in is not asked again. Another browser is, and so is the same one after
+// 30 days. Actions that need a fresh code still ask.
 func TestABrowserIsRememberedFor30Days(t *testing.T) {
 	s := newSite(t)
 	const email = "pat@cloverdale.example"
@@ -783,8 +764,6 @@ func TestABrowserIsRememberedFor30Days(t *testing.T) {
 	}
 }
 
-// R89: resetting the authenticator app, removing the admin, disabling the
-// account and signing out each forget every remembered browser.
 func TestRememberedBrowsersAreForgotten(t *testing.T) {
 	const ann = "ann@example.org"
 	setUpAgain := func(s *site) { s.sessionFor(ann).setUpSecondFactor(ann) }

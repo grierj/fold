@@ -2,11 +2,9 @@ package policy
 
 import "time"
 
-// Reminders (DEC-133, R58, R57, R41). Before each date the people Going and
-// Maybe get a reminder and the waitlist a "still waiting" note, once, under
-// event updates; never at the bell (DEC-44).
+// Reminders. Before each date the people Going and Maybe get a reminder and the
+// waitlist a "still waiting" note, once, under event updates; never at the bell.
 
-// RemindDate is a date as its reminder sees it.
 type RemindDate struct {
 	Off         bool // the event's reminder choice is off
 	Cancelled   bool
@@ -25,8 +23,8 @@ func DateReminds(d RemindDate) bool {
 }
 
 // ReminderDue: a date not yet reminded has its reminders taken by the first
-// sweep at or after their time (R68), so a date made, brought back or turned
-// on after that time but before it begins is taken at the next sweep.
+// sweep at or after their time, so a date made, brought back or turned on after
+// that time but before it begins is taken at the next sweep.
 func ReminderDue(d RemindDate, due, now time.Time) bool {
 	return !now.Before(due) && DateReminds(d)
 }
@@ -42,7 +40,7 @@ func ReminderTooLate(starts, now time.Time) bool { return starts.Sub(now) < Remi
 // What one person's reminder is.
 const (
 	ReminderNone    = ""
-	ReminderComing  = "coming"  // Going or Maybe: the reminder, with the video link (R41)
+	ReminderComing  = "coming"  // Going or Maybe: the reminder, with the video link
 	ReminderWaiting = "waiting" // on the waitlist: the note, with their place and no video link
 )
 

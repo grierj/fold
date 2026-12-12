@@ -1,15 +1,8 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect, type Page } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
-import { signIn } from "./session";
+import { latestLink, signIn } from "./session";
 import { giveCode, setUp, wrongCode } from "./totp";
-
-// Slice 4, milestone 2: the admins' authenticator app, through the gates. Runs
-// in slice 2's session after milestone 1, as Pat, who set his up in
-// slice 0. Ivy, invited by Pat, is made an admin and sets hers up; a second
-// browser of hers is asked for the code and locked out by wrong ones; Pat
-// resets it and removes her as an admin. Pat is never locked: the lock is
-// per account, in memory. Ivy is new because the sign-in form's limits
-// for Sam's address are spent by now.
 
 const pat = "pat@cloverdale.example";
 const ivy = "ivy@example.org";
@@ -19,7 +12,9 @@ async function ivysPage(page: Page) {
   await page.getByRole("link", { name: "Ivy Admin" }).click();
 }
 
-export async function slice4m2(page: Page, browser: Browser) {
+test.use({ site: "admin" });
+
+test("enroll, lock and reset a second administrator", async ({ adminPage: page, browser }) => {
   await page.goto("/admin/second-factor");
   await expect(page.getByText("You have 10 of 10 left.")).toBeVisible();
   await gate(page, "admin authenticator app");
@@ -29,11 +24,10 @@ export async function slice4m2(page: Page, browser: Browser) {
   await page.getByLabel("Their email").fill(ivy);
   await page.getByLabel("They are 18 or older").check();
   await page.getByRole("button", { name: "Send the invitation" }).click();
-  await page.goto("/dev/outbox");
-  const text = await page.locator("li", { hasText: `To ${ivy}` }).filter({ hasText: "/invite/" }).first().locator("[data-outbox-text]").innerText();
+  const ivyLink = await latestLink(page, ivy, "invite");
   const first = await (await browser.newContext()).newPage();
   await watchCSP(first);
-  await first.goto(text.match(/http:\/\/[^\s]+\/invite\/[A-Za-z0-9_-]{43}/)![0]);
+  await first.goto(ivyLink);
   await first.getByLabel("I am 18 or older").check();
   await first.getByRole("button", { name: "Accept the invitation" }).click();
   await expect(first.getByRole("heading", { name: /^Good (morning|afternoon|evening), Ivy Admin$/ })).toBeVisible();
@@ -55,8 +49,8 @@ export async function slice4m2(page: Page, browser: Browser) {
   await first.getByRole("link", { name: "I've saved them, continue" }).click();
   await expect(first.getByRole("heading", { name: "Account requests" })).toBeVisible();
 
-  // Signed in in another browser, which is not remembered (R89), her first
-  // admin page asks for the code.
+  // Signed in in another browser, which is not remembered, her first admin page
+  // asks for the code.
   const second = await (await browser.newContext()).newPage();
   await watchCSP(second);
   await signIn(second, ivy);
@@ -102,4 +96,4 @@ export async function slice4m2(page: Page, browser: Browser) {
   await page.getByRole("button", { name: "Remove as admin" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove as admin" }).click();
   await expect(page.getByText("They're no longer an administrator")).toBeVisible();
-}
+});

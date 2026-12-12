@@ -18,8 +18,6 @@ import (
 	"fold/internal/write"
 )
 
-// docs/HAZARDS.md section 6: a cell beginning with any of the six is
-// neutralised, and nothing else changes.
 func TestSafe(t *testing.T) {
 	for in, want := range map[string]string{
 		"=HYPERLINK(\"x\")": "'=HYPERLINK(\"x\")",
@@ -53,7 +51,7 @@ func TestSheet(t *testing.T) {
 	}
 }
 
-func current() bool { return true }
+func current() error { return nil }
 
 func TestStore(t *testing.T) {
 	dir := t.TempDir()
@@ -81,33 +79,37 @@ func TestStore(t *testing.T) {
 	if bytes.Contains(raw, []byte("people.csv")) || bytes.Contains(raw, []byte("PK\x03\x04")) {
 		t.Fatal("the file on disk can be read without the key")
 	}
-	if _, ok := s.Ready("someone else"); ok {
+	if _, ok, err := s.Ready("someone else"); err != nil || ok {
 		t.Fatal("another admin's export is ready for them")
 	}
-	at, ok := s.Ready("owner")
-	if !ok || !at.Equal(now) {
+	at, ok, err := s.Ready("owner")
+	if err != nil || !ok || !at.Equal(now) {
 		t.Fatalf("ready: %v %v", at, ok)
 	}
 	got, err := s.take("owner", at)
 	if err != nil || !bytes.Equal(got.Bytes, z.Bytes) || got.Counts["people"] != 0 {
 		t.Fatalf("take: %v %v", err, got.Counts)
 	}
-	if _, ok := s.Ready("owner"); ok {
+	if _, ok, err := s.Ready("owner"); err != nil || ok {
 		t.Fatal("still there after its download")
 	}
 
 	// The sweep deletes one whose day is up, and a write left half done,
 	// and keeps the rest.
-	s.put("old", now.Add(-policy.ExportKept), z, current)
-	s.put("new", now.Add(-policy.ExportKept+time.Minute), z, current)
+	if err := s.put("old", now.Add(-policy.ExportKept), z, current); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.put("new", now.Add(-policy.ExportKept+time.Minute), z, current); err != nil {
+		t.Fatal(err)
+	}
 	os.WriteFile(filepath.Join(s.Dir, "x-1.sealed.partial"), nil, 0o600)
 	if err := s.Sweep(now); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.Ready("old"); ok {
+	if _, ok, err := s.Ready("old"); err != nil || ok {
 		t.Fatal("kept past its day")
 	}
-	if _, ok := s.Ready("new"); !ok {
+	if _, ok, err := s.Ready("new"); err != nil || !ok {
 		t.Fatal("swept within its day")
 	}
 	if files, _ := os.ReadDir(s.Dir); len(files) != 1 {
@@ -135,7 +137,16 @@ func TestAnExportBuiltAcrossAnErasureIsNotKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stillGen := func() bool { g, err := generation(ctx, env.Writer); return err == nil && g == gen }
+	stillGen := func() error {
+		g, err := generation(ctx, env.Writer)
+		if err != nil {
+			return err
+		}
+		if g != gen {
+			return errErased
+		}
+		return nil
+	}
 	if err := env.Exec.Run(ctx, write.Session([]byte{1}), accounts.Erase{PersonUID: "s", List: accounts.ErasedListIn(env.Dir)}); err != nil {
 		t.Fatal(err)
 	}
@@ -144,14 +155,22 @@ func TestAnExportBuiltAcrossAnErasureIsNotKept(t *testing.T) {
 	}
 	// An erasure that commits while the file is renamed into place.
 	calls := 0
-	if err := s.put("p", env.Clock.Now(), z, func() bool { calls++; return calls == 1 }); !errors.Is(err, errErased) {
+	if err := s.put("p", env.Clock.Now(), z, func() error {
+		calls++
+		if calls == 1 {
+			return nil
+		}
+		return errErased
+	}); !errors.Is(err, errErased) {
 		t.Fatalf("put across a rename: %v", err)
 	}
 	if files, _ := os.ReadDir(s.Dir); len(files) != 0 {
 		t.Fatalf("kept: %v", files)
 	}
 	// One left over while deleting it is owed is never handed out.
-	s.put("p", env.Clock.Now(), z, current)
+	if err := s.put("p", env.Clock.Now(), z, current); err != nil {
+		t.Fatal(err)
+	}
 	if err := env.Exec.Run(ctx, write.Session([]byte{1}), &Download{Store: s}); !errors.Is(err, write.ErrNotAllowed) {
 		t.Fatalf("a leftover was downloaded: %v", err)
 	}
@@ -160,5 +179,19 @@ func TestAnExportBuiltAcrossAnErasureIsNotKept(t *testing.T) {
 	}
 	if files, _ := os.ReadDir(s.Dir); len(files) != 0 {
 		t.Fatalf("the owed delete kept: %v", files)
+	}
+}
+
+func TestFailedExportCheckLeavesNoDownload(t *testing.T) {
+	env := testenv.New(t)
+	store := NewStore(env.Dir, env.Keys)
+	broken := errors.New("cannot check erasures")
+	err := store.put("owner", env.Clock.Now(), Zip{}, func() error { return broken })
+	if !errors.Is(err, broken) {
+		t.Fatalf("lost the read failure: %v", err)
+	}
+	files, err := os.ReadDir(store.Dir)
+	if err != nil || len(files) != 0 {
+		t.Fatalf("files after failed check: %v, %v", files, err)
 	}
 }

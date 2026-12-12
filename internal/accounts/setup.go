@@ -20,14 +20,13 @@ type MailInput struct {
 	Provider      string // postmark, smtp, outbox
 	From          string
 	PostmarkToken string
-	Broadcast     string // Postmark's broadcast stream (R67); "" is its default
+	Broadcast     string // Postmark's broadcast stream; "" is its default
 	SMTPHost      string
 	SMTPPort      int
 	SMTPUsername  string
 	SMTPPassword  string
 }
 
-// SetupInput is the setup form, already validated.
 type SetupInput struct {
 	ChurchName string
 	Zone       string
@@ -90,12 +89,11 @@ func (c StartSetup) Apply(tx *write.Tx) error {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		uid = people.NewUID()
-		res, err := tx.Exec(`INSERT INTO people (uid, name, email, status, is_admin, zone, created_at, updated_at)
+		id, err = tx.InsertID(`INSERT INTO people (uid, name, email, status, is_admin, zone, created_at, updated_at)
 			VALUES (?, ?, ?, 'setup', 1, ?, ?, ?)`, uid, in.Name, in.Email, in.Zone, tx.Now.Unix(), tx.Now.Unix())
 		if err != nil {
 			return err
 		}
-		id, _ = res.LastInsertId()
 	case err != nil:
 		return err
 	default:
@@ -159,8 +157,6 @@ func (c *FinishSetup) Apply(tx *write.Tx) error {
 	return err
 }
 
-// SetupStatus is what the "check your email" page says about the test
-// message.
 type SetupStatus struct {
 	Email   string
 	State   string // pending, done, failed, or "" when nothing was sent
@@ -201,7 +197,6 @@ func SetupAnswers(ctx context.Context, q db.Querier) (SetupInput, bool, bool, er
 	return in, s.Has(settings.PostmarkToken), s.Has(settings.SMTPPassword), nil
 }
 
-// IsSetupDone reads the one flag.
 func IsSetupDone(ctx context.Context, q db.Querier) (bool, error) {
 	var v string
 	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, settings.SetupDone).Scan(&v)

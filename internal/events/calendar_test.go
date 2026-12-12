@@ -260,10 +260,10 @@ func TestJoinableSoonMatchesPolicy(t *testing.T) {
 	}
 }
 
-// The directory's next meeting, its order and its day-and-time filter come
-// only from dates policy.CanSeeDate lets the viewer see: a group whose
-// soonest date is hidden shows its next visible one, and is not found at
-// the hidden one's time (docs/HAZARDS.md section 2, #359).
+// The directory's next meeting, its order and its day-and-time filter come only
+// from dates policy.CanSeeDate lets the viewer see: a group whose soonest date
+// is hidden shows its next visible one, and is not found at the hidden one's
+// time.
 func TestDirectoryNextMatchesPolicy(t *testing.T) {
 	env := setup(t)
 	ctx := context.Background()

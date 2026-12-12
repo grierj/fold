@@ -8,14 +8,13 @@ const (
 // Event is what policy needs to know about an event.
 type Event struct {
 	Status     string
-	Visibility string // the event's own, copied from its group when made (DEC-48)
-	ChurchWide bool   // no group; admins made it (DEC-7)
+	Visibility string // the event's own, copied from its group when made
+	ChurchWide bool   // no group; admins made it
 	// Host: the person hosts this church-wide event. A host row on a group's
 	// event grants nothing.
 	Host bool
 }
 
-// Widest is the more open of two visibilities; "" counts as nothing.
 func Widest(a, b string) string {
 	if b == "" || (a != "" && openness(a) >= openness(b)) {
 		return a
@@ -24,11 +23,11 @@ func Widest(a, b string) string {
 }
 
 // CanSeeEvent is the one visibility rule for an event. A waiting or archived
-// group's events are its leaders' and admins' only; otherwise the event's
-// own visibility decides, whatever its group's says now (DEC-48). A
-// church-wide event has no members: its hosts count as members. Seeing an
-// event does not reveal its group: pages ask CanSeeGroup before naming it.
-// events.visibleSQL is this rule for lists, and a test holds them together.
+// group's events are its leaders' and admins' only; otherwise the event's own
+// visibility decides, whatever its group's says now. A church-wide event has no
+// members: its hosts count as members. Seeing an event does not reveal its
+// group: pages ask CanSeeGroup before naming it. events.visibleSQL is this rule
+// for lists, and a test holds them together.
 func CanSeeEvent(p *Person, e Event, g Group, r Rel) bool {
 	if e.Status != EventActive {
 		return false
@@ -49,14 +48,14 @@ func CanSeeEvent(p *Person, e Event, g Group, r Rel) bool {
 }
 
 // CanSeeDate is CanSeeEvent for one date, which may be open wider than its
-// series (P7). Someone who sees only an opened date does not see the event.
+// series. Someone who sees only an opened date does not see the event.
 func CanSeeDate(p *Person, e Event, dateVisibility string, g Group, r Rel) bool {
 	e.Visibility = Widest(e.Visibility, dateVisibility)
 	return CanSeeEvent(p, e, g, r)
 }
 
-// GroupCanSchedule: only an active group has new events or changes to them;
-// an admin approves or reactivates the group first (DEC-147).
+// GroupCanSchedule: only an active group has new events or changes to them; an
+// admin approves or reactivates the group first.
 func GroupCanSchedule(status string) bool { return status == GroupActive }
 
 // CanScheduleEvent: a group's leaders and admins add events to an active
@@ -65,13 +64,13 @@ func CanScheduleEvent(p *Person, g Group, r Rel) bool {
 	return CanManageGroup(p, g, r) && GroupCanSchedule(g.Status)
 }
 
-// CanCreateChurchEvent: only admins make church-wide events (DEC-7).
+// CanCreateChurchEvent: only admins make church-wide events.
 func CanCreateChurchEvent(p *Person) bool { return IsAdmin(p) }
 
-// CanManageEvent covers editing and deleting an event, cancelling and
-// restoring its dates, and opening a date wider: for a group's event, the
-// people who may schedule one in its group; for a church-wide event, admins
-// and its hosts, who are never teens (DEC-18).
+// CanManageEvent covers editing and deleting an event, cancelling and restoring
+// its dates, and opening a date wider: for a group's event, the people who may
+// schedule one in its group; for a church-wide event, admins and its hosts, who
+// are never teens.
 func CanManageEvent(p *Person, e Event, g Group, r Rel) bool {
 	if e.Status != EventActive {
 		return false
@@ -92,19 +91,17 @@ func CanSetEventVisibility(to string, churchWide bool) bool {
 	return ValidVisibility(to)
 }
 
-// MoreOpen reports whether one visibility lets more people in than another.
 func MoreOpen(a, b string) bool { return openness(a) > openness(b) }
 
-// OpensWider reports whether a change makes an event or a date more open
-// than it was and wider than its group. It is audited, and the group's other
-// leaders and the admins are told (DEC-6, DEC-28). A church-wide event has
-// no group to be wider than.
+// OpensWider reports whether a change makes an event or a date more open than it
+// was and wider than its group. It is audited, and the group's other leaders and
+// the admins are told. A church-wide event has no group to be wider than.
 func OpensWider(from, to, groupVisibility string, churchWide bool) bool {
 	return !churchWide && openness(to) > openness(from) && openness(to) > openness(groupVisibility)
 }
 
 // CanSetDateVisibility: one date may be opened wider than its series, never
-// narrower (P7). "" puts it back to the series'.
+// narrower. "" puts it back to the series'.
 func CanSetDateVisibility(eventVisibility, to string, churchWide bool) bool {
 	if to == "" {
 		return true
@@ -130,8 +127,8 @@ func CanCancelDate(manages bool, d DateState) bool {
 	return manages && !d.Started && d.Cancellation == DateScheduled
 }
 
-// CanRestoreDate: those who run the event bring back a date cancelled by
-// hand, before it begins, while the series still makes that day (DEC-91).
+// CanRestoreDate: those who run the event bring back a date cancelled by hand,
+// before it begins, while the series still makes that day.
 func CanRestoreDate(manages bool, d DateState, seriesMakesIt bool) bool {
 	return manages && !d.Started && d.Cancellation == DateCancelledByPerson && seriesMakesIt
 }
@@ -141,15 +138,14 @@ func CanOpenDate(manages bool, d DateState) bool {
 	return manages && !d.Started && d.Cancellation == DateScheduled
 }
 
-// CanEditDate: those who run the event may override one scheduled future
-// date's place, note, or same-day time without changing the series (R112).
+// CanEditDate: those who run the event may override one scheduled future date's
+// place, note, or same-day time without changing the series.
 func CanEditDate(manages bool, d DateState) bool {
 	return manages && !d.Started && d.Cancellation == DateScheduled
 }
 
-// CanNameHost: those who run a church-wide event name its hosts, who are
-// active adults (DEC-7, DEC-18). Admins and hosts find them by name; results
-// show names only (DEC-78).
+// CanNameHost: those who run a church-wide event name its hosts, who are active
+// adults. Admins and hosts find them by name; results show names only.
 func CanNameHost(p *Person, e Event, target *Person) bool {
 	return e.ChurchWide && CanManageEvent(p, e, Group{}, NoMembership) && AdultMember(target)
 }

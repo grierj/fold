@@ -2,7 +2,7 @@ package policy
 
 import "time"
 
-// Exports (R80, R83): a person's own data, and the church's for an admin.
+// Exports: a person's own data, and the church's for an admin.
 
 const (
 	// OwnExportsPerDay is how often one person downloads their own data in

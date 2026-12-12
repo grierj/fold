@@ -36,9 +36,8 @@ func (s *site) office(addr string) {
 	}
 }
 
-// twoAdmins is a church with two admins of a month or more (R99), Pat and
-// Ann, each having just given their code, an office email, and Mia, a
-// member.
+// twoAdmins is a church with two admins of a month or more, Pat and Ann, each
+// having just given their code, an office email, and Mia, a member.
 func twoAdmins(t *testing.T) (*site, *browser, *browser) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -74,7 +73,6 @@ func (s *site) releases() []string {
 	return out
 }
 
-// mailed is who was emailed a subject, sorted.
 func (s *site) mailed(subject string) []string {
 	var out []string
 	for _, m := range s.outbox.All() {
@@ -191,13 +189,13 @@ func (s *site) seqsWhere(where string, args ...any) []int64 {
 	return out
 }
 
-// P17, R6, R79: asking needs the office email and a code given just now,
-// checked by the command too; it emails every admin and the office at once
-// whatever their switches, is in the log, and puts a notice on every admin
-// page for 30 days. One request at a time, one a day for each admin. The
-// asker cannot approve their own; another admin does, with their code just
-// given; the asker alone downloads the release, once, by POST, and it holds
-// exactly the rows about the person asked about.
+// Asking needs the office email and a code given just now, checked by the
+// command too; it emails every admin and the office at once whatever their
+// switches, is in the log, and puts a notice on every admin page for 30 days.
+// One request at a time, one a day for each admin. The asker cannot approve
+// their own; another admin does, with their code just given; the asker alone
+// downloads the release, once, by POST, and it holds exactly the rows about the
+// person asked about.
 func TestAskingForTheAuditLog(t *testing.T) {
 	s, pat, ann := twoAdmins(t)
 	mia := s.sessionFor("mia@example.org")
@@ -211,7 +209,7 @@ func TestAskingForTheAuditLog(t *testing.T) {
 		t.Fatal("settings does not lead to it")
 	}
 
-	// R79: without the office email it says to set it first.
+	// Without the office email it says to set it first.
 	s.office("")
 	form := url.Values{"purpose": {policy.AuditSafeguarding}, "scope": {policy.AuditPerson}, "person": {s.uidOf("mia@example.org")}}
 	if p := pat.get(auditPage); !strings.Contains(p.body, "First, add the church office&#39;s email") || strings.Contains(p.body, `name="purpose"`) {
@@ -485,9 +483,9 @@ func TestRefusedWithdrawnAndLapsed(t *testing.T) {
 	}
 }
 
-// R16, R17: with one admin, every leader of an approved, active group but
-// the asker is emailed too, and the log is released only once those emails
-// have gone; with no such leader it is refused, office email or not.
+// With one admin, every leader of an approved, active group but the asker is
+// emailed too, and the log is released only once those emails have gone; with no
+// such leader it is refused, office email or not.
 func TestALoneAdminsRequest(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -620,8 +618,6 @@ func TestReleaseReportsATamperedChainAndExpires(t *testing.T) {
 	}
 }
 
-// docs/HAZARDS.md section 9: no GET of the request's routes changes
-// anything, whoever opens it.
 func TestAuditGETsChangeNothing(t *testing.T) {
 	s, pat, ann := twoAdmins(t)
 	pat.post(auditPage, auditPage, url.Values{"purpose": {policy.AuditLegal}, "scope": {policy.AuditAll}})
@@ -659,9 +655,9 @@ func (s *site) bounce(email string) {
 	}
 }
 
-// R17: a leader the site may not email is nobody to tell, and an email
-// telling of a lone admin's request that cannot go holds it: nothing is
-// released, the page says so, and it lapses after 7 days.
+// A leader the site may not email is nobody to tell, and an email telling of a
+// lone admin's request that cannot go holds it: nothing is released, the page
+// says so, and it lapses after 7 days.
 func TestALoneAdminsRequestIsHeldByAnEmailThatCannotGo(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -728,11 +724,10 @@ func TestHourlyAdvancesAndTheCapDoesNotHold(t *testing.T) {
 	}
 }
 
-// R99: an admin made yesterday neither approves a request nor counts as
-// another admin, so it follows the one-admin rules: the leaders are told,
-// and it is released once they have been; one who leads a group too gets
-// one email. An admin of 31 days approves as usual, and the leaders are
-// not told.
+// An admin made yesterday neither approves a request nor counts as another
+// admin, so it follows the one-admin rules: the leaders are told, and it is
+// released once they have been; one who leads a group too gets one email. An
+// admin of 31 days approves as usual, and the leaders are not told.
 func TestANewAdminDoesNotCount(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()

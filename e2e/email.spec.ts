@@ -1,15 +1,13 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
-
-// Slice 3, milestone 1: email choices and unsubscribe, through the gates.
-// Runs in slice 2's session, after its last milestone, as Pat, an admin:
-// a new sign-in for Pat would pass the sign-in form's hourly limit.
 
 const admin = "pat@cloverdale.example";
 
-export async function slice3m1(page: Page, browser: Browser) {
+test.use({ site: "mail" });
 
-  // The church's foot for optional email (DEC-116, DEC-130).
+test("configure optional email and unsubscribe from a message", async ({ adminPage: page, browser }) => {
+
   await page.goto("/admin/requests");
   await page.getByRole("navigation", { name: "Admin" }).getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
@@ -25,7 +23,6 @@ export async function slice3m1(page: Page, browser: Browser) {
   await expect(page.getByText("Saved.")).toBeVisible();
   await gate(page, "admin email settings saved");
 
-  // A person's own switches, reached from the profile (DEC-115, DEC-98).
   await page.goto("/profile");
   await page.getByRole("link", { name: "Email settings" }).click();
   await expect(page.getByRole("heading", { name: "Email settings" })).toBeVisible();
@@ -47,8 +44,8 @@ export async function slice3m1(page: Page, browser: Browser) {
   await page.reload();
   await expect(page.getByRole("button", { name: "Group updates" })).toHaveAttribute("aria-pressed", "false");
 
-  // An account request tells Pat under admin notices; that email's
-  // unsubscribe link, opened signed out (DEC-114).
+  // An account request tells Pat under admin notices; that email's unsubscribe
+  // link, opened signed out.
   const asker = await (await browser.newContext()).newPage();
   await asker.goto("/request");
   await asker.getByLabel("Your name").fill("Una Asker");
@@ -75,4 +72,4 @@ export async function slice3m1(page: Page, browser: Browser) {
   await stranger.goto(link.replace(/[A-Za-z0-9_-]{43}$/, "A".repeat(43)));
   await expect(stranger.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
   await gate(stranger, "unsubscribe link dead");
-}
+});

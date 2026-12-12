@@ -78,11 +78,10 @@ func names(files map[string]string) []string {
 	return out
 }
 
-// R80: a person's own zip holds only their rows. Mia went to the supper and
-// was marked present, as was Max; Lee made her a leader once. Nobody
-// else's name or address is anywhere in it. Once she has left the group
-// and it is invite only, she reads it as anyone outside it would, as any
-// page does (docs/HAZARDS.md section 2).
+// A person's own zip holds only their rows. Mia went to the supper and was
+// marked present, as was Max; Lee made her a leader once. Nobody else's name or
+// address is anywhere in it. Once she has left the group and it is invite only,
+// she reads it as anyone outside it would, as any page does.
 func TestMyDataHoldsOnlyTheirRows(t *testing.T) {
 	s, _, lee, date := attendanceSite(t)
 	page := "/dates/" + date + "/attendance"
@@ -169,11 +168,11 @@ func TestMyDataLimit(t *testing.T) {
 	}
 }
 
-// R80, R83: the church's data. Only an admin who has just given their code
-// asks, once an hour for the church; a job builds it, sealed outside the
-// backups; it waits for that admin alone, by POST; downloading takes it off
-// the disk and emails every admin; nothing secret is in it; and the audit
-// rows hold counts and ids, never what it holds.
+// The church's data. Only an admin who has just given their code asks, once an
+// hour for the church; a job builds it, sealed outside the backups; it waits for
+// that admin alone, by POST; downloading takes it off the disk and emails every
+// admin; nothing secret is in it; and the audit rows hold counts and ids, never
+// what it holds.
 func TestChurchExport(t *testing.T) {
 	s, pat, _, date := attendanceSite(t)
 	s.Writer.Exec(`UPDATE people SET name = '-Max Maybe' WHERE email = 'max@example.org'`)
@@ -402,7 +401,6 @@ func TestChurchExportStops(t *testing.T) {
 	}
 }
 
-// Removing an admin deletes the church's data waiting for them.
 func TestRemovingAnAdminDeletesTheirExport(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()

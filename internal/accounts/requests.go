@@ -13,15 +13,14 @@ import (
 	"fold/internal/write"
 )
 
-// RequestAccount is the public "ask for an account" form, run from the queue
-// so the answer says nothing about the address (docs/HAZARDS.md section 3).
-// A new address becomes a person waiting for an admin, every admin gets a
-// notice and an email, and the person is told their request is waiting. An
-// address with an active account is told so by email instead; that email is
-// the only hint, and only its owner reads it. A guest's address asks for
-// them: they stay a guest, with their answers, until an admin decides; the
-// form is anyone's, so it changes nothing about them but the ask. Anything
-// else changes nothing.
+// RequestAccount is the public "ask for an account" form, run from the queue so
+// the answer says nothing about the address. A new address becomes a person
+// waiting for an admin, every admin gets a notice and an email, and the person
+// is told their request is waiting. An address with an active account is told so
+// by email instead; that email is the only hint, and only its owner reads it. A
+// guest's address asks for them: they stay a guest, with their answers, until an
+// admin decides; the form is anyone's, so it changes nothing about them but the
+// ask. Anything else changes nothing.
 type RequestAccount struct {
 	Name  string
 	Email string
@@ -45,11 +44,11 @@ func (c RequestAccount) Apply(tx *write.Tx) error {
 		tx.Detail("outcome", "exists")
 		return tx.Enqueue(write.NewJob{Kind: JobAccountExists, Ref: p.ID})
 	case err == nil && p.Guest():
-		res, err := tx.Exec(`UPDATE people SET requested_at = ? WHERE id = ? AND requested_at IS NULL`, tx.Now.Unix(), p.ID)
+		n, err := tx.ExecCount(`UPDATE people SET requested_at = ? WHERE id = ? AND requested_at IS NULL`, tx.Now.Unix(), p.ID)
 		if err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
+		if n == 0 {
 			return write.ErrNothing // already asked
 		}
 		tx.Subject(p.UID)
@@ -64,12 +63,11 @@ func (c RequestAccount) Apply(tx *write.Tx) error {
 		return err
 	}
 	uid := people.NewUID()
-	res, err := tx.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'pending', ?, ?)`,
 		uid, c.Name, c.Email, tx.Now.Unix(), tx.Now.Unix())
 	if err != nil {
 		return err
 	}
-	id, _ := res.LastInsertId()
 	tx.Subject(uid)
 	tx.Detail("outcome", "waiting")
 	if err := notices.ToAdmins(tx, notices.New{Kind: notices.AccountRequested, SubjectID: id}); err != nil {
@@ -80,8 +78,8 @@ func (c RequestAccount) Apply(tx *write.Tx) error {
 
 // DecideAccount is an admin approving or declining a waiting request. An
 // approved person is sent a sign-in link; a declined one is deleted, with
-// nothing about them kept (R27). A guest who asked becomes a member with
-// their answers, or, declined, stays a guest: they have answers to keep.
+// nothing about them kept. A guest who asked becomes a member with their
+// answers, or, declined, stays a guest: they have answers to keep.
 type DecideAccount struct {
 	PersonUID string
 	Approve   bool
@@ -128,9 +126,9 @@ func deleteApplication(tx *write.Tx, id int64) error {
 	if err := tx.CancelJobs(JobRequestReceived, id); err != nil {
 		return err
 	}
-	// A waiting person cannot sign in, so has no session or link; the deletes
-	// say so rather than assume it. Their notices go with them (CASCADE). A
-	// bounce on their request's email goes too, with its address (R27).
+	// A waiting person cannot sign in, so has no session or link; the deletes say so
+	// rather than assume it. Their notices go with them (CASCADE). A bounce on their
+	// request's email goes too, with its address.
 	for _, q := range []string{`DELETE FROM sessions WHERE person_id = ?`, `DELETE FROM links WHERE person_id = ?`,
 		`DELETE FROM mail_stops WHERE person_id = ?`, `DELETE FROM people WHERE id = ?`} {
 		if _, err := tx.Exec(q, id); err != nil {
@@ -140,7 +138,6 @@ func deleteApplication(tx *write.Tx, id int64) error {
 	return nil
 }
 
-// Request is one waiting account request, for the admin page.
 type Request struct {
 	UID   string
 	Name  string

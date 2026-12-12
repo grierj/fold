@@ -20,11 +20,11 @@ import (
 	"fold/web"
 )
 
-// home greets a signed-in person and leads with what is coming up for them
-// (DEC-94): their next dates from the calendar's Just mine, and their
-// groups, or a few groups meeting soon when they are in none. A visitor
-// sees the church's public events and groups; a guest, their RSVPs. Before
-// setup it sends the visitor to setup.
+// home greets a signed-in person and leads with what is coming up for them:
+// their next dates from the calendar's Just mine, and their groups, or a few
+// groups meeting soon when they are in none. A visitor sees the church's public
+// events and groups; a guest, their RSVPs. Before setup it sends the visitor to
+// setup.
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	now := a.clock.Now()
 	var f pageFacts
@@ -38,8 +38,8 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if f.guest != nil {
-			// Read as a signed-out viewer: a date since made private drops
-			// out of a guest's list (R15).
+			// Read as a signed-out viewer: a date since made private drops out of a guest's
+			// list.
 			if rsvps, err = events.Upcoming(r.Context(), q, events.Viewer{}, events.Filter{Answerer: f.guest.Person.ID}, now, 50); err != nil {
 				return err
 			}
@@ -153,8 +153,8 @@ func (a *App) signinSentView(email, codeErr string) any {
 	}{email, cf, errorSummary(cf)}
 }
 
-// localNextSignIn validates a post-sign-in destination on this site (R111).
-// Secret paths, auth/setup routes, external URLs and backslashes are refused.
+// localNextSignIn validates a post-sign-in destination on this site. Secret
+// paths, auth/setup routes, external URLs and backslashes are refused.
 func localNextSignIn(s string) string {
 	if s == "delete" {
 		return deletePath
@@ -188,10 +188,10 @@ func (a *App) getSignin(w http.ResponseWriter, r *http.Request) {
 	a.renderPlain(w, r, http.StatusOK, "signin", a.signinForm("", next, "", status))
 }
 
-// postSignin gives one answer for every address (docs/HAZARDS.md section 3).
-// The address is checked for shape before anything else, the limits are
-// spent in memory, and the lookup happens later in the queue, so neither the
-// answer nor its timing depends on whether the address has an account.
+// postSignin gives one answer for every address. The address is checked for
+// shape before anything else, the limits are spent in memory, and the lookup
+// happens later in the queue, so neither the answer nor its timing depends on
+// whether the address has an account.
 func (a *App) postSignin(w http.ResponseWriter, r *http.Request) {
 	raw, ok := text(r, "email", maxEmail)
 	email := people.NormalizeEmail(raw)
@@ -213,9 +213,9 @@ func (a *App) postSignin(w http.ResponseWriter, r *http.Request) {
 	a.renderPlain(w, r, http.StatusOK, "signin_sent", a.signinSentView(email, ""))
 }
 
-// postSigninCode verifies the 6-digit one-time code emailed alongside a
-// sign-in link (R111). Every refusal returns the same message so it never
-// reveals whether an address has an account.
+// postSigninCode verifies the 6-digit one-time code emailed alongside a sign-in
+// link. Every refusal returns the same message so it never reveals whether an
+// address has an account.
 func (a *App) postSigninCode(w http.ResponseWriter, r *http.Request) {
 	rawEmail, okEmail := text(r, "email", maxEmail)
 	email := people.NormalizeEmail(rawEmail)
@@ -279,7 +279,7 @@ func (a *App) getLink(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	// Only a navigation in the requesting browser can act on open (R26).
+	// Only a navigation in the requesting browser can act on open.
 	if r.Method == http.MethodGet && personOpened(r) && policy.LinkActsWhenOpened(info.Purpose, info.Usable, a.sameDevice(r, info.Email)) {
 		a.useLink(w, r, r.PathValue("token"), info.Purpose)
 		return

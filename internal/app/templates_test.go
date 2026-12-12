@@ -10,9 +10,9 @@ import (
 	"fold/web"
 )
 
-// docs/DECISIONS.md P18: every control is a partial. A raw button, input,
-// select or textarea written anywhere but web/templates/partials is refused.
-// This is a source scan because nothing in html/template can hold the rule.
+// Every control is a partial. A raw button, input, select or textarea written
+// anywhere but web/templates/partials is refused. This is a source scan because
+// nothing in html/template can hold the rule.
 func TestNoRawControlsOutsidePartials(t *testing.T) {
 	raw := regexp.MustCompile(`<(button|input|select|textarea)\b`)
 	err := fs.WalkDir(web.Templates, "templates", func(p string, d fs.DirEntry, err error) error {
@@ -70,8 +70,6 @@ func TestSetupCodeIgnoresWhitespace(t *testing.T) {
 	}
 }
 
-// Pages say what powers them at the foot, under the product's one name
-// (docs/DECISIONS.md R25).
 func TestFooterSaysPoweredByFold(t *testing.T) {
 	s := newSite(t)
 	r := s.browser().get("/setup")
@@ -82,7 +80,6 @@ func TestFooterSaysPoweredByFold(t *testing.T) {
 
 const footerLinks = `<a class="text-link" href="/privacy">Privacy</a> · <a class="text-link" href="/terms">Terms</a>`
 
-// R78: every page's foot links both pages, beside "Powered by Fold".
 func TestEveryPageLinksTheLegalPages(t *testing.T) {
 	s := newSite(t)
 	if r := s.browser().get("/setup"); !strings.Contains(r.body, "Powered by Fold · "+footerLinks) {

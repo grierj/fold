@@ -48,7 +48,10 @@ func seeDate(ctx context.Context, q db.Querier, r Reader, eventID, dateID int64,
 	if groupStatus == policy.GroupDeleted {
 		groupStatus = policy.GroupActive
 	}
-	d.day, _ = time.Parse("2006-01-02", day)
+	d.day, err = time.Parse(time.DateOnly, day)
+	if err != nil {
+		return d, false, err
+	}
 	p := &policy.Person{ID: r.ID, Admin: r.Admin}
 	if r.Guest {
 		p = nil
@@ -72,8 +75,8 @@ func wordSignedUp(ctx context.Context, q db.Querier, r Reader, x row, n Notice) 
 	}
 	who := actor(ctx, q, Reader{}, x)
 	if !ok {
-		// R44: someone taken off a date they can no longer see is still
-		// told, without a word about what it was.
+		// Someone taken off a date they can no longer see is still told, without a word
+		// about what it was.
 		if x.kind == AnswerRemoved || x.kind == AnswerRemovedAll {
 			n.Text, n.Subject, n.Href = who+" took you off the list for a date you'd answered.", "You were taken off a list", "/"
 			return n, true, nil

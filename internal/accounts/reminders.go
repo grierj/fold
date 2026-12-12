@@ -19,9 +19,9 @@ import (
 )
 
 // SendReminder emails one person a date's reminder or waitlist note
-// (remind.JobMail), asking again when it goes whether their switch is on,
-// they may see the date, and what they answered (docs/HAZARDS.md section 2).
-// One not sent, or refused for good, takes its unsubscribe link with it.
+// (remind.JobMail), asking again when it goes whether their switch is on, they
+// may see the date, and what they answered. One not sent, or refused for good,
+// takes its unsubscribe link with it.
 func (m *Mailer) SendReminder(ctx context.Context, j write.Job) error {
 	var sec remind.Secret
 	if json.Unmarshal(j.Secret, &sec) != nil || sec.Unsubscribe == "" {
@@ -65,17 +65,15 @@ func (m *Mailer) SendReminder(ctx context.Context, j write.Job) error {
 		}
 		return m.Exec.Run(ctx, write.System(), notices.ForgetUnsubscribe{Token: sec.Unsubscribe})
 	}
-	// It went: a failed record here must not send it twice.
-	_ = m.Exec.Run(ctx, write.System(), remind.Delivered{ID: j.Ref, State: "sent"})
+	m.recordSent(ctx, remind.Delivered{ID: j.Ref, State: "sent"})
 	return nil
 }
 
-// reminderEmail words a reminder or waitlist note (DEC-133) for its one
-// reader: the date in their own zone, naming the event's when it differs
-// (DEC-57); the place and its map (R39); the video link only for Going and
-// Maybe (R41); and the date's page, or for a guest a manage link to cancel
-// in one step. It names nobody else and counts nothing. It goes on the
-// broadcast stream (R67).
+// reminderEmail words a reminder or waitlist note for its one reader: the date
+// in their own zone, naming the event's when it differs; the place and its map;
+// the video link only for Going and Maybe; and the date's page, or for a guest a
+// manage link to cancel in one step. It names nobody else and counts nothing. It
+// goes on the broadcast stream.
 func reminderEmail(site string, s settings.Settings, r remind.Mail, manage string, now time.Time) mail.Email {
 	church := s[settings.ChurchName]
 	loc := zoneOr(r.Event.Zone, time.UTC)
@@ -143,7 +141,6 @@ func (b *body) add(p mail.Paragraph, text string) {
 
 func (b *body) line(text string) { b.add(mail.Paragraph{{Text: text}}, text) }
 
-// link is a line and, beneath it, a link.
 func (b *body) link(text, label, url string) {
 	b.add(mail.Paragraph{{Text: text}, {Text: label, URL: url, Break: true}}, text+"\n"+label+": "+url)
 }
@@ -155,8 +152,8 @@ func zoneOr(name string, or *time.Location) *time.Location {
 	return or
 }
 
-// optionalFoot is the foot of an optional email under sw, with its
-// unsubscribe link (DEC-114) and the church's mailing address (DEC-116).
+// optionalFoot is the foot of an optional email under sw, with its unsubscribe
+// link and the church's mailing address.
 func (m *Mailer) optionalFoot(s settings.Settings, sw policy.Switch, token string) *mail.Optional {
 	name := policy.SwitchName[sw]
 	return &mail.Optional{Kind: string(sw), Why: "You're getting this because " + name + " are on in your email settings.",

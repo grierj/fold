@@ -15,7 +15,7 @@ import (
 )
 
 // The profile: a person's own name, and whether leaders of their groups see
-// their email (P5).
+// their email.
 
 func (a *App) profileData(r *http.Request, f pageFacts, name string, version int64, nameErr string, conflict bool) any {
 	return a.profileView(r, f, name, version, nameErr, conflict, profileStatuses[r.URL.Query().Get("done")], "", "")
@@ -256,9 +256,9 @@ func (a *App) postProfileZone(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusOK, "profile", "zone", f.page)
 }
 
-// emailChange is the profile's change of address (R81): the form for a new
-// one, or the change waiting and its Cancel. A change to an address that is
-// already someone's reads exactly like any other (docs/HAZARDS.md section 3).
+// emailChange is the profile's change of address: the form for a new one, or the
+// change waiting and its Cancel. A change to an address that is already
+// someone's reads exactly like any other.
 type emailChange struct {
 	New     Field
 	Waiting *Notice
@@ -283,9 +283,9 @@ func (a *App) emailChangeView(r *http.Request, f pageFacts, value, problem strin
 	return v
 }
 
-// postProfileEmail is step 1 of changing one's email: it checks the new
-// address, then emails a link to the current one, and marks this browser
-// so that link acts at once here (R26). It never looks the new address up.
+// postProfileEmail is step 1 of changing one's email: it checks the new address,
+// then emails a link to the current one, and marks this browser so that link
+// acts at once here. It never looks the new address up.
 func (a *App) postProfileEmail(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.profileFacts(w, r)
 	if !ok {
@@ -340,19 +340,18 @@ func (a *App) postProfileEmailCancel(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// useEmailLink runs a step of an email change from its link: the button's
-// POST, or for the current address's link, opening it in the browser that
-// asked (R26). Each answers with a page of its own and never sets the
-// session cookie: the browser may be anyone's, and a session the command
-// ended is refused on the next request anyway.
+// useEmailLink runs a step of an email change from its link: the button's POST,
+// or for the current address's link, opening it in the browser that asked. Each
+// answers with a page of its own and never sets the session cookie: the browser
+// may be anyone's, and a session the command ended is refused on the next
+// request anyway.
 func (a *App) useEmailLink(w http.ResponseWriter, r *http.Request, token, purpose string) {
 	lp := linkPage{State: linkOutcome, Next: &LinkButton{Kind: "primary", Label: "Go to your profile", Href: "/profile"}}
 	var err error
 	switch purpose {
 	case policy.LinkEmailCurrent:
 		err = a.exec.Run(r.Context(), write.Anonymous(), &accounts.UseEmailCurrentLink{Token: token})
-		// The same page whether or not the new address is someone's
-		// already (docs/HAZARDS.md section 3).
+		// The same page whether or not the new address is someone's already.
 		lp.Title, lp.Text = "Check your new inbox", "We emailed a link to your new address. Open it there to finish changing your email. It works once, within 24 hours."
 		if err == nil {
 			a.setCookie(w, "device", "", -1)

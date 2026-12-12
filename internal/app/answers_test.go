@@ -13,9 +13,6 @@ func answer(b *browser, date, status, scope string) resp {
 	return b.post(page, page+"/answer", url.Values{"answer": {status}, "scope": {scope}})
 }
 
-// DEC-63, DEC-92: a member answers a date; the line that stays says what
-// happened; counts come first and names follow; their answer shows on the
-// group's and the event's lists.
 func TestAnswerADate(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -84,8 +81,6 @@ func TestAnswerADate(t *testing.T) {
 	}
 }
 
-// DEC-64, HAZARDS 2: only those running the event learn anything about who
-// can't go; everyone else gets no count and no name, not a hidden one.
 func TestCantGoOnlyForThoseRunningIt(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -116,7 +111,6 @@ func TestCantGoOnlyForThoseRunningIt(t *testing.T) {
 	}
 }
 
-// R41: the video link is for Going, Maybe and those running the event.
 func TestVideoLinkOnlyForThoseComing(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -164,7 +158,7 @@ func TestVideoLinkOnlyForThoseComing(t *testing.T) {
 	if s.Count(t, `SELECT count(*) FROM audit_log WHERE details LIKE '%meet.example%' OR text LIKE '%meet.example%'`) != 0 {
 		t.Fatal("the link is in the audit log")
 	}
-	// HAZARDS 6: emptied, it is cleared.
+	// Emptied, it is cleared.
 	edit := "/events/" + uid + "/edit"
 	cleared := editForm(eventForm("Study", "2026-12-01", "19:00", "weekly"), "1")
 	admin.post(edit, edit, cleared)
@@ -200,8 +194,6 @@ func TestAnsweringAnOpenedDate(t *testing.T) {
 	}
 }
 
-// DEC-74, DEC-38: leaving says how many dates it takes the person off, and
-// does; a disabled account's answers stop counting and come back.
 func TestLeavingAndDisabledAnswers(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -266,8 +258,6 @@ func TestAnswerStatusComesFromTheAnswer(t *testing.T) {
 	}
 }
 
-// DEC-91: a cancelled date hides its answers, and bringing it back brings
-// them back.
 func TestCancelAndRestoreKeepAnswers(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -286,7 +276,6 @@ func TestCancelAndRestoreKeepAnswers(t *testing.T) {
 	}
 }
 
-// R41 on an opened date: an outsider sees the link only once they answer.
 func TestVideoOnAnOpenedDate(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -310,7 +299,6 @@ func TestVideoOnAnOpenedDate(t *testing.T) {
 	}
 }
 
-// DEC-74, HAZARDS 7: the leave confirmation counts only dates still on.
 func TestLeaveCountsOnlyDatesStillOn(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -329,7 +317,7 @@ func TestLeaveCountsOnlyDatesStillOn(t *testing.T) {
 	}
 }
 
-// DEC-74, R40 wording: leaving and removal take every answer on dates to
+// Leaving and removal take every answer on dates to
 // come off, Can't go included; the confirmation's count and the audit row
 // count the same dates; a date restored later comes back without the
 // person who left; joining again, they answer again.
@@ -362,7 +350,7 @@ func TestLeaveAndRemoveTakeEveryAnswer(t *testing.T) {
 	if r := admin.get("/dates/" + second); strings.Contains(r.body, "Mia Member") || strings.Contains(r.body, "1 going") {
 		t.Fatal("the restored date brought the leaver back")
 	}
-	// Joining again, she answers again (DEC-86).
+	// Joining again, she answers again.
 	mia.post("/groups/"+group, "/groups/"+group+"/join", nil)
 	if r := answer(mia, first, "going", "date"); r.header.Get("Location") != "/dates/"+first+"?done=going" {
 		t.Fatalf("answering after rejoining: %d", r.status)

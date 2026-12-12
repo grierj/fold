@@ -52,8 +52,8 @@ func TestEmailChange(t *testing.T) {
 		p, target *Person
 		want      bool
 	}{
-		{"an admin, for an active member (R85)", admin, adult, true},
-		{"never for another admin (R86)", admin, &Person{ID: 6, Admin: true}, false},
+		{"an admin, for an active member", admin, adult, true},
+		{"never for another admin", admin, &Person{ID: 6, Admin: true}, false},
 		{"never for themselves", admin, admin, false},
 		{"a member can't", adult, adult2, false},
 		{"a turned-off admin can't", &Person{ID: 1, Admin: true, Inactive: true}, adult, false},

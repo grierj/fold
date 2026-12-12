@@ -5,11 +5,11 @@ import (
 	"time"
 )
 
-// DEC-133, R34: "2 hours" is two hours of real time before the start; a
-// day choice is the date's own wall clock that many days earlier in the
-// event's zone, so it is 23 or 25 hours before when the clocks change
-// between, and a time the clocks skip or repeat that day is read by R34.
-// Boise's clocks went forward on Sun, Mar 8, 2026 and back on Sun, Nov 1.
+// "2 hours" is two hours of real time before the start; a day choice is the
+// date's own wall clock that many days earlier in the event's zone, so it is 23
+// or 25 hours before when the clocks change between, and a time the clocks skip
+// or repeat that day uses the event’s DST rules. Boise's clocks went forward on Sun, Mar 8,
+// 2026 and back on Sun, Nov 1.
 func TestRemindAt(t *testing.T) {
 	boise := zone(t, "America/Boise")
 	at := func(wall string) time.Time {

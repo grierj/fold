@@ -45,7 +45,6 @@ func (b *browser) rsvp(date, name, email string) resp {
 	return b.post("/dates/"+date+"/guest", "/dates/"+date+"/guest", guestForm(name, email))
 }
 
-// confirmLink is the token in the newest confirm email to addr.
 func (s *site) confirmLink(addr string) string {
 	s.t.Helper()
 	m, ok := s.outbox.LatestTo(addr)
@@ -63,9 +62,9 @@ var csrfValue = regexp.MustCompile(`value="[A-Za-z0-9_-]{43}"`)
 
 func stripTokens(body string) string { return csrfValue.ReplaceAllString(body, "") }
 
-// HAZARDS 3, R15: the guest form answers alike for a new address, a member,
-// a guest, a waiting request and a turned-off account, and when a limit is
-// reached; every address gets the same row, job and email shape.
+// The guest form answers alike for a new address, a member, a guest, a waiting
+// request and a turned-off account, and when a limit is reached; every address
+// gets the same row, job and email shape.
 func TestGuestFormGivesOneAnswer(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	s.member("Mia Member", "mia@example.org")
@@ -92,7 +91,7 @@ func TestGuestFormGivesOneAnswer(t *testing.T) {
 		t.Fatalf("%d confirm links for %d addresses", n, len(addrs))
 	}
 	if s.Count(t, `SELECT count(*) FROM people`) != people || s.Count(t, `SELECT count(*) FROM answers`) != 0 {
-		t.Fatal("a person or an answer exists before anyone confirmed (R35)")
+		t.Fatal("a person or an answer exists before anyone confirmed")
 	}
 	var mail string
 	for _, a := range addrs {
@@ -125,8 +124,6 @@ func TestGuestFormGivesOneAnswer(t *testing.T) {
 	_ = admin
 }
 
-// HAZARDS 3: every field is checked before anything else, and a bad one
-// answers alike whoever the address belongs to.
 func TestGuestFormChecksFirst(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	s.member("Mia Member", "mia@example.org")
@@ -146,10 +143,10 @@ func TestGuestFormChecksFirst(t *testing.T) {
 	}
 }
 
-// R35, R26: the confirm link is one click in the browser that asked and a
-// button anywhere else; it works once, within 24 hours, and its row is
-// gone after use or expiry. Using it makes the guest, answers Going, signs
-// them in, and emails a manage link.
+// The confirm link is one click in the browser that asked and a button anywhere
+// else; it works once, within 24 hours, and its row is gone after use or expiry.
+// Using it makes the guest, answers Going, signs them in, and emails a manage
+// link.
 func TestConfirmLink(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	asker := s.browser()
@@ -180,7 +177,7 @@ func TestConfirmLink(t *testing.T) {
 	if r := other.post("/signin", "/l/"+tok, nil); !strings.Contains(r.body, "This link no longer works") {
 		t.Fatal("the link worked twice")
 	}
-	// R30: the audit rows name the date and the person by id, never what was typed.
+	// The audit rows name the date and the person by id, never what was typed.
 	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action IN ('guest.request', 'guest.confirm')`); n != 2 {
 		t.Fatalf("%d audit rows for a request and a confirm", n)
 	}
@@ -208,8 +205,6 @@ func TestConfirmLink(t *testing.T) {
 	}
 }
 
-// R35: a confirm on a date since made private, cancelled or ended answers
-// nothing and keeps nothing.
 func TestConfirmRechecksTheDate(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -242,9 +237,6 @@ func TestConfirmRechecksTheDate(t *testing.T) {
 	}
 }
 
-// R15, R42: an address that has an account answers as it, where it may; a
-// member removed from the group, or a waiting or turned-off account, is
-// told gently that it could not be saved.
 func TestConfirmForAnExistingAccount(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	mia := s.member("Mia Member", "mia@example.org")
@@ -275,8 +267,6 @@ func TestConfirmForAnExistingAccount(t *testing.T) {
 	}
 }
 
-// A guest session is a signed-out visitor everywhere but their own answers
-// and notices (R15).
 func TestAGuestIsSignedOutElsewhere(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	church := s.start(admin, "Elders", "church")
@@ -344,9 +334,9 @@ func mustURL(s string) *url.URL {
 	return u
 }
 
-// DEC-55: the manage link shows the date and a Cancel; Cancel takes the
-// answer back and revokes the link; every link that does not work answers
-// alike, and it dies when the date ends. It never signs anyone in.
+// The manage link shows the date and a Cancel; Cancel takes the answer back and
+// revokes the link; every link that does not work answers alike, and it dies
+// when the date ends. It never signs anyone in.
 func TestManageLink(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	b := s.browser()
@@ -377,7 +367,7 @@ func TestManageLink(t *testing.T) {
 			t.Errorf("%s answers differently from an unknown link", name)
 		}
 	}
-	// HAZARDS 2: once the event is church only, the link shows nothing of it.
+	// Once the event is church only, the link shows nothing of it.
 	s.Writer.Exec(`UPDATE events SET visibility = 'church'`)
 	if got := dead("/g/" + tok); got.status != unknown.status || stripTokens(got.body) != stripTokens(unknown.body) {
 		t.Error("a manage link shows a church-only date")
@@ -552,7 +542,6 @@ func TestAGuestAsksForAnAccount(t *testing.T) {
 	}
 }
 
-// R15: a guest signs in by link like anyone, and lands on their RSVPs.
 func TestAGuestSignsInByLink(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	g := s.browser()
@@ -658,7 +647,6 @@ func TestAGuestThroughTheExecutor(t *testing.T) {
 	}
 }
 
-// guestGoing makes a guest going to date in their own browser.
 func (s *site) guestGoing(date, name, email string) *browser {
 	s.t.Helper()
 	g := s.browser()
@@ -669,8 +657,6 @@ func (s *site) guestGoing(date, name, email string) *browser {
 	return g
 }
 
-// R46: a guest is marked "Guest" beside their name wherever names of the
-// people coming show: who's coming, and R3's list.
 func TestGuestsAreMarked(t *testing.T) {
 	s, admin, event, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -686,12 +672,10 @@ func TestGuestsAreMarked(t *testing.T) {
 	narrowed := editForm(eventForm("Supper", "2026-12-01", "18:00", "once"), "1")
 	narrowed.Set("visibility", "church")
 	if r := admin.post(edit, edit, narrowed); !strings.Contains(r.body, tag) {
-		t.Fatalf("R3's list doesn't mark the guest: %s", between(r.body, "<main", "</main>"))
+		t.Fatalf("the visibility review list doesn't mark the guest: %s", between(r.body, "<main", "</main>"))
 	}
 }
 
-// R47 and R62: anyone taken off a date is told by email too, guest or
-// member, pointing at the date, with no way to unsubscribe from it.
 func TestTakenOffIsEmailed(t *testing.T) {
 	s, admin, _, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -713,9 +697,6 @@ func TestTakenOffIsEmailed(t *testing.T) {
 	}
 }
 
-// R48: admins find guests on the people page, tagged, and turn one off;
-// their answers stop counting and the line moves up; turned on again they
-// are a guest, not a member.
 func TestAdminsTurnAGuestOff(t *testing.T) {
 	s, admin, _, date := publicDate(t, "1")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -743,7 +724,6 @@ func TestAdminsTurnAGuestOff(t *testing.T) {
 	}
 }
 
-// The sealed name and email are gone the moment a confirm link expires.
 func TestAConfirmLinkIsDeletedAtExpiry(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	s.browser().rsvp(date, "Gina Guest", "gina@example.org")
@@ -806,7 +786,6 @@ func TestAGuestAcceptsAnInvitation(t *testing.T) {
 	}
 }
 
-// A guest's own Going from the date page comes with a fresh manage link.
 func TestAGuestAnsweringAgainGetsALink(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	g := s.guestGoing(date, "Gina Guest", "gina@example.org")

@@ -48,9 +48,9 @@ func sweepNow(t *testing.T, env *testenv.Env) {
 	}
 }
 
-// HAZARDS 7: a reminder to many is a few writes. The sweep keeps the list in
-// one statement per 200; each batch makes at most BatchSize email jobs,
-// each with its own unsubscribe link, and queues the next while more wait.
+// A reminder to many is a few writes. The sweep keeps the list in one statement
+// per 200; each batch makes at most BatchSize email jobs, each with its own
+// unsubscribe link, and queues the next while more wait.
 func TestADateOfManyIsRemindedInBatches(t *testing.T) {
 	env := testenv.New(t)
 	const many = 2*BatchSize + 20
@@ -130,8 +130,6 @@ func (c retake) Apply(tx *write.Tx) error {
 	return take(tx, 1, c.id)
 }
 
-// One sweep's write takes at most SweepDates dates and queues another
-// sweep for the rest.
 func TestASweepTakesAFewDatesAtATime(t *testing.T) {
 	env := testenv.New(t)
 	church(t, env, env.Clock.Now().Add(20*time.Hour), 1)

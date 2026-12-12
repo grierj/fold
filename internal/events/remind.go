@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Reminder choices (DEC-133): how long before each date its reminder goes.
+// Reminder choices: how long before each date its reminder goes.
 const (
 	RemindOff = "off"
 	Remind2h  = "2h"
@@ -26,7 +26,7 @@ const RemindLead = 7*24*time.Hour + 3*time.Hour
 // RemindAt is when a date's reminder is due, or false when the choice is
 // off. "2h" is two hours before the start instant; a day choice is the
 // date's own wall clock that many days earlier in the event's zone, found
-// by R34's rules, so a 7:00 pm meeting is reminded at 7:00 pm the day
+// in the event’s zone, so a 7:00 pm meeting is reminded at 7:00 pm the day
 // before even when the clocks change between.
 func RemindAt(choice string, startsAt time.Time, startsLocal string, loc *time.Location) (time.Time, bool) {
 	if choice == Remind2h {

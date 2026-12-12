@@ -23,9 +23,9 @@ func date(day, hm string) Date {
 	return Date{Day: day, StartsAt: at(day + "T" + hm), EndsAt: at(day + "T" + hm).Add(time.Hour), StartsLocal: day + "T" + hm}
 }
 
-// DEC-91: future dates move; dates the new repeat drops are cancelled; dates
-// the series cancelled come back when it makes them again; dates already
-// started are never touched. Carried from Fold's series_test.go.
+// Future dates move; dates the new repeat drops are cancelled; dates the series
+// cancelled come back when it makes them again; dates already started are never
+// touched. Carried from Fold's series_test.go.
 func TestPlanSeries(t *testing.T) {
 	now := at("2026-12-10T12:00")
 	personCancelled := storedAt(5, "2026-12-29", "19:00")
@@ -67,7 +67,6 @@ func TestPlanSeries(t *testing.T) {
 	}
 }
 
-// The same repeat plans nothing, and a date started an hour ago stays put.
 func TestPlanSeriesSameRepeatIsNothing(t *testing.T) {
 	now := at("2026-12-15T19:30")
 	in := []Row{storedAt(1, "2026-12-15", "19:00"), storedAt(2, "2026-12-22", "19:00")}
@@ -81,7 +80,6 @@ func TestPlanSeriesSameRepeatIsNothing(t *testing.T) {
 	}
 }
 
-// A date R34 moved counts as different from the same clock unmoved.
 func TestPlanSeriesSeesTheMovedFlag(t *testing.T) {
 	now := at("2027-03-01T00:00")
 	s := storedAt(1, "2027-03-14", "03:30")

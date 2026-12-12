@@ -1,11 +1,11 @@
 // Package ratelimit counts requests in memory, in the one process.
 //
-// The decision for this project (docs/HAZARDS.md section 9): counters live in
-// memory, never in the database, so an anonymous request never queues behind
-// the writer. A restart forgets them, which is acceptable at this size: the
-// limits exist to stop one person flooding another's inbox and to slow
-// guessing, and each limit is far below what a restart loop could add.
-// Reaching a limit is logged; the person sees the form's usual answer.
+// The decision for this project: counters live in memory, never in the database,
+// so an anonymous request never queues behind the writer. A restart forgets
+// them, which is acceptable at this size: the limits exist to stop one person
+// flooding another's inbox and to slow guessing, and each limit is far below
+// what a restart loop could add. Reaching a limit is logged; the person sees the
+// form's usual answer.
 package ratelimit
 
 import (
@@ -28,8 +28,8 @@ type window struct {
 	count int
 }
 
-// Limiter checks and spends in one step, under one lock, so parallel
-// requests cannot slip past a check (docs/HAZARDS.md section 4).
+// Limiter checks and spends in one step, under one lock, so parallel requests
+// cannot slip past a check.
 type Limiter struct {
 	mu    sync.Mutex
 	clock clock.Clock
@@ -110,10 +110,10 @@ func (l *Limiter) sweep(now time.Time) {
 }
 
 // Lockout guards a comparison an attacker would repeat, such as an admin's
-// second-factor code: reaching any rule's N tries within its Per locks the
-// key for that Per from the try that reached it. A try is spent before the
-// comparison, in the same step as the check, and given back only when it
-// was right, so parallel guesses each count (docs/HAZARDS.md section 4).
+// second-factor code: reaching any rule's N tries within its Per locks the key
+// for that Per from the try that reached it. A try is spent before the
+// comparison, in the same step as the check, and given back only when it was
+// right, so parallel guesses each count.
 type Lockout struct {
 	mu    sync.Mutex
 	clock clock.Clock

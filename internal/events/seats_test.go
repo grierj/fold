@@ -47,8 +47,8 @@ func answerOf(t *testing.T, env *testenv.Env, person int, date string) string {
 	return s
 }
 
-// mailJobs counts the emails queued for a notice kind, by person: every
-// one, or with always set only those sent whatever the person chose (R59).
+// mailJobs counts the emails queued for a notice kind, by person: every one, or
+// with always set only those sent whatever the person chose.
 func mailJobs(t *testing.T, env *testenv.Env, kind string, always ...bool) map[int64]int {
 	t.Helper()
 	optional := notices.JobOptionalMail
@@ -71,8 +71,8 @@ func mailJobs(t *testing.T, env *testenv.Env, kind string, always ...bool) map[i
 	return out
 }
 
-// moved checks the line after a change: who holds what, and that exactly
-// the people moved up were told, by bell and email (R36).
+// moved checks the line after a change: who holds what, and that exactly the
+// people moved up were told, by bell and email.
 func moved(t *testing.T, env *testenv.Env, date string, want map[int]string, told ...int64) {
 	t.Helper()
 	for p, s := range want {
@@ -118,9 +118,6 @@ func placeOf(t *testing.T, env *testenv.Env, person int64, date string) (int, er
 	return answers.Place(context.Background(), env.Writer, id, person)
 }
 
-// Each change that frees a seat moves the earliest waiting person up and
-// tells them, in the same write; each change that frees none moves nobody
-// (docs/HAZARDS.md section 7, DEC-84).
 func TestEverySeatFreedMovesTheLineUp(t *testing.T) {
 	frees := []struct {
 		name   string
@@ -224,8 +221,6 @@ func TestEverySeatFreedMovesTheLineUp(t *testing.T) {
 	}
 }
 
-// Fold's 5.4: within two hours of the start, a freed seat moves nobody up;
-// it goes to whoever says Going next.
 func TestNoMovingUpInsideTheCutoff(t *testing.T) {
 	env, _, date := seated(t, 1)
 	env.Clock.Set(time.Date(2026, 12, 2, 1, 0, 0, 0, time.UTC)) // 6 pm in Boise, an hour before
@@ -235,9 +230,6 @@ func TestNoMovingUpInsideTheCutoff(t *testing.T) {
 	moved(t, env, date, map[int]string{4: "waiting", 6: "going"})
 }
 
-// DEC-91: a date brought back moves the line up if it has room now, and
-// tells the people signed up that it is back on, by email under event
-// updates (R56).
 func TestRestoringADateMovesTheLineUp(t *testing.T) {
 	env, event, date := seated(t, 1)
 	run(t, env, 2, events.CancelDate{UID: date})
@@ -256,8 +248,6 @@ func TestRestoringADateMovesTheLineUp(t *testing.T) {
 	_ = event
 }
 
-// DEC-47: an account turned back on gets its answers back where there is
-// room; a Going on a date now full is dropped, and they're told once.
 func TestTurningAnAccountBackOn(t *testing.T) {
 	t.Run("no room", func(t *testing.T) {
 		env, _, date := seated(t, 1)
@@ -320,10 +310,10 @@ func TestASeriesOnTheWaitlist(t *testing.T) {
 	}
 }
 
-// DEC-175, R36, HAZARDS 7: deleting an event, cancelling a date, and a
-// series edit that drops or moves dates each tell exactly the people their
-// confirmation counted, once each, by bell, and by email those who said
-// Going or Maybe. The person making the change is not told.
+// Deleting an event, cancelling a date, and a series edit that drops or moves
+// dates each tell exactly the people their confirmation counted, once each, by
+// bell, and by email those who said Going or Maybe. The person making the change
+// is not told.
 func TestTellingThePeopleSignedUp(t *testing.T) {
 	setupTold := func(t *testing.T) (*testenv.Env, string, string) {
 		env, event, date := seated(t, 1)
@@ -351,7 +341,7 @@ func TestTellingThePeopleSignedUp(t *testing.T) {
 			t.Error("the person making the change, or someone who can't go, was told")
 		}
 		if always := mailJobs(t, env, kind, true); len(always) != 2 || always[3] != 1 || always[7] != 1 {
-			t.Errorf("always mailed %v; only Going and Maybe are (R59)", always)
+			t.Errorf("always mailed %v; only Going and Maybe are", always)
 		}
 		if len(mail) != 4 || mail[4] != 1 || mail[6] != 1 {
 			t.Errorf("mailed %v; the waitlist follows event updates", mail)
@@ -377,7 +367,7 @@ func TestTellingThePeopleSignedUp(t *testing.T) {
 		run(t, env, 2, events.CancelDate{UID: date})
 		check(t, env, notices.DateCancelled, n)
 	})
-	t.Run("a series edit moves it to another day (R40)", func(t *testing.T) {
+	t.Run("a series edit moves it to another day", func(t *testing.T) {
 		env, event, date := setupTold(t)
 		in := weekly("2026-12-02T19:00")
 		in.Pattern.Repeat, in.Seats = events.Once, 1
@@ -469,8 +459,6 @@ func TestAHiddenDateTellsNothing(t *testing.T) {
 	})
 }
 
-// R3: making an event, or one date, more private removes nobody; it asks
-// first, listing who signed up would no longer see it.
 func TestMorePrivateListsWhoLosesSight(t *testing.T) {
 	env, event, date := seated(t, 0)
 	in := weekly("2026-12-01T19:00")
@@ -490,7 +478,7 @@ func TestMorePrivateListsWhoLosesSight(t *testing.T) {
 		t.Fatal("making it more private removed someone")
 	}
 	if err := run(t, env, 2, &events.RemoveAnswer{EventUID: event, PersonUID: "p4"}); err != nil || answerOf(t, env, 4, date) != "cancelled" {
-		t.Fatalf("remove from R3's list: %v", err)
+		t.Fatalf("remove from the visibility review list: %v", err)
 	}
 	if err := run(t, env, 3, &events.RemoveAnswer{DateUID: date, PersonUID: "p6"}); !errors.Is(err, write.ErrNotAllowed) {
 		t.Fatalf("a member removed someone: %v", err)
@@ -504,8 +492,6 @@ func TestMorePrivateListsWhoLosesSight(t *testing.T) {
 	}
 }
 
-// DEC-91: a series edit that brings back dates it dropped tells the people
-// signed up (bell only) and moves the line up where there is room now.
 func TestASeriesEditBringsDatesBack(t *testing.T) {
 	for _, c := range []struct {
 		name  string
@@ -557,9 +543,6 @@ func readAs(t *testing.T, env *testenv.Env, person int64) []notices.Notice {
 	return list
 }
 
-// R44: someone taken off a date, or an event, is told plainly at the bell
-// and always by email (R62); once they can no longer see it, still told,
-// without naming it.
 func TestTakenOffTheListIsTold(t *testing.T) {
 	env, event, date := seated(t, 1)
 	run(t, env, 2, &events.RemoveAnswer{DateUID: date, PersonUID: "p3"})
@@ -571,7 +554,7 @@ func TestTakenOffTheListIsTold(t *testing.T) {
 		t.Fatalf("taken off the event: %+v", list)
 	}
 	if mailJobs(t, env, notices.AnswerRemoved, true)[3] != 1 || mailJobs(t, env, notices.AnswerRemovedAll, true)[6] != 1 {
-		t.Fatal("taken off isn't always emailed (R62)")
+		t.Fatal("taken off isn't always emailed")
 	}
 	exec(t, env, `UPDATE events SET visibility = 'invite_only'`)
 	if list := readAs(t, env, 6); len(list) != 1 || strings.Contains(list[0].Text, "Study") || list[0].Href != "/" {
@@ -590,8 +573,6 @@ func TestTakenOffTheListIsTold(t *testing.T) {
 	}
 }
 
-// Someone R3 kept on the waitlist who can no longer see the date keeps
-// their place, and the freed seat goes to someone who can come.
 func TestTheSeatGoesToSomeoneWhoCanSeeIt(t *testing.T) {
 	env, event, date := seated(t, 1)
 	env.Clock.Advance(time.Minute)
@@ -636,8 +617,6 @@ func TestUrgentEmailIsCappedPerPerson(t *testing.T) {
 	}
 }
 
-// R3's count, and what its Remove takes, are the dates still to come that
-// are on; a cancelled one keeps its answer for when it comes back.
 func TestRemoveFromAnEventCountsDatesThatAreOn(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.InviteOnly)
@@ -651,7 +630,7 @@ func TestRemoveFromAnEventCountsDatesThatAreOn(t *testing.T) {
 	in.Visibility = policy.InviteOnly
 	edit := &events.Edit{UID: c.UID, Input: in, Version: 1}
 	if err := run(t, env, 2, edit); !errors.Is(err, events.ErrMorePrivate) || len(edit.Unseen) != 1 || edit.Unseen[0].Dates != on {
-		t.Fatalf("R3 counts %+v, want %d dates that are on", edit.Unseen, on)
+		t.Fatalf("visibility review counts %+v, want %d dates that are on", edit.Unseen, on)
 	}
 	rm := &events.RemoveAnswer{EventUID: c.UID, PersonUID: "p4"}
 	if err := run(t, env, 2, rm); err != nil || rm.Removed != on {
@@ -662,8 +641,6 @@ func TestRemoveFromAnEventCountsDatesThatAreOn(t *testing.T) {
 	}
 }
 
-// DEC-177: deleting a group tells its members, and everyone else signed up
-// to its dates still to come, once each, as its confirmation counts.
 func TestDeletingAGroupTellsThePeopleSignedUp(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)
@@ -686,16 +663,16 @@ func TestDeletingAGroupTellsThePeopleSignedUp(t *testing.T) {
 		t.Fatalf("signed up told %v; members get their own notice", got)
 	}
 	if got := mailJobs(t, env, notices.EventDeleted); got[4] != 1 {
-		t.Fatal("a Going or Maybe isn't emailed (R36)")
+		t.Fatal("a Going or Maybe isn't emailed")
 	}
 	if list := readAs(t, env, 4); len(list) != 1 || list[0].Text != "“Study” was deleted, so its dates are off, starting Thu, Dec 3." {
 		t.Fatalf("reads %+v", list)
 	}
 }
 
-// R66: a group's deletion is always emailed to a member with a Going or
-// Maybe still to come on one of its dates, like a cancelled date; any other
-// member follows their group updates switch.
+// A group's deletion is always emailed to a member with a Going or Maybe still
+// to come on one of its dates, like a cancelled date; any other member follows
+// their group updates switch.
 func TestAGroupsDeletionIsAlwaysEmailedToThoseGoing(t *testing.T) {
 	for _, off := range []bool{false, true} {
 		env := setup(t)
@@ -725,8 +702,6 @@ func TestAGroupsDeletionIsAlwaysEmailedToThoseGoing(t *testing.T) {
 	}
 }
 
-// A same-day time change tells the people signed up to the dates it moves,
-// at the bell and under event updates (R56); their answers stay.
 func TestANewTimeIsTold(t *testing.T) {
 	env := setup(t)
 	addGroup(t, env, 1, policy.GroupActive, policy.Public)

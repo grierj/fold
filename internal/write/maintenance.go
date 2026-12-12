@@ -10,9 +10,9 @@ import (
 	"modernc.org/sqlite"
 )
 
-// VacuumInto writes a consistent copy of the database to path and returns
-// the audit checkpoint the copy ends at. SQLite's VACUUM INTO reads one
-// snapshot; copying the live file could tear (docs/HAZARDS.md section 9).
+// VacuumInto writes a consistent copy of the database to path and returns the
+// audit checkpoint the copy ends at. SQLite's VACUUM INTO reads one snapshot;
+// copying the live file could tear.
 func (e *Executor) VacuumInto(ctx context.Context, path string) (audit.Checkpoint, error) {
 	conn, err := e.w.Conn(ctx)
 	if err != nil {
@@ -77,10 +77,8 @@ func (e *Executor) Checkpoint(ctx context.Context) (audit.Checkpoint, error) {
 	return audit.CheckpointOf(ctx, e.w)
 }
 
-// Verify checks the live chain.
 func (e *Executor) Verify(ctx context.Context) (audit.Report, error) { return audit.Verify(ctx, e.w) }
 
-// IntegrityCheck runs SQLite's own check.
 func (e *Executor) IntegrityCheck(ctx context.Context) error {
 	var res string
 	if err := e.w.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&res); err != nil {

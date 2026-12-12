@@ -12,9 +12,9 @@ import (
 )
 
 // RequestSignIn sends a sign-in link to an active account. It runs from the
-// sign-in queue, never from the request, so the form answers in the same
-// time whether or not the address has an account (docs/HAZARDS.md section 3).
-// An address with no active account changes nothing and writes no row.
+// sign-in queue, never from the request, so the form answers in the same time
+// whether or not the address has an account. An address with no active account
+// changes nothing and writes no row.
 type RequestSignIn struct {
 	Email string
 }
@@ -41,9 +41,8 @@ func (c RequestSignIn) Apply(tx *write.Tx) error {
 	return err
 }
 
-// UseSignInLink is the sign-in page's button, and a welcome's (R74).
-// Remember is the hash of the browser's remembered-browser cookie, if it
-// has one (R89).
+// UseSignInLink is the sign-in page's button, and a welcome's. Remember is the
+// hash of the browser's remembered-browser cookie, if it has one.
 type UseSignInLink struct {
 	Token        string
 	Remember     []byte
@@ -82,11 +81,11 @@ func (c *UseSignInLink) Apply(tx *write.Tx) error {
 }
 
 // UseSignInCode signs a person in with the 6-digit one-time code emailed
-// alongside their sign-in link (R111). Using the code consumes the same link
-// row so the link cannot be used again. A wrong guess increments code_tries
-// (and clears code_hash at MaxSignInCodeTries) atomically in the same
-// transaction without writing an audit row, and unknown addresses run the
-// same query, MAC check, and committed refusal path.
+// alongside their sign-in link. Using the code consumes the same link row so the
+// link cannot be used again. A wrong guess increments code_tries (and clears
+// code_hash at MaxSignInCodeTries) atomically in the same transaction without
+// writing an audit row, and unknown addresses run the same query, MAC check, and
+// committed refusal path.
 type UseSignInCode struct {
 	Email        string
 	Code         string
@@ -156,28 +155,27 @@ func (c *UseSignInCode) Apply(tx *write.Tx) error {
 	return err
 }
 
-// RenewSession extends a session by a week from now (R8), at most hourly.
-// It is upkeep, not something the person did, so it writes no audit row
-// (R19).
+// RenewSession extends a session by a week from now, at most hourly. It is
+// upkeep, not something the person did, so it writes no audit row.
 type RenewSession struct{}
 
 func (RenewSession) Action() string { return "session.renew" }
 func (RenewSession) Upkeep()        {}
 
 func (RenewSession) Apply(tx *write.Tx) error {
-	res, err := tx.Exec(`UPDATE sessions SET renewed_at = ?, expires_at = ? WHERE id = ? AND renewed_at <= ?`,
+	n, err := tx.ExecCount(`UPDATE sessions SET renewed_at = ?, expires_at = ? WHERE id = ? AND renewed_at <= ?`,
 		tx.Now.Unix(), tx.Now.Add(SessionLife).Unix(), tx.Actor.SessionID, tx.Now.Add(-RenewEvery).Unix())
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	return nil
 }
 
-// SignOut ends every session of the account, so a copied cookie dies too
-// (Fold M7.2), and forgets every browser remembered for its code (R89).
+// SignOut ends every session of the account, so a copied cookie dies too, and
+// forgets every browser remembered for its code.
 type SignOut struct{}
 
 func (SignOut) Action() string { return "session.end_all" }

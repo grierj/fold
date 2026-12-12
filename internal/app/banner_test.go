@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// A made banner is stable for its UID and always inside the shipped hues
-// and patterns, so a group keeps its face (docs/UI-PLAN.md).
 func TestBannerForIsStableAndInRange(t *testing.T) {
 	for _, uid := range []string{"a", "group-1", "church-wide", "0123456789abcdef"} {
 		b := bannerFor(uid)

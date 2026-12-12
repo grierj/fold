@@ -11,13 +11,13 @@ import (
 	"fold/internal/keys"
 )
 
-// The same-device cookie (docs/DECISIONS.md R26). Asking for a sign-in link,
-// or sending setup's test message, marks this browser for that address for
-// as long as a link lasts. Opening the emailed link in a marked browser acts
-// at once; anywhere else the link shows its button, so a mail scanner that
-// opens it first cannot use it up. The cookie is a MAC of the address and
-// the time, so it cannot be made outside the server or moved to another
-// address, and it holds nothing personal in the clear.
+// The same-device cookie. Asking for a sign-in link, or sending setup's test
+// message, marks this browser for that address for as long as a link lasts.
+// Opening the emailed link in a marked browser acts at once; anywhere else the
+// link shows its button, so a mail scanner that opens it first cannot use it up.
+// The cookie is a MAC of the address and the time, so it cannot be made outside
+// the server or moved to another address, and it holds nothing personal in the
+// clear.
 
 func (a *App) deviceMAC(email string, at int64) string {
 	msg := strconv.FormatInt(at, 10) + "|" + email

@@ -30,7 +30,6 @@ import (
 	"fold/internal/write"
 )
 
-// Config is what the server needs from its environment.
 type Config struct {
 	SiteURL *url.URL // https://church.example.org, or http://localhost:8080 in dev
 	Dev     bool
@@ -238,11 +237,10 @@ func (a *App) sessionToken(r *http.Request) string {
 	return t
 }
 
-// pageFacts is what every page's read loads first.
-// pageFacts are what every page reads first. A guest's session is guest,
-// never session, so every page that asks for session treats a guest as
-// signed out by construction (R15); only the pages a guest may use look at
-// guest.
+// pageFacts is what every page's read loads first. pageFacts are what every page
+// reads first. A guest's session is guest, never session, so every page that
+// asks for session treats a guest as signed out by construction; only the pages
+// a guest may use look at guest.
 type pageFacts struct {
 	page
 	session *people.Session
@@ -251,7 +249,6 @@ type pageFacts struct {
 	pending accounts.PendingEmail // the profile's: a change of email waiting
 }
 
-// someone is whoever is signed in, a member or a guest.
 func (f pageFacts) someone() *people.Session {
 	if f.session != nil {
 		return f.session
@@ -307,10 +304,9 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 	return f, nil
 }
 
-// renew extends a live session when any page is visited (R8). It runs here,
-// for every page, so a new page cannot forget it. It is the one write a GET
-// makes, and it is the ruled behaviour of a session; it writes no audit row
-// (R19).
+// renew extends a live session when any page is visited. It runs here, for every
+// page, so a new page cannot forget it. It is the one write a GET makes, and it
+// is the ruled behaviour of a session; it writes no audit row.
 func (a *App) renew(w http.ResponseWriter, r *http.Request) {
 	token := a.sessionToken(r)
 	if token == "" {

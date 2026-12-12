@@ -21,19 +21,18 @@ import (
 	"fold/internal/write"
 )
 
-// Erasing a person (R76, R82, P10, DEC-144). Their row stays as a
-// tombstone, since ids everywhere point at it and the sealed audit log
-// holds its uid; the inventory clears everything else of theirs, and a test
-// holds it complete against every column the migrations make.
+// Erasing a person. Their row stays as a tombstone, since ids everywhere point
+// at it and the sealed audit log holds its uid; the inventory clears everything
+// else of theirs, and a test holds it complete against every column the
+// migrations make.
 
 // ErrStaleSignIn is a member deleting their own account from a session
 // signed in longer ago than policy.FreshCodeFor. Nothing is changed.
 var ErrStaleSignIn = errors.New("accounts: sign in again to delete the account")
 
-// JobErasedMail is the one last email to someone an admin deleted (R95).
-// The erasure queues it after cancelling their other mail, with the address
-// sealed in its secret, which goes when the job ends; its ref is the
-// tombstone.
+// JobErasedMail is the one last email to someone an admin deleted. The erasure
+// queues it after cancelling their other mail, with the address sealed in its
+// secret, which goes when the job ends; its ref is the tombstone.
 const JobErasedMail = "mail.erased"
 
 // step is one statement of an erasure: the audit row's name for what it
@@ -81,19 +80,19 @@ const tombstone = "people.name people.email people.status people.is_admin people
 var kept = map[string]string{
 	"teen_guardians.admin_id": "the administrator who approved the guardian relationship, whose own row becomes an anonymous tombstone",
 	"people.id people.uid people.version people.created_at people.updated_at":                      "the tombstone itself: ids everywhere point at it, and the uid is what the audit log and the erased list hold",
-	"audit_log.actor audit_log.subjects audit_log.details audit_log.text":                          "R30: the sealed log is never edited",
-	"messages.author_id messages.subject messages.body":                                            "R82: their announcements stay, from a former member; scheduled ones are cancelled",
-	"notices.actor_id notices.subject_id":                                                          "docs/PLAN.md slice 4: others' notices about them say a former member",
+	"audit_log.actor audit_log.subjects audit_log.details audit_log.text":                          "the sealed log is never edited",
+	"messages.author_id messages.subject messages.body":                                            "their announcements stay, from a former member; scheduled ones are cancelled",
+	"notices.actor_id notices.subject_id":                                                          "others' notices about them say a former member",
 	"invitations.inviter_id":                                                                       "an invitee's invitation: open ones are cancelled, and the daily cleanup deletes them",
-	"events.created_by events.title events.about events.place events.video_url events.open_reason": "docs/PLAN.md slice 4: church content they made stays",
-	"groups.name groups.about groups.decision_note":                                                "church content; a decision's note is about the group (R31)",
-	"dates.open_reason":             "about the date, not a person (DEC-28, R31)",
-	"dates.place_override dates.note": "church content about one date, not personal data (R112)",
-	"dates.cancelled_by": "who cancelled it as a kind, series or person, never an id",
-	"jobs.last_error":    "addresses are scrubbed before it is stored",
-	"settings":           "the church's; Reply-To or the office email, when it was their address, is cleared above",
-	"mail_reports":       "the mail service's record ids, never an address",
-	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id": "R30: a request to open the sealed log names ids it keeps, and goes on",
+	"events.created_by events.title events.about events.place events.video_url events.open_reason": "church content they made stays",
+	"groups.name groups.about groups.decision_note":                                                "church content; a decision's note is about the group",
+	"dates.open_reason":               "about the date, not a person",
+	"dates.place_override dates.note": "church content about one date, not personal data",
+	"dates.cancelled_by":              "who cancelled it as a kind, series or person, never an id",
+	"jobs.last_error":                 "addresses are scrubbed before it is stored",
+	"settings":                        "the church's; Reply-To or the office email, when it was their address, is cleared above",
+	"mail_reports":                    "the mail service's record ids, never an address",
+	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id": "a request to open the sealed log names ids it keeps, and goes on",
 	"notices.request_id": "a request to open the audit log, about no one person",
 }
 
@@ -205,8 +204,8 @@ func (c Erase) Apply(tx *write.Tx) error {
 			return err
 		}
 	}
-	// Nobody is told of a member deleting their own account (R96); an
-	// admin leaving is an admin removed.
+	// Nobody is told of a member deleting their own account; an admin leaving is an
+	// admin removed.
 	if !self || target.IsAdmin {
 		n := notices.New{Kind: notices.PersonErased, ActorID: tx.Actor.Person.ID, SubjectID: target.ID}
 		if err := notices.ToAdmins(tx, n); err != nil {
@@ -278,11 +277,10 @@ func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 	}
 	counts := map[string]int64{}
 	for _, s := range inventory {
-		res, err := tx.Exec(s.sql, p.ID, tx.Now.Unix(), p.Email, mac)
+		n, err := tx.ExecCount(s.sql, p.ID, tx.Now.Unix(), p.Email, mac)
 		if err != nil {
 			return nil, fmt.Errorf("accounts: erase %s: %w", s.count, err)
 		}
-		n, _ := res.RowsAffected()
 		counts[s.count] += n
 	}
 	_, err = tx.Exec(`INSERT INTO settings (key, value, updated_at) VALUES (?1, '1', ?2)
@@ -290,13 +288,11 @@ func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 	return counts, err
 }
 
-// ErasedList is the file of erased people's random ids, beside the
-// database and outside every backup, so the built-in restore cannot bring
-// anyone back (P10). It holds uids, never row numbers, which a restore can
-// give to someone new (docs/HAZARDS.md section 9).
+// ErasedList is the file of erased people's random ids, beside the database and
+// outside every backup, so the built-in restore cannot bring anyone back. It
+// holds uids, never row numbers, which a restore can give to someone new.
 type ErasedList string
 
-// ErasedListIn is the data folder's erased list.
 func ErasedListIn(dataDir string) ErasedList {
 	return ErasedList(filepath.Join(dataDir, "erased.list"))
 }

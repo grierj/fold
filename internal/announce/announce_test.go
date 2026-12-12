@@ -12,9 +12,9 @@ import (
 	"fold/internal/write"
 )
 
-// A send of many is a few writes: the send keeps the list in one statement
-// per 200, and each batch makes at most BatchSize email jobs, each with its
-// own unsubscribe link, queueing the next batch while more wait (HAZARDS 7).
+// A send of many is a few writes: the send keeps the list in one statement per
+// 200, and each batch makes at most BatchSize email jobs, each with its own
+// unsubscribe link, queueing the next batch while more wait.
 func TestASendOfManyIsMadeInBatches(t *testing.T) {
 	env := testenv.New(t)
 	ctx := context.Background()

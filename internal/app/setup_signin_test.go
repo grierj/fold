@@ -16,8 +16,6 @@ import (
 	"fold/internal/write"
 )
 
-// docs/PLAN.md slice 0, check 1: a stranger without the setup code cannot
-// create the admin.
 func TestStrangerWithoutCodeCannotSetUp(t *testing.T) {
 	s := newSite(t)
 	stranger := s.browser()
@@ -46,7 +44,6 @@ func TestStrangerWithoutCodeCannotSetUp(t *testing.T) {
 	}
 }
 
-// Check 1, second half: two people finishing setup at once make one admin.
 func TestTwoFinishersMakeOneAdmin(t *testing.T) {
 	s := newSite(t)
 	b := s.browser()
@@ -118,7 +115,7 @@ func TestChangeTheSettingsKeepsTheAdultBox(t *testing.T) {
 	}
 }
 
-// Check 2: setup cannot finish while the test message is undelivered.
+// Setup cannot finish while the test message is undelivered.
 func TestSetupWaitsForTheTestMessage(t *testing.T) {
 	s := newSite(t)
 	b := s.browser()
@@ -174,8 +171,8 @@ func TestSetupWaitsForTheTestMessage(t *testing.T) {
 	}
 }
 
-// Check 3: a sign-in link works once, stops working when a newer one is
-// requested, and does nothing when merely opened.
+// A sign-in link works once, stops working when a newer one is requested, and
+// does nothing when merely opened.
 func TestSignInLink(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -227,8 +224,8 @@ func TestSignInLink(t *testing.T) {
 
 var noisePattern = regexp.MustCompile(`name="csrf" value="[^"]+"|name="email" value="[^"]+"|<strong class="wrap-anywhere">[^<]*</strong>|\?v=[0-9a-f]+`)
 
-// Check 4: the sign-in form answers the same for an address with an account
-// and one without, and does no database work in the request.
+// The sign-in form answers the same for an address with an account and one
+// without, and does no database work in the request.
 func TestSignInAnswersTheSame(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -262,8 +259,8 @@ func TestSignInAnswersTheSame(t *testing.T) {
 	}
 }
 
-// Check 6: back up, change something, restore. The change is gone, sessions
-// are ended, and the audit log says a restore happened.
+// Back up, change something, restore. The change is gone, sessions are ended,
+// and the audit log says a restore happened.
 func TestBackupAndRestore(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -465,7 +462,6 @@ func TestOldSetupLinkLeadsBackToSetup(t *testing.T) {
 	}
 }
 
-// Any page renews the session, not only the home page (R8).
 func TestAnyPageRenewsTheSession(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -473,7 +469,7 @@ func TestAnyPageRenewsTheSession(t *testing.T) {
 	rows := s.Count(t, `SELECT count(*) FROM audit_log`)
 	admin.get("/no-such-page")
 	if s.Count(t, `SELECT count(*) FROM audit_log`) != rows {
-		t.Fatal("renewing a session wrote an audit row (R19)")
+		t.Fatal("renewing a session wrote an audit row")
 	}
 	s.Clock.Advance(3 * 24 * time.Hour)
 	if r := admin.get("/"); !greeted(r.body, "Pat") {
@@ -481,8 +477,6 @@ func TestAnyPageRenewsTheSession(t *testing.T) {
 	}
 }
 
-// docs/DECISIONS.md R26: the link acts when opened in the browser that asked
-// for it, and only there. A scanner opening it first does not use it up.
 func TestLinkActsInTheBrowserThatAskedForIt(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -544,7 +538,6 @@ func TestSameDeviceMarkIsForOneAddressAndOneDay(t *testing.T) {
 	}
 }
 
-// Opening a link whose person is gone shows that it no longer works.
 func TestLinkWithoutItsPersonShowsTheExpiredPage(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()

@@ -16,10 +16,10 @@ import (
 	"fold/internal/write"
 )
 
-// Asking to open the sealed audit log (P17, R16, R17, R79): the ask page,
-// and each request's page, where another admin decides, the asker
-// withdraws, and the asker downloads the release. Every change is a POST
-// behind a code given just now, but the asker withdrawing.
+// Asking to open the sealed audit log: the ask page, and each request's page,
+// where another admin decides, the asker withdraws, and the asker downloads the
+// release. Every change is a POST behind a code given just now, but the asker
+// withdrawing.
 
 const auditPath = "/admin/audit"
 

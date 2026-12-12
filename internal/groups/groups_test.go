@@ -9,7 +9,6 @@ import (
 	"fold/internal/testenv"
 )
 
-// A removed person's relation says so, and policy then refuses their rejoin.
 func TestRelOfSeesRemoval(t *testing.T) {
 	env := testenv.New(t)
 	for _, q := range []string{

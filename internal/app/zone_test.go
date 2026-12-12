@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// DEC-58: the browser's zone is kept the first time, never over a choice;
-// the profile changes it and says Saved; the audit row keeps no zone.
 func TestPersonTimeZone(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()

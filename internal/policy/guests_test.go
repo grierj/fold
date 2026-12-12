@@ -38,7 +38,7 @@ func TestConfirmGuest(t *testing.T) {
 		{true, "", false, ConfirmNew},
 		{true, "guest", false, ConfirmAsThem},
 		{true, "active", true, ConfirmAsThem},
-		{true, "active", false, ConfirmRefused}, // removed from the group (R42)
+		{true, "active", false, ConfirmRefused}, // removed from the group
 		{true, "pending", false, ConfirmRefused},
 		{true, "disabled", false, ConfirmRefused},
 		{true, "setup", false, ConfirmRefused},

@@ -17,7 +17,6 @@ import (
 
 var feedPattern = regexp.MustCompile(`/feed/([A-Za-z0-9_-]{43})/calendar\.ics`)
 
-// turnOnFeed makes b's feed, or a new link for it, and returns its path.
 func turnOnFeed(t *testing.T, b *browser) string {
 	t.Helper()
 	r := b.post("/profile", "/profile/feed/new", nil)
@@ -57,11 +56,6 @@ func gone(t *testing.T, s *site, path, why string) {
 	}
 }
 
-// AGENTS.md "Links are secrets": a member's feed is made, replaced and
-// turned off by audited commands; each old link answers as one never made,
-// as does one whose account is turned off (and stays so when it is on
-// again), or one from before a restore. The link is shown once, and is
-// never stored or written to the audit log.
 func TestFeedLifecycle(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -151,9 +145,6 @@ func TestFeedLifecycle(t *testing.T) {
 	gone(t, s, pat, "a link from before a restore")
 }
 
-// R15: a guest has no feed. Malformed links answer as unknown ones, and the
-// feed sets no cookie and renews no session, even read by a signed-in
-// browser.
 func TestFeedRefusals(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	g := s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -184,11 +175,11 @@ func TestFeedRefusals(t *testing.T) {
 	}
 }
 
-// DEC-71, DEC-64: the feed is the person's Just mine as the date pages
-// would show it to them: Going confirmed, Maybe tentative, Can't go left
-// out, a cancelled date marked so, the video link only to people coming,
-// nobody else's answer, each date as its own download gives it; and an
-// invite-only group's dates leave it when the person is removed.
+// The feed is the person's Just mine as the date pages would show it to them:
+// Going confirmed, Maybe tentative, Can't go left out, a cancelled date marked
+// so, the video link only to people coming, nobody else's answer, each date as
+// its own download gives it; and an invite-only group's dates leave it when the
+// person is removed.
 func TestFeedContent(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

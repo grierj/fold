@@ -1,4 +1,4 @@
-// Warns before leaving a form with unsaved edits (DEC-98).
+// Warns before leaving a form with unsaved edits.
 (() => {
   const dirty = new WeakSet();
   const mark = (e) => {

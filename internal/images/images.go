@@ -1,8 +1,7 @@
 // Package images validates, decodes, resizes, and re-encodes uploaded images
-// using only the Go standard library (R113, docs/HAZARDS.md section 4).
-// Every image is checked for magic bytes and decoded dimensions before full
-// pixel allocation, then re-encoded to a clean PNG so EXIF, GPS, and trailing
-// payloads are stripped.
+// using only the Go standard library. Every image is checked for magic bytes and
+// decoded dimensions before full pixel allocation, then re-encoded to a clean
+// PNG so EXIF, GPS, and trailing payloads are stripped.
 package images
 
 import (

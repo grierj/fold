@@ -1,5 +1,5 @@
-// Package clock is the one source of the time. Code takes a Clock so tests
-// never race the wall clock (docs/HAZARDS.md section 1).
+// Package clock is the one source of the time. Code takes a Clock so tests never
+// race the wall clock.
 package clock
 
 import (

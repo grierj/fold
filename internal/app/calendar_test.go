@@ -12,7 +12,6 @@ import (
 
 var dayHeading = regexp.MustCompile(`<h3 class="font-bold">([^<]+)`)
 
-// dayOn is the day heading a date's row sits under on a calendar page.
 func dayOn(body, date string) string {
 	i := strings.Index(body, `href="/dates/`+date+`"`)
 	if i < 0 {
@@ -32,9 +31,6 @@ func setZone(s *site, email, zone string) {
 	}
 }
 
-// HAZARDS 1: days are the viewer's. An 11:30 pm Boise date is on the next
-// day seen from New York, and a date just after midnight stays on its own
-// day across the night the clocks change.
 func TestCalendarDaysAreTheViewers(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -69,9 +65,9 @@ func TestCalendarDaysAreTheViewers(t *testing.T) {
 	}
 }
 
-// DEC-6, DEC-28, HAZARDS 2: an invite-only group's date is in nobody
-// else's calendar, view or Home, and its group answers the filter as
-// missing; one date of it opened wider shows without naming the group.
+// An invite-only group's date is in nobody else's calendar, view or Home, and
+// its group answers the filter as missing; one date of it opened wider shows
+// without naming the group.
 func TestInviteOnlyDatesStayInTheGroup(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -109,13 +105,13 @@ func TestInviteOnlyDatesStayInTheGroup(t *testing.T) {
 		t.Fatalf("an opened date: on %q, names the group %v", dayOn(r.body, date), strings.Contains(r.body, "Elders"))
 	}
 	if r := mia.get("/calendar?mine=1"); strings.Contains(r.body, date) {
-		t.Fatal("an opened date is in Just mine unanswered (DEC-73)")
+		t.Fatal("an opened date is in Just mine unanswered")
 	}
 }
 
-// DEC-64, DEC-71: the calendar carries the viewer's own answer and nothing
-// about anyone else's; Can't go leaves Just mine and stays labelled in
-// Everything; unanswered church-wide dates stay within 30 days.
+// The calendar carries the viewer's own answer and nothing about anyone else's;
+// Can't go leaves Just mine and stays labelled in Everything; unanswered
+// church-wide dates stay within 30 days.
 func TestCalendarAnswersAreYourOwn(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -166,8 +162,6 @@ func TestCalendarAnswersAreYourOwn(t *testing.T) {
 	}
 }
 
-// Anything the URL says out of range falls back, and the views move by
-// their own steps.
 func TestCalendarURL(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -208,9 +202,9 @@ func TestCalendarURL(t *testing.T) {
 	}
 }
 
-// DEC-94: Home greets a member by the time of day and lists their next four
-// dates with their answers; with no groups, a few groups meeting soon they
-// may join. Signed out, the church's name and its public events.
+// Home greets a member by the time of day and lists their next four dates with
+// their answers; with no groups, a few groups meeting soon they may join. Signed
+// out, the church's name and its public events.
 func TestHomeComingUp(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -244,9 +238,6 @@ func TestHomeComingUp(t *testing.T) {
 	}
 }
 
-// R15: a guest's calendar is the public one, with their own RSVP marked and
-// in Just mine; no church-wide date is theirs, and a date made private
-// leaves it.
 func TestGuestCalendar(t *testing.T) {
 	s, admin, event, date := publicDate(t, "")
 	g := s.guestGoing(date, "Gina Guest", "gina@example.org")

@@ -43,8 +43,7 @@ CREATE TABLE audit_requests (
   -- The church's time zone when it was asked, so its dates read the same
   -- if the zone changes later.
   zone       TEXT    NOT NULL,
-  -- Asked as the only admin: no approval, released once the leaders are
-  -- told (R16, R17).
+  -- Asked as the only admin: no approval, released once the leaders are told.
   lone       INTEGER NOT NULL CHECK (lone IN (0, 1)),
   state      TEXT    NOT NULL DEFAULT 'open'
     CHECK (state IN ('open', 'approved', 'released', 'downloaded', 'expired', 'refused', 'withdrawn', 'lapsed', 'stopped')),
@@ -67,7 +66,7 @@ CREATE TABLE dates (
   moved          INTEGER NOT NULL DEFAULT 0 CHECK (moved IN (0, 1)),
   status         TEXT    NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
   cancelled_by   TEXT    CHECK (cancelled_by IN ('series', 'person')),
-  visibility     TEXT    CHECK (visibility IN ('public', 'church', 'invite_only')), -- NULL is the event's (P7)
+  visibility     TEXT    CHECK (visibility IN ('public', 'church', 'invite_only')), -- NULL is the event's
   open_reason    TEXT    NOT NULL DEFAULT '', -- text
   sequence       INTEGER NOT NULL DEFAULT 0,
   updated_at     INTEGER NOT NULL DEFAULT 0,
@@ -95,7 +94,7 @@ CREATE TABLE events (
   about        TEXT    NOT NULL DEFAULT '', -- text
   place        TEXT    NOT NULL DEFAULT '', -- text
   visibility   TEXT    NOT NULL CHECK (visibility IN ('public', 'church', 'invite_only')),
-  zone         TEXT    NOT NULL,            -- IANA name; the event's own clock (DEC-57)
+  zone         TEXT    NOT NULL,            -- IANA name; the event's own clock
   starts_local TEXT    NOT NULL,            -- the first date's wall clock, in zone
   minutes      INTEGER NOT NULL CHECK (minutes BETWEEN 1 AND 10080),
   repeat       TEXT    NOT NULL CHECK (repeat IN ('once', 'weekly', 'biweekly', 'monthly')),
@@ -272,14 +271,14 @@ CREATE TABLE people (
   status          TEXT    NOT NULL CHECK (status IN ('setup', 'pending', 'active', 'disabled', 'guest', 'erased')),
   is_admin        INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
   zone            TEXT    NOT NULL DEFAULT '',
-  contact_hidden  INTEGER NOT NULL DEFAULT 0 CHECK (contact_hidden IN (0, 1)), -- P5: leaders do not see the email
+  contact_hidden  INTEGER NOT NULL DEFAULT 0 CHECK (contact_hidden IN (0, 1)), -- leaders do not see the email
   requested_at    INTEGER,                  -- a guest asked for an account
   disabled_from   TEXT    CHECK (disabled_from IN ('active', 'guest')),
   feed_hash       BLOB,                     -- standing calendar feed token hash
   version         INTEGER NOT NULL DEFAULT 1,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL,
-  admin_since     INTEGER,                  -- when the person became an admin (R99)
+  admin_since     INTEGER,                  -- when the person became an admin
   teen_birth_date TEXT,                     -- personal; null for adults
   CHECK (teen_birth_date IS NULL OR (length(teen_birth_date) = 10 AND is_admin = 0 AND status IN ('pending','active','disabled'))),
   CHECK (requested_at IS NULL OR status = 'guest'),

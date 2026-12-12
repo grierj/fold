@@ -9,7 +9,6 @@ import (
 
 var rfcSecret = []byte("12345678901234567890")
 
-// RFC 4226 appendix D: HOTP for counters 0 to 9.
 func TestHOTPVectors(t *testing.T) {
 	want := []string{"755224", "287082", "359152", "969429", "338314", "254676", "287922", "162583", "399871", "520489"}
 	for i, w := range want {

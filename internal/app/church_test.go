@@ -17,10 +17,9 @@ func (s *site) setting(key string) string {
 	return v
 }
 
-// R77, R79, docs/HAZARDS.md section 6: admins edit the church's name, its
-// zone and the office's address. The name is one line, since it reaches
-// email headers; the office is one plain address or none. Audited without
-// values.
+// Admins edit the church's name, its zone and the office's address. The name is
+// one line, since it reaches email headers; the office is one plain address or
+// none. Audited without values.
 func TestChurchSettings(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -81,8 +80,6 @@ func TestChurchSettings(t *testing.T) {
 	}
 }
 
-// R37: changing the church's zone moves no existing event; a new one starts
-// in the new zone.
 func TestChurchZoneMovesNoEvent(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

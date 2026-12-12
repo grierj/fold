@@ -1,13 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { cspViolations, watchCSP } from "./gates";
 
-// Exercises web/static/live.js with the real vendored htmx under strict CSP:
-// 1. A wake arriving while a fragment GET is in-flight is never lost.
-// 2. Typing into an input while a live GET is in-flight is never overwritten,
-//    and blurring triggers the deferred catch-up refresh.
-// 3. A solo POST suppresses its own echo via X-Live-V, while a no-op POST
-//    followed by a remote wake still fetches the remote update.
-// 4. An HTTP 429 on EventSource (readyState === CLOSED) retries and recovers.
 test("live.js handles in-flight wakes, input edits, self-echoes, and 429 recovery", async ({ page }) => {
   await watchCSP(page);
 
@@ -53,7 +47,6 @@ test("live.js handles in-flight wakes, input edits, self-echoes, and 429 recover
     (window as any).EventSource = FakeEventSource;
   });
 
-  // Intercept fragment GET and POST requests on /__live_test.
   let getCount = 0;
   let releasePendingGet: (() => void) | null = null;
   let holdNextGet = false;
@@ -143,8 +136,7 @@ test("live.js handles in-flight wakes, input edits, self-echoes, and 429 recover
   await expect(page.locator("#rev")).toHaveText("rev-2");
   expect(getCount).toBe(2);
 
-  // 2. Typing into #visitor-count while a live GET is in-flight must NOT be overwritten;
-  // blurring triggers the deferred catch-up refresh.
+  // Finishing the request while someone types should defer the refresh until blur.
   holdNextGet = true;
   nextGetVersion = 3;
   nextGetValue = "9";
@@ -152,61 +144,78 @@ test("live.js handles in-flight wakes, input edits, self-echoes, and 429 recover
   await expect.poll(() => getCount).toBe(3);
   await page.locator("#visitor-count").focus();
   await page.locator("#visitor-count").fill("73");
+  await page.evaluate(() => {
+    (window as any).requestFinished = new Promise<void>(resolve => {
+      document.addEventListener("htmx:afterRequest", () => resolve(), { once: true });
+    });
+  });
   releasePendingGet!();
   releasePendingGet = null;
-  await page.waitForTimeout(100);
+  await page.evaluate(() => (window as any).requestFinished);
   await expect(page.locator("#visitor-count")).toHaveValue("73");
   await expect(page.locator("#rev")).toHaveText("rev-2");
   await page.locator("#visitor-count").blur();
   await expect(page.locator("#rev")).toHaveText("rev-3");
   await expect(page.locator("#visitor-count")).toHaveValue("9");
 
-  // 3a. Solo POST (v=3 -> X-Live-V=4) suppresses its own SSE echo (data: 4) so "Saved." stays.
+  // An echo of our own save should leave the confirmation visible.
   const getsBeforeSolo = getCount;
   nextPostVersion = 4;
   await page.locator("#live-post button").click();
   await expect(page.locator("#post-status")).toHaveText("Saved.");
   await page.evaluate(() => (window as any).__liveES[0].emit("4"));
-  await page.waitForTimeout(100);
+  await expect(page.locator("#live-box")).toHaveAttribute("data-live-v", "4");
   expect(getCount).toBe(getsBeforeSolo);
   await expect(page.locator("#post-status")).toHaveText("Saved.");
 
-  // 3b. No-op POST (omits X-Live-V) followed by a remote wake (data: 5) STILL fetches rev-5.
+  // A no-op save has no version. The next change belongs to another user.
   nextPostVersion = null;
   nextGetVersion = 5;
+  const saved = page.waitForResponse(response =>
+    response.url().endsWith("/__live_test") && response.request().method() === "POST"
+  );
   await page.locator("#live-post button").click();
   await expect(page.locator("#post-status")).toHaveText("Saved.");
+  await saved;
   await page.evaluate(() => (window as any).__liveES[0].emit("5"));
   await expect(page.locator("#rev")).toHaveText("rev-5");
 
-  // 4. HTTP 429 (EventSource.CLOSED) triggers automatic retry and recovers.
+  // A closed stream must reconnect even if the first retry also fails.
   await page.evaluate(() => {
     (window as any).__liveFailNext = true;
     const cur = (window as any).__liveES.at(-1);
     cur.readyState = 2;
     cur.onerror?.();
   });
-  // First retry fails (429), second retry opens cleanly and catches up.
   nextGetVersion = 6;
   await expect.poll(() => page.evaluate(() => (window as any).__liveES.at(-1)?.readyState), { timeout: 10_000 }).toBe(1);
   await expect(page.locator("#rev")).toHaveText("rev-6");
 
-  // 5. Server restart resetting topic version from 6 -> 0 fetches ONCE and does not loop.
+  // A server restart resets the revision to zero.
   nextGetVersion = 0;
   const getsBeforeRestart = getCount;
   await page.evaluate(() => (window as any).__liveES.at(-1).emit("0"));
   await expect(page.locator("#rev")).toHaveText("rev-0");
-  await page.waitForTimeout(150);
+  await expect(page.locator("#live-box")).not.toHaveClass(/htmx-settling/);
   expect(getCount).toBe(getsBeforeRestart + 1);
 
-  // 6. Failed fragment GET (503) backs off instead of retry-storming.
+  // Retry a failed refresh even when the new revision is lower than the old one.
   const getsBefore503 = getCount;
   nextGetStatus = 503;
   nextGetVersion = 1;
   await page.evaluate(() => (window as any).__liveES.at(-1).emit("1"));
-  await page.waitForTimeout(300);
-  expect(getCount).toBe(getsBefore503 + 1);
+  await expect.poll(() => getCount).toBe(getsBefore503 + 1);
   nextGetStatus = 200;
+  await expect(page.locator("#rev")).toHaveText("rev-1", { timeout: 8000 });
+  expect(getCount).toBe(getsBefore503 + 2);
 
+  nextGetStatus = 503;
+  nextGetVersion = 0;
+  const failed = page.waitForResponse(r => r.url().endsWith("/__live_test") && r.status() === 503);
+  await page.evaluate(() => (window as any).__liveES.at(-1).emit("0"));
+  await failed;
+  nextGetStatus = 200;
+  await expect(page.locator("#rev")).toHaveText("rev-0", { timeout: 8000 });
+  expect(getCount).toBe(getsBefore503 + 4);
   expect(await cspViolations(page)).toEqual([]);
 });

@@ -18,22 +18,22 @@ import (
 	"fold/internal/write"
 )
 
-// The people import (R74, R91). A preview keeps a spreadsheet's rows, and
-// what confirming would do with each, sealed for an hour; it writes no
-// person, group or membership. Confirming rechecks every row and starts the
-// batches, which recheck each row again as they write it.
+// The people import. A preview keeps a spreadsheet's rows, and what confirming
+// would do with each, sealed for an hour; it writes no person, group or
+// membership. Confirming rechecks every row and starts the batches, which
+// recheck each row again as they write it.
 
 const (
 	// ImportLife is how long a preview waits for its admin.
 	ImportLife = time.Hour
-	// ImportBatch is how many rows one write of a confirmed import takes, so
-	// a long import never holds the writer (docs/HAZARDS.md section 7).
+	// ImportBatch is how many rows one write of a confirmed import takes, so a long
+	// import never holds the writer.
 	ImportBatch = 50
 	// JobImportBatch writes a confirmed import, ImportBatch rows a write;
 	// its ref is the import.
 	JobImportBatch = "import.batch"
-	// JobWelcomeMail emails an imported person their welcome (R92). Its
-	// ref is the link; its secret the token and the groups they joined.
+	// JobWelcomeMail emails an imported person their welcome. Its ref is the link;
+	// its secret the token and the groups they joined.
 	JobWelcomeMail = "mail.welcome"
 	// importStuck is how long a confirmed import whose batches never
 	// finished keeps its rows.
@@ -82,7 +82,6 @@ func openImport(k opener, sealed []byte) (sealedImport, error) {
 	return s, json.Unmarshal(plain, &s)
 }
 
-// storedImport is an imports row.
 type storedImport struct {
 	ID, OwnerID int64
 	UID         string
@@ -134,7 +133,6 @@ func openGroups(ctx context.Context, q db.Querier, admin *policy.Person) (map[st
 	return byName, open, rows.Err()
 }
 
-// account is a row's address as the database has it now.
 type account struct {
 	id     int64
 	uid    string
@@ -198,7 +196,6 @@ func accountFor(ctx context.Context, q db.Querier, open map[int64]bool, email st
 	return a, nil
 }
 
-// plan is what confirming would do with a row, read now.
 func plan(ctx context.Context, q db.Querier, byName map[string][]PlannedGroup, open map[int64]bool, r ImportRow) (PlannedRow, error) {
 	p := PlannedRow{Row: r.Row, Name: r.Name, Email: r.Email, Do: policy.ImportRefuse, Why: r.Problem}
 	if r.Problem != "" {
@@ -301,7 +298,6 @@ func (c *PreviewImport) Apply(tx *write.Tx) error {
 	return tx.Enqueue(write.NewJob{Kind: JobLinkCleanup, RunAt: expires})
 }
 
-// ImportView is a preview as its page shows it.
 type ImportView struct {
 	UID       string
 	Rows      []PlannedRow
@@ -487,21 +483,19 @@ func (c *importBatch) Apply(tx *write.Tx) error {
 	return err
 }
 
-// createImported makes a row's person an active member.
 func createImported(tx *write.Tx, r PlannedRow) (int64, error) {
 	uid := people.NewUID()
-	res, err := tx.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)`,
 		uid, r.Name, r.Email, tx.Now.Unix(), tx.Now.Unix())
 	if err != nil {
 		return 0, err
 	}
 	tx.Subject(uid)
-	return res.LastInsertId()
+	return id, nil
 }
 
-// makeMember approves a waiting request, or makes a guest a member with
-// their answers (R93). A guest's manage links end: a member manages their
-// answers signed in.
+// makeMember approves a waiting request, or makes a guest a member with their
+// answers. A guest's manage links end: a member manages their answers signed in.
 func makeMember(tx *write.Tx, personID int64) error {
 	for _, q := range []string{
 		`UPDATE people SET status = 'active', requested_at = NULL, updated_at = ?1, version = version + 1 WHERE id = ?2`,
@@ -514,15 +508,14 @@ func makeMember(tx *write.Tx, personID int64) error {
 	return nil
 }
 
-// welcomeJob is what a welcome's job carries.
 type welcomeJob struct {
 	Token  string  `json:"t"`
 	Groups []int64 `json:"g,omitempty"`
 }
 
-// joinImported adds a person to the groups an import found for them, each
-// told at the bell alone, and for someone it made a member queues the one
-// welcome that names those groups (R92).
+// joinImported adds a person to the groups an import found for them, each told
+// at the bell alone, and for someone it made a member queues the one welcome
+// that names those groups.
 func joinImported(tx *write.Tx, adminID, personID int64, into []PlannedGroup, welcome bool) error {
 	var joined []int64
 	for _, g := range into {
@@ -558,10 +551,6 @@ func ImportHandlers(e *write.Executor, r *write.Runner) {
 // cleanupImports deletes the previews whose hour is up, and confirmed
 // imports whose batches never finished, with the rows sealed in them.
 func cleanupImports(tx *write.Tx) (int64, error) {
-	res, err := tx.Exec(`DELETE FROM imports WHERE (confirmed_at IS NULL AND expires_at <= ?) OR confirmed_at <= ?`,
+	return tx.ExecCount(`DELETE FROM imports WHERE (confirmed_at IS NULL AND expires_at <= ?) OR confirmed_at <= ?`,
 		tx.Now.Unix(), tx.Now.Add(-importStuck).Unix())
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
 }

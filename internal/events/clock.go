@@ -1,7 +1,7 @@
-// Package events is the event clock and the event and date rows. The clock
-// (this file and series.go) is pure: it turns a repeat into dates in the
-// event's own zone, so a weekly 7:00 pm meeting stays at 7:00 pm on both
-// sides of a daylight-saving change (docs/HAZARDS.md section 1).
+// Package events is the event clock and the event and date rows. The clock (this
+// file and series.go) is pure: it turns a repeat into dates in the event's own
+// zone, so a weekly 7:00 pm meeting stays at 7:00 pm on both sides of a
+// daylight-saving change.
 package events
 
 import (
@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// Repeats (R33). A repeat is stored as these parts, never as a rule string.
+// Repeats. A repeat is stored as these parts, never as a rule string.
 const (
 	Once     = "once"
 	Weekly   = "weekly"
@@ -18,7 +18,7 @@ const (
 	Monthly  = "monthly"
 )
 
-// Last is month_week for the last weekday of the month (R37).
+// Last is month_week for the last weekday of the month.
 const Last = -1
 
 const (
@@ -28,15 +28,15 @@ const (
 	// them that far ahead.
 	HorizonMonths = 18
 	MaxMinutes    = 7 * 24 * 60
-	// MaxDates refuses a series that would make more dates than this
-	// (DEC-89). R33's repeats stay far below it; it is the last guard.
+	// MaxDates refuses a series that would make more dates than this. The supported patterns
+	// stay far below it; it is the last guard.
 	MaxDates = 2000
 )
 
 var (
 	ErrBadStart     = errors.New("events: the start must be YYYY-MM-DDTHH:MM")
 	ErrBadMinutes   = errors.New("events: the length must be 1 minute to 7 days")
-	ErrBadRepeat    = errors.New("events: not a repeat R33 allows")
+	ErrBadRepeat    = errors.New("events: unsupported repeat pattern")
 	ErrBadUntil     = errors.New("events: the last day must be YYYY-MM-DD, on or after the first")
 	ErrWeekMismatch = errors.New("events: the first date is not on that week of its month")
 	ErrTooManyDates = errors.New("events: that repeat makes too many dates")
@@ -120,8 +120,7 @@ func (p Pattern) Check() error {
 // years ahead.
 var ErrStartRange = errors.New("events: the first date is too far back or too far ahead")
 
-// CheckStart bounds a new or changed first date, before anything expands it
-// (docs/HAZARDS.md section 4).
+// CheckStart bounds a new or changed first date, before anything expands it.
 func CheckStart(p Pattern, loc *time.Location, now time.Time) error {
 	day, err := p.StartDay()
 	if err != nil {
@@ -134,17 +133,16 @@ func CheckStart(p Pattern, loc *time.Location, now time.Time) error {
 	return nil
 }
 
-// Date is one date of an event.
 type Date struct {
 	Day         string // the day the repeat puts it on
 	StartsAt    time.Time
 	EndsAt      time.Time
 	StartsLocal string // the wall clock it runs at
-	Moved       bool   // R34: its time did not exist that day, so it moved later
-	Doubled     bool   // R34: its time happened twice that day; it is the first
+	Moved       bool   // its time did not exist that day, so it moved later
+	Doubled     bool   // its time happened twice that day; it is the first
 }
 
-// Resolve finds the instant a wall clock names in loc, by R34 and never by
+// Resolve finds the instant a wall clock names in loc, avoiding
 // time.Date's unspecified choice: a time a daylight-saving change skips moves
 // forward by the length of the gap (2:30 becomes 3:30), and a time that
 // happens twice is the first of the two. It assumes at most one change of

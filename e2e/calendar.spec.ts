@@ -1,19 +1,15 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { openHouse } from "./events";
+import { expect } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
 
-// Slice 2, milestone 4a: the calendar, Home's Coming up, and Add to calendar
-// and Share. Runs in slice 2's session after 3a: Pat is an admin, and the
-// public church-wide Open house is on the first Saturday a week out.
+test.use({ site: "admin" });
 
-function day(weekday: number): string {
-  const now = new Date();
-  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + 7));
-  while (d.getUTCDay() !== weekday) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-}
-
-export async function milestone4a(page: Page, browser: Browser) {
-  const saturday = day(6);
+test("browse, share and download a public event", async ({ adminPage: page, browser }) => {
+  const saturday = await openHouse(page);
+  await page.getByRole("link", { name: /^Sat, / }).first().click();
+  await page.getByRole("button", { name: "Going", exact: true }).click();
+  await expect(page.getByText("You're going. See you there!")).toBeVisible();
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Coming up for you" })).toBeVisible();
@@ -60,7 +56,6 @@ export async function milestone4a(page: Page, browser: Browser) {
   await expect(page.locator("#share-copy")).toBeVisible();
   await gate(page, "date add to calendar and share");
 
-  // Signed out: the church's front page, and its public events.
   const visitor = await (await browser.newContext()).newPage();
   await watchCSP(visitor);
   await visitor.goto("/");
@@ -72,4 +67,4 @@ export async function milestone4a(page: Page, browser: Browser) {
   await gate(visitor, "calendar signed out");
   await visitor.goto(`/calendar?view=month&date=${saturday}`);
   await gate(visitor, "calendar month signed out");
-}
+});

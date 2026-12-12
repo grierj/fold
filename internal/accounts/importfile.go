@@ -14,10 +14,10 @@ import (
 	"fold/internal/people"
 )
 
-// Reading the people import's spreadsheet (R74, R91). The file arrives as
-// bytes in memory and is never stored; only what ParseImport returns is
-// kept, sealed, by PreviewImport. Every cell is text: nothing in one is
-// run, evaluated or fetched.
+// Reading the people import's spreadsheet. The file arrives as bytes in memory
+// and is never stored; only what ParseImport returns is kept, sealed, by
+// PreviewImport. Every cell is text: nothing in one is run, evaluated or
+// fetched.
 
 // Limits on the file.
 const (
@@ -49,7 +49,6 @@ type ImportRow struct {
 	Problem string
 }
 
-// ImportFile is a spreadsheet as read.
 type ImportFile struct {
 	Rows []ImportRow
 	// Skipped are the headers of columns that are not read.

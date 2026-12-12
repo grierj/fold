@@ -1,9 +1,8 @@
-// Package remind is reminders (DEC-133, R57, R58): before each date, the
-// people Going and Maybe get a reminder and the waitlist a "still waiting"
-// note, guests included, under event updates and never at the bell
-// (DEC-44). A sweep every few minutes takes each date's list once, as an
-// announcement's send does; the mail goes a few jobs at a time
-// (docs/HAZARDS.md section 7), and each email asks again when it goes.
+// Package remind is reminders: before each date, the people Going and Maybe get
+// a reminder and the waitlist a "still waiting" note, guests included, under
+// event updates and never at the bell. A sweep every few minutes takes each
+// date's list once, as an announcement's send does; the mail goes a few jobs at
+// a time, and each email asks again when it goes.
 package remind
 
 import (
@@ -61,9 +60,8 @@ type Secret struct {
 	Manage      string `json:"m,omitempty"`
 }
 
-// sweep takes the reminders of the dates that are due, from the start of
-// the window or, continuing one, after the date After. It is upkeep (R19):
-// nobody acted.
+// sweep takes the reminders of the dates that are due, from the start of the
+// window or, continuing one, after the date After. It is upkeep: nobody acted.
 type sweep struct{ After int64 }
 
 func (sweep) Action() string { return "reminder.sweep" }
@@ -147,7 +145,6 @@ func (c sweep) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// mark records a date's reminders as taken.
 func mark(tx *write.Tx, dateID int64) error {
 	return sqlc.New(tx).MarkDateReminded(tx.Context(), sqlc.MarkDateRemindedParams{
 		RemindedAt: sql.NullInt64{Int64: tx.Now.Unix(), Valid: true},
@@ -182,11 +179,10 @@ func take(tx *write.Tx, eventID, dateID int64) error {
 	return tx.Enqueue(write.NewJob{Kind: JobBatch, Ref: dateID})
 }
 
-// batch makes the next BatchSize email jobs of a date's reminders, each with
-// its own unsubscribe link (DEC-114) and, for a guest, a manage link to
-// cancel in one step (DEC-55), asking each person's switch and the day's
-// cap on optional email again; while more wait it queues the next batch.
-// It is the sweep's machinery (R19).
+// batch makes the next BatchSize email jobs of a date's reminders, each with its
+// own unsubscribe link and, for a guest, a manage link to cancel in one step,
+// asking each person's switch and the day's cap on optional email again; while
+// more wait it queues the next batch. It is the sweep's machinery.
 type batch struct{ DateID int64 }
 
 func (batch) Action() string { return "reminder.batch" }
@@ -248,8 +244,8 @@ func queue(tx *write.Tx, dateID, id, person int64) (string, error) {
 	return "queued", tx.Enqueue(write.NewJob{Kind: JobMail, Ref: id, Secret: secret})
 }
 
-// Delivered records what became of one reminder's email: sent, or off when
-// it was not sent after all. It is upkeep (R19).
+// Delivered records what became of one reminder's email: sent, or off when it
+// was not sent after all. It is upkeep.
 type Delivered struct {
 	ID    int64
 	State string
@@ -291,10 +287,9 @@ type Mail struct {
 	Event  events.Event
 }
 
-// ForMail reads one queued reminder for its email and asks policy again
-// what it should say (docs/HAZARDS.md section 2, #350): false when nothing
-// should go. A row no longer queued, its email recorded already, is
-// sql.ErrNoRows.
+// ForMail reads one queued reminder for its email and asks policy again what it
+// should say: false when nothing should go. A row no longer queued, its email
+// recorded already, is sql.ErrNoRows.
 func ForMail(ctx context.Context, q db.Querier, id int64, now time.Time) (Mail, bool, error) {
 	var m Mail
 	row, err := sqlc.New(db.ReadDBTX(q)).GetQueuedReminder(ctx, id)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"fold/internal/downloads"
 	"fold/internal/keys"
 	"fold/internal/notices"
 	"fold/internal/policy"
@@ -37,36 +38,17 @@ func (s Store) path(owner string, ready time.Time) string {
 	return filepath.Join(s.Dir, owner+"-"+strconv.FormatInt(ready.Unix(), 10)+".sealed")
 }
 
-func readyOf(name string) (time.Time, bool) {
-	base, ok := strings.CutSuffix(name, ".sealed")
-	i := strings.LastIndexByte(base, '-')
-	n, err := strconv.ParseInt(base[i+1:], 10, 64)
-	return time.Unix(n, 0), ok && i > 0 && err == nil
+func owned(name, owner string) bool {
+	return owner != "" && !strings.ContainsAny(owner, `/\*?[-.`) &&
+		strings.HasPrefix(name, owner+"-") && strings.HasSuffix(name, ".sealed")
 }
 
-func (s Store) owned(owner string) []string {
-	if owner == "" || strings.ContainsAny(owner, `/\*?[-.`) {
-		return nil
-	}
-	paths, _ := filepath.Glob(filepath.Join(s.Dir, owner+"-*.sealed"))
-	return paths
-}
-
-func (s Store) Remove(owner string) {
-	for _, p := range s.owned(owner) {
-		os.Remove(p)
-	}
+func (s Store) Remove(owner string) error {
+	return downloads.RemoveMatching(s.Dir, func(name string) bool { return owned(name, owner) })
 }
 
 func (s Store) Clear() error {
-	entries, err := os.ReadDir(s.Dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	for _, e := range entries {
-		err = errors.Join(err, os.Remove(filepath.Join(s.Dir, e.Name())))
-	}
-	return err
+	return downloads.RemoveMatching(s.Dir, func(string) bool { return true })
 }
 
 // ClearOwed deletes every export waiting, once more for any erasure since
@@ -87,13 +69,13 @@ type clearStuck struct{}
 func (clearStuck) Action() string { return "export.clear_failed" }
 
 func (clearStuck) Apply(tx *write.Tx) error {
-	res, err := tx.Exec(`INSERT INTO settings (key, value, updated_at) SELECT ?1, value, ?3 FROM settings WHERE key = ?2
+	n, err := tx.ExecCount(`INSERT INTO settings (key, value, updated_at) SELECT ?1, value, ?3 FROM settings WHERE key = ?2
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at WHERE value <> excluded.value`,
 		settings.ErasureStuck, settings.ErasureGeneration, tx.Now.Unix())
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing // told already
 	}
 	tx.Notify("export")
@@ -132,49 +114,61 @@ func (c clearOwed) Apply(tx *write.Tx) error {
 // since: it is not kept, and the job puts it together again.
 var errErased = errors.New("export: someone was erased while it was put together")
 
-// put keeps an admin's export, sealed, in place of any older one, while
-// current says no erasure has committed since it was read: before the
-// rename, and after it, for one that committed meanwhile. The sealed bytes
+// put keeps an admin's export, sealed, in place of any older one, checking
+// for erasure both before and after the rename. The sealed bytes
 // are its counts as JSON, a newline, then the zip.
-func (s Store) put(owner string, ready time.Time, z Zip, current func() bool) error {
+func (s Store) put(owner string, ready time.Time, z Zip, check func() error) error {
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
-	head, _ := json.Marshal(z.Counts)
+	head, err := json.Marshal(z.Counts)
+	if err != nil {
+		return err
+	}
 	path := s.path(owner, ready)
-	if err := os.WriteFile(path+".partial", s.Keys.Seal(keys.Export, append(append(head, '\n'), z.Bytes...)), 0o600); err != nil {
-		return err
+	tmp := path + ".partial"
+	sealed := s.Keys.Seal(keys.Export, append(append(head, '\n'), z.Bytes...))
+	if err := os.WriteFile(tmp, sealed, 0o600); err != nil {
+		return errors.Join(err, downloads.Remove(tmp))
 	}
-	if !current() {
-		os.Remove(path + ".partial")
-		return errErased
+	if err := check(); err != nil {
+		return errors.Join(err, downloads.Remove(tmp))
 	}
-	s.Remove(owner)
-	if err := os.Rename(path+".partial", path); err != nil {
-		return err
+	if err := s.Remove(owner); err != nil {
+		return errors.Join(err, downloads.Remove(tmp))
 	}
-	if !current() {
-		os.Remove(path)
-		return errErased
+	if err := os.Rename(tmp, path); err != nil {
+		return errors.Join(err, downloads.Remove(tmp))
+	}
+	if err := check(); err != nil {
+		return errors.Join(err, downloads.Remove(path))
 	}
 	return nil
 }
 
-// Ready is when the admin's export was ready, if one waits.
-func (s Store) Ready(owner string) (time.Time, bool) {
+func (s Store) Ready(owner string) (time.Time, bool, error) {
+	entries, err := os.ReadDir(s.Dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
 	var newest time.Time
-	for _, p := range s.owned(owner) {
-		if t, ok := readyOf(filepath.Base(p)); ok && t.After(newest) {
+	for _, entry := range entries {
+		if !owned(entry.Name(), owner) {
+			continue
+		}
+		if t, ok := downloads.ReadyAt(entry.Name()); ok && t.After(newest) {
 			newest = t
 		}
 	}
-	return newest, !newest.IsZero()
+	return newest, !newest.IsZero(), nil
 }
 
 // errUnopened is an export sealed under a key this server no longer has.
 var errUnopened = errors.New("export: the file does not open")
 
-// take deletes the admin's export and gives what it held.
 func (s Store) take(owner string, ready time.Time) (Zip, error) {
 	path := s.path(owner, ready)
 	sealed, err := os.ReadFile(path)
@@ -196,14 +190,5 @@ func (s Store) take(owner string, ready time.Time) (Zip, error) {
 // Sweep deletes every export whose day is up, and any write left half
 // done.
 func (s Store) Sweep(now time.Time) error {
-	entries, err := os.ReadDir(s.Dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	for _, e := range entries {
-		if t, ok := readyOf(e.Name()); !ok || !now.Before(t.Add(policy.ExportKept)) {
-			os.Remove(filepath.Join(s.Dir, e.Name()))
-		}
-	}
-	return err
+	return downloads.Sweep(s.Dir, now, policy.ExportKept)
 }

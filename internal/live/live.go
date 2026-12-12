@@ -150,7 +150,6 @@ func (b *Broker) Done() <-chan struct{} {
 	return b.done
 }
 
-// Active reports the current number of active subscriptions.
 func (b *Broker) Active() int {
 	b.mu.Lock()
 	defer b.mu.Unlock()

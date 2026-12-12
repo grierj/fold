@@ -1,6 +1,6 @@
-{{/* Every control on every page is one of these partials (docs/DECISIONS.md
-     P18). A test refuses a raw button, input, select or textarea anywhere
-     else. Each partial takes a value built in Go (internal/app/ui.go). */}}
+{{/* Every control on every page is one of these partials. A test refuses a raw
+     button, input, select or textarea anywhere else. Each partial takes a value
+     built in Go (internal/app/ui.go). */}}
 
 {{define "csrf"}}<input type="hidden" name="csrf" value="{{.CSRF}}">{{end}}
 
@@ -21,7 +21,7 @@
 
 {{define "linkbutton"}}<a class="btn-{{.Kind}}{{if .Wide}} w-full{{end}} no-underline" href="{{.Href}}"{{with .Name}} aria-label="{{.}}"{{end}}>{{.Label}}</a>{{end}}
 
-{{/* field: label, then hint, then the control, then the error (DEC-65). */}}
+
 {{define "field"}}<div>
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
@@ -63,8 +63,8 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{/* select: a drop-down, label above, hint before, error beneath. With a
-     Trigger it posts its form when changed (DEC-98). */}}
+{{/* select: a drop-down, label above, hint before, error beneath. With a Trigger it
+     posts its form when changed. */}}
 {{define "select"}}<div>
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
@@ -120,8 +120,8 @@
   </form>
 </dialog>{{end}}
 
-{{/* empty: what would appear here, and the next step. Never red (DEC-66).
-     Main makes its title the page's h1, when it is the whole page. */}}
+{{/* empty: what would appear here, and the next step. Never red. Main makes its
+     title the page's h1, when it is the whole page. */}}
 {{define "empty"}}<div class="empty">
   {{with .Image}}<img src="{{asset .}}" alt="" width="160" height="120" class="h-auto w-32">{{end}}
   {{if .Main}}<h1 class="text-2xl font-bold sm:text-3xl">{{.Title}}</h1>{{else}}<h2 class="text-xl font-bold">{{.Title}}</h2>{{end}}

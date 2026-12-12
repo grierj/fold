@@ -5,11 +5,11 @@ import (
 	"text/template/parse"
 )
 
-// TestTemplatesStaticIntegrity parses every embedded page template and walks
-// its AST to verify: (1) every page defines "title" and "content", (2) every
+// TestTemplatesStaticIntegrity parses every embedded page template and walks its
+// AST to verify: (1) every page defines "title" and "content", (2) every
 // {{template "name" ...}} target exists in that page's template set, (3) every
 // literal {{asset "..."}} path exists in web.Static, and (4) no template calls
-// the removed untyped dict helper (R114).
+// the removed untyped dict helper.
 func TestTemplatesStaticIntegrity(t *testing.T) {
 	tmpls, err := parseTemplates()
 	if err != nil {

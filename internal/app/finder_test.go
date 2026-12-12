@@ -7,13 +7,12 @@ import (
 	"time"
 )
 
-// found reports whether a group is listed on a /groups page.
 func found(body, name string) bool { return strings.Contains(body, ">"+name+"</a>") }
 
-// PLAN slice 2 milestone 4b, HAZARDS 2: the finder filters by day and time
-// of day from the dates the viewer may see. A group whose only Tuesday
-// meeting is invite-only is not under Tuesday for an outsider, and its card
-// gives the hidden date's time to nobody who may not see it.
+// The finder filters by day and time of day from the dates the viewer may see. A
+// group whose only Tuesday meeting is invite-only is not under Tuesday for an
+// outsider, and its card gives the hidden date's time to nobody who may not see
+// it.
 func TestFinderUsesOnlyVisibleDates(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -84,8 +83,8 @@ func TestFinderDaysAndTimesAreTheViewers(t *testing.T) {
 			}
 		}
 	}
-	// DEC-57: a time in the viewer's zone names it when the event keeps
-	// another, on the group's card and on Home.
+	// A time in the viewer's zone names it when the event keeps another, on the
+	// group's card and on Home.
 	if r := mia.get("/groups"); !strings.Contains(r.body, "Next: Wed, Dec 2, 1:30 am New York time") {
 		t.Error("New York's card does not name its zone")
 	}
@@ -112,7 +111,6 @@ func TestFinderDaysAndTimesAreTheViewers(t *testing.T) {
 	}
 }
 
-// DEC-94: group lists sort by next meeting, groups with none last.
 func TestGroupsSortByNextMeeting(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

@@ -14,14 +14,12 @@ import (
 	"fold/internal/write"
 )
 
-// Invitations (DEC-4, R32). Adding someone to a group, or inviting them by
-// email, is an invitation they accept: nothing about the invited person
-// changes until they do. That keeps an adult in charge of what they join,
-// keeps their email off a roster they didn't choose (P5), keeps an inviter
-// from learning whether an address has an account (docs/HAZARDS.md
-// section 3), and lets the invited person, not the inviter, say they are an
-// adult. The inviter's right is checked again when the invitation is used
-// (#155).
+// Invitations. Adding someone to a group, or inviting them by email, is an
+// invitation they accept: nothing about the invited person changes until they
+// do. That keeps an adult in charge of what they join, keeps their email off a
+// roster they didn't choose, keeps an inviter from learning whether an address
+// has an account, and lets the invited person, not the inviter, say they are an
+// adult. The inviter's right is checked again when the invitation is used.
 
 const (
 	// NameInviteLife is how long an invitation by name waits for an answer.
@@ -39,8 +37,8 @@ var (
 	ErrUnder18 = errors.New("accounts: under 18")
 )
 
-// InviteByName invites an active person a leader found by name into a
-// group (R32). They answer from their notice.
+// InviteByName invites an active person a leader found by name into a group.
+// They answer from their notice.
 type InviteByName struct{ GroupUID, PersonUID string }
 
 func (InviteByName) Action() string { return "group.invite" }
@@ -127,17 +125,10 @@ func (c InviteByEmail) Apply(tx *write.Tx) error {
 		return write.ErrNotAllowed
 	}
 	// A newer invitation to the same address and group replaces the older.
-	rows, err := tx.Query(`SELECT id FROM invitations WHERE email = ? AND group_id IS ? AND state = 'open'`, c.Email, groupID)
+	old, err := db.Column[int64](tx.Query(`SELECT id FROM invitations WHERE email = ? AND group_id IS ? AND state = 'open'`, c.Email, groupID))
 	if err != nil {
 		return err
 	}
-	var old []int64
-	for rows.Next() {
-		var id int64
-		rows.Scan(&id)
-		old = append(old, id)
-	}
-	rows.Close()
 	for _, id := range old {
 		if _, err := tx.Exec(`UPDATE invitations SET state = 'cancelled', decided_at = ? WHERE id = ?`, tx.Now.Unix(), id); err != nil {
 			return err
@@ -147,12 +138,11 @@ func (c InviteByEmail) Apply(tx *write.Tx) error {
 		}
 	}
 	token := NewToken()
-	res, err := tx.Exec(`INSERT INTO invitations (uid, inviter_id, group_id, name, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+	id, err := tx.InsertID(`INSERT INTO invitations (uid, inviter_id, group_id, name, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		people.NewUID(), tx.Actor.Person.ID, groupID, c.Name, c.Email, Hash(token), tx.Now.Unix(), tx.Now.Add(LinkLife).Unix())
 	if err != nil {
 		return err
 	}
-	id, _ := res.LastInsertId()
 	return tx.Enqueue(write.NewJob{Kind: JobInvitationMail, Ref: id, Secret: []byte(token)})
 }
 
@@ -168,7 +158,6 @@ func groupFor(tx *write.Tx, uid string, actorID int64) (groups.Group, policy.Rel
 	return g, rel, err
 }
 
-// invitation is one row, as the commands need it.
 type invitation struct {
 	ID, InviterID     int64
 	GroupID, PersonID sql.NullInt64
@@ -192,8 +181,8 @@ func loadInvitation(ctx context.Context, q db.Querier, where string, arg any) (i
 func (i invitation) open(now time.Time) bool { return i.State == "open" && now.Before(i.ExpiresAt) }
 
 // inviterStillMay checks, when the invitation is used, that the inviter may
-// still invite into its group (#155): they are active and, for a group, it
-// is active and they still lead it or are an admin.
+// still invite into its group: they are active and, for a group, it is active
+// and they still lead it or are an admin.
 func inviterStillMay(tx *write.Tx, i invitation) (*groups.Group, error) {
 	may, err := inviterMay(tx.Context(), tx, i)
 	if err != nil {
@@ -313,18 +302,17 @@ func (c *RedeemInvitation) Apply(tx *write.Tx) error {
 			name = i.Name.String
 		}
 		uid := people.NewUID()
-		res, err := tx.Exec(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)`,
+		id, err := tx.InsertID(`INSERT INTO people (uid, name, email, status, created_at, updated_at) VALUES (?, ?, ?, 'active', ?, ?)`,
 			uid, name, i.Email.String, tx.Now.Unix(), tx.Now.Unix())
 		if err != nil {
 			return err
 		}
-		id, _ := res.LastInsertId()
 		p = people.Person{ID: id, UID: uid, Status: people.StatusActive}
 	case err != nil:
 		return err
 	case p.Status == people.StatusPending, p.Guest():
-		// A leader's invitation needs no approval (DEC-4): a waiting request
-		// or a guest becomes a member, a guest keeping their answers.
+		// A leader's invitation needs no approval: a waiting request or a guest becomes
+		// a member, a guest keeping their answers.
 		if _, err := tx.Exec(`UPDATE people SET status = 'active', requested_at = NULL, updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), p.ID); err != nil {
 			return err
 		}
@@ -346,7 +334,6 @@ func (c *RedeemInvitation) Apply(tx *write.Tx) error {
 	return err
 }
 
-// Invitation is an open invitation as its page shows it.
 type Invitation struct {
 	UID, Inviter, GroupUID, GroupName, GroupAbout, Name, Church string
 	Open                                                        bool
@@ -368,7 +355,6 @@ func InvitationForPerson(ctx context.Context, q db.Querier, uid string, personID
 	return v, true, err
 }
 
-// InvitationForToken reads an emailed invitation by its link's token.
 func InvitationForToken(ctx context.Context, q db.Querier, token string, now time.Time) (Invitation, bool, error) {
 	if !ValidTokenShape(token) {
 		return Invitation{}, false, nil
@@ -385,9 +371,9 @@ func InvitationForToken(ctx context.Context, q db.Querier, token string, now tim
 	return v, true, err
 }
 
-// describe reads what an invitation's page and email show. An invitation
-// whose inviter may no longer invite into its group is closed, and shows
-// nothing of the group: the same check as using it, read now (#155).
+// describe reads what an invitation's page and email show. An invitation whose
+// inviter may no longer invite into its group is closed, and shows nothing of
+// the group: the same check as using it, read now.
 func describe(ctx context.Context, q db.Querier, i invitation, now time.Time) (Invitation, error) {
 	may, err := inviterMay(ctx, q, i)
 	if err != nil {
@@ -462,19 +448,18 @@ func (cleanupInvitations) Upkeep()        {}
 
 func (cleanupInvitations) Apply(tx *write.Tx) error {
 	week, quarter := tx.Now.Add(-7*24*time.Hour).Unix(), tx.Now.Add(-90*24*time.Hour).Unix()
-	res, err := tx.Exec(`DELETE FROM invitations WHERE
+	n, err := tx.ExecCount(`DELETE FROM invitations WHERE
 		(email IS NOT NULL AND ((state <> 'open' AND decided_at < ?1) OR expires_at < ?1))
 		OR (person_id IS NOT NULL AND ((state <> 'open' AND decided_at < ?2) OR expires_at < ?2))`, week, quarter)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return write.ErrNothing
 	}
 	return nil
 }
 
-// CleanupInvitations is the JobInvitationCleanup handler.
 func CleanupInvitations(e *write.Executor) write.Handler {
 	return func(ctx context.Context, _ write.Job) error { return e.Run(ctx, write.System(), cleanupInvitations{}) }
 }
@@ -482,19 +467,8 @@ func CleanupInvitations(e *write.Executor) write.Handler {
 // OpenByName lists the names of people with an open invitation by name to
 // a group, for its roster.
 func OpenByName(ctx context.Context, q db.Querier, groupID int64, now time.Time) ([]string, error) {
-	rows, err := q.QueryContext(ctx, `SELECT invitee_name FROM live_group_invitations
-		WHERE group_id = ? AND expires_at > ? ORDER BY invitee_name COLLATE NOCASE`, groupID, now.Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var n string
-		rows.Scan(&n)
-		out = append(out, n)
-	}
-	return out, rows.Err()
+	return db.Column[string](q.QueryContext(ctx, `SELECT invitee_name FROM live_group_invitations
+		WHERE group_id = ? AND expires_at > ? ORDER BY invitee_name COLLATE NOCASE`, groupID, now.Unix()))
 }
 
 func byUID(tx *write.Tx, uid string) (people.Person, error) {

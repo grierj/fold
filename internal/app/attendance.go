@@ -16,9 +16,9 @@ import (
 	"fold/internal/write"
 )
 
-// Taking attendance on a date (R75, DEC-63): the people running its event,
-// and admins, tick who came one tap at a time and count visitors without an
-// account. Names show only here; anyone else gets the not-found page.
+// Taking attendance on a date: the people running its event, and admins, tick
+// who came one tap at a time and count visitors without an account. Names show
+// only here; anyone else gets the not-found page.
 
 // takesAttendance: the viewer may take this date's attendance now.
 func (f eventFacts) takesAttendance(now time.Time) bool {
@@ -26,7 +26,7 @@ func (f eventFacts) takesAttendance(now time.Time) bool {
 }
 
 // attendRow is one person on the list: a whole-row switch that saves when
-// pressed (DEC-98), with its own "Saved" beside it.
+// pressed, with its own "Saved" beside it.
 type attendRow struct {
 	UID, DateUID, CSRF string
 	Chip               Chip
@@ -155,7 +155,7 @@ func (a *App) runAttendance(w http.ResponseWriter, r *http.Request, c write.Comm
 	htmx := r.Header.Get("HX-Request") == "true"
 	if !f.takesAttendance(a.clock.Now()) {
 		if htmx {
-			w.Header().Set("HX-Refresh", "true") // a page left open reads again (docs/HAZARDS.md section 2)
+			w.Header().Set("HX-Refresh", "true") // a page left open reads again
 		}
 		a.hidden(w, r, f.pageFacts)
 		return
@@ -236,7 +236,7 @@ func (a *App) postVisitors(w http.ResponseWriter, r *http.Request) {
 }
 
 // attendedLine is how many came, as the date page shows it to those
-// policy.CanSeeAttendance allows (DEC-63).
+// policy.CanSeeAttendance allows.
 func attendedLine(came, visitors int) string {
 	var parts []string
 	if came > 0 {

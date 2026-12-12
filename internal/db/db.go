@@ -37,7 +37,6 @@ func dsn(path string, readOnly bool) string {
 	return "file:" + path + "?" + q.Encode()
 }
 
-// OpenWriter opens the single writer connection.
 func OpenWriter(path string) (*sql.DB, error) {
 	w, err := sql.Open("sqlite", dsn(path, false))
 	if err != nil {
@@ -77,7 +76,7 @@ func OpenReader(path string) (*Reader, error) {
 func (r *Reader) Close() error { return r.db.Close() }
 
 // Read runs fn in one read transaction: one consistent snapshot for the whole
-// page (AGENTS.md, "One read per page").
+// page.
 func (r *Reader) Read(ctx context.Context, fn func(q *sql.Tx) error) error {
 	tx, err := r.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
@@ -126,4 +125,25 @@ func (r ReadOnlyDBTX) QueryContext(ctx context.Context, query string, args ...an
 
 func (r ReadOnlyDBTX) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	return r.q.QueryRowContext(ctx, query, args...)
+}
+
+// Column consumes a single-column query before the caller starts more work
+// on the same connection. A failed read never returns a partial list.
+func Column[T any](rows *sql.Rows, err error) ([]T, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var values []T
+	for rows.Next() {
+		var value T
+		if err := rows.Scan(&value); err != nil {
+			return nil, err
+		}
+		values = append(values, value)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return values, nil
 }

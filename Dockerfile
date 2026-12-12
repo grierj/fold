@@ -1,6 +1,6 @@
 # The image a church runs. Built by the release workflow and pulled by the
-# church's server; nothing is compiled there (docs/HAZARDS.md section 8).
-FROM golang:1.27.4-bookworm AS build
+# church's server; nothing is compiled there.
+FROM golang:1.27.5-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

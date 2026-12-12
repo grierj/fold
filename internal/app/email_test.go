@@ -30,8 +30,8 @@ func (s *site) unsubscribeIn(addr string) string {
 	return l[1]
 }
 
-// addTo has an admin add someone to a group directly (R32), which tells
-// them under group updates.
+// addTo has an admin add someone to a group directly, which tells them under
+// group updates.
 func (s *site) addTo(admin *browser, group, email string) {
 	s.t.Helper()
 	admin.post("/groups/"+group+"/members", "/groups/"+group+"/members/add", url.Values{"person": {personUID(s, email)}})
@@ -64,8 +64,6 @@ func (s *site) oneClick(token string, form url.Values) resp {
 	return s.browser().postRaw("/u/"+token, form, http.Header{"Origin": {"https://mail.example.com"}})
 }
 
-// DEC-115, DEC-98: each switch saves when changed and says "Saved", with
-// htmx or without, and only a person's own switches can be set.
 func TestEmailSettingsSaveWhenChanged(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -129,10 +127,10 @@ func TestEmailSettingsSaveWhenChanged(t *testing.T) {
 	}
 }
 
-// DEC-114, DEC-116: optional email says why it came, links to turn its kind
-// off and to the settings, gives the church's address, and carries both
-// unsubscribe headers; required mail has none of that. A switch turned off
-// stops its kind's email, and the bell still tells them.
+// Optional email says why it came, links to turn its kind off and to the
+// settings, gives the church's address, and carries both unsubscribe headers;
+// required mail has none of that. A switch turned off stops its kind's email,
+// and the bell still tells them.
 func TestOptionalEmailFootAndSwitches(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -189,10 +187,10 @@ func TestOptionalEmailFootAndSwitches(t *testing.T) {
 	}
 }
 
-// DEC-114: opening an unsubscribe link changes nothing; its button, or the
-// inbox's one-click with no cookie and no CSRF token, turns off that one
-// kind and nothing else, whatever else is sent with it; it works without
-// signing in, and turning mail back on needs signing in.
+// Opening an unsubscribe link changes nothing; its button, or the inbox's
+// one-click with no cookie and no CSRF token, turns off that one kind and
+// nothing else, whatever else is sent with it; it works without signing in, and
+// turning mail back on needs signing in.
 func TestUnsubscribeTurnsOffOneKind(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -247,9 +245,6 @@ func TestUnsubscribeTurnsOffOneKind(t *testing.T) {
 	}
 }
 
-// DEC-114: a link never made, malformed, or whose person was turned off
-// (even on again), or a guest's with no date to come, answers exactly as
-// one never made, and changes nothing.
 func TestDeadUnsubscribeLinksAnswerAlike(t *testing.T) {
 	s, admin, event, date := publicDate(t, "")
 	s.member("Mia Member", "mia@example.org")
@@ -301,8 +296,6 @@ func TestDeadUnsubscribeLinksAnswerAlike(t *testing.T) {
 	}
 }
 
-// R57: a guest's settings are event updates and messages from leaders,
-// and nothing else can be set.
 func TestAGuestHasTwoSwitches(t *testing.T) {
 	s, _, _, date := publicDate(t, "")
 	g := s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -341,7 +334,6 @@ func TestUnsubscribeLimits(t *testing.T) {
 	}
 }
 
-// HAZARDS 5: an unsubscribe link never reaches the log, on any path.
 func TestUnsubscribeLinksStayOutOfTheLog(t *testing.T) {
 	var buf bytes.Buffer
 	env := testenv.New(t)
@@ -362,9 +354,6 @@ func TestUnsubscribeLinksStayOutOfTheLog(t *testing.T) {
 	}
 }
 
-// DEC-116, DEC-130: the church's mailing address and where replies go are
-// one line each, checked before saving, cleared by emptying, and audited
-// without either value.
 func TestAdminEmailSettings(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -421,8 +410,8 @@ func TestAdminEmailSettings(t *testing.T) {
 
 // A restore stops every emailed link but the unsubscribe links already in
 // inboxes: each can only turn mail off, and an inbox's button that answered
-// "unsubscribed" while changing nothing would mislead. Choices made since
-// the backup are lost, and the restore says so (R65).
+// "unsubscribed" while changing nothing would mislead. Choices made since the
+// backup are lost, and the restore says so.
 func TestRestoreKeepsUnsubscribeLinks(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -443,9 +432,9 @@ func TestRestoreKeepsUnsubscribeLinks(t *testing.T) {
 	}
 }
 
-// R78: every email's foot links both pages by the site's own address:
-// required mail (a sign-in link), optional mail (a notice under group
-// updates) and the administrators' own (the monthly checkpoint).
+// Every email's foot links both pages by the site's own address: required mail
+// (a sign-in link), optional mail (a notice under group updates) and the
+// administrators' own (the monthly checkpoint).
 func TestEveryEmailLinksTheLegalPages(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()

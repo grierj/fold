@@ -14,8 +14,6 @@ func requestForm(name, email string) url.Values {
 	return url.Values{"name": {name}, "email": {email}, "age": {"adult"}}
 }
 
-// docs/PLAN.md slice 1 end state: a visitor asks for an account, the admin
-// hears at the bell and by email, approves, and the person can sign in.
 func TestAccountRequestApproved(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -127,7 +125,6 @@ func TestUnder13IsToldAndNothingKept(t *testing.T) {
 	}
 }
 
-// R27: a declined request is deleted, with its notices, and may ask again.
 func TestDeclinedRequestIsDeleted(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -190,8 +187,6 @@ func TestRequestsAreForAdmins(t *testing.T) {
 	}
 }
 
-// A notice never contains an address, opens where it points, and marks
-// itself read.
 func TestNoticesAreWordedWhenReadAndMarkedRead(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -248,7 +243,6 @@ func TestOldNoticesAreCleanedUp(t *testing.T) {
 	}
 }
 
-// Someone who stops being an admin no longer counts admin notices.
 func TestBellCountsOnlyWhatTheReaderSees(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -318,7 +312,6 @@ func TestRequestFloodIsBounded(t *testing.T) {
 	}
 }
 
-// name+tag@ reaches the same inbox as name@, so it shares its allowance.
 func TestPlusAddressesShareAnInbox(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()

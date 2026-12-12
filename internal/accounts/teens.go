@@ -48,11 +48,7 @@ func registerTeen(tx *write.Tx, name, email, birthDate, guardianEmail string) er
 	switch {
 	case errors.Is(err, people.ErrNotFound):
 		p.UID = people.NewUID()
-		res, err := tx.Exec(`INSERT INTO people(uid,name,email,status,teen_birth_date,contact_hidden,created_at,updated_at) VALUES (?,?,?,'pending',?,1,?,?)`, p.UID, name, email, birthDate, tx.Now.Unix(), tx.Now.Unix())
-		if err != nil {
-			return err
-		}
-		p.ID, err = res.LastInsertId()
+		p.ID, err = tx.InsertID(`INSERT INTO people(uid,name,email,status,teen_birth_date,contact_hidden,created_at,updated_at) VALUES (?,?,?,'pending',?,1,?,?)`, p.UID, name, email, birthDate, tx.Now.Unix(), tx.Now.Unix())
 		if err != nil {
 			return err
 		}

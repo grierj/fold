@@ -12,9 +12,9 @@ import (
 	"fold/internal/write"
 )
 
-// A person's calendar feed: a standing link that does one thing, show their
-// own calendar to a calendar app (AGENTS.md, "Links are secrets"). Only its
-// hash is stored, so the link is shown once, when it is made.
+// A person's calendar feed: a standing link that does one thing, show their own
+// calendar to a calendar app. Only its hash is stored, so the link is shown
+// once, when it is made.
 
 // NewFeed turns the feed on, or with Replaces makes a new link, which stops
 // the old one at once. Each does what it says once: turning on a feed that
@@ -76,11 +76,11 @@ func (EndFeed) Apply(tx *write.Tx) error {
 	if p == nil || !policy.CanHaveFeed(p.Policy()) {
 		return write.ErrNotAllowed
 	}
-	res, err := tx.Exec(`UPDATE people SET feed_hash = NULL WHERE id = ? AND feed_hash IS NOT NULL`, p.ID)
+	n, err := tx.ExecCount(`UPDATE people SET feed_hash = NULL WHERE id = ? AND feed_hash IS NOT NULL`, p.ID)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
+	if n == 0 {
 		return ErrFeedUnchanged
 	}
 	tx.Subject(p.UID)

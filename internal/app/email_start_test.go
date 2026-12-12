@@ -12,10 +12,10 @@ import (
 	"fold/internal/write"
 )
 
-// R85: when someone's old inbox is gone, an admin starts their change of
-// email. The link goes only to the new address and the person opens it;
-// the change then works as their own does. Every admin is told, the row is
-// the admin's, and the admin never sees a link or becomes the person.
+// When someone's old inbox is gone, an admin starts their change of email. The
+// link goes only to the new address and the person opens it; the change then
+// works as their own does. Every admin is told, the row is the admin's, and the
+// admin never sees a link or becomes the person.
 func TestAdminStartsAnEmailChange(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -84,8 +84,6 @@ func TestAdminStartsAnEmailChange(t *testing.T) {
 	}
 }
 
-// R85: the address-in-use rule holds for an admin too; only an admin may
-// start it, for someone else, never a guest; and each admin is limited.
 func TestAdminStartedEmailChangeRules(t *testing.T) {
 	s, pat, _, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")
@@ -138,9 +136,6 @@ func TestAdminStartedEmailChangeRules(t *testing.T) {
 	}
 }
 
-// R86: an admin cannot start a change of another admin's email, and making
-// someone an admin cancels a change waiting for them, which an admin may
-// have started.
 func TestAdminsEmailIsNotStartedByAnotherAdmin(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -168,8 +163,6 @@ func TestAdminsEmailIsNotStartedByAnotherAdmin(t *testing.T) {
 	}
 }
 
-// R86: the "email change started" notice is emailed to every admin
-// whatever their switches, whether an admin or the server started it.
 func TestEmailChangeStartedIsAlwaysEmailed(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()

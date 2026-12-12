@@ -30,9 +30,9 @@ func (s *site) erased(uid string) bool {
 	return s.Count(s.t, `SELECT count(*) FROM people WHERE uid = ? AND status = 'erased'`, uid) == 1
 }
 
-// R76: a member deletes their own account from the profile, typing their
-// name, from a sign-in made just now. Afterwards they are signed out, can
-// never sign in again, get no mail and are found by no search.
+// A member deletes their own account from the profile, typing their name, from a
+// sign-in made just now. Afterwards they are signed out, can never sign in
+// again, get no mail and are found by no search.
 func TestDeleteYourOwnAccount(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -42,7 +42,7 @@ func TestDeleteYourOwnAccount(t *testing.T) {
 		t.Fatal("the profile has no way to delete the account")
 	}
 	r := sam.get("/profile/delete")
-	kept := "for up to " + strconv.Itoa(backup.Keep) + " days, and are never used to bring your account back" // R97
+	kept := "for up to " + strconv.Itoa(backup.Keep) + " days, and are never used to bring your account back"
 	for _, want := range []string{"What goes", "What stays", "a former member", "sealed record", kept, "copy of its disk", `action="/profile/delete"`} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("the delete page lacks %q", want)
@@ -102,17 +102,16 @@ func TestDeleteYourOwnAccount(t *testing.T) {
 		t.Errorf("their admin page: %d", r.status)
 	}
 	if n := s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'admin.person_erased'`); n != 0 {
-		t.Error("a member deleting their own account told the admins") // R96
+		t.Error("a member deleting their own account told the admins")
 	}
 	if s.mailsTo("sam@example.org", "was deleted") != 0 || s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ?`, accounts.JobErasedMail) != 0 {
-		t.Error("deleting your own account sent an email") // R95: the page is enough
+		t.Error("deleting your own account sent an email") // the page is enough
 	}
 }
 
-// DEC-144: an admin deletes a member, having given their code just now.
-// Every admin is told, by email whatever their switches; the church's data
-// waiting is deleted; the member's announcements stay, from a former
-// member (R82).
+// An admin deletes a member, having given their code just now. Every admin is
+// told, by email whatever their switches; the church's data waiting is deleted;
+// the member's announcements stay, from a former member.
 func TestAnAdminDeletesSomeone(t *testing.T) {
 	s := newSite(t)
 	admin, mel, _, group := studyGroup(t, s)
@@ -167,7 +166,7 @@ func TestAnAdminDeletesSomeone(t *testing.T) {
 	}
 	s.work()
 	if m, ok := s.outbox.LatestTo("ann@example.org"); !ok || !strings.Contains(m.Text, "Your account at Cloverdale Church of God was deleted by an admin.") {
-		t.Errorf("the last email (R95): %+v", m)
+		t.Errorf("the last email: %+v", m)
 	}
 	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ? AND state = 'done' AND secret IS NULL`, accounts.JobErasedMail) != 1 {
 		t.Error("the address stayed in the job after it was sent")
@@ -189,8 +188,6 @@ func TestAnAdminDeletesSomeone(t *testing.T) {
 	}
 }
 
-// DEC-36, R76: a sole leader hands their groups on first, and the last
-// admin cannot be deleted, each told plainly what to do.
 func TestSoleLeaderAndLastAdminAreRefused(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -231,7 +228,7 @@ func TestEveryCommandRefusesATombstone(t *testing.T) {
 		t.Fatal("not erased")
 	}
 	if s.Count(t, `SELECT count(*) FROM jobs WHERE kind = ?`, accounts.JobErasedMail) != 0 {
-		t.Error("a last email was queued to a bouncing address") // R95
+		t.Error("a last email was queued to a bouncing address")
 	}
 	s.Writer.Exec(`INSERT INTO events (uid, title, visibility, zone, starts_local, minutes, repeat, created_at, updated_at)
 		VALUES ('churchwide', 'Picnic', 'church', 'America/Boise', '2026-12-05T12:00', 60, 'once', 0, 0)`)
@@ -264,9 +261,6 @@ func TestEveryCommandRefusesATombstone(t *testing.T) {
 	}
 }
 
-// P10: restoring a backup taken before an erasure erases them again before
-// it goes live. The erased list is beside the database, outside the
-// backups, and the restore leaves it as it was.
 func TestRestoreErasesThemAgain(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -305,9 +299,9 @@ func TestRestoreErasesThemAgain(t *testing.T) {
 	}
 }
 
-// An admin deletes their own account with their code given just now, and
-// every other admin is told; another admin's page offers no delete until
-// they are removed as an admin, which tells them (R77).
+// An admin deletes their own account with their code given just now, and every
+// other admin is told; another admin's page offers no delete until they are
+// removed as an admin, which tells them.
 func TestAnAdminDeletesTheirOwnAccount(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()

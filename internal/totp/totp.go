@@ -34,7 +34,6 @@ func NewSecret() []byte {
 // StepAt is the 30-second step a moment falls in.
 func StepAt(t time.Time) int64 { return t.Unix() / int64(Period/time.Second) }
 
-// Code is the code for one step.
 func Code(secret []byte, step int64) string { return hotp(secret, uint64(step), Digits) }
 
 // hotp is RFC 4226 with its dynamic truncation.

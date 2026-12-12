@@ -8,13 +8,12 @@ import (
 	"unicode/utf8"
 )
 
-// Report is what the mail service's webhook said about one address (R60).
 type Report struct {
 	Kind    ReportKind
 	Address string // lower case
-	// Broadcast is a record from the church's broadcast stream (R67).
-	// Postmark keeps its stops per stream, and so does the site: only a
-	// change on a stream lifts the stops that came from it.
+	// Broadcast is a record from the church's broadcast stream. Postmark keeps its
+	// stops per stream, and so does the site: only a change on a stream lifts the
+	// stops that came from it.
 	Broadcast bool
 	// Key names the record itself, never its address, so a record sent
 	// again is known.
@@ -24,44 +23,26 @@ type Report struct {
 type ReportKind string
 
 const (
-	// HardBounce is the service no longer delivering to an address: it
-	// bounced for good, is badly formed, or, on the transactional stream,
-	// was deactivated by hand in the service's own pages (R72).
+	// HardBounce is the service no longer delivering to an address: it bounced for
+	// good, is badly formed, or, on the transactional stream, was deactivated by
+	// hand in the service's own pages.
 	HardBounce ReportKind = "bounce"
 	Complaint  ReportKind = "complaint"
-	// BroadcastStopped is the recipient's own unsubscribe on the broadcast
-	// stream, through Postmark's link or their inbox's button: Postmark
-	// sends nothing more on that stream to them until it is lifted (R103).
+	// BroadcastStopped is the recipient's own unsubscribe on the broadcast stream,
+	// through Postmark's link or their inbox's button: Postmark sends nothing more
+	// on that stream to them until it is lifted.
 	BroadcastStopped ReportKind = "broadcast"
-	// BroadcastBlocked is the church blocking an address on the broadcast
-	// stream, in Postmark's pages or its API (R104).
+	// BroadcastBlocked is the church blocking an address on the broadcast stream, in
+	// Postmark's pages or its API.
 	BroadcastBlocked ReportKind = "blocked"
-	// Resubscribed is the service sending to an address again, which clears
-	// Fold's stops on it too (R70).
+	// Resubscribed is the service sending to an address again, which clears Fold's
+	// stops on it too.
 	Resubscribed ReportKind = "resubscribe"
 )
 
-// postmarkRecord is the part of a Postmark webhook record Fold reads. The
-// shapes are from Postmark's documentation; a hard bounce and its
-// reactivation were checked on a live account, an unsubscribe on the
-// broadcast stream not yet (docs/FIRST-CHURCH-CHECKS.md):
-//
-//   - Bounce: RecordType "Bounce"; ID (a number); Type, "HardBounce" for a
-//     hard bounce, "BadEmailAddress" and "ManuallyDeactivated" for the
-//     other two Postmark stops sending for, and "SoftBounce", "Transient"
-//     and others otherwise; MessageID; MessageStream, the stream's id;
-//     Email; BouncedAt.
-//   - SpamComplaint: RecordType "SpamComplaint", Type "SpamComplaint", and
-//     otherwise as a Bounce.
-//   - SubscriptionChange: RecordType "SubscriptionChange"; MessageID (null
-//     for a change made in Postmark's pages or its API, and for a
-//     reactivation); MessageStream, the stream's id; Recipient; ChangedAt;
-//     SuppressSending, false for a reactivation; SuppressionReason,
-//     "HardBounce", "SpamComplaint" or "ManualSuppression" (an unsubscribe
-//     is one); and Origin, "Recipient" for the recipient's own unsubscribe,
-//     which Postmark offers on a broadcast stream alone, "Customer" or
-//     "Admin" for a suppression made in Postmark's pages or its API.
-//   - Delivery, Open, Click and anything else: ignored.
+// SubscriptionChange uses Recipient instead of Email. Origin distinguishes
+// a person's unsubscribe from a block set by the church. A reactivation
+// or a manual change may lack a MessageID.
 type postmarkRecord struct {
 	RecordType        string
 	ID                json.Number
@@ -96,12 +77,11 @@ func ParsePostmark(body []byte, broadcast string) (r Report, ok bool) {
 		r.Kind = Complaint
 	case p.RecordType == "SubscriptionChange" && p.SuppressSending != nil:
 		at, address = p.ChangedAt, p.Recipient
-		// Postmark also reports, this way, the suppression that follows its
-		// own hard bounce or complaint, and one made by hand in its pages or
-		// its API. On the broadcast stream any block but a bounce or a
-		// complaint is the person's own unsubscribe (R103) or the church's
-		// (R104); on the transactional stream, the church's is a bounce
-		// (R72).
+		// Postmark also reports, this way, the suppression that follows its own hard
+		// bounce or complaint, and one made by hand in its pages or its API. On the
+		// broadcast stream any block but a bounce or a complaint is the person's own
+		// unsubscribe or the church's; on the transactional stream, the church's is a
+		// bounce.
 		switch {
 		case !*p.SuppressSending:
 			r.Kind = Resubscribed

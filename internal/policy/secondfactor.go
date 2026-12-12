@@ -39,10 +39,10 @@ func FreshCode(given, now time.Time) bool {
 	return !given.IsZero() && !now.Before(given) && now.Sub(given) < FreshCodeFor
 }
 
-// CanResetSecondFactor: an admin resets another active admin's second
-// factor, for one who lost their phone (R84). Their own goes through
-// another admin, or the server, so an admin's lost inbox and phone are
-// never recovered by whoever holds that inbox.
+// CanResetSecondFactor: an admin resets another active admin's second factor,
+// for one who lost their phone. Their own goes through another admin, or the
+// server, so an admin's lost inbox and phone are never recovered by whoever
+// holds that inbox.
 func CanResetSecondFactor(p, target *Person) bool {
 	return IsAdmin(p) && target != nil && target.Admin && !target.Inactive && target.ID != p.ID
 }

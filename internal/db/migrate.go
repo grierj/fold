@@ -12,8 +12,8 @@ import (
 	"fold/migrations"
 )
 
-// The schema version is SQLite's user_version, so the migration runner needs
-// no table of its own and no dependency (docs/PLAN.md, first agent checks).
+// The schema version is SQLite's user_version, so the migration runner needs no
+// table of its own and no dependency.
 
 type migration struct {
 	version int
@@ -51,7 +51,6 @@ func loadMigrations() ([]migration, error) {
 	return out, nil
 }
 
-// Latest is the schema version this binary writes.
 func Latest() int {
 	ms, err := loadMigrations()
 	if err != nil {
@@ -60,7 +59,6 @@ func Latest() int {
 	return len(ms)
 }
 
-// Version reads the schema version of a database.
 func Version(ctx context.Context, q Querier) (int, error) {
 	var v int
 	err := q.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)

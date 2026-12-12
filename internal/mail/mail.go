@@ -1,7 +1,7 @@
-// Package mail sends email. Postmark is the default service and plain SMTP
-// the fallback (DEC-21); the outbox keeps mail in memory for development and
-// tests. Callers send a Message through a Sender and never see which runs.
-// A future delivery channel (push or SMS, R2) sits beside Sender, not in it.
+// Package mail sends email. Postmark is the default service and plain SMTP the
+// fallback; the outbox keeps mail in memory for development and tests. Callers
+// send a Message through a Sender and never see which runs. A future delivery
+// channel (push or SMS) sits beside Sender, not in it.
 //
 // Every send happens in a job, after the command that queued it committed.
 package mail
@@ -27,26 +27,24 @@ import (
 	"unicode/utf8"
 )
 
-// Message is one email to one address: plain text, with an HTML part.
 type Message struct {
 	To       string
 	Subject  string
 	Text     string
 	HTML     string
 	FromName string // display name; the address never changes
-	ReplyTo  string // the church's "where replies go" (DEC-130), or ""
+	ReplyTo  string // the church's "where replies go", or ""
 	// Unsubscribe is an optional email's one-click link (RFC 8058), sent as
 	// List-Unsubscribe with List-Unsubscribe-Post; "" for required mail.
 	Unsubscribe string
-	// Broadcast is mail to many people at once, an announcement or a
-	// reminder, which Postmark sends on its broadcast stream (R67).
+	// Broadcast is mail to many people at once, an announcement or a reminder, which
+	// Postmark sends on its broadcast stream.
 	Broadcast bool
 	// Tag names an optional email's kind to the mail service, which shows
 	// it beside the email in its activity; "" for required mail.
 	Tag string
 }
 
-// Sender sends one message and returns the provider's id for it.
 type Sender interface {
 	Send(ctx context.Context, m Message) (string, error)
 }
@@ -138,7 +136,7 @@ func extraHeaders(m Message) [][2]string {
 }
 
 // oneLine strips line breaks from text bound for a header, so a name or a
-// subject cannot add headers (docs/HAZARDS.md section 6).
+// subject cannot add headers.
 func oneLine(s string) string { return strings.NewReplacer("\r", " ", "\n", " ").Replace(s) }
 
 func fromHeader(from, name string) string {
@@ -149,10 +147,10 @@ func fromHeader(from, name string) string {
 	return (&netmail.Address{Name: name, Address: from}).String()
 }
 
-// SMTP sends through one server. Port 465 is TLS from the first byte; any
-// other port must offer STARTTLS, which is required: mail never goes out in
-// plain text (docs/HAZARDS.md section 7). The one exception is a server on
-// this machine's loopback address, for a local mail catcher.
+// SMTP sends through one server. Port 465 is TLS from the first byte; any other
+// port must offer STARTTLS, which is required: mail never goes out in plain
+// text. The one exception is a server on this machine's loopback address, for a
+// local mail catcher.
 type SMTP struct {
 	Host     string
 	Port     int
@@ -198,7 +196,10 @@ func (s *SMTP) Send(ctx context.Context, m Message) (string, error) {
 	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 		deadline = d
 	}
-	_ = conn.SetDeadline(deadline)
+	if err := conn.SetDeadline(deadline); err != nil {
+		conn.Close()
+		return "", fmt.Errorf("mail: set deadline: %w", err)
+	}
 	socket := conn
 	stop := context.AfterFunc(ctx, func() { socket.Close() })
 	defer stop()

@@ -15,10 +15,9 @@ import (
 
 // LiftBroadcastStop lifts Postmark's stop on the broadcast stream for the
 // address a person turned announcements and reminders back on for
-// (notices.JobBroadcastOn, R103). It talks only to the mail service setup
-// named (R22); with any other there is nothing to lift. When Postmark
-// refuses, or its last try fails, the site's stop goes back on and the
-// person is told at the bell.
+// (notices.JobBroadcastOn). It talks only to the mail service setup named; with
+// any other there is nothing to lift. When Postmark refuses, or its last try
+// fails, the site's stop goes back on and the person is told at the bell.
 func (m *Mailer) LiftBroadcastStop(ctx context.Context, j write.Job) error {
 	var on notices.BroadcastOn
 	if json.Unmarshal(j.Secret, &on) != nil || on.Address == "" {

@@ -37,7 +37,6 @@ import (
 	"fold/internal/write"
 )
 
-// Env is the configuration, from environment variables.
 type Env struct {
 	SiteURL *url.URL
 	DataDir string
@@ -85,7 +84,10 @@ func ReadEnv(get func(string) string) (Env, error) {
 	}
 	secret := get("SECRET_KEY")
 	if secret == "" && e.Dev {
-		secret = devSecret(e.DataDir)
+		secret, err = devSecret(e.DataDir)
+		if err != nil {
+			return Env{}, fmt.Errorf("development key: %w", err)
+		}
 	}
 	if secret == "" {
 		return Env{}, errors.New("SECRET_KEY is not set. Make one with: openssl rand -hex 32")
@@ -105,20 +107,22 @@ func loopbackHost(h string) bool {
 }
 
 // devSecret is a per-checkout secret for development, kept in the data folder.
-func devSecret(dir string) string {
+func devSecret(dir string) (string, error) {
 	p := filepath.Join(dir, "dev-secret.key")
 	if b, err := os.ReadFile(p); err == nil {
-		return strings.TrimSpace(string(b))
+		return strings.TrimSpace(string(b)), nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", err
 	}
 	var b [32]byte
 	rand.Read(b[:])
 	s := hex.EncodeToString(b[:])
-	os.MkdirAll(dir, 0o700)
-	os.WriteFile(p, []byte(s+"\n"), 0o600)
-	return s
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	return s, os.WriteFile(p, []byte(s+"\n"), 0o600)
 }
 
-// DBPath is the one database file.
 func DBPath(dataDir string) string { return filepath.Join(dataDir, "app.db") }
 
 // Lock holds DATA_DIR/server.lock for the life of the process, so two
@@ -136,7 +140,6 @@ func Lock(dataDir string) (*os.File, error) {
 	return f, nil
 }
 
-// Opened is a database ready to use, with the lock held.
 type Opened struct {
 	Writer *sql.DB
 	Reader *db.Reader
@@ -171,8 +174,8 @@ func Open(ctx context.Context, dataDir string, k *keys.Keys, c clock.Clock) (*Op
 	if err == nil {
 		err = db.Migrate(ctx, w)
 	}
-	// Anyone on the erased list whom a database put back by hand still
-	// holds is erased again before anything reads it (P10).
+	// Anyone on the erased list whom a database put back by hand still holds is
+	// erased again before anything reads it.
 	e := write.New(w, c, k)
 	if err == nil {
 		err = accounts.EraseListed(ctx, e, accounts.ErasedListIn(dataDir))
@@ -240,11 +243,12 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	defer bgCancel()
 	queueCtx, queueCancel := context.WithCancel(context.Background())
 	defer queueCancel()
+	stopQueue := make(chan struct{})
 	queueDone := make(chan struct{})
 	go runner.Loop(bgCtx)
 	go func() {
 		defer close(queueDone)
-		queue.Run(queueCtx)
+		queue.Run(queueCtx, stopQueue)
 	}()
 	ln, err := ctrl.listen()
 	if err != nil {
@@ -253,16 +257,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	go ctrl.serve(ln)
 	defer ln.Close()
 
-	srv := &http.Server{
-		Addr:              env.Listen,
-		Handler:           a.Handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    16 << 10,
-		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
-	}
+	srv := httpServer(env.Listen, a.Handler(), log)
 	errs := make(chan error, 1)
 	go func() { errs <- srv.ListenAndServe() }()
 	log.Info("listening", "addr", env.Listen, "site", env.SiteURL.String(), "dev", env.Dev)
@@ -275,16 +270,29 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	shut, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
 	err = srv.Shutdown(shut)
-	// Drain accepted sign-in/account requests after HTTP stops taking new ones
-	// so restarts and upgrades do not silently drop pending emails.
-	queueCancel()
+	close(stopQueue)
 	select {
 	case <-queueDone:
-		queue.Drain(shut)
 	case <-shut.Done():
+		queueCancel()
+		<-queueDone
+		err = errors.Join(err, fmt.Errorf("drain public requests: %w", shut.Err()))
 	}
 	bgCancel()
 	return err
+}
+
+func httpServer(addr string, handler http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Addr:              addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
 }
 
 // clearExportsOwed deletes the church's data waiting that an erasure owes,
@@ -298,7 +306,6 @@ func clearExportsOwed(ctx context.Context, e *write.Executor, dataDir string, k 
 	}
 }
 
-// JobDeps is what the background jobs need.
 type JobDeps struct {
 	Exec    *write.Executor
 	Reader  *db.Reader
@@ -317,7 +324,7 @@ type JobDeps struct {
 // RegisterJobs adds every job handler and schedule to the runner. Tests call
 // it too, so they run the same jobs as the server.
 func RegisterJobs(r *write.Runner, d JobDeps) {
-	(&accounts.Mailer{Exec: d.Exec, Reader: d.Reader, Keys: d.Keys, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Clock: d.Clock, PostmarkAPI: d.PostmarkAPI}).Register(r)
+	(&accounts.Mailer{Exec: d.Exec, Log: d.Log, Reader: d.Reader, Keys: d.Keys, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Clock: d.Clock, PostmarkAPI: d.PostmarkAPI}).Register(r)
 	(&backup.Jobs{Exec: d.Exec, Reader: d.Reader, DataDir: d.DataDir, SiteURL: d.SiteURL, Outbox: d.Outbox, Dev: d.Dev, Log: d.Log}).Register(r)
 	r.Handle(notices.JobCleanup, notices.Cleanup(d.Exec))
 	announce.Handlers(d.Exec, r)

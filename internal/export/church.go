@@ -49,7 +49,6 @@ func (c AskChurch) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// Pending reports whether the admin's ask waits for its job.
 func Pending(ctx context.Context, q db.Querier, personID int64) (bool, error) {
 	var n bool
 	err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM jobs j JOIN sessions s ON s.id = j.ref
@@ -82,7 +81,6 @@ func (c ready) Apply(tx *write.Tx) error {
 	return notices.Add(tx, notices.New{PersonID: c.admin.ID, Kind: notices.ExportReady})
 }
 
-// stopped tells the admin who asked, at the bell, that it was not built.
 type stopped struct{ personID int64 }
 
 func (stopped) Action() string { return "export.church_stopped" }
@@ -97,10 +95,10 @@ func (c stopped) Apply(tx *write.Tx) error {
 	return notices.Add(tx, notices.New{PersonID: c.personID, Kind: notices.ExportStopped})
 }
 
-// Download is the admin who asked, having given their code just now,
-// downloading the church's data, which every admin is told of by email
-// (R83). The file is taken off the disk last, so a refusal keeps it; a
-// commit failing after loses it, and the admin asks again.
+// Download is the admin who asked, having given their code just now, downloading
+// the church's data, which every admin is told of by email. The file is taken
+// off the disk last, so a refusal keeps it; a commit failing after loses it, and
+// the admin asks again.
 type Download struct {
 	Store Store
 	Zip   Zip // set on success
@@ -113,7 +111,10 @@ func (c *Download) Apply(tx *write.Tx) error {
 	if p == nil {
 		return write.ErrNotAllowed
 	}
-	at, mine := c.Store.Ready(p.UID)
+	at, mine, err := c.Store.Ready(p.UID)
+	if err != nil {
+		return err
+	}
 	// One left over from before an erasure, while deleting it is owed, is
 	// never handed out.
 	if _, due, err := owed(tx); err != nil || due || !policy.CanDownloadExport(p.Policy(), mine, at, tx.Now) {
@@ -144,7 +145,6 @@ func generation(ctx context.Context, q db.Querier) (int64, error) {
 	return g, err
 }
 
-// Jobs builds the church's data in the background.
 type Jobs struct {
 	Exec   *write.Executor
 	Reader *db.Reader
@@ -186,14 +186,20 @@ func (j Jobs) church(ctx context.Context, job write.Job) error {
 	case errors.Is(err, errStopped) || errors.Is(err, people.ErrNotFound):
 		return j.Exec.Run(ctx, write.System(), stopped{personID})
 	case err == nil:
-		err = j.Store.put(s.Person.UID, now, z, func() bool {
+		err = j.Store.put(s.Person.UID, now, z, func() error {
 			var g int64
 			err := j.Reader.Read(ctx, func(q *sql.Tx) error {
 				var err error
 				g, err = generation(ctx, q)
 				return err
 			})
-			return err == nil && g == gen
+			if err != nil {
+				return err
+			}
+			if g != gen {
+				return errErased
+			}
+			return nil
 		})
 	}
 	if err != nil {

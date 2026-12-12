@@ -2,9 +2,6 @@ package policy
 
 import "testing"
 
-// Carried from Fold's policy_test.go with its group rules; changes are noted
-// where a case differs (see groups.go).
-
 var (
 	admin  = &Person{ID: 1, Admin: true}
 	adult  = &Person{ID: 2}
@@ -61,7 +58,7 @@ func TestCanSeeGroup(t *testing.T) {
 		{"member of invite-only sees it", adult, active(InviteOnly), member, true},
 		{"teen member of invite-only sees it", teen, active(InviteOnly), member, true},
 		{"leader sees own invite-only", adult, active(InviteOnly), leader, true},
-		{"admin sees invite-only (DEC-5)", admin, active(InviteOnly), none, true},
+		{"admin sees invite-only", admin, active(InviteOnly), none, true},
 		{"a disabled admin is no admin", &Person{ID: 9, Admin: true, Inactive: true}, active(InviteOnly), none, false},
 		{"admin sees pending", admin, pending, none, true},
 		{"leader sees own pending", adult, pending, leader, true},
@@ -69,7 +66,7 @@ func TestCanSeeGroup(t *testing.T) {
 		{"guest can't see pending", guest, pending, none, false},
 		{"leader sees own archived", adult, archived, leader, true},
 		{"member can't see archived", adult, archived, member, false},
-		{"nobody sees deleted, admins included (R29)", admin, deleted, leader, false},
+		{"nobody sees deleted, admins included", admin, deleted, leader, false},
 		{"unknown visibility fails closed", adult, active("secret"), none, false},
 	}
 	for _, c := range cases {
@@ -97,8 +94,8 @@ func TestCanJoinGroup(t *testing.T) {
 		{"nobody joins a pending group", adult, pending, none, false},
 		{"nobody joins an archived group", admin, archived, none, false},
 		{"nobody joins a deleted group", admin, deleted, none, false},
-		{"removed people don't rejoin on their own (DEC-35)", adult, active(Public), RemovedFromGroup, false},
-		{"a removed admin doesn't rejoin on their own either (DEC-35)", admin, active(Public), RemovedFromGroup, false},
+		{"removed people don't rejoin on their own", adult, active(Public), RemovedFromGroup, false},
+		{"a removed admin doesn't rejoin on their own either", admin, active(Public), RemovedFromGroup, false},
 	}
 	for _, c := range cases {
 		if got := CanJoinGroup(c.p, c.g, c.r); got != c.want {
@@ -157,10 +154,10 @@ func TestDecideGroupStatus(t *testing.T) {
 		{"admin rejects", admin, none, GroupPending, GroupArchived, GroupStatusReject},
 		{"leader archives own", adult, leader, GroupActive, GroupArchived, GroupStatusArchive},
 		{"leader can't approve own", adult, leader, GroupPending, GroupActive, GroupStatusForbidden},
-		{"leader can't reject own waiting group (DEC-96)", adult, leader, GroupPending, GroupArchived, GroupStatusForbidden},
+		{"leader can't reject own waiting group", adult, leader, GroupPending, GroupArchived, GroupStatusForbidden},
 		{"leader can't unarchive", adult, leader, GroupArchived, GroupActive, GroupStatusForbidden},
 		{"admin unarchives", admin, none, GroupArchived, GroupActive, GroupStatusUnarchive},
-		{"nobody goes back to pending (DEC-160)", admin, none, GroupActive, GroupPending, GroupStatusNoReturn},
+		{"nobody goes back to pending", admin, none, GroupActive, GroupPending, GroupStatusNoReturn},
 		{"a status edit never deletes", admin, none, GroupActive, GroupDeleted, GroupStatusForbidden},
 		{"same status is no move", adult, leader, GroupActive, GroupActive, GroupStatusKept},
 		{"member can't", adult, member, GroupActive, GroupArchived, GroupStatusForbidden},
@@ -171,7 +168,7 @@ func TestDecideGroupStatus(t *testing.T) {
 		}
 	}
 	if !CanDeleteGroup(admin, active(Public)) || CanDeleteGroup(adult, active(Public)) || CanDeleteGroup(admin, deleted) {
-		t.Error("only admins delete, and only once (R29)")
+		t.Error("only admins delete, and only once")
 	}
 }
 
@@ -187,10 +184,10 @@ func TestCanChangeRole(t *testing.T) {
 		leaders    int
 		want       bool
 	}{
-		{"leader promotes an adult member, no admin gate (DEC-31)", adult, leader, adult2, member, true, 1, true},
+		{"leader promotes an adult member, no admin gate", adult, leader, adult2, member, true, 1, true},
 		{"admin promotes an adult member", admin, none, adult2, member, true, 1, true},
-		{"leader can't promote a teen (DEC-18)", adult, leader, teen, member, true, 1, false},
-		{"admin can't promote a teen (DEC-18)", admin, none, teen, member, true, 1, false},
+		{"leader can't promote a teen", adult, leader, teen, member, true, 1, false},
+		{"admin can't promote a teen", admin, none, teen, member, true, 1, false},
 		{"member can't promote", adult, member, adult2, member, true, 1, false},
 		{"outsider can't promote", adult, none, adult2, member, true, 1, false},
 		{"can't promote a non-member", adult, leader, adult2, none, true, 1, false},
@@ -199,7 +196,7 @@ func TestCanChangeRole(t *testing.T) {
 		{"can't demote the last leader", admin, none, adult2, leader, false, 1, false},
 		{"leader can step down when another leads", adult, leader, adult, leader, false, 2, true},
 		{"demoting a plain member is a no-op that's allowed", adult, leader, adult2, member, false, 1, true},
-		{"leader can't demote an admin co-leader (DEC-35)", adult, leader, admin, leader, false, 2, false},
+		{"leader can't demote an admin co-leader", adult, leader, admin, leader, false, 2, false},
 		{"admin demotes another admin co-leader", admin, none, &Person{ID: 9, Admin: true}, leader, false, 2, true},
 		{"leader may promote an admin member", adult, leader, admin, member, true, 1, true},
 	}
@@ -280,7 +277,7 @@ func TestCanAddToGroup(t *testing.T) {
 		want bool
 	}{
 		{adult, active(Public), leader, true},
-		{adult, pending, leader, false},  // leading a waiting group grants nothing (DEC-88)
+		{adult, pending, leader, false},  // leading a waiting group grants nothing
 		{adult, archived, leader, false}, // nor an archived one
 		{admin, pending, none, true},
 		{adult, active(Public), member, false},
@@ -306,7 +303,7 @@ func TestCanInvite(t *testing.T) {
 		{"admin invites into any active group", admin, &act, false, false, true},
 		{"not even an admin invites into an archived group", admin, &arch, false, false, false},
 		{"leader invites into own group", adult, &act, true, true, true},
-		{"leader can't invite into own archived group (DEC-88)", adult, &arch, true, true, false},
+		{"leader can't invite into own archived group", adult, &arch, true, true, false},
 		{"leader invites with no group", adult, nil, false, true, true},
 		{"leader can't invite into a group they don't lead", adult, &act, false, true, false},
 		{"member can't invite into a group", adult, &act, false, false, false},
@@ -321,7 +318,7 @@ func TestCanInvite(t *testing.T) {
 		}
 	}
 	if !CanAddDirectly(admin, active(Public)) || CanAddDirectly(adult, active(Public)) || CanAddDirectly(admin, deleted) {
-		t.Error("only admins add directly (R32)")
+		t.Error("only admins add directly")
 	}
 	if !LeadsApprovedGroup([]string{GroupPending, GroupActive}) || LeadsApprovedGroup([]string{GroupPending, GroupArchived}) {
 		t.Error("only an active group counts")
@@ -330,7 +327,7 @@ func TestCanInvite(t *testing.T) {
 
 func TestPeopleAndContact(t *testing.T) {
 	if !CanSearchPeople(admin, false) || !CanSearchPeople(adult, true) || CanSearchPeople(adult, false) || CanSearchPeople(guest, true) {
-		t.Error("search: admins and leaders of an active group (R28)")
+		t.Error("search: admins and leaders of an active group")
 	}
 	for _, c := range []struct {
 		name   string
@@ -340,9 +337,9 @@ func TestPeopleAndContact(t *testing.T) {
 		hidden bool
 		want   bool
 	}{
-		{"admin sees any address (DEC-5)", admin, false, adult, true, true},
-		{"leader sees a member's address (P5)", adult, true, adult2, false, true},
-		{"leader respects a hidden address (P5)", adult, true, adult2, true, false},
+		{"admin sees any address", admin, false, adult, true, true},
+		{"leader sees a member's address", adult, true, adult2, false, true},
+		{"leader respects a hidden address", adult, true, adult2, true, false},
 		{"leader never sees a teen's address", adult, true, teen, false, false},
 		{"a member who doesn't lead sees none", adult, false, adult2, false, false},
 		{"you see your own", adult2, false, adult2, true, true},
@@ -359,7 +356,7 @@ func TestPeopleAndContact(t *testing.T) {
 		t.Error("disable: admins only, never yourself, never the last admin")
 	}
 	if CanDisable(admin, adult, 1, 1) {
-		t.Error("disable: never while a group they alone lead has no successor (DEC-36)")
+		t.Error("disable: never while a group they alone lead has no successor")
 	}
 	if !MorePrivate(Public, Church) || !MorePrivate(Church, InviteOnly) || MorePrivate(InviteOnly, Public) || MorePrivate(Church, Church) {
 		t.Error("MorePrivate")

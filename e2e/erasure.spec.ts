@@ -1,17 +1,15 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
 import { signIn } from "./session";
 import { giveCode } from "./totp";
 
-// Slice 4, milestone 6: erasure, through the gates. Runs in slice 2's
-// session after milestone 5, as Pat. He deletes Una, whose request the
-// import approved, giving his code again first if it was a while ago;
-// then Noor, signed in just now, deletes her own account from her profile.
-
 const pat = "pat@cloverdale.example";
 const noor = "noor@example.org";
 
-export async function slice4m6(page: Page, browser: Browser) {
+test.use({ site: "members" });
+
+test("erase another account and your own", async ({ adminPage: page, browser }) => {
   await page.goto("/admin/people?q=una%40example.org");
   await page.getByRole("link", { name: "Una Asker" }).click();
   await expect(page.getByRole("heading", { name: "Delete this person" })).toBeVisible();
@@ -46,4 +44,4 @@ export async function slice4m6(page: Page, browser: Browser) {
   await noorPage.getByRole("button", { name: "Delete my account" }).click();
   await expect(noorPage.getByRole("heading", { name: "Your account is deleted" })).toBeVisible();
   await gate(noorPage, "profile deleted");
-}
+});

@@ -10,10 +10,9 @@ import (
 	"fold/internal/write"
 )
 
-// Making and removing admins (R77). Each tells every admin, and the person
-// it is about, at the bell and by email.
+// Making and removing admins. Each tells every admin, and the person it is
+// about, at the bell and by email.
 
-// MakeAdmin makes an active adult member an admin.
 type MakeAdmin struct{ PersonUID string }
 
 func (MakeAdmin) Action() string { return "admin.make" }
@@ -77,8 +76,8 @@ func makeAdmin(tx *write.Tx, personID int64) error {
 			return err
 		}
 	}
-	// A change of email waiting for them may be one an admin started (R85),
-	// which must not finish on an admin account (R86). They can ask again.
+	// A change of email waiting for them may be one an admin started, which must not
+	// finish on an admin account. They can ask again.
 	_, err := dropPending(tx, personID)
 	return err
 }

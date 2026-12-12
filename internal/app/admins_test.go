@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// mailsTo counts the emails sent to addr whose subject contains subject.
 func (s *site) mailsTo(addr, subject string) int {
 	n := 0
 	for _, m := range s.outbox.All() {
@@ -18,10 +17,9 @@ func (s *site) mailsTo(addr, subject string) int {
 	return n
 }
 
-// R77: an admin makes an active adult member an admin, then removes them.
-// Each is audited, and every admin, the person it is about included, is
-// told at the bell and by email. A removed admin's next request reaches no
-// admin page.
+// An admin makes an active adult member an admin, then removes them. Each is
+// audited, and every admin, the person it is about included, is told at the bell
+// and by email. A removed admin's next request reaches no admin page.
 func TestMakeAndRemoveAnAdmin(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -39,9 +37,9 @@ func TestMakeAndRemoveAnAdmin(t *testing.T) {
 	if r.status != http.StatusSeeOther || !strings.HasSuffix(r.header.Get("Location"), "?done=made-admin") {
 		t.Fatalf("make: %d %s", r.status, r.header.Get("Location"))
 	}
-	// Being made an admin signs them out everywhere. Signed in again, a new
-	// admin sets up their authenticator app before any admin page opens
-	// (R73), and comes back to the page they asked for.
+	// Being made an admin signs them out everywhere. Signed in again, a new admin
+	// sets up their authenticator app before any admin page opens, and comes back to
+	// the page they asked for.
 	if r := mia.get("/"); greeted(r.body, "Mia") {
 		t.Fatal("a new admin's session outlived being made one")
 	}
@@ -103,8 +101,6 @@ func TestMakeAndRemoveAnAdmin(t *testing.T) {
 	}
 }
 
-// R77: the last admin can never be removed, which includes removing
-// yourself; with another admin, removing yourself works.
 func TestTheLastAdminStays(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()
@@ -151,7 +147,6 @@ func TestTheLastAdminStays(t *testing.T) {
 	}
 }
 
-// R77: only an active adult member, never a guest, becomes an admin.
 func TestOnlyActiveMembersBecomeAdmins(t *testing.T) {
 	s, pat, _, date := publicDate(t, "")
 	s.guestGoing(date, "Gina Guest", "gina@example.org")

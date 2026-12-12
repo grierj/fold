@@ -57,7 +57,7 @@ func TestCanResetSecondFactor(t *testing.T) {
 		p, target *Person
 		want      bool
 	}{
-		{"an admin, for another admin (R84)", admin, other, true},
+		{"an admin, for another admin", admin, other, true},
 		{"never their own", admin, admin, false},
 		{"not for a member, who has none", admin, adult, false},
 		{"not for a turned-off admin", admin, &Person{ID: 6, Admin: true, Inactive: true}, false},

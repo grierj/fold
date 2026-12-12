@@ -79,7 +79,6 @@ func TestEmailChangeKeepsUnsubscribeLinks(t *testing.T) {
 	}
 }
 
-// Turning an account off cancels its undo links with every other link.
 func TestDisableCancelsUndoLinks(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
@@ -95,8 +94,6 @@ func TestDisableCancelsUndoLinks(t *testing.T) {
 	}
 }
 
-// docs/HAZARDS.md section 3: asking while the current address bounces
-// answers as usual; the email the bounce stops is not sent.
 func TestEmailChangeWhileTheCurrentAddressBounces(t *testing.T) {
 	s := newSite(t)
 	s.finishSetup()
@@ -118,7 +115,6 @@ func TestEmailChangeWhileTheCurrentAddressBounces(t *testing.T) {
 	}
 }
 
-// R77: a removed admin keeps the groups they lead and the events they host.
 func TestRemovedAdminKeepsTheirGroupsAndEvents(t *testing.T) {
 	s := newSite(t)
 	pat := s.finishSetup()

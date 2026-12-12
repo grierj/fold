@@ -42,10 +42,9 @@ func (a *App) getRequest(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// postRequest answers the same for every address (docs/HAZARDS.md section
-// 3). It spends the same per-address allowance as the sign-in form, so the
-// two together cannot flood an inbox, and the account work happens in the
-// queue.
+// postRequest answers the same for every address. It spends the same per-address
+// allowance as the sign-in form, so the two together cannot flood an inbox, and
+// the account work happens in the queue.
 func (a *App) postRequest(w http.ResponseWriter, r *http.Request) {
 	age := r.PostFormValue("age")
 	if age == "under13" {

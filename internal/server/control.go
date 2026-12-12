@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"fold/internal/accounts"
@@ -36,7 +37,7 @@ type control struct {
 	reader *db.Reader
 	app    *app.App
 	log    *slog.Logger
-	unlock func(personUID string) // lifts an account's code lock, in the server's memory (R88)
+	unlock func(personUID string) // lifts an account's code lock, in the server's memory
 }
 
 func (c *control) listen() (net.Listener, error) {
@@ -44,7 +45,10 @@ func (c *control) listen() (net.Listener, error) {
 	if len(p) >= maxSocketPath {
 		return nil, fmt.Errorf("control socket path %q is too long (%d bytes; Unix limit is %d); set a shorter DATA_DIR", p, len(p), maxSocketPath)
 	}
-	os.Remove(p) // a stale socket from a crash; the lock says we are the only server
+	// The server lock prevents removing another running server’s socket.
+	if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("remove stale control socket: %w", err)
+	}
 	ln, err := net.Listen("unix", p)
 	if err != nil {
 		return nil, err
@@ -197,11 +201,14 @@ func Call(dataDir, method, path string, in, out any) (bool, error) {
 		}
 		body = bytes.NewReader(b)
 	}
-	req, _ := http.NewRequest(method, "http://server"+path, body)
+	req, err := http.NewRequest(method, "http://server"+path, body)
+	if err != nil {
+		return false, err
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		var ne *net.OpError
-		if errors.As(err, &ne) || errors.Is(err, os.ErrNotExist) {
+		if errors.As(err, &ne) && ne.Op == "dial" && (errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED)) {
 			return false, nil
 		}
 		return false, err
@@ -209,7 +216,12 @@ func Call(dataDir, method, path string, in, out any) (bool, error) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		var e struct{ Error string }
-		json.NewDecoder(resp.Body).Decode(&e)
+		if err := json.NewDecoder(resp.Body).Decode(&e); err != nil {
+			return true, fmt.Errorf("control server returned %s: %w", resp.Status, err)
+		}
+		if e.Error == "" {
+			return true, fmt.Errorf("control server returned %s", resp.Status)
+		}
 		return true, errors.New(e.Error)
 	}
 	return true, json.NewDecoder(resp.Body).Decode(out)

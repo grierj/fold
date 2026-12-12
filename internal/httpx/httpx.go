@@ -53,12 +53,11 @@ func LimitBody(n int64, next http.Handler) http.Handler {
 	})
 }
 
-// secretPrefixes are paths whose next segment is a secret. The access log
-// keeps the route and drops the secret, and never logs a query string, so a
-// log file cannot replay a link (docs/HAZARDS.md section 5).
+// secretPrefixes are paths whose next segment is a secret. The access log keeps
+// the route and drops the secret, and never logs a query string, so a log file
+// cannot replay a link.
 var secretPrefixes = []string{"/l/", "/invite/", "/g/", "/feed/", "/u/"}
 
-// RedactPath is the path as the log shows it.
 func RedactPath(p string) string {
 	for _, pre := range secretPrefixes {
 		if strings.HasPrefix(p, pre) {
@@ -89,7 +88,6 @@ func (s *statusWriter) Write(b []byte) (int, error) {
 
 func (s *statusWriter) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-// AccessLog writes one line per request with the path redacted.
 func AccessLog(log *slog.Logger, clientIP func(*http.Request) netip.Addr, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

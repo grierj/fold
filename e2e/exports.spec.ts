@@ -1,16 +1,13 @@
-import { expect, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { gate } from "./gates";
 import { giveCode } from "./totp";
 
-// Slice 4, milestone 5: exports, through the gates. Runs in slice 2's
-// session after milestone 4, as Pat. He downloads his own data from his
-// profile, then asks for the church's, giving his code again first if it
-// was a while ago; the page shows the download once the job has built it,
-// and a second press after the download says it has gone.
-
 const pat = "pat@cloverdale.example";
 
-export async function slice4m5(page: Page) {
+test.use({ site: "admin" });
+
+test("download personal and church data", async ({ adminPage: page }) => {
   await page.goto("/profile");
   await expect(page.getByRole("heading", { name: "Your data" })).toBeVisible();
   await gate(page, "profile your data");
@@ -39,4 +36,4 @@ export async function slice4m5(page: Page) {
   await download.click();
   await expect(page.getByText("It's no longer here: it was downloaded")).toBeVisible();
   await gate(page, "admin export gone");
-}
+});

@@ -163,8 +163,6 @@ func rewriteFrom(t *testing.T, env *testenv.Env, from int64) {
 	}
 }
 
-// R30: a row keeps the exact text sent, the hash covers it, and a changed
-// word breaks the chain.
 func TestTextIsKeptAndSealed(t *testing.T) {
 	env := testenv.New(t)
 	ctx := context.Background()

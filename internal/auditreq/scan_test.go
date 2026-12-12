@@ -9,12 +9,11 @@ import (
 	"testing"
 )
 
-// docs/HAZARDS.md section 9: no page, search or debug route reads the
-// sealed log. Only these files name its table: the audit package, which
-// appends to it and checks it (fold verify uses that); the daily check,
-// which finds the last restore; erasure's inventory, which says it is
-// kept; and the release builder here. Nothing but the source can hold
-// this, so the test reads it.
+// No page, search or debug route reads the sealed log. Only these files name its
+// table: the audit package, which appends to it and checks it (fold verify uses
+// that); the daily check, which finds the last restore; erasure's inventory,
+// which says it is kept; and the release builder here. Nothing but the source
+// can hold this, so the test reads it.
 func TestOnlyTheReleaseReadsTheLog(t *testing.T) {
 	allowed := map[string]bool{"internal/audit/audit.go": false, "internal/backup/jobs.go": false,
 		"internal/accounts/erase.go": false, "internal/auditreq/release.go": false}
@@ -36,7 +35,7 @@ func TestOnlyTheReleaseReadsTheLog(t *testing.T) {
 			return err
 		}
 		if _, ok := allowed[rel]; !ok {
-			t.Errorf("%s names audit_log: only the release builder reads the log (docs/HAZARDS.md section 9)", rel)
+			t.Errorf("%s names audit_log: only the release builder reads the log", rel)
 		}
 		allowed[rel] = true
 		return nil

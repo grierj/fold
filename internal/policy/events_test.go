@@ -2,9 +2,6 @@ package policy
 
 import "testing"
 
-// Carried from Fold's TestCanSeeEvent and TestCanManageEvent, changed where
-// events.go says. Church-wide cases return with milestone 1b.
-
 func event(vis string) Event { return Event{Status: EventActive, Visibility: vis} }
 
 func TestCanSeeEvent(t *testing.T) {
@@ -25,10 +22,10 @@ func TestCanSeeEvent(t *testing.T) {
 		{"outsider can't see an invite-only event of a public group", adult, event(InviteOnly), active(Public), none, false},
 		{"member sees their invite-only event", adult, event(InviteOnly), active(InviteOnly), member, true},
 		{"leader sees their invite-only event", adult, event(InviteOnly), active(InviteOnly), leader, true},
-		{"admin sees an invite-only event (DEC-5)", admin, event(InviteOnly), active(InviteOnly), none, true},
+		{"admin sees an invite-only event", admin, event(InviteOnly), active(InviteOnly), none, true},
 		{"a disabled admin is no admin", &Person{ID: 9, Admin: true, Inactive: true}, event(InviteOnly), active(InviteOnly), none, false},
-		{"a public event stays public after its group closes (DEC-48)", guest, event(Public), active(InviteOnly), none, true},
-		{"a church-only event stays so after its group opens (DEC-48)", guest, event(Church), active(Public), none, false},
+		{"a public event stays public after its group closes", guest, event(Public), active(InviteOnly), none, true},
+		{"a church-only event stays so after its group opens", guest, event(Church), active(Public), none, false},
 		{"a waiting group hides its event from a member", adult, event(Public), pending, member, false},
 		{"a waiting group hides its event from a guest", guest, event(Public), pending, none, false},
 		{"leader of a waiting group sees its event", adult, event(Public), pending, leader, true},
@@ -36,7 +33,7 @@ func TestCanSeeEvent(t *testing.T) {
 		{"leader of an archived group sees its event", adult, event(Public), archived, leader, true},
 		{"admin sees an archived group's event", admin, event(Public), archived, none, true},
 		{"nobody sees a deleted event, admins included", admin, Event{Status: EventDeleted, Visibility: Public}, active(Public), leader, false},
-		{"nobody sees an event of a deleted group (R29)", admin, event(Public), deleted, leader, false},
+		{"nobody sees an event of a deleted group", admin, event(Public), deleted, leader, false},
 		{"an unknown event status fails closed", admin, Event{Status: "", Visibility: Public}, active(Public), none, false},
 		{"an unknown visibility fails closed", adult, event("secret"), active(Public), none, false},
 		{"a group with no status (none in 1a) fails closed", adult, event(Public), Group{}, member, false},
@@ -66,8 +63,8 @@ func TestCanScheduleAndManageEvent(t *testing.T) {
 		{"signed-out stale leader", nil, ev, active(Public), leader, false},
 		{"removed leader", adult, ev, active(Public), RemovedFromGroup, false},
 		{"a disabled admin", &Person{ID: 9, Admin: true, Inactive: true}, ev, active(Public), none, false},
-		{"leader of a waiting group (DEC-88)", adult, ev, pending, leader, false},
-		{"admin on a waiting group (DEC-147)", admin, ev, pending, none, false},
+		{"leader of a waiting group", adult, ev, pending, leader, false},
+		{"admin on a waiting group", admin, ev, pending, none, false},
 		{"leader of an archived group", adult, ev, archived, leader, false},
 		{"admin on an archived group", admin, ev, archived, none, false},
 		{"a deleted group", admin, ev, deleted, leader, false},
@@ -85,7 +82,6 @@ func TestCanScheduleAndManageEvent(t *testing.T) {
 	}
 }
 
-// Everyone who runs an event sees it, so its editor never answers as missing.
 func TestManagersSeeTheirEvents(t *testing.T) {
 	for _, p := range []*Person{admin, adult, teen, guest, {ID: 9, Admin: true, Inactive: true}, {ID: 10, Inactive: true}} {
 		for _, r := range []Rel{none, member, leader, RemovedFromGroup} {
@@ -164,7 +160,7 @@ func TestDateVisibility(t *testing.T) {
 	}{
 		{"opened wider than its series", InviteOnly, Public, false, true},
 		{"opened to church only", InviteOnly, Church, false, true},
-		{"never narrower (P7)", Public, Church, false, false},
+		{"never narrower", Public, Church, false, false},
 		{"the same is no opening", Church, Church, false, false},
 		{"back to the series'", Public, "", false, true},
 		{"a church-wide date opened to public", Church, Public, true, true},
@@ -206,7 +202,7 @@ func TestChurchWideEvents(t *testing.T) {
 		{"its host runs it", adult, churchEvent(Church, true), true, true},
 		{"a host sees even an invite-only one", adult, churchEvent(InviteOnly, true), true, true},
 		{"a disabled host runs nothing", &Person{ID: 9, Inactive: true}, churchEvent(Public, true), true, false},
-		{"a teen host flag grants nothing (DEC-18)", teen, churchEvent(Church, true), true, false},
+		{"a teen host flag grants nothing", teen, churchEvent(Church, true), true, false},
 		{"admin runs any church-wide event", admin, churchEvent(Church, false), true, true},
 		{"a deleted one is seen and run by nobody", admin, Event{Status: EventDeleted, Visibility: Public, ChurchWide: true}, false, false},
 		{"a stray host row on a group's event grants nothing", adult, Event{Status: EventActive, Visibility: Public, Host: true}, true, false},

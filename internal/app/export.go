@@ -13,10 +13,10 @@ import (
 	"fold/internal/write"
 )
 
-// Exports (R80, R83): a person's own data, from the profile or a guest's
-// email settings, and the church's, from its admin page. Each answers with
-// the zip itself, so the page stays as it was; a press it can no longer
-// answer shows the page again, saying why.
+// Exports: a person's own data, from the profile or a guest's email settings,
+// and the church's, from its admin page. Each answers with the zip itself, so
+// the page stays as it was; a press it can no longer answer shows the page
+// again, saying why.
 
 const exportPath = "/admin/export"
 
@@ -49,7 +49,10 @@ func (a *App) showExport(w http.ResponseWriter, r *http.Request, status int, pro
 		return
 	}
 	v := exportView{Problem: problem, Pending: pending, LiveVer: liveVer}
-	if at, ok := a.exportReady(f); ok {
+	if at, ok, err := a.exportReady(f); err != nil {
+		a.serverError(w, r, err)
+		return
+	} else if ok {
 		v.Ready, v.Pending = "It's kept until "+stamp(at.Add(policy.ExportKept), viewerZone(f))+", or until you download it. Only you can download it.", false
 	}
 	f.Data = v
@@ -62,9 +65,9 @@ func (a *App) showExport(w http.ResponseWriter, r *http.Request, status int, pro
 
 // exportReady is when the church's data waiting for this admin was ready,
 // if they may download it.
-func (a *App) exportReady(f pageFacts) (time.Time, bool) {
-	at, mine := a.exports.Ready(f.session.Person.UID)
-	return at, policy.CanDownloadExport(f.session.Person.Policy(), mine, at, a.clock.Now())
+func (a *App) exportReady(f pageFacts) (time.Time, bool, error) {
+	at, mine, err := a.exports.Ready(f.session.Person.UID)
+	return at, policy.CanDownloadExport(f.session.Person.Policy(), mine, at, a.clock.Now()), err
 }
 
 // postAskExport asks for the church's data. A second press, while the
@@ -79,7 +82,10 @@ func (a *App) postAskExport(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ready := a.exportReady(f); pending || ready {
+	if _, ready, err := a.exportReady(f); err != nil {
+		a.serverError(w, r, err)
+		return
+	} else if pending || ready {
 		http.Redirect(w, r, exportPath, http.StatusSeeOther)
 		return
 	}

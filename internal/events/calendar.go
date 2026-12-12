@@ -10,13 +10,11 @@ import (
 )
 
 // The calendar's read: the dates a viewer may see, in their scope, with the
-// facts each row needs and nothing about anyone else's answer (DEC-64,
-// docs/HAZARDS.md section 2).
+// facts each row needs and nothing about anyone else's answer.
 
-// Scope is who is looking and what they asked for.
 type Scope struct {
-	// Viewer is who sees, for visibleSQL: the zero Viewer for a guest, who
-	// sees as a signed-out visitor does (R15).
+	// Viewer is who sees, for visibleSQL: the zero Viewer for a guest, who sees as a
+	// signed-out visitor does.
 	Viewer Viewer
 	// Answerer is whose answers mark the dates: the member, the guest, or 0.
 	Answerer int64
@@ -60,11 +58,11 @@ type CalDate struct {
 	Zone             string
 	Sequence         int
 	UpdatedAt        time.Time
-	// With Scope.Details: the event's description only to someone who may
-	// see the event, not just an opened date (#167), and its video link as
-	// the date page gives it (R41, R49). Note is a single-date note (R112).
+	// With Scope.Details: the event's description only to someone who may see the
+	// event, not just an opened date, and its video link as the date page gives it.
+	// Note is a single-date note.
 	About, Video, Note string
-	Changed            bool // single-date override active (R112)
+	Changed            bool // single-date override active
 }
 
 // Facts are the row in policy.InScope's terms.
@@ -139,8 +137,8 @@ func Calendar(ctx context.Context, q db.Querier, s Scope, from, to, since, now t
 		if !c.Cancelled && policy.CanSeeVideo(policy.CanManageEvent(p, ev, g, c.Membership), c.Answer) {
 			c.Video = video
 		}
-		// An event can be more open than its group (DEC-48, P7): the row
-		// names the group only to someone who may see it.
+		// An event can be more open than its group: the row names the group only to
+		// someone who may see it.
 		if c.ChurchWide || !policy.CanSeeGroup(p, g, c.Membership) {
 			c.GroupUID, c.GroupName = "", ""
 		}
@@ -157,12 +155,11 @@ type SoonGroup struct {
 	Zone      string // the next date's event's zone
 }
 
-// JoinableSoon lists up to limit active groups the viewer may see and join
-// and is not in, soonest next date first, for Home when they are in no group
-// (DEC-94). The next date is the soonest the viewer may see, so it reveals
-// no hidden date's time (docs/HAZARDS.md section 2, #359). Joining follows
-// policy.CanJoinGroup: not invite-only unless an admin, and not someone a
-// leader removed; the test holds them together.
+// JoinableSoon lists up to limit active groups the viewer may see and join and
+// is not in, soonest next date first, for Home when they are in no group. The
+// next date is the soonest the viewer may see, so it reveals no hidden date's
+// time. Joining follows policy.CanJoinGroup: not invite-only unless an admin,
+// and not someone a leader removed; the test holds them together.
 func JoinableSoon(ctx context.Context, q db.Querier, v Viewer, now time.Time, limit int) ([]SoonGroup, error) {
 	admin := 0
 	if v.Admin {

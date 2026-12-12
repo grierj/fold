@@ -9,10 +9,10 @@ import (
 	"fold/internal/write"
 )
 
-// Making an event or a date more private removes nobody (R3). Before it
-// saves, the confirmation lists the people signed up who would no longer
-// see it, with Remove beside each; each Remove is its own confirmed write,
-// swapped in place, so the unsaved change waits on the page.
+// Making an event or a date more private removes nobody. Before it saves, the
+// confirmation lists the people signed up who would no longer see it, with
+// Remove beside each; each Remove is its own confirmed write, swapped in place,
+// so the unsaved change waits on the page.
 
 type privateView struct {
 	Event        events.Event
@@ -50,10 +50,9 @@ func (a *App) showPrivate(w http.ResponseWriter, r *http.Request, f pageFacts, v
 	a.render(w, r, http.StatusOK, "event_private", "", f.page)
 }
 
-// removed is the line that takes a removed person's place in R3's list.
 type removed struct{ ID, Text string }
 
-// postRemoveFromDate takes someone off one date (DEC-84).
+// postRemoveFromDate takes someone off one date.
 func (a *App) postRemoveFromDate(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.loadEvent(w, r, true, nil)
 	if !ok {
@@ -63,7 +62,7 @@ func (a *App) postRemoveFromDate(w http.ResponseWriter, r *http.Request) {
 }
 
 // postRemoveFromEvent takes someone off every date of an event still to
-// come, from R3's list.
+// come, from the visibility review list.
 func (a *App) postRemoveFromEvent(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.loadEvent(w, r, false, nil)
 	if !ok {
@@ -73,7 +72,7 @@ func (a *App) postRemoveFromEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 // removeAnswer runs a removal for those running the event; anyone else gets
-// the not-found page. With htmx it swaps in place: R3's row, or the date
+// the not-found page. With htmx it swaps in place: the affected row, or the date
 // page's answer block.
 func (a *App) removeAnswer(w http.ResponseWriter, r *http.Request, f eventFacts, c *events.RemoveAnswer, back string) {
 	if !f.canManage() {

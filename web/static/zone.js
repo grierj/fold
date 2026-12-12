@@ -1,6 +1,6 @@
-// Tells the server this browser's time zone the first time a person signs
-// in, so their times are right without asking (DEC-58). The server keeps it
-// only while they have none; they can change it on their profile.
+// Tells the server this browser's time zone the first time a person signs in, so
+// their times are right without asking. The server keeps it only while they have
+// none; they can change it on their profile.
 (() => {
   const script = document.currentScript;
   let zone = "";

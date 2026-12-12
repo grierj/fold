@@ -12,9 +12,9 @@ import (
 	"fold/internal/write"
 )
 
-// The church's privacy and terms pages (R78): plain text with links (R54),
-// edited by admins. A page never saved, or put back to its template, holds
-// "" and shows the template, filled in when it is read.
+// The church's privacy and terms pages: plain text with links, edited by admins.
+// A page never saved, or put back to its template, holds "" and shows the
+// template, filled in when it is read.
 const (
 	PrivacyPage = "page.privacy"
 	TermsPage   = "page.terms"

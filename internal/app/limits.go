@@ -15,8 +15,8 @@ type limits struct {
 	signinPair       *ratelimit.Limiter // one address from one client
 	signinAddress    *ratelimit.Limiter // one address from anywhere: the inbox flood cap
 	signinClient     *ratelimit.Limiter // anything from one client
-	signinCodeEmail  *ratelimit.Lockout // 6-digit sign-in code guesses per inbox (R111)
-	signinCodeClient *ratelimit.Limiter // 6-digit sign-in code guesses per client (R111)
+	signinCodeEmail  *ratelimit.Lockout // 6-digit sign-in code guesses per inbox
+	signinCodeClient *ratelimit.Limiter // 6-digit sign-in code guesses per client
 	setupCode        *ratelimit.Limiter // setup code guesses from one client
 	setupMail        *ratelimit.Limiter // test messages sent during setup
 	requests         *ratelimit.Limiter // account requests from the whole site
@@ -43,11 +43,11 @@ type limits struct {
 	admins           *ratelimit.Limiter // admins one admin makes or removes
 	emailPerson      *ratelimit.Limiter // email changes one person asks for
 	emailAddress     *ratelimit.Limiter // email changes to one new inbox, from anyone
-	emailStart       *ratelimit.Limiter // email changes one admin starts for others (R85)
-	codeTries        *ratelimit.Lockout // second-factor codes one admin gives (docs/HAZARDS.md section 9)
+	emailStart       *ratelimit.Limiter // email changes one admin starts for others
+	codeTries        *ratelimit.Lockout // second-factor codes one admin gives
 	codeSetup        *ratelimit.Limiter // second-factor setups one admin starts and confirms
 	importFiles      *ratelimit.Limiter // spreadsheets one admin sends to import
-	imported         *ratelimit.Limiter // people one admin creates by import (R74)
+	imported         *ratelimit.Limiter // people one admin creates by import
 	churchExport     *ratelimit.Limiter // asks for the church's data, by every admin together
 	ownExports       *ratelimit.Limiter // downloads of one person's own data
 }

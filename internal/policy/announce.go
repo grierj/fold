@@ -1,7 +1,6 @@
 package policy
 
-// Announcements (R55, R61, R63, DEC-7, DEC-88): who may write to whom, and
-// who may read one afterwards.
+// Announcements: who may write to whom, and who may read one afterwards.
 
 const (
 	AudienceGroup  = "group"  // a group's active members and leaders
@@ -46,11 +45,10 @@ func CanAnnounce(p *Person, a Announce) bool {
 	return false
 }
 
-// AnnouncementsPerDay is how many announcements a leader or host may send
-// in a day to one group's or one event's people (R61).
+// AnnouncementsPerDay is how many announcements a leader or host may send in a
+// day to one group's or one event's people.
 const AnnouncementsPerDay = 5
 
-// WithinAnnounceLimit: admins have no daily limit; everyone else has R61's.
 func WithinAnnounceLimit(p *Person, sentToday int) bool {
 	return IsAdmin(p) || sentToday < AnnouncementsPerDay
 }
@@ -67,10 +65,10 @@ type AnnouncementRead struct {
 	Runs     bool // runs its event
 }
 
-// CanReadAnnouncement (R55, R63): its author and admins always; once sent,
-// for a group's, its current members and leaders; for an event's or a
-// date's, those signed up now and those running it, while they may see it;
-// for the church's, every active member. Anyone else reads it as missing.
+// CanReadAnnouncement: its author and admins always; once sent, for a group's,
+// its current members and leaders; for an event's or a date's, those signed up
+// now and those running it, while they may see it; for the church's, every
+// active member. Anyone else reads it as missing.
 func CanReadAnnouncement(p *Person, r AnnouncementRead) bool {
 	switch {
 	case IsAdmin(p) || (p != nil && r.Author):

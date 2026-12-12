@@ -11,8 +11,8 @@ import (
 	"fold/internal/write"
 )
 
-// The settings page's church section (R77, R79): its name, its time zone,
-// and the office's address.
+// The settings page's church section: its name, its time zone, and the office's
+// address.
 
 type churchSettings struct {
 	Name, Office Field
@@ -33,14 +33,13 @@ func churchForm(name, zone, office string, errs map[string]string, status string
 	return v
 }
 
-// churchSaved is the church section as saved.
 func churchSaved(s settings.Settings, status string) churchSettings {
 	return churchForm(s[settings.ChurchName], s[settings.ChurchZone], s[settings.OfficeEmail], nil, status)
 }
 
-// postChurchSettings checks every value before anything is saved: the name
-// is one line, since it reaches email headers (docs/HAZARDS.md section 6),
-// the zone one setup offers, and the office one plain address or none.
+// postChurchSettings checks every value before anything is saved: the name is
+// one line, since it reaches email headers, the zone one setup offers, and the
+// office one plain address or none.
 func (a *App) postChurchSettings(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.adminPage(w, r, nil)
 	if !ok {

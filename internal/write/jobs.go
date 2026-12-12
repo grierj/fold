@@ -16,20 +16,14 @@ import (
 	"fold/internal/keys"
 )
 
-// Background work is rows in jobs, run by one goroutine (AGENTS.md). Mail and
-// other network calls happen here, after the command that queued them has
-// committed. A handler must be safe to run twice: a crash after the work and
-// before the bookkeeping runs it again.
-
-// Job priority lanes. Higher numbers run first so interactive auth and account
-// mail is never stalled behind bulk announcements or housekeeping.
+// Workers claim higher priorities first. A crash after delivery but before
+// recording the result can run a job again, so handlers must tolerate retries.
 const (
 	PriorityBulk   = 0
 	PriorityNotice = 5
 	PriorityAuth   = 10
 )
 
-// NewJob is a job to queue from inside a command.
 type NewJob struct {
 	Kind string
 	Ref  int64 // the id of the row the job is about
@@ -42,7 +36,6 @@ type NewJob struct {
 	Priority int
 }
 
-// DefaultPriority returns the default queue lane for a job kind.
 func DefaultPriority(kind string) int {
 	switch kind {
 	case "mail.link", "mail.approved", "mail.welcome", "mail.invitation",
@@ -102,7 +95,6 @@ func (t *Tx) CancelJobs(kind string, ref int64) error {
 	return err
 }
 
-// Job is what a handler receives.
 type Job struct {
 	ID       int64
 	Kind     string
@@ -122,10 +114,8 @@ type permanent struct{ error }
 
 func (p permanent) Unwrap() error { return p.error }
 
-// Permanent marks an error that retrying cannot fix.
 func Permanent(err error) error { return permanent{err} }
 
-// IsPermanent reports whether err was marked Permanent.
 func IsPermanent(err error) bool { return errors.As(err, new(permanent)) }
 
 // Recurring is a job that schedules its next run when it ends.

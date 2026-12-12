@@ -1,13 +1,10 @@
-import { expect, type Browser, type Page } from "@playwright/test";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
 import { gate, watchCSP } from "./gates";
 
-// Slice 4, milestone 8: the privacy and terms pages, through the gates.
-// Runs in slice 2's session after milestone 7, as Pat. A stranger, signed
-// out, follows the footer's links to both templates. Pat edits the privacy
-// page from Settings, the stranger sees his words, and Pat puts the
-// template back.
+test.use({ site: "admin" });
 
-export async function slice4m8(page: Page, browser: Browser) {
+test("publish and restore the default privacy page", async ({ adminPage: page, browser }) => {
   const stranger = await (await browser.newContext()).newPage();
   await watchCSP(stranger);
   await stranger.goto("/groups");
@@ -47,4 +44,4 @@ export async function slice4m8(page: Page, browser: Browser) {
   await expect(page.getByText("Saved. The page shows the template again.")).toBeVisible();
   await stranger.goto("/privacy");
   await expect(stranger.getByText("Cloverdale Church of God runs this site for its groups and events.")).toBeVisible();
-}
+});

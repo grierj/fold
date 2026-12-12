@@ -1,35 +1,24 @@
-import { expect, test } from "@playwright/test";
-import { cspViolations, watchCSP } from "./gates";
+import { expect } from "@playwright/test";
+import { test } from "./fixtures";
+import { cspViolations } from "./gates";
 
-// Verifies that dialog.js opens and closes <dialog> controls even in browsers
-// that lack the Invoker Commands API (commandfor/command, e.g. Safari < 26.2).
-test("dialog fallback works when commandForElement is unavailable", async ({ page }) => {
+test.use({ site: "admin" });
+
+test("a confirmation dialog works without native commands", async ({ adminPage: page }) => {
   await page.addInitScript(() => {
-    delete (HTMLButtonElement.prototype as any).commandForElement;
+    Reflect.deleteProperty(HTMLButtonElement.prototype, "commandForElement");
+    // Removing the JS property alone leaves native click behavior in newer engines.
+    document.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest("button[commandfor]")) {
+        event.preventDefault();
+      }
+    }, true);
   });
-  await watchCSP(page);
-  await page.goto("/setup");
-  // Inject a minimal dialog button pair matching partials/controls.html to
-  // exercise dialog.js directly under the real strict CSP header.
-  await page.evaluate(() => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = "Open fallback dialog";
-    btn.setAttribute("commandfor", "compat-dlg");
-    btn.setAttribute("command", "show-modal");
-    const dlg = document.createElement("dialog");
-    dlg.id = "compat-dlg";
-    const closeBtn = document.createElement("button");
-    closeBtn.type = "button";
-    closeBtn.textContent = "Close fallback dialog";
-    closeBtn.setAttribute("commandfor", "compat-dlg");
-    closeBtn.setAttribute("command", "close");
-    dlg.appendChild(closeBtn);
-    document.body.append(btn, dlg);
-  });
-  await page.getByRole("button", { name: "Open fallback dialog" }).click();
-  await expect(page.locator("#compat-dlg")).toHaveAttribute("open", "");
-  await page.getByRole("button", { name: "Close fallback dialog" }).click();
-  await expect(page.locator("#compat-dlg")).not.toHaveAttribute("open", "");
+  await page.goto("/admin/gallery");
+  await page.getByRole("button", { name: "Delete this" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete this group?" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Keep it" }).click();
+  await expect(dialog).toBeHidden();
   expect(await cspViolations(page)).toEqual([]);
 });

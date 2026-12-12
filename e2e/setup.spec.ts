@@ -1,32 +1,15 @@
-import { expect, test, type Page } from "@playwright/test";
-import { execFileSync } from "node:child_process";
+import { test } from "./fixtures";
+import { expect } from "@playwright/test";
+import { latestLink } from "./session";
 import { cspViolations, gate, watchCSP } from "./gates";
 import { keepSecret, nextCode, wrongCode } from "./totp";
 
-// Slice 0 from a fresh install to a signed-in admin, passing the gates on
-// every page along the way (docs/PLAN.md, slice 0 checks).
-
 const admin = "pat@cloverdale.example";
 
-function setupCode(): string {
-  return execFileSync("../bin/fold", ["setup-code"], { env: { ...process.env, DATA_DIR: process.env.E2E_DATA_DIR } }).toString().trim();
-}
-
-async function latestLink(page: Page, to: string): Promise<string> {
-  await page.goto("/dev/outbox");
-  const item = page.locator("li", { hasText: `To ${to}` }).filter({ hasText: "/l/" }).first();
-  const text = await item.locator("[data-outbox-text]").innerText();
-  const m = text.match(/http:\/\/[^\s]+\/l\/[A-Za-z0-9_-]{43}/);
-  expect(m, "a link in the newest email").not.toBeNull();
-  return m![0];
-}
-
-test.describe.configure({ mode: "serial" });
-
-test("setup, sign in and out, with every page through the gates", async ({ page, context, browser }) => {
-  // A second browser stands in for a mail scanner or another device: it sees
-  // an emailed link's button page, while the browser that asked for the link
-  // is signed in by opening it (docs/DECISIONS.md R26).
+test("set up a new site, enroll, sign in and reject reused links", async ({ page, context, browser, setupCode }) => {
+  // A second browser stands in for a mail scanner or another device: it sees an
+  // emailed link's button page, while the browser that asked for the link is
+  // signed in by opening it.
   const elsewhere = await (await browser.newContext()).newPage();
   await watchCSP(elsewhere);
   await watchCSP(page);
@@ -40,7 +23,7 @@ test("setup, sign in and out, with every page through the gates", async ({ page,
   await expect(page.getByText("That code does not match")).toBeVisible();
   await gate(page, "setup code wrong");
 
-  await page.getByLabel("Setup code").fill(setupCode());
+  await page.getByLabel("Setup code").fill(setupCode);
   await page.getByRole("button", { name: "Continue" }).click();
   await expect(page.getByRole("heading", { name: "Set up your site" })).toBeVisible();
   await gate(page, "setup form");
@@ -72,8 +55,8 @@ test("setup, sign in and out, with every page through the gates", async ({ page,
   await expect(page.getByText("You're not in any groups yet")).toBeVisible();
   await gate(page, "home signed in");
 
-  // The first admin page asks the first admin to set up the authenticator app
-  // (R73), and then opens.
+  // The first admin page asks the first admin to set up the authenticator app, and
+  // then opens.
   await page.goto("/admin/gallery");
   await expect(page.getByRole("heading", { name: "Set up your authenticator app" })).toBeVisible();
   await gate(page, "authenticator setup start");
@@ -130,8 +113,7 @@ test("setup, sign in and out, with every page through the gates", async ({ page,
   await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
   await gate(page, "sign in sent");
 
-  await expect.poll(async () => (await latestLink(page, admin)) !== setupLink, { timeout: 10_000 }).toBe(true);
-  const signin = await latestLink(page, admin);
+  const signin = await latestLink(page, admin, "l", setupLink);
   await elsewhere.goto(signin);
   await gate(elsewhere, "sign in link");
   await page.goto(signin);
@@ -141,7 +123,6 @@ test("setup, sign in and out, with every page through the gates", async ({ page,
   await expect(page.getByText("This link no longer works")).toBeVisible();
   await gate(page, "link used");
 
-  // A form left open across a sign-out says nothing was sent.
   await page.goto("/signin");
   await context.clearCookies();
   await page.getByLabel("Email").fill(admin);
