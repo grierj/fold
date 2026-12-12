@@ -223,63 +223,41 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		return err
 	}
 	queue := accounts.NewQueue(o.Exec, log)
-	liveCtx, liveCancel := context.WithCancel(context.Background())
-	defer liveCancel()
-	a, err := app.New(app.Config{SiteURL: env.SiteURL, Dev: env.Dev, Proxies: env.Proxies},
-		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir, Life: liveCtx})
-	if err != nil {
-		return err
-	}
 	runner := write.NewRunner(o.Exec, log)
 	RegisterJobs(runner, JobDeps{Exec: o.Exec, Reader: o.Reader, Keys: env.Keys, SiteURL: env.SiteURL.String(),
 		Outbox: outbox, Dev: env.Dev, Clock: c, DataDir: env.DataDir, Log: log})
 
-	ctrl := &control{env: env, exec: o.Exec, reader: o.Reader, app: a, log: log, unlock: a.ClearCodeLock}
+	ctrl := &control{env: env, exec: o.Exec, reader: o.Reader, log: log}
+	maintenance := &maintenance{ctrl: ctrl, queue: queue, runner: runner}
+	ctrl.maintenance = maintenance
+	a, err := app.New(app.Config{SiteURL: env.SiteURL, Dev: env.Dev, Proxies: env.Proxies},
+		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir, Maintenance: maintenance})
+	if err != nil {
+		return err
+	}
+	ctrl.app, ctrl.unlock = a, a.ClearCodeLock
 	if err := errors.Join(ctrl.announceSetup(ctx), ctrl.warnNoAdmin(ctx)); err != nil {
 		return err
 	}
-
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	defer bgCancel()
-	queueCtx, queueCancel := context.WithCancel(context.Background())
-	defer queueCancel()
-	stopQueue := make(chan struct{})
-	queueDone := make(chan struct{})
-	go runner.Loop(bgCtx)
-	go func() {
-		defer close(queueDone)
-		queue.Run(queueCtx, stopQueue)
-	}()
 	ln, err := ctrl.listen()
 	if err != nil {
 		return err
 	}
-	go ctrl.serve(ln)
-	defer ln.Close()
+	maintenance.run()
+	controlServer := ctrl.server()
 
 	srv := httpServer(env.Listen, a.Handler(), log)
-	errs := make(chan error, 1)
+	errs := make(chan error, 2)
+	go func() { errs <- controlServer.Serve(ln) }()
 	go func() { errs <- srv.ListenAndServe() }()
 	log.Info("listening", "addr", env.Listen, "site", env.SiteURL.String(), "dev", env.Dev)
 	select {
-	case err := <-errs:
-		return err
+	case err = <-errs:
 	case <-ctx.Done():
 	}
-	liveCancel()
 	shut, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	err = srv.Shutdown(shut)
-	close(stopQueue)
-	select {
-	case <-queueDone:
-	case <-shut.Done():
-		queueCancel()
-		<-queueDone
-		err = errors.Join(err, fmt.Errorf("drain public requests: %w", shut.Err()))
-	}
-	bgCancel()
-	return err
+	return errors.Join(err, maintenance.shutdown(shut, srv, controlServer))
 }
 
 func httpServer(addr string, handler http.Handler, log *slog.Logger) *http.Server {

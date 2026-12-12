@@ -32,12 +32,13 @@ const maxSocketPath = 100
 func socketPath(dataDir string) string { return filepath.Join(dataDir, "control.sock") }
 
 type control struct {
-	env    Env
-	exec   *write.Executor
-	reader *db.Reader
-	app    *app.App
-	log    *slog.Logger
-	unlock func(personUID string) // lifts an account's code lock, in the server's memory
+	maintenance *maintenance
+	env         Env
+	exec        *write.Executor
+	reader      *db.Reader
+	app         *app.App
+	log         *slog.Logger
+	unlock      func(personUID string) // lifts an account's code lock, in the server's memory
 }
 
 func (c *control) listen() (net.Listener, error) {
@@ -60,7 +61,7 @@ func (c *control) listen() (net.Listener, error) {
 	return ln, nil
 }
 
-func (c *control) serve(ln net.Listener) {
+func (c *control) server() *http.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /backups", func(w http.ResponseWriter, r *http.Request) {
 		list, err := backup.List(c.env.DataDir)
@@ -68,14 +69,6 @@ func (c *control) serve(ln net.Listener) {
 	})
 	mux.HandleFunc("POST /backup", func(w http.ResponseWriter, r *http.Request) {
 		m, err := backup.Take(r.Context(), c.exec, c.env.DataDir)
-		reply(w, m, err)
-	})
-	mux.HandleFunc("POST /restore", func(w http.ResponseWriter, r *http.Request) {
-		m, err := backup.Restore(r.Context(), c.exec, c.env.DataDir, r.URL.Query().Get("name"))
-		if err == nil {
-			c.log.Warn("restored from a backup; every session ended and every link expired but unsubscribe links; email choices made since the backup are lost", "backup", m.Name)
-			err = errors.Join(c.announceSetup(r.Context()), c.warnNoAdmin(r.Context()))
-		}
 		reply(w, m, err)
 	})
 	mux.HandleFunc("GET /setup-code", func(w http.ResponseWriter, r *http.Request) {
@@ -118,8 +111,30 @@ func (c *control) serve(ln net.Listener) {
 		}
 		reply(w, struct{}{}, c.exec.Run(r.Context(), write.System(), accounts.ServerMakeAdmin{Email: in.Email}))
 	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	srv.Serve(ln)
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if c.maintenance != nil {
+			if r.Method == http.MethodPost && r.URL.Path == "/restore" {
+				name := r.URL.Query().Get("name")
+				if !backup.ValidName(name) {
+					reply(w, nil, errors.New("invalid backup name"))
+					return
+				}
+				if result := c.maintenance.start(name, nil); result != nil {
+					out := <-result
+					reply(w, out.meta, out.err)
+					return
+				}
+			} else if release := c.maintenance.Enter(); release != nil {
+				defer release()
+				mux.ServeHTTP(w, r)
+				return
+			}
+			reply(w, nil, errors.New("maintenance is in progress. Try again in a moment"))
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+	return &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
 }
 
 // Addresses travel in the request body so paths and logs never contain them.

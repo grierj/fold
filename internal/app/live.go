@@ -72,11 +72,17 @@ func (a *App) getLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var stopping <-chan struct{}
+	if a.maintenance != nil {
+		stopping = a.maintenance.Stopping()
+	}
 	tick := time.NewTicker(a.liveHeartbeat)
 	defer tick.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-stopping:
 			return
 		case <-a.life.Done():
 			return

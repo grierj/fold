@@ -33,7 +33,7 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium webkit
           npx playwright test
-          npx playwright test compat.spec.ts --browser=webkit
+          npx playwright test compat.spec.ts backups.spec.ts --browser=webkit
       - uses: actions/upload-artifact@v7
         if: always()
         with:

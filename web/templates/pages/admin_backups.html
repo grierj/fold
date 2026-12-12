@@ -1,0 +1,36 @@
+{{define "title"}}{{if .Data.Selected}}Restore a backup{{else}}Backups{{end}}{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">{{template "title" .}}</h1></div>
+  {{template "adminnav" (adminnav "settings" .Viewer)}}
+  {{with .Data.Selected}}
+    <p>You’re about to restore the whole site to <strong>{{.When}}</strong>.</p>
+    {{with .Note}}<p class="mt-2 text-text-muted">{{.}}</p>{{end}}
+    <ul class="mt-4 list-disc space-y-2 pl-5">
+      <li>Changes since then will be lost, including RSVPs, email preferences, permissions and changes to guardian consent. Deleted accounts stay deleted.</li>
+      <li>Everyone will be signed out. You’ll need the authenticator or recovery codes you used at the time. Administrator access and email addresses will also go back to what they were then.</li>
+      <li>Sign-in links and calendar feeds will stop working. Unsubscribe links will still work.</li>
+    </ul>
+    <p class="mt-4">We’ll briefly pause the site and save a copy of the current data first. If the backup fails its checks, the site will keep using the current data.</p>
+    <form class="mt-6 form-stack" method="post" action="/admin/backups/{{.Name}}">
+      {{template "csrf" $}}
+      {{template "choice" $.Data.Confirm}}
+      <div class="flex flex-wrap gap-3">
+        {{template "button" (button "danger" "Restore this backup")}}
+        {{template "linkbutton" (linkbutton "secondary" "Cancel" "/admin/backups")}}
+      </div>
+    </form>
+  {{else}}
+    <p>Choose a backup to review what will change before you restore it. We keep the {{.Data.Keep}} most recent backups on this server.</p>
+    <ul class="mt-6 space-y-4">
+      {{range .Data.Items}}
+        <li class="section">
+          <p class="font-bold">{{.When}}</p>
+          {{with .Note}}<p class="mt-2 text-text-muted">{{.}}</p>{{end}}
+          <div class="mt-2">{{template "linkbutton" .Review}}</div>
+        </li>
+      {{else}}
+        <li>No backups yet. The first one will appear here after the nightly backup.</li>
+      {{end}}
+    </ul>
+  {{end}}
+</div>{{end}}

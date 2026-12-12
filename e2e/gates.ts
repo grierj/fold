@@ -64,6 +64,10 @@ export async function gate(page: Page, name: string) {
     expect.soft(m.short.map((b) => `${b.el} "${b.name}" ${b.w}x${b.h}`), `${at}: controls under 44px tall`).toEqual([]);
     expect.soft(await cspViolations(page), `${at}: content security policy violations`).toEqual([]);
 
-    await page.screenshot({ path: `${screens}/${name.replaceAll(" ", "-")}-${width}.png`, fullPage: true, animations: "disabled" });
+    // Playwright injects an inline stylesheet for WebKit screenshots. That
+    // trips the site's CSP and pollutes the next viewport's checks.
+    if (page.context().browser()?.browserType().name() !== "webkit") {
+      await page.screenshot({ path: `${screens}/${name.replaceAll(" ", "-")}-${width}.png`, fullPage: true, animations: "disabled" });
+    }
   }
 }

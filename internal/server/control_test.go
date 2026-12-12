@@ -52,7 +52,7 @@ func TestClearBounceFromTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	go c.serve(ln)
+	go c.server().Serve(ln)
 	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES (1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0)`)
 	env.Writer.Exec(`INSERT INTO mail_stops (person_id, kind, stream, address, since) VALUES (1, 'bounce', 'transactional', 'pat@cloverdale.example', 0),
 		(1, 'bounce', 'broadcast', 'pat@cloverdale.example', 0), (1, 'complaint', 'transactional', 'pat@cloverdale.example', 0),
@@ -97,7 +97,7 @@ func TestChangeEmailFromTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	go c.serve(ln)
+	go c.server().Serve(ln)
 	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES
 		(1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0),
 		(2, 'u2', 'Ann Admin', 'ann@cloverdale.example', 'active', 1, 0, 0),
@@ -158,7 +158,7 @@ func TestResetSecondFactorFromTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	go c.serve(ln)
+	go c.server().Serve(ln)
 	for _, q := range []string{
 		`INSERT INTO people (id, uid, name, email, status, is_admin, created_at, updated_at) VALUES
 			(1, 'u1', 'Pat Admin', 'pat@cloverdale.example', 'active', 1, 0, 0),
@@ -281,7 +281,7 @@ func TestMakeAdminFromTheServer(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	go c.serve(ln)
+	go c.server().Serve(ln)
 	env.Writer.Exec(`INSERT INTO settings (key, value, updated_at) VALUES ('setup.done', '1', 0)`)
 	env.Writer.Exec(`INSERT INTO people (id, uid, name, email, status, created_at, updated_at) VALUES
 		(1, 'u1', 'Mia Member', 'mia@example.org', 'active', 0, 0), (2, 'u2', 'Gina Guest', 'gina@example.org', 'guest', 0, 0)`)

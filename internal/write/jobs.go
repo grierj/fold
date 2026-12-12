@@ -179,7 +179,9 @@ func (r *Runner) Schedule(ctx context.Context) error {
 // Loop runs due jobs with a bounded worker pool until ctx ends. When more
 // than one worker runs, at most workers-1 non-auth jobs run at once so at
 // least one worker stays immediately available for interactive auth mail.
-func (r *Runner) Loop(ctx context.Context) {
+// Closing stop pauses between jobs, allowing each handler and its outcome
+// to finish together. Context cancellation interrupts work on shutdown.
+func (r *Runner) Loop(ctx context.Context, stop <-chan struct{}) {
 	if err := r.Schedule(ctx); err != nil {
 		r.log.Error("jobs: schedule", "err", err)
 	}
@@ -193,11 +195,13 @@ func (r *Runner) Loop(ctx context.Context) {
 			t := time.NewTicker(r.poll)
 			defer t.Stop()
 			for {
-				if _, err := r.runDue(ctx, reserveAuth); err != nil && ctx.Err() == nil {
+				if _, err := r.runDue(ctx, reserveAuth, stop); err != nil && ctx.Err() == nil {
 					r.log.Error("jobs: run", "err", err)
 				}
 				select {
 				case <-ctx.Done():
+					return
+				case <-stop:
 					return
 				case <-t.C:
 				case <-r.e.wake:
@@ -211,12 +215,17 @@ func (r *Runner) Loop(ctx context.Context) {
 // RunDue runs every job that is due now, highest priority first, and returns
 // how many it ran. Tests call it directly instead of waiting on the loop.
 func (r *Runner) RunDue(ctx context.Context) (int, error) {
-	return r.runDue(ctx, false)
+	return r.runDue(ctx, false, nil)
 }
 
-func (r *Runner) runDue(ctx context.Context, reserveAuth bool) (int, error) {
+func (r *Runner) runDue(ctx context.Context, reserveAuth bool, stop <-chan struct{}) (int, error) {
 	n := 0
 	for ctx.Err() == nil {
+		select {
+		case <-stop:
+			return n, nil
+		default:
+		}
 		j, ok, err := r.next(ctx, reserveAuth)
 		if err != nil || !ok {
 			return n, err

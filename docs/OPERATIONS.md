@@ -513,24 +513,35 @@ settings in it cannot be read without that key.
 
 ## Restoring a backup
 
+Go to **Admin → Settings → View backups**. Choose **Review backup** beside the date and
+time you want. Check the time zone and make sure an administrator can still use the email
+address and authenticator they had then. Review what will change, check the confirmation
+box and choose **Restore this backup**. If you’re asked for a fresh code, you’ll return to
+the review page to confirm again.
+
+Visitors will see “We’ll be right back” while the site pauses. Wait for the page to refresh
+automatically, or use **Try again** if JavaScript is off. Forms submitted during the pause
+aren’t saved or sent again. If the backup fails its checks, the site resumes with its
+current data. You can review a different backup.
+
+If you’re working from the server, this command uses the same maintenance window.
+
 ```sh
 docker compose exec app /fold restore 20261125-100000
 ```
 
-The restore:
+During the pause, Fold finishes requests and jobs already in progress, drains queued
+account requests and blocks other server commands that could change the data. It saves
+a copy of the current database, then checks the selected backup and its audit checkpoint
+in a separate file. Before replacing the database in one step, it prepares that file.
 
-1. checks the backup, and its audit log against its checkpoint, and refuses a damaged one;
-2. keeps a copy of the current database as a new backup first;
-3. replaces the database in one step;
-4. signs everyone out and stops every emailed link and every calendar feed, so nothing from
-   the backup's day comes back to life. Members who subscribed to their calendar on a phone
-   turn the feed on again from their profile and add the new link. The unsubscribe links in
-   email already sent keep working, since each can only turn email off;
-5. writes "restored from the backup of *date*" in the audit log;
-6. stops a request to open the audit log that was open or approved in the backup, since its
-   emails were cancelled, and tells every administrator and the office ("Asking for the audit
-   log");
-7. erases again everyone deleted since the backup was taken, before it goes live (below).
+- Everyone is signed out. Sign-in links and calendar feeds stop working. Members can turn
+  their feed back on from their profile and add the new link to their calendar. Unsubscribe
+  links in email already sent keep working because each can only turn email off.
+- The audit log records the restore and, for a restore from the site, who requested it.
+  An open or approved request to read the audit log is stopped. Every administrator and
+  the office are told about the stopped request.
+- Anyone deleted since the backup was taken is erased again before the site resumes.
 
 Anything changed since the backup was taken is gone. That includes email choices: email
 choices made since this backup are lost; people may need to turn them off again. It includes
