@@ -69,6 +69,7 @@ test("pause the site, restore the selected backup and sign everyone out", async 
     pending.end("x");
   }
   await expect(page.getByRole("heading", { name: "Backup restored" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("banner").getByRole("link", { name: "Cloverdale Church of God" })).toBeVisible();
   await expect(visitor.getByRole("heading", { name: "We’ll be right back" })).toHaveCount(0, { timeout: 15000 });
   await expect(visitor).toHaveURL(/\/calendar$/);
   await expect(profile).toHaveURL(new URL("/", baseURL).href, { timeout: 15000 });
@@ -86,6 +87,7 @@ test("a damaged backup leaves the existing site and session available", async ({
   writeFileSync(join(dataDir, "backups", name + ".db"), "damaged backup");
   await page.getByRole("button", { name: "Restore this backup" }).click();
   await expect(page.getByRole("heading", { name: "We couldn’t restore the backup" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("banner").getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.getByRole("link", { name: "Back to backups" }).click();
   await expect(page.getByRole("heading", { name: "Backups", exact: true })).toBeVisible();
 });

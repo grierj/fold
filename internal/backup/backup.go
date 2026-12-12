@@ -57,6 +57,15 @@ type Meta struct {
 	Checkpoint audit.Checkpoint `json:"checkpoint"`
 }
 
+// CopyNumber distinguishes backups made in the same second.
+func (m Meta) CopyNumber() string {
+	suffix, ok := strings.CutPrefix(m.Name, m.TakenAt.UTC().Format(timestampLayout)+"-")
+	if !ok {
+		return ""
+	}
+	return suffix
+}
+
 var namePattern = regexp.MustCompile(`^[0-9]{8}-[0-9]{6}(-[0-9]{1,3})?$`)
 
 // ValidName refuses anything that is not a backup's name, so a name from the
@@ -345,6 +354,7 @@ func (c restored) Apply(tx *write.Tx) error {
 		return fmt.Errorf("backup: %w. Set SECRET_KEY_PREVIOUS to the key in use when %s was taken, then restore again (docs/OPERATIONS.md)", err, c.m.Name)
 	}
 	if c.requestedBy != "" {
+		tx.Subject(c.requestedBy)
 		tx.Detail("requested_by", c.requestedBy)
 	}
 	tx.Detail("from", c.m.Name)

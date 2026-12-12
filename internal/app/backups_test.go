@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -24,9 +25,17 @@ func TestRestoreReviewAndAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := backup.Take(t.Context(), s.Exec, s.Dir); err != nil {
+		t.Fatal(err)
+	}
 	path := list + "/" + m.Name
-	if r := admin.get(list); !strings.Contains(r.body, path) {
+	body := admin.get(list).body
+	if !strings.Contains(body, path) {
 		t.Fatal("missing backup")
+	}
+	labels := regexp.MustCompile(`aria-label="(Review backup from [^"]+)"`).FindAllStringSubmatch(body, -1)
+	if len(labels) != 2 || labels[0][1] == labels[1][1] {
+		t.Fatalf("backups from the same second need distinct labels: %v", labels)
 	}
 	if r := admin.get(path); r.status != 200 || !strings.Contains(r.body, "Everyone will be signed out") {
 		t.Fatal("missing restore warning")
@@ -87,9 +96,8 @@ func TestRestoreRechecksAdministratorAfterDrain(t *testing.T) {
 	}
 }
 
-func TestAdminRestoreRecordsRequester(t *testing.T) {
-	s := newSite(t)
-	admin := s.finishSetup()
+func TestAdminRestoreAppearsInPersonalAuditRelease(t *testing.T) {
+	s, admin, _ := twoAdmins(t)
 	uid := personUID(s, "pat@cloverdale.example")
 	m, err := backup.Take(t.Context(), s.Exec, s.Dir)
 	if err != nil {
@@ -98,7 +106,28 @@ func TestAdminRestoreRecordsRequester(t *testing.T) {
 	if _, err := backup.RestoreAsAdmin(t.Context(), s.Exec, s.Dir, m.Name, sessionOf(admin)); err != nil {
 		t.Fatal(err)
 	}
-	if s.Count(t, "SELECT count(*) FROM audit_log WHERE action='backup.restored' AND json_extract(details,'$.requested_by')=?", uid) != 1 {
-		t.Fatal("restore did not identify the administrator who requested it")
+	pat, ann := s.sessionFor("pat@cloverdale.example"), s.sessionFor("ann@example.org")
+	pat.giveCode("pat@cloverdale.example")
+	ann.giveCode("ann@example.org")
+	form := url.Values{"purpose": {policy.AuditSecurity}, "scope": {policy.AuditPerson}, "person": {uid}}
+	if r := ann.post(auditPage, auditPage, form); r.status != http.StatusSeeOther {
+		t.Fatalf("ask: %d", r.status)
 	}
+	s.work()
+	request, _ := s.newestRequest()
+	page := auditPage + "/" + request
+	if r := pat.post(page, page+"/approve", nil); r.status != http.StatusSeeOther {
+		t.Fatalf("approve: %d", r.status)
+	}
+	s.work()
+	_, rows, bad := parseRelease(t, ann.post(page, page+"/download", nil))
+	if len(bad) > 0 {
+		t.Fatalf("invalid hashes: %v", bad)
+	}
+	for _, row := range rows {
+		if row.Action == "backup.restored" && row.Actor == "system" && strings.Contains(row.Details, `"requested_by":"`+uid+`"`) {
+			return
+		}
+	}
+	t.Fatal("the administrator's audit release omitted their restore")
 }

@@ -48,7 +48,10 @@ func (a *App) showMaintenance(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, http.StatusServiceUnavailable, "maintenance", "", page{Data: r.Method == http.MethodPost})
 }
 
-type backupItem struct{ Name, When, Note string }
+type backupItem struct {
+	Name, When, Note string
+	Review           LinkButton
+}
 type backupView struct {
 	Keep     int
 	Items    []backupItem
@@ -70,7 +73,13 @@ func (a *App) backups(w http.ResponseWriter, r *http.Request) {
 	}
 	v := backupView{Keep: backup.Keep}
 	for _, m := range items {
-		item := backupItem{Name: m.Name, When: m.TakenAt.In(viewerZone(f)).Format("Mon, Jan 2, 2006 at 3:04:05 pm MST"), Note: m.Note}
+		when := m.TakenAt.In(viewerZone(f)).Format("Mon, Jan 2, 2006 at 3:04:05 pm MST")
+		if copyNumber := m.CopyNumber(); copyNumber != "" {
+			when += " (copy " + copyNumber + ")"
+		}
+		item := backupItem{Name: m.Name, When: when, Note: m.Note,
+			Review: LinkButton{Kind: "secondary", Label: "Review backup", Name: "Review backup from " + when, Href: backupsPath + "/" + m.Name},
+		}
 		v.Items = append(v.Items, item)
 		if m.Name == name {
 			v.Selected = &item
@@ -120,5 +129,5 @@ func (a *App) getRestoreResult(w http.ResponseWriter, r *http.Request) {
 	if restored {
 		p = problem{Title: "Backup restored", Text: "Everyone has been signed out. Sign in again to see the restored site.", Next: "Sign in", NextHref: "/signin"}
 	}
-	a.render(w, r, http.StatusOK, "problem", "", page{Data: p})
+	a.renderPlain(w, r, http.StatusOK, "problem", p)
 }

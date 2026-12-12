@@ -26,7 +26,7 @@
         <li class="section">
           <p class="font-bold">{{.When}}</p>
           {{with .Note}}<p class="mt-2 text-text-muted">{{.}}</p>{{end}}
-          <div class="mt-2">{{template "linkbutton" (linkbutton "secondary" "Review backup" (printf "/admin/backups/%s" .Name))}}</div>
+          <div class="mt-2">{{template "linkbutton" .Review}}</div>
         </li>
       {{else}}
         <li>No backups yet. The first one will appear here after the nightly backup.</li>
