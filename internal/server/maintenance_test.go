@@ -1,8 +1,12 @@
 package server
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
+	"errors"
+	"io"
+	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -153,7 +157,7 @@ func TestControlRestoreBlocksOtherCommandsAndRecoversOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ln.Close()
-	go c.serve(ln)
+	go c.server().Serve(ln)
 	release := sync.OnceFunc(m.Enter())
 	defer release()
 	stop := m.Stopping()
@@ -178,5 +182,102 @@ func TestControlRestoreBlocksOtherCommandsAndRecoversOnFailure(t *testing.T) {
 	var meta backup.Meta
 	if ok, err := Call(c.env.DataDir, http.MethodPost, "/backup", nil, &meta); !ok || err != nil || meta.Name == "" {
 		t.Fatalf("control never resumed: %v", err)
+	}
+}
+
+func TestServerRestoreSupersedesUnclaimedBrowserResult(t *testing.T) {
+	env := testenv.New(t)
+	c := &control{env: Env{DataDir: env.Dir}, reader: env.Reader, exec: env.Exec, log: env.Log}
+	m := &maintenance{ctrl: c, queue: accounts.NewQueue(env.Exec, env.Log), runner: write.NewRunner(env.Exec, env.Log)}
+	m.run()
+	defer m.shutdown(context.Background())
+	hash := accounts.Hash("expired session")
+	const missing = "20010101-010101"
+	if out := <-m.start(missing, hash); out.err == nil {
+		t.Fatal("expected an expired session to fail")
+	}
+	if out := <-m.start(missing, nil); out.err == nil {
+		t.Fatal("expected a missing backup to fail")
+	}
+	if _, known := m.RestoreResult(hash); known {
+		t.Fatal("CLI restore left a stale browser receipt")
+	}
+}
+
+// Wait for 100 Continue so the server has admitted the request and is reading
+// its body. Leave the body unfinished until the server closes the connection.
+func stallPost(t *testing.T, ln net.Listener, path string) {
+	t.Helper()
+	conn, err := net.Dial(ln.Addr().Network(), ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close() })
+	if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(conn, "POST "+path+" HTTP/1.1\r\nHost: localhost\r\nExpect: 100-continue\r\nContent-Length: 10\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	if line, err := bufio.NewReader(conn).ReadString('\n'); err != nil || !strings.Contains(line, "100 Continue") {
+		t.Fatalf("admitting request: %q %v", line, err)
+	}
+}
+
+func TestShutdownRefusesRestoresAndInterruptsStalledRequests(t *testing.T) {
+	env := testenv.New(t)
+	c := &control{env: Env{DataDir: shortSocketDir(t)}, reader: env.Reader, exec: env.Exec, log: env.Log}
+	m := &maintenance{ctrl: c, queue: accounts.NewQueue(env.Exec, env.Log), runner: write.NewRunner(env.Exec, env.Log)}
+	c.maintenance = m
+	local, err := c.listen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	public, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer public.Close()
+	m.run()
+	defer m.cancel()
+	ctrl := c.server()
+	web := httpServer(public.Addr().String(), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		release := m.Enter()
+		if release == nil {
+			t.Error("request refused before shutdown")
+			return
+		}
+		defer release()
+		io.Copy(io.Discard, r.Body)
+	}), env.Log)
+	defer ctrl.Close()
+	defer web.Close()
+	closing := make(chan struct{})
+	web.RegisterOnShutdown(func() { close(closing) })
+	go ctrl.Serve(local)
+	go web.Serve(public)
+	stallPost(t, public, "/upload")
+	stallPost(t, local, "/make-admin")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- m.shutdown(ctx, web, ctrl) }()
+	select {
+	case <-closing:
+	case <-time.After(3 * time.Second):
+		t.Fatal("shutdown never started")
+	}
+	if m.StartRestore("20010101-010101", accounts.Hash("session")) {
+		t.Error("an admitted request could start a restore during shutdown")
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("shutdown: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("stalled request body kept the server running after cancellation")
 	}
 }

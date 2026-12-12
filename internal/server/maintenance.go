@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"errors"
+	"net/http"
 	"sync"
 
 	"fold/internal/accounts"
@@ -91,10 +92,8 @@ func (m *maintenance) start(name string, sessionHash []byte) <-chan outcome {
 		m.drain()
 		meta, err := m.restore(name, sessionHash)
 		m.mu.Lock()
-		if sessionHash != nil {
-			m.requester = sessionHash
-			m.restored = meta.Name != ""
-		}
+		m.requester = sessionHash
+		m.restored = meta.Name != ""
 		if !m.closed {
 			m.resume()
 		}
@@ -140,7 +139,7 @@ func (m *maintenance) restore(name string, hash []byte) (backup.Meta, error) {
 	return meta, nil
 }
 
-func (m *maintenance) shutdown(ctx context.Context) error {
+func (m *maintenance) shutdown(ctx context.Context, servers ...*http.Server) error {
 	m.mu.Lock()
 	m.closed = true
 	pending := m.restoring
@@ -148,13 +147,30 @@ func (m *maintenance) shutdown(ctx context.Context) error {
 		close(m.stop)
 	}
 	m.mu.Unlock()
+
 	defer m.cancel()
 	stop := context.AfterFunc(ctx, m.cancel)
 	defer stop()
+
+	// Both listeners share the grace period. Shutdown leaves active sockets
+	// open at the deadline, so explicitly unblock handlers reading a body.
+	var listeners sync.WaitGroup
+	errs := make([]error, len(servers))
+	for i, srv := range servers {
+		listeners.Go(func() {
+			if err := srv.Shutdown(ctx); err != nil {
+				errs[i] = errors.Join(err, srv.Close())
+			}
+		})
+	}
 	if pending != nil {
 		<-pending
 	} else {
 		m.drain()
+	}
+	listeners.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 	return ctx.Err()
 }

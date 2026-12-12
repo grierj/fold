@@ -61,7 +61,7 @@ func (c *control) listen() (net.Listener, error) {
 	return ln, nil
 }
 
-func (c *control) serve(ln net.Listener) {
+func (c *control) server() *http.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /backups", func(w http.ResponseWriter, r *http.Request) {
 		list, err := backup.List(c.env.DataDir)
@@ -134,8 +134,7 @@ func (c *control) serve(ln net.Listener) {
 		}
 		mux.ServeHTTP(w, r)
 	})
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
-	srv.Serve(ln)
+	return &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second}
 }
 
 // Addresses travel in the request body so paths and logs never contain them.

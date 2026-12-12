@@ -223,8 +223,6 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		return err
 	}
 	queue := accounts.NewQueue(o.Exec, log)
-	liveCtx, liveCancel := context.WithCancel(context.Background())
-	defer liveCancel()
 	runner := write.NewRunner(o.Exec, log)
 	RegisterJobs(runner, JobDeps{Exec: o.Exec, Reader: o.Reader, Keys: env.Keys, SiteURL: env.SiteURL.String(),
 		Outbox: outbox, Dev: env.Dev, Clock: c, DataDir: env.DataDir, Log: log})
@@ -233,7 +231,7 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 	maintenance := &maintenance{ctrl: ctrl, queue: queue, runner: runner}
 	ctrl.maintenance = maintenance
 	a, err := app.New(app.Config{SiteURL: env.SiteURL, Dev: env.Dev, Proxies: env.Proxies},
-		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir, Life: liveCtx, Maintenance: maintenance})
+		app.Deps{Reader: o.Reader, Exec: o.Exec, Queue: queue, Keys: env.Keys, Clock: c, Log: log, Outbox: outbox, DataDir: env.DataDir, Maintenance: maintenance})
 	if err != nil {
 		return err
 	}
@@ -246,21 +244,20 @@ func Serve(ctx context.Context, env Env, log *slog.Logger) error {
 		return err
 	}
 	maintenance.run()
-	go ctrl.serve(ln)
+	controlServer := ctrl.server()
 
 	srv := httpServer(env.Listen, a.Handler(), log)
-	errs := make(chan error, 1)
+	errs := make(chan error, 2)
+	go func() { errs <- controlServer.Serve(ln) }()
 	go func() { errs <- srv.ListenAndServe() }()
 	log.Info("listening", "addr", env.Listen, "site", env.SiteURL.String(), "dev", env.Dev)
 	select {
 	case err = <-errs:
 	case <-ctx.Done():
 	}
-	liveCancel()
-	ln.Close()
 	shut, done := context.WithTimeout(context.Background(), 10*time.Second)
 	defer done()
-	return errors.Join(err, srv.Shutdown(shut), maintenance.shutdown(shut))
+	return errors.Join(err, maintenance.shutdown(shut, srv, controlServer))
 }
 
 func httpServer(addr string, handler http.Handler, log *slog.Logger) *http.Server {
