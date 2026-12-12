@@ -1,4 +1,4 @@
-import { day } from "./events";
+import { day, openHouse } from "./events";
 import { test } from "./fixtures";
 import { expect } from "@playwright/test";
 import { gate } from "./gates";
@@ -90,4 +90,35 @@ test("schedule, reschedule and cancel a weekly series", async ({ adminPage: page
   await gate(page, "event delete dialog");
   await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
   await expect(page.getByText("The event is deleted.")).toBeVisible();
+});
+
+test("a second editor can reconcile a draft without losing a new location", async ({ adminPage: page }) => {
+  await openHouse(page);
+  await page.getByRole("link", { name: /^Sat, / }).first().click();
+  await page.locator("summary", { hasText: "More" }).click();
+  await page.getByRole("link", { name: "Edit this date" }).click();
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  await page.getByLabel("Note for this date").fill("Bring a book");
+  await other.getByLabel("Place", { exact: true }).fill("Chapel");
+  await other.getByRole("button", { name: "Save changes for this date" }).click();
+  await expect(other.getByText("Saved.")).toBeVisible();
+  await other.close();
+
+  await page.getByRole("button", { name: "Save changes for this date" }).click();
+  await expect(page.getByRole("region", { name: "Your unsaved draft" })).toContainText("Bring a book");
+  await expect(page.getByLabel("Place", { exact: true })).toHaveValue("Chapel");
+  await gate(page, "date conflict");
+  await page.getByLabel("Note for this date").fill("Bring a book");
+  await page.getByRole("button", { name: "Save changes for this date" }).click();
+  await expect(page.getByText("Saved.")).toBeVisible();
+  await expect(page.getByText("Chapel", { exact: true })).toBeVisible();
+  await expect(page.getByText("Bring a book")).toBeVisible();
+
+  await page.locator("summary", { hasText: "More" }).click();
+  await page.getByRole("link", { name: "Edit this date" }).click();
+  await page.getByRole("button", { name: "Reset to the event's usual details" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Reset this date" }).click();
+  await expect(page.getByText("Back to the event's usual time and place.")).toBeVisible();
+  await expect(page.getByText("Bring a book")).toHaveCount(0);
 });

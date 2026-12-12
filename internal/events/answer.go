@@ -11,6 +11,11 @@ import (
 	"fold/internal/write"
 )
 
+const (
+	WaitlistRule     = "We fill open seats in waitlist order until two hours before the start. After that, the first to claim a seat gets it."
+	LateWaitlistRule = "We stop assigning seats automatically two hours before the start. Now the first to claim an open seat gets it."
+)
+
 // Answer is a person's Going, Maybe or Can't go to a date, or, on a series date,
 // to it and the dates after it, or to every date still to come. Every date it
 // writes is one the person may answer; dates added later are not answered. All

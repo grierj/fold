@@ -35,6 +35,7 @@ var dateStatuses = map[string]string{
 // read. Can't go is read only for those who may see it.
 type answerFacts struct {
 	mine                        string
+	triedGoing                  bool
 	place                       int // on the waitlist, from 1
 	counts                      answers.Counts
 	going, maybe, cant, waiting []answers.Named
@@ -119,7 +120,9 @@ type answerBlock struct {
 	UID                         string
 	CanAnswer, SignIn           bool
 	Guest                       bool // a stranger may RSVP as a guest
-	GuestGoing, GuestCancel     bool // a signed-in guest may say Going, or cancel their own
+	GuestGoing, GuestCancel     bool
+	ClaimSeat, MissedSeat       bool
+	Automatic                   bool
 	Mine                        string
 	Heading                     string
 	Segment                     Segment
@@ -162,10 +165,10 @@ func answerStatus(answer string, dates, waiting int) string {
 	case policy.AnswerGoing:
 		switch {
 		case dates > 1 && waiting == dates:
-			return "Those " + strconv.Itoa(dates) + " dates are full, so you're on their waitlists. If a seat opens, you'll move up and we'll tell you."
+			return "Those " + strconv.Itoa(dates) + " dates are full, so you're on their waitlists. " + events.WaitlistRule
 		case dates > 1 && waiting > 0:
 			return "You're going to " + strconv.Itoa(dates-waiting) + " of " + strconv.Itoa(dates) + " dates. " + strconv.Itoa(waiting) +
-				" are full, so you're on their waitlists; if a seat opens, you'll move up and we'll tell you."
+				" are full, so you're on their waitlists. " + events.WaitlistRule
 		case dates > 1:
 			return "You're going to " + strconv.Itoa(dates) + " dates. See you there!"
 		case waiting > 0:
@@ -199,7 +202,7 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 			row := nameRow{Name: n.Name, Guest: n.Guest, Teen: n.Teen && policy.RunsAttendance(p, ev, g, f.rel)}
 			if remove {
 				row.Remove = &Dialog{ID: "remove-" + n.UID, OpenLabel: "Remove", OpenKind: "ghost", OpenName: "Remove " + n.Name,
-					Title: "Take " + n.Name + " off " + day + "?", Text: "Their answer to this date is taken off. If that frees a seat, the next person waiting moves up and is told. They can answer again while they can see it.",
+					Title: "Take " + n.Name + " off " + day + "?", Text: "They can answer again while they can see this date. " + events.WaitlistRule,
 					CancelLabel: "Keep them", ConfirmLabel: "Remove", ConfirmKind: "danger",
 					Action: "/dates/" + f.date.UID + "/people/" + n.UID + "/remove", CSRF: b.CSRF, Target: "#answer"}
 			}
@@ -226,8 +229,21 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		}
 	}
 	b.Heading = "Who's coming"
-	if af.mine == policy.AnswerWaiting && !f.date.Cancelled() {
-		b.Waitlist = "You're on the waitlist, number " + strconv.Itoa(af.place) + ". If a seat opens, you'll move up and we'll tell you."
+	if !ended && !f.date.Cancelled() {
+		b.Automatic = policy.CanPromote(true, false, f.date.StartsAt, now)
+		switch {
+		case af.mine == policy.AnswerWaiting && b.Automatic:
+			b.Waitlist = "You're on the waitlist, number " + strconv.Itoa(af.place) + ". We'll email you if you get a seat. " + events.WaitlistRule
+		case af.mine == policy.AnswerWaiting:
+			b.ClaimSeat = !full && (b.CanAnswer || b.GuestCancel)
+			b.MissedSeat = full && af.triedGoing
+			b.Waitlist = "You're on the waitlist. " + events.LateWaitlistRule
+		case full && af.mine != policy.AnswerGoing:
+			b.Waitlist = events.WaitlistRule
+			if !b.Automatic {
+				b.Waitlist = events.LateWaitlistRule
+			}
+		}
 	}
 	if b.CanAnswer {
 		b.Heading = "Are you going?"
@@ -235,6 +251,8 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		for _, v := range []string{policy.AnswerGoing, policy.AnswerMaybe, policy.AnswerCant} {
 			o := SegmentOption{Label: answerLabels[v], Value: v, Pressed: af.mine == v}
 			switch {
+			case v == policy.AnswerGoing && b.ClaimSeat:
+				o.Label = "Claim a seat"
 			case v == policy.AnswerGoing && af.mine == policy.AnswerWaiting:
 				o.Label, o.Pressed = "On the waitlist", true
 			case v == policy.AnswerGoing && full && af.mine != policy.AnswerGoing:
@@ -294,7 +312,9 @@ func (a *App) getDate(w http.ResponseWriter, r *http.Request) {
 		}
 		block = "answer"
 	}
-	a.showDate(w, r, f, af, http.StatusOK, a.doneLine(f, af, r.URL.Query().Get("done")), block, nil)
+	done := r.URL.Query().Get("done")
+	af.triedGoing = done == policy.AnswerGoing
+	a.showDate(w, r, f, af, http.StatusOK, a.doneLine(f, af, done), block, nil)
 }
 
 // doneLine is the line a redirect asks for after a change. It shows only
@@ -517,6 +537,11 @@ func (a *App) postAnswer(w http.ResponseWriter, r *http.Request) {
 	if htmx {
 		block = "answer"
 	}
+	scope := r.PostFormValue("scope")
+	if scope == "" {
+		scope = policy.ScopeDate
+	}
+	c := &events.Answer{DateUID: f.date.UID, Status: r.PostFormValue("answer"), Scope: scope, Confirmed: r.PostFormValue("confirmed") == "yes"}
 	again := func(code int, status string, confirm *answerConfirm) {
 		f, af, ok := a.loadDate(w, r)
 		if !ok {
@@ -527,17 +552,13 @@ func (a *App) postAnswer(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("HX-Refresh", "true")
 			}
 		}
+		af.triedGoing = c.Dates == 1 && c.Waiting == 1
 		a.showDate(w, r, f, af, code, status, block, confirm)
 	}
 	if !a.limits.answers.Allow(who.Person.UID) {
 		again(http.StatusTooManyRequests, "That's a lot of answers in a short time, so this one could not be saved. Try again in a little while.", nil)
 		return
 	}
-	scope := r.PostFormValue("scope")
-	if scope == "" {
-		scope = policy.ScopeDate
-	}
-	c := &events.Answer{DateUID: f.date.UID, Status: r.PostFormValue("answer"), Scope: scope, Confirmed: r.PostFormValue("confirmed") == "yes"}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	switch {
 	case errors.Is(err, events.ErrConfirmCantGo):
@@ -729,7 +750,14 @@ func (a *App) postOpenDate(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/dates/"+f.date.UID+"?done="+done, http.StatusSeeOther)
 }
 
+type dateForm struct {
+	Time, Hours, Minutes, Place, Note string
+}
+
 type editDateData struct {
+	Sequence                    int
+	Conflict                    string
+	Draft                       *dateForm
 	Event                       events.Event
 	UID, Day, ZoneHint          string
 	Time, Hours, Minutes, Place Field
@@ -739,29 +767,33 @@ type editDateData struct {
 	Reset                       Dialog
 }
 
-func (a *App) editDateView(r *http.Request, f eventFacts, hm, hours, mins, place, note string, errs map[string]string) editDateData {
-	placeHint := "Leave as-is to use the event's usual place, or clear it for no place on this date."
+func (a *App) editDateView(r *http.Request, f eventFacts, v dateForm, errs map[string]string) editDateData {
+	placeHint := "The event has no usual place. Add one for this date alone, or leave blank."
 	if f.event.Place != "" {
 		placeHint = "Usual place: " + f.event.Place + ". Change it for this date alone, or leave blank."
 	}
 	d := editDateData{
+		Sequence:    f.date.Sequence,
 		Event:       f.event,
 		UID:         f.date.UID,
 		Day:         longDay(f.date.StartsAt.In(viewerZone(f.pageFacts))),
 		ZoneHint:    "Times are in " + events.ZoneCity(f.event.Zone) + " time (" + f.event.Zone + ").",
-		Time:        Field{ID: "time", Name: "time", Label: "Start time", Type: "time", Value: hm, Required: true, Error: errs["time"]},
-		Hours:       Field{ID: "hours", Name: "hours", Label: "Hours", Type: "number", Inputmode: "numeric", Value: hours, MaxLength: 3, Error: errs["hours"]},
-		Minutes:     Field{ID: "minutes", Name: "minutes", Label: "Minutes", Type: "number", Inputmode: "numeric", Value: mins, MaxLength: 2},
-		Place:       Field{ID: "place", Name: "place", Label: "Place", Hint: placeHint, Value: place, MaxLength: events.MaxPlace, Error: errs["place"]},
-		Note:        Field{ID: "note", Name: "note", Label: "Note for this date", Hint: "Optional, shown on this date's page (for example, what to bring or where to park).", Value: note, MaxLength: events.MaxDateNote, Rows: 4, Error: errs["note"]},
+		Time:        Field{ID: "time", Name: "time", Label: "Start time", Type: "time", Value: v.Time, Required: true, Error: errs["time"]},
+		Hours:       Field{ID: "hours", Name: "hours", Label: "Hours", Type: "number", Inputmode: "numeric", Value: v.Hours, MaxLength: 3, Error: errs["hours"]},
+		Minutes:     Field{ID: "minutes", Name: "minutes", Label: "Minutes", Type: "number", Inputmode: "numeric", Value: v.Minutes, MaxLength: 2},
+		Place:       Field{ID: "place", Name: "place", Label: "Place", Hint: placeHint, Value: v.Place, MaxLength: events.MaxPlace, Error: errs["place"]},
+		Note:        Field{ID: "note", Name: "note", Label: "Note for this date", Hint: "Optional, shown on this date's page (for example, what to bring or where to park).", Value: v.Note, MaxLength: events.MaxDateNote, Rows: 4, Error: errs["note"]},
 		HasOverride: f.date.HasOverride(),
 		Reset: Dialog{
 			ID: "reset-date", OpenLabel: "Reset to the event's usual details", OpenKind: "secondary",
-			Title: "Reset this date?", Text: "This puts the date back to the event's usual time and place and removes its note. People signed up keep their RSVPs and get a notice.",
+			Title: "Reset this date?", Text: "This restores the usual time and place and removes the note. People keep their RSVPs. We'll tell them if the details change.",
 			CancelLabel: "Keep my changes", ConfirmLabel: "Reset this date", ConfirmKind: "primary",
 			Action: "/dates/" + f.date.UID + "/edit", CSRF: a.csrfToken(r),
-			Hidden: []Hidden{{Name: "reset", Value: "1"}},
+			Hidden: []Hidden{{Name: "reset", Value: "1"}, {Name: "seq", Value: strconv.Itoa(f.date.Sequence)}},
 		},
+	}
+	if f.date.CustomTime {
+		d.Time.Hint = "Usual schedule: " + pattern(f.event, a.clock.Now()) + "."
 	}
 	focusFirstError(&d.Time, &d.Hours, &d.Place, &d.Note)
 	d.Errors = errorSummary(d.Time, d.Hours, d.Place, d.Note)
@@ -769,6 +801,10 @@ func (a *App) editDateView(r *http.Request, f eventFacts, hm, hours, mins, place
 }
 
 func (a *App) getEditDate(w http.ResponseWriter, r *http.Request) {
+	a.showCurrentDate(w, r, http.StatusOK, nil)
+}
+
+func (a *App) showCurrentDate(w http.ResponseWriter, r *http.Request, status int, draft *dateForm) {
 	f, ok := a.loadEvent(w, r, true, nil)
 	if !ok {
 		return
@@ -779,8 +815,17 @@ func (a *App) getEditDate(w http.ResponseWriter, r *http.Request) {
 	}
 	dur := int(f.date.EndsAt.Sub(f.date.StartsAt).Minutes())
 	hm := f.date.StartsAt.In(mustZone(f.event.Zone)).Format("15:04")
-	f.Data = a.editDateView(r, f, hm, strconv.Itoa(dur/60), strconv.Itoa(dur%60), f.date.EffectivePlace(f.event), f.date.Note, nil)
-	a.render(w, r, http.StatusOK, "date_edit", "", f.page)
+	current := dateForm{Time: hm, Hours: strconv.Itoa(dur / 60), Minutes: strconv.Itoa(dur % 60), Place: f.date.EffectivePlace(f.event), Note: f.date.Note}
+	d := a.editDateView(r, f, current, nil)
+	if status == http.StatusConflict {
+		d.Conflict = "This date changed while you were editing. The form shows the latest details. Compare them with your draft and apply the changes you still want."
+		d.Draft = draft
+		if draft == nil {
+			d.Conflict = "This date changed before you could reset it. Review the latest details below before trying again."
+		}
+	}
+	f.Data = d
+	a.render(w, r, status, "date_edit", "", f.page)
 }
 
 func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
@@ -796,82 +841,52 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=many", http.StatusSeeOther)
 		return
 	}
-	if r.PostFormValue("reset") == "1" {
-		err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), events.EditDate{UID: f.date.UID, Reset: true})
-		switch {
-		case errors.Is(err, events.ErrDateGone), errors.Is(err, events.ErrPastStart):
-			http.Redirect(w, r, "/dates/"+f.date.UID+"?done=gone", http.StatusSeeOther)
-			return
-		case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
-			a.notFound(w, r)
-			return
-		case err != nil:
-			a.serverError(w, r, err)
-			return
+	cmd := events.EditDate{UID: f.date.UID, Reset: r.PostFormValue("reset") == "1", Sequence: f.date.Sequence}
+	var draft *dateForm
+	if !cmd.Reset {
+		draft = &dateForm{
+			Time:    strings.TrimSpace(r.PostFormValue("time")),
+			Hours:   strings.TrimSpace(r.PostFormValue("hours")),
+			Minutes: strings.TrimSpace(r.PostFormValue("minutes")),
+			Place:   strings.TrimSpace(r.PostFormValue("place")),
+			Note:    r.PostFormValue("note"),
 		}
-		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=reset", http.StatusSeeOther)
+		if len(draft.Time) == 8 {
+			draft.Time = draft.Time[:5]
+		}
+	}
+	if r.PostFormValue("seq") != strconv.Itoa(f.date.Sequence) {
+		a.showCurrentDate(w, r, http.StatusConflict, draft)
 		return
 	}
-
-	hm := strings.TrimSpace(r.PostFormValue("time"))
-	if len(hm) == 8 {
-		hm = hm[:5]
+	invalid := func(errs map[string]string) {
+		f.Data = a.editDateView(r, f, *draft, errs)
+		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
 	}
-	hoursStr := strings.TrimSpace(r.PostFormValue("hours"))
-	minsStr := strings.TrimSpace(r.PostFormValue("minutes"))
-	place, okPlace := text(r, "place", events.MaxPlace)
-	rawNote := r.PostFormValue("note")
-	errs := map[string]string{}
-	hmParsed, timeErr := time.Parse("15:04", hm)
-	if timeErr != nil || hmParsed.Format("15:04") != hm {
-		errs["time"] = "Choose the time it starts, like 7:00 pm."
-	}
-	hours, herr := strconv.Atoi(orZero(hoursStr))
-	mins, merr := strconv.Atoi(orZero(minsStr))
-	total := hours*60 + mins
-	if herr != nil || merr != nil || hours < 0 || mins < 0 || mins > 59 || total < 1 || total > events.MaxMinutes {
-		errs["hours"] = "Choose how long it lasts: at least a minute, and on the same day."
-	} else if errs["time"] == "" {
-		loc := mustZone(f.event.Zone)
-		day, err := time.ParseInLocation(events.DayLayout, f.date.Day, loc)
+	if draft != nil {
+		total, errs, err := draft.check(f)
 		if err != nil {
 			a.serverError(w, r, err)
 			return
 		}
-		sAt, _, _ := events.Resolve(day.Year(), day.Month(), day.Day(), hmParsed.Hour(), hmParsed.Minute(), loc)
-		eAt := sAt.Add(time.Duration(total) * time.Minute)
-		sameSchedule := sAt.Equal(f.date.StartsAt) && eAt.Equal(f.date.EndsAt)
-		if !sameSchedule && eAt.In(loc).Format(events.DayLayout) != f.date.Day {
-			errs["hours"] = "Keep the end time on the same day."
+		if len(errs) > 0 {
+			invalid(errs)
+			return
 		}
+		cmd.StartTime, cmd.Minutes, cmd.Place, cmd.Note = draft.Time, total, draft.Place, trimLines(draft.Note)
 	}
-	if !okPlace {
-		errs["place"] = "Keep the place on one line, under 200 characters."
-	}
-	if !multiline(rawNote, events.MaxDateNote) {
-		errs["note"] = "Keep the note under 500 characters."
-	}
-	note := trimLines(rawNote)
-	if len(errs) > 0 {
-		f.Data = a.editDateView(r, f, hm, hoursStr, minsStr, place, rawNote, errs)
-		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
-		return
-	}
-	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), events.EditDate{
-		UID: f.date.UID, StartTime: hm, Minutes: total, Place: place, Note: note,
-	})
+	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), cmd)
 	switch {
-	case errors.Is(err, events.ErrBadMinutes):
-		errs["hours"] = "Keep the end time on the same day."
-		f.Data = a.editDateView(r, f, hm, hoursStr, minsStr, place, rawNote, errs)
-		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
+	case errors.Is(err, write.ErrConflict):
+		a.showCurrentDate(w, r, http.StatusConflict, draft)
 		return
-	case errors.Is(err, events.ErrPastStart):
-		errs["time"] = "That time has already passed. Choose a later time today."
-		f.Data = a.editDateView(r, f, hm, hoursStr, minsStr, place, rawNote, errs)
-		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
+	case !cmd.Reset && errors.Is(err, events.ErrBadMinutes):
+		invalid(map[string]string{"hours": "Keep the end time on the same day."})
 		return
-	case errors.Is(err, events.ErrDateGone):
+	case !cmd.Reset && errors.Is(err, events.ErrPastStart):
+		invalid(map[string]string{"time": "That time has already passed. Choose a later time today."})
+		return
+	case errors.Is(err, events.ErrDateGone), errors.Is(err, events.ErrPastStart):
 		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=gone", http.StatusSeeOther)
 		return
 	case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
@@ -881,5 +896,42 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/dates/"+f.date.UID+"?done=edited", http.StatusSeeOther)
+	done := "edited"
+	if cmd.Reset {
+		done = "reset"
+	}
+	http.Redirect(w, r, "/dates/"+f.date.UID+"?done="+done, http.StatusSeeOther)
+}
+
+func (v dateForm) check(f eventFacts) (int, map[string]string, error) {
+	errs := map[string]string{}
+	hmParsed, timeErr := time.Parse("15:04", v.Time)
+	if timeErr != nil || hmParsed.Format("15:04") != v.Time {
+		errs["time"] = "Choose the time it starts, like 7:00 pm."
+	}
+	hours, herr := strconv.Atoi(orZero(v.Hours))
+	mins, merr := strconv.Atoi(orZero(v.Minutes))
+	total := hours*60 + mins
+	if herr != nil || merr != nil || hours < 0 || mins < 0 || mins > 59 || total < 1 || total > events.MaxMinutes {
+		errs["hours"] = "Choose how long it lasts: at least a minute, and on the same day."
+	} else if errs["time"] == "" {
+		loc := mustZone(f.event.Zone)
+		day, err := time.ParseInLocation(events.DayLayout, f.date.Day, loc)
+		if err != nil {
+			return 0, nil, err
+		}
+		sAt, _, _ := events.Resolve(day.Year(), day.Month(), day.Day(), hmParsed.Hour(), hmParsed.Minute(), loc)
+		eAt := sAt.Add(time.Duration(total) * time.Minute)
+		sameSchedule := sAt.Equal(f.date.StartsAt) && eAt.Equal(f.date.EndsAt)
+		if !sameSchedule && eAt.In(loc).Format(events.DayLayout) != f.date.Day {
+			errs["hours"] = "Keep the end time on the same day."
+		}
+	}
+	if !oneLine(v.Place, events.MaxPlace) {
+		errs["place"] = "Keep the place on one line, under 200 characters."
+	}
+	if !multiline(v.Note, events.MaxDateNote) {
+		errs["note"] = "Keep the note under 500 characters."
+	}
+	return total, errs, nil
 }

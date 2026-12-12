@@ -562,7 +562,7 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 			Hint:  "For people joining online. Only people who say Going or Maybe, and the people running the event, see it.",
 			Value: v.Video, MaxLength: MaxVideo, Error: errs["video"]},
 		Seats: Field{ID: "seats", Name: "seats", Label: "Seats (optional)", Type: "number", Inputmode: "numeric",
-			Hint:  "The most who can say Going to each date. When it's full, people can join a waitlist and move up when a seat opens. Leave it empty for no limit.",
+			Hint:  "Leave it empty for no limit. " + events.WaitlistRule,
 			Value: v.Seats, MaxLength: 5, Error: errs["seats"]},
 		Remind:          remindSelect(v.Remind, errs["remind"]),
 		ZoneHint:        "Times are in " + events.ZoneCity(zone) + " time (" + zone + ").",

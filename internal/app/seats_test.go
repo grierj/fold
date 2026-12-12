@@ -245,3 +245,133 @@ func TestDropAndNarrowAskEachInTurn(t *testing.T) {
 		t.Fatal("the edit didn't save whole")
 	}
 }
+
+func TestWaitlistCutoffAndLastSeat(t *testing.T) {
+	s, admin, _, date := publicDate(t, "1")
+	path := "/dates/" + date
+	member := s.member("Mia Member", "mia@example.org")
+	answer(admin, date, "going", "date")
+	answer(member, date, "going", "date")
+	guest := s.guestGoing(date, "Gina Guest", "gina@example.org")
+	m, _ := s.outbox.LatestTo("gina@example.org")
+	link := managePattern.FindString(m.Text)
+	if link == "" || !strings.Contains(m.Text, "two hours") {
+		t.Fatal("guest email should explain the cutoff and link to the RSVP")
+	}
+	stranger := s.browser()
+	cutoff := time.Date(2026, 12, 1, 16, 0, 0, 0, boise)
+	s.Clock.Set(cutoff.Add(-time.Second))
+	if page := member.get(path); !strings.Contains(page.body, "two hours") || !strings.Contains(page.body, "number 1") {
+		t.Error("waiting member should know the cutoff and position")
+	}
+	s.Clock.Set(cutoff)
+	if page := member.get(path); !strings.Contains(page.body, "first to claim") || strings.Contains(page.body, "Claim a seat") || strings.Contains(page.body, "number 1") {
+		t.Error("at the cutoff, a full date should explain that queue order no longer applies")
+	}
+	claim := url.Values{"action": {"claim"}}
+	claimFromLink := func() resp {
+		t.Helper()
+		r := stranger.post(link, link, claim)
+		if r.status != http.StatusSeeOther || r.header.Get("Location") != link {
+			t.Fatalf("claim should redirect to the RSVP link, got %d %q", r.status, r.header.Get("Location"))
+		}
+		return stranger.get(link)
+	}
+	if r := claimFromLink(); !strings.Contains(r.body, "All seats are taken") || answerOf(s, "gina@example.org") != "waiting" {
+		t.Error("a claim on a full date must keep the guest waiting")
+	}
+	answer(admin, date, "cant", "date")
+	for name, page := range map[string]resp{"member": member.get(path), "guest": guest.get(path), "RSVP link": stranger.get(link)} {
+		if page.status != http.StatusOK || !strings.Contains(page.body, "Claim a seat") {
+			t.Errorf("%s cannot claim the open seat", name)
+		}
+	}
+	// A guest who has become a member must answer under their current permissions.
+	if _, err := s.Writer.Exec(`UPDATE people SET status = 'active' WHERE email = 'gina@example.org'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := claimFromLink(); !strings.Contains(r.body, `href="`+path+`"`) || strings.Contains(r.body, "Claim a seat") || answerOf(s, "gina@example.org") != "waiting" {
+		t.Fatal("a former guest's link claimed a seat for a member")
+	}
+	if _, err := s.Writer.Exec(`UPDATE people SET status = 'guest' WHERE email = 'gina@example.org'`); err != nil {
+		t.Fatal(err)
+	}
+	if r := claimFromLink(); !strings.Contains(r.body, "You&#39;re going.") || strings.Contains(r.body, "Claim a seat") {
+		t.Error("guest did not get the seat through their RSVP link")
+	}
+	late := htmxPost(member, path, path+"/answer", "answer", url.Values{"answer": {"going"}})
+	if !strings.Contains(late.body, "All seats are taken.") || !strings.Contains(late.body, "on the waitlist") || strings.Contains(late.body, "Claim a seat") || strings.Contains(late.body, "See you there") {
+		t.Error("a competing claim should show that the seat is taken")
+	}
+	if answerOf(s, "gina@example.org") != "going" || answerOf(s, "mia@example.org") != "waiting" {
+		t.Fatal("the first claim should take the only seat")
+	}
+	if r := claimFromLink(); !strings.Contains(r.body, "You&#39;re going.") {
+		t.Fatal("a repeated claim must not cancel the guest's seat")
+	}
+	guest.post(path, path+"/withdraw", nil)
+	if r := stranger.postRaw(link, claim, nil); r.status != http.StatusSeeOther || r.header.Get("Location") != link || stranger.get(link).status != http.StatusNotFound || answerOf(s, "gina@example.org") != "cancelled" {
+		t.Fatal("a revoked link reclaimed a seat")
+	}
+	if r := htmxPost(member, path, path+"/answer", "answer", url.Values{"answer": {"going"}}); !strings.Contains(r.body, "See you there") || answerOf(s, "mia@example.org") != "going" {
+		t.Fatal("the waiting member couldn't claim the newly freed seat")
+	}
+}
+
+func TestLateClaimFeedbackOnDate(t *testing.T) {
+	s, admin, _, date := publicDate(t, "1")
+	path := "/dates/" + date
+	answer(admin, date, "going", "date")
+	member := s.member("Mia Member", "mia@example.org")
+	answer(member, date, "going", "date")
+	guest := s.guestGoing(date, "Gina Guest", "gina@example.org")
+	s.Clock.Set(time.Date(2026, 12, 1, 17, 0, 0, 0, boise))
+	answer(admin, date, "cant", "date")
+	for _, b := range []*browser{member, guest} {
+		if !strings.Contains(b.get(path).body, "Claim a seat") {
+			t.Fatal("missing claim button")
+		}
+	}
+	answer(admin, date, "going", "date")
+	check := func(name string, page resp) {
+		t.Helper()
+		notice := between(page.body, `class="notice notice-warning" role="status"`, "</div>")
+		if !strings.Contains(notice, "All seats are taken.") || !strings.Contains(notice, "on the waitlist") || strings.Contains(page.body, "See you there!") {
+			t.Errorf("%s did not get a clear explanation when the seat was taken", name)
+		}
+	}
+	check("member fragment", htmxPost(member, path, path+"/answer", "answer", url.Values{"answer": {"going"}}))
+	for name, b := range map[string]*browser{"member": member, "guest": guest} {
+		r := answer(b, date, "going", "date")
+		if r.status != http.StatusSeeOther {
+			t.Fatalf("%s answer did not redirect: %d", name, r.status)
+		}
+		check(name, b.get(r.header.Get("Location")))
+	}
+	answer(admin, date, "cant", "date")
+	if r := member.get(path + "?done=going"); strings.Contains(r.body, "All seats are taken.") || !strings.Contains(r.body, "Claim a seat") {
+		t.Error("an old result hid a newly available seat")
+	}
+}
+
+func TestMemberUsingGuestFormCanFindLateSeat(t *testing.T) {
+	s, admin, _, date := publicDate(t, "1")
+	const email = "mia@example.org"
+	s.member("Mia Member", email)
+	answer(admin, date, "going", "date")
+	s.Clock.Set(time.Date(2026, 12, 1, 17, 0, 0, 0, boise))
+	member := s.guestGoing(date, "Mia", email)
+	m, _ := s.outbox.LatestTo(email)
+	link := managePattern.FindString(m.Text)
+	path := "/dates/" + date
+	if link == "" || !strings.Contains(m.Text, path) || !strings.Contains(m.HTML, path) || strings.Contains(m.Text, "Use your RSVP link to check") {
+		t.Error("the member needs a link to the date to check for a seat")
+	}
+	answer(admin, date, "cant", "date")
+	if r := s.browser().get(link); !strings.Contains(r.body, `href="`+path+`"`) || strings.Contains(r.body, "Claim a seat") {
+		t.Error("the RSVP link should lead to the public date without granting a member a seat")
+	}
+	if !strings.Contains(member.get(path).body, "Claim a seat") {
+		t.Error("member could not claim from the date page")
+	}
+}

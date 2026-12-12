@@ -247,11 +247,15 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 
 // Manage is what a manage link's page shows, read without using it.
 type Manage struct {
-	Works    bool
-	AskAgain bool // it stopped working, and its guest may RSVP again
-	DateUID  string
-	PersonID int64
-	Answer   string
+	Works          bool
+	AskAgain       bool // it stopped working, and its guest may RSVP again
+	Date           events.Row
+	Event          events.Event
+	CanClaim, Full bool
+	guest          bool
+	personUID      string
+	PersonID       int64
+	Answer         string
 }
 
 // LookUpManage reads a manage link. Anything but a working one comes back as the
@@ -262,20 +266,19 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 		return Manage{}, nil
 	}
 	var m Manage
-	var dateID int64
 	var revoked sql.NullInt64
 	var status string
-	err := q.QueryRowContext(ctx, `SELECT l.person_id, l.date_id, l.cancelled_at, p.status, d.uid,
+	err := q.QueryRowContext(ctx, `SELECT l.person_id, p.uid, l.cancelled_at, p.status, d.uid,
 		coalesce((SELECT a.status FROM answers a WHERE a.person_id = l.person_id AND a.date_id = l.date_id), '')
 		FROM links l JOIN people p ON p.id = l.person_id JOIN dates d ON d.id = l.date_id
-		WHERE l.token_hash = ? AND l.purpose = 'manage'`, Hash(token)).Scan(&m.PersonID, &dateID, &revoked, &status, &m.DateUID, &m.Answer)
+		WHERE l.token_hash = ? AND l.purpose = 'manage'`, Hash(token)).Scan(&m.PersonID, &m.personUID, &revoked, &status, &m.Date.UID, &m.Answer)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Manage{}, nil
 	}
 	if err != nil {
 		return Manage{}, err
 	}
-	d, e, err := events.DateByUID(ctx, q, m.DateUID)
+	d, e, err := events.DateByUID(ctx, q, m.Date.UID)
 	if err != nil {
 		return Manage{}, err
 	}
@@ -292,11 +295,19 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 		Open: policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), ended), Answer: m.Answer}
 	if !policy.ManageLinkWorks(facts) {
 		if policy.ManageLinkAskAgain(facts) {
-			return Manage{AskAgain: true, DateUID: m.DateUID}, nil
+			return Manage{AskAgain: true, Date: events.Row{UID: m.Date.UID}}, nil
 		}
 		return Manage{}, nil
 	}
-	m.Works = true
+	m.Works, m.Date, m.Event, m.guest = true, d, e, facts.Guest
+	if policy.ManageLinkCanClaim(facts, policy.CanPromote(true, d.Cancelled(), d.StartsAt, now)) {
+		counts, err := answers.CountsFor(ctx, q, d.ID, false)
+		if err != nil {
+			return Manage{}, err
+		}
+		m.Full = !policy.HasSeat(e.Seats, counts.Going)
+		m.CanClaim = !m.Full
+	}
 	return m, nil
 }
 
@@ -304,6 +315,29 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 func revokeManage(tx *write.Tx, personID, dateID int64) error {
 	_, err := tx.Exec(`UPDATE links SET cancelled_at = ? WHERE purpose = 'manage' AND person_id = ? AND date_id = ? AND cancelled_at IS NULL`,
 		tx.Now.Unix(), personID, dateID)
+	return err
+}
+
+// ClaimByManageLink rechecks the guest's place and the seat in the same
+// transaction. The link grants no access to other dates or answers.
+type ClaimByManageLink struct{ Token string }
+
+func (ClaimByManageLink) Action() string { return "answer.set" }
+
+func (c ClaimByManageLink) Apply(tx *write.Tx) error {
+	m, err := LookUpManage(tx.Context(), tx, c.Token, tx.Now)
+	if err != nil {
+		return err
+	}
+	if !m.CanClaim {
+		return write.ErrNotAllowed
+	}
+	tx.Subject(m.Date.UID)
+	tx.Subject(m.Event.UID)
+	tx.Subject(m.personUID)
+	tx.Detail("answer", policy.AnswerGoing)
+	tx.Detail("guest", "1")
+	_, err = answers.Set(tx, m.PersonID, []int64{m.Date.ID}, policy.AnswerGoing)
 	return err
 }
 
@@ -325,7 +359,7 @@ func (c *CancelByManageLink) Apply(tx *write.Tx) error {
 	if !m.Works {
 		return write.ErrNotAllowed
 	}
-	return cancelGuest(tx, m.PersonID, m.DateUID, &c.DateUID)
+	return cancelGuest(tx, m.PersonID, m.Date.UID, &c.DateUID)
 }
 
 func cancelGuest(tx *write.Tx, personID int64, dateUID string, out *string) error {

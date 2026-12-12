@@ -58,6 +58,12 @@ func ManageLinkWorks(l ManageLink) bool {
 	return l.Found && !l.Revoked && !l.Ended && l.Visible && l.SignsIn && (l.Answer == AnswerGoing || l.Answer == AnswerWaiting)
 }
 
+// A link issued to a guest cannot claim seats after they become a member.
+// Members must answer as themselves under their current group permissions.
+func ManageLinkCanClaim(l ManageLink, automatic bool) bool {
+	return ManageLinkWorks(l) && l.Guest && l.Open && l.Answer == AnswerWaiting && !automatic
+}
+
 // ManageLinkAskAgain: a guest's link that stopped working, cancelled with
 // its RSVP or by a restore, on a date guests may still answer, says to RSVP
 // as a guest again from the date's page, which sends a new one. A date

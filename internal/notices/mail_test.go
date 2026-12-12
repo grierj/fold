@@ -29,6 +29,8 @@ var planned = map[string][2]policy.Switch{
 	NoRoom:                {policy.EventUpdates, policy.EventUpdates},
 	DatesRestored:         {policy.EventUpdates, policy.EventUpdates},
 	DatesRetimed:          {policy.EventUpdates, policy.EventUpdates},
+	LocationChanged:       {policy.EventUpdates, policy.EventUpdates},
+	TimeAndPlaceChanged:   {policy.EventUpdates, policy.EventUpdates},
 	DateChanged:           {policy.EventUpdates, policy.EventUpdates},
 	EventOpened:           {policy.EventUpdates, policy.EventUpdates},
 	HostNamed:             {policy.EventUpdates, policy.EventUpdates},

@@ -518,7 +518,7 @@ func TestLiveDateRSVPWaitlistAndFragments(t *testing.T) {
 
 	// Editing the date wakes stream and triggers HX-Refresh: true when seq advanced.
 	editForm := url.Values{"time": {"18:30"}, "hours": {"1"}, "minutes": {"0"}, "place": {"Fellowship Hall"}, "note": {"Moved upstairs"}}
-	if r := admin.post("/dates/"+date+"/edit", "/dates/"+date+"/edit", editForm); r.status != http.StatusSeeOther {
+	if r := admin.submitDate("/dates/"+date+"/edit", editForm); r.status != http.StatusSeeOther {
 		t.Fatalf("edit date: %d", r.status)
 	}
 	stream.expectWake(2 * time.Second)
