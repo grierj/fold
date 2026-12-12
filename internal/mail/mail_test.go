@@ -103,7 +103,7 @@ func TestOutboxFail(t *testing.T) {
 	}
 }
 
-// RFC 8058 and DEC-130: optional mail carries both unsubscribe headers, and
+// RFC 8058: optional mail carries both unsubscribe headers, and
 // Reply-To when the church set one; required mail carries none of them.
 // Each is checked before it can become a header.
 func TestOptionalMailHeaders(t *testing.T) {
@@ -162,9 +162,9 @@ func TestOptionalMailHeaders(t *testing.T) {
 	}
 }
 
-// DEC-114, DEC-116: the foot of optional email says why it came, links to
-// turn that kind off and to the settings, and gives the church's address,
-// escaped; the message carries the link for its headers.
+// The foot of optional email says why it came, links to turn that kind off and
+// to the settings, and gives the church's address, escaped; the message carries
+// the link for its headers.
 func TestOptionalFooter(t *testing.T) {
 	e := Email{Church: "Grace", Subject: "s", Before: []string{"Hi"}, Footer: "Sent by Grace.",
 		Optional: &Optional{Why: "You're getting this because group updates are on in your email settings.", Off: "Turn off group updates",
@@ -187,8 +187,6 @@ func TestOptionalFooter(t *testing.T) {
 	}
 }
 
-// R78: every email's foot links the church's privacy and terms pages, by
-// the site's own address, optional email and required alike.
 func TestFooterLinksLegalPages(t *testing.T) {
 	optional := &Optional{Kind: "groups", Unsubscribe: "https://church.example.org/u/abc", Settings: "https://church.example.org/email"}
 	for _, o := range []*Optional{nil, optional} {
@@ -204,9 +202,6 @@ func TestFooterLinksLegalPages(t *testing.T) {
 	}
 }
 
-// R67: announcements and reminders go on Postmark's broadcast stream, by
-// the name the church set or Postmark's default; everything else on the
-// transactional stream.
 func TestPostmarkStreams(t *testing.T) {
 	var got postmarkEmail
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -233,40 +228,47 @@ func TestPostmarkStreams(t *testing.T) {
 	}
 }
 
-// R103: lifting a stop is one POST to the broadcast stream's own
-// suppressions, by its id, with the server token and the one address.
-// Deleted is success, as Postmark answers too for an address it was not
-// stopping; any other answer is checked against the stream's list of
-// stops, so an address not on it is success too, and one on it a refusal.
-// Only Postmark's limit, its own errors and not reaching it are worth
-// trying again. No error names the address.
+// Lifting a stop is one POST to the broadcast stream's own suppressions, by its
+// id, with the server token and the one address. Deleted is success, as Postmark
+// answers too for an address it was not stopping; any other answer is checked
+// against the stream's list of stops, so an address not on it is success too,
+// and one on it a refusal. Only Postmark's limit, its own errors and not
+// reaching it are worth trying again. No error names the address.
 func TestUnsuppress(t *testing.T) {
 	var mu sync.Mutex
 	var seen []string
+	recorded := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), seen...)
+	}
 	deleted, dump, dumpStatus := `{"Suppressions":[{"EmailAddress":"pat@example.org","Status":"Deleted","Message":null}]}`, `{"Suppressions":[]}`, http.StatusOK
 	status, drop := http.StatusOK, false
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		mu.Lock()
 		seen = append(seen, r.Method+" "+r.URL.Path+"?"+r.URL.RawQuery+" "+r.Header.Get("X-Postmark-Server-Token")+" "+string(b))
+		deleteCode, deleteBody := status, deleted
+		dumpCode, dumpBody, disconnect := dumpStatus, dump, drop
 		mu.Unlock()
 		if strings.HasSuffix(r.URL.Path, "/dump") {
-			if drop {
+			if disconnect {
 				c, _, _ := w.(http.Hijacker).Hijack()
 				c.Close()
 				return
 			}
-			w.WriteHeader(dumpStatus)
-			w.Write([]byte(dump))
+			w.WriteHeader(dumpCode)
+			w.Write([]byte(dumpBody))
 			return
 		}
-		w.WriteHeader(status)
-		w.Write([]byte(deleted))
+		w.WriteHeader(deleteCode)
+		w.Write([]byte(deleteBody))
 	}))
 	defer srv.Close()
 	p := NewPostmark("tok", "office@example.org", "church-news")
 	p.API = srv.URL
-	if err := p.Unsuppress(context.Background(), "pat@example.org"); err != nil || len(seen) != 1 ||
+	err := p.Unsuppress(context.Background(), "pat@example.org")
+	if seen := recorded(); err != nil || len(seen) != 1 ||
 		seen[0] != `POST /message-streams/church-news/suppressions/delete? tok {"Suppressions":[{"EmailAddress":"pat@example.org"}]}` {
 		t.Fatalf("%v: %q", err, seen)
 	}
@@ -306,7 +308,7 @@ func TestUnsuppress(t *testing.T) {
 			t.Errorf("%s: the error names the address or Postmark's words: %v", c.name, err)
 		}
 		// Go's client may send a GET again on a connection that closed.
-		if c.dumpStatus != 0 && (len(seen) < 2 || seen[1] != "GET /message-streams/church-news/suppressions/dump?EmailAddress=pat%40example.org tok ") {
+		if seen := recorded(); c.dumpStatus != 0 && (len(seen) < 2 || seen[1] != "GET /message-streams/church-news/suppressions/dump?EmailAddress=pat%40example.org tok ") {
 			t.Errorf("%s: asked %q", c.name, seen)
 		}
 	}
