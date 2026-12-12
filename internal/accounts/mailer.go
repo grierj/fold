@@ -146,11 +146,7 @@ func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 		if err := q.QueryRowContext(ctx, `SELECT email FROM people WHERE id = ?`, mg.PersonID).Scan(&to); err != nil {
 			return err
 		}
-		d, e, err := events.DateByUID(ctx, q, mg.DateUID)
-		if err != nil {
-			return err
-		}
-		what = "\u201c" + e.Title + "\u201d on " + guestWhen(d, e)
+		what = "\u201c" + mg.Event.Title + "\u201d on " + guestWhen(mg.Date, mg.Event)
 		s, err = settings.Load(ctx, q)
 		return err
 	})
@@ -158,12 +154,26 @@ func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 		return err
 	}
 	church := s[settings.ChurchName]
-	line, subject := "You're going to "+what+". See you there!", "You're going"
+	var b body
+	subject := "You're going"
 	if mg.Answer == policy.AnswerWaiting {
-		line, subject = what+" is full, so you're on the waitlist. If a seat opens, you'll move up and we'll email you.", "You're on the waitlist"
+		subject = "You're on the waitlist"
+		b.line(what + " — you're on the waitlist.")
+		switch {
+		case mg.Date.Cancelled():
+			b.line("This date is cancelled.")
+		case policy.CanPromote(true, false, mg.Date.StartsAt, m.Clock.Now()):
+			b.line("We'll email you if you get a seat. " + events.WaitlistRule)
+		case mg.guest:
+			b.line(events.LateWaitlistRule + " Use your RSVP link to check for a seat.")
+		default:
+			b.link(events.LateWaitlistRule+" Sign in to claim a seat on the date page.", "Check for a seat", m.SiteURL+"/dates/"+mg.Date.UID)
+		}
+	} else {
+		b.line("You're going to " + what + ". See you there!")
 	}
 	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: subject + " at " + church, Footer: footer(church),
-		Before: []string{line},
+		Body: b.paras, Plain: b.plain,
 		Button: &mail.Button{Label: "See or cancel your RSVP", URL: m.SiteURL + "/g/" + string(j.Secret)},
 		After:  []string{"Keep this email: the button works until you cancel or the date is over."}})
 }

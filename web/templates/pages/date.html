@@ -76,30 +76,37 @@
     </fieldset>{{end}}
     {{template "segment" .Segment}}
   </form>
-  {{else if .GuestCancel}}
+  {{else if or .GuestCancel .GuestGoing}}
   {{with .Mine}}<p class="mt-3 font-semibold">{{.}}</p>{{end}}
+  {{if or .GuestGoing .ClaimSeat}}
+  <form class="mt-3" method="post" action="/dates/{{.UID}}/answer">
+    {{template "hidden" (hidden "csrf" .CSRF)}}{{template "hidden" (hidden "answer" "going")}}{{template "hidden" (hidden "scope" "date")}}
+    {{if .ClaimSeat}}{{template "button" (button "primary" "Claim a seat")}}{{else}}{{template "button" (button "primary" "Going")}}{{end}}
+  </form>
+  {{end}}
+  {{if .GuestCancel}}
   <form class="mt-3" method="post" action="/dates/{{.UID}}/withdraw">
     {{template "hidden" (hidden "csrf" .CSRF)}}
     {{template "button" (button "danger-outline" "Cancel my RSVP")}}
   </form>
-  {{else if .GuestGoing}}
-  <form class="mt-3" method="post" action="/dates/{{.UID}}/answer">
-    {{template "hidden" (hidden "csrf" .CSRF)}}{{template "hidden" (hidden "answer" "going")}}{{template "hidden" (hidden "scope" "date")}}
-    {{template "button" (button "primary" "Going")}}
-  </form>
+  {{end}}
   {{else if .SignIn}}<div class="mt-3 flex flex-wrap gap-3">
     {{if .Guest}}{{template "linkbutton" (linkbutton "primary" "RSVP as a guest" (print "/dates/" .UID "/guest"))}}{{template "linkbutton" (linkbutton "secondary" "Sign in" (print "/signin?next=/dates/" .UID))}}
     {{else}}{{template "linkbutton" (linkbutton "primary" "Sign in to answer" (print "/signin?next=/dates/" .UID))}}{{end}}
   </div>{{end}}
+  {{if .MissedSeat}}
+  <div class="mt-2">{{template "notice" (notice "warning" "All seats are taken." .Waitlist)}}</div>
+  {{else}}
   <div class="mt-2">{{template "status" .Status}}</div>
   {{with .Waitlist}}<p class="mt-2 font-semibold">{{.}}</p>{{end}}
+  {{end}}
   {{if .Coming.Initials}}<p class="mt-3">{{template "people" .Coming}}</p>{{end}}
   <p class="mt-2">{{.Counts}}</p>
   {{with .Seats}}<p class="text-sm text-text-muted">{{.}}</p>{{end}}
   {{if and .Names (or .Going .Waiting .Maybe .Cant)}}<details class="mt-2"{{if .Open}} open{{end}}>
     <summary class="text-link">Show who's coming</summary>
     {{with .Going}}<h3 class="mt-2 font-semibold">Going</h3>{{template "names" .}}{{end}}
-    {{with .Waiting}}<h3 class="mt-2 font-semibold">On the waitlist, in order</h3>{{template "names" .}}{{end}}
+    {{with .Waiting}}<h3 class="mt-2 font-semibold">On the waitlist{{if $.Data.Answer.Automatic}}, in order{{end}}</h3>{{template "names" .}}{{end}}
     {{with .Maybe}}<h3 class="mt-2 font-semibold">Maybe</h3>{{template "names" .}}{{end}}
     {{if .ShowCant}}{{with .Cant}}<h3 class="mt-2 font-semibold">Can't go</h3>{{template "names" .}}{{end}}{{end}}
   </details>{{end}}

@@ -41,6 +41,36 @@ func audience(list []answers.Signed, e Event, g groups.Group, eventVis string, e
 	return answers.Audience(list, e.answers(g), eventVis, except, kind)
 }
 
+// A person can have a custom time on one date and a custom place on another.
+// Combine only after each audience has been filtered for visibility.
+func combineUpdates(dates []Row, times, locations []notices.New) []notices.New {
+	if len(times) == 0 || len(locations) == 0 {
+		return append(times, locations...)
+	}
+	day := make(map[int64]string, len(dates))
+	for _, d := range dates {
+		day[d.ID] = d.Day
+	}
+	at := make(map[int64]int, len(times))
+	for i, n := range times {
+		at[n.PersonID] = i
+	}
+	for _, n := range locations {
+		if i, ok := at[n.PersonID]; ok {
+			times[i].Kind = notices.TimeAndPlaceChanged
+			if day[n.DateID] < day[times[i].DateID] {
+				times[i].DateID = n.DateID
+			}
+			if policy.Urgent(n.Answer) {
+				times[i].Answer = n.Answer
+			}
+		} else {
+			times = append(times, n)
+		}
+	}
+	return times
+}
+
 // tell adds the audience's notices, and records how many were told.
 func tell(tx *write.Tx, ns []notices.New) error {
 	if len(ns) == 0 {

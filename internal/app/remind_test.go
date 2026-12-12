@@ -124,7 +124,7 @@ func TestRemindersGoToThoseComing(t *testing.T) {
 	for who, n := range map[string]string{"wes@example.org": "1", "wren@example.org": "2"} {
 		w := got[who]
 		if w.Subject != "Still on the waitlist: Supper, Tue, Dec 1 at 6:00 pm" || !strings.Contains(w.Text, "you're still on the waitlist, number "+n+".") ||
-			!strings.Contains(w.Text, "If a seat opens, you'll move up") || strings.Contains(w.Text+w.HTML, "meet.example.org") || !w.Broadcast || w.Unsubscribe == "" {
+			!strings.Contains(w.Text, "two hours before the start") || strings.Contains(w.Text+w.HTML, "meet.example.org") || !w.Broadcast || w.Unsubscribe == "" {
 			t.Errorf("the note to %s: %s %s", who, w.Subject, w.Text)
 		}
 	}

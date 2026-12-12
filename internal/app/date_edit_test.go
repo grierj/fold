@@ -61,7 +61,7 @@ func TestSingleDateOverrides(t *testing.T) {
 	if r := lee.get(editURL); r.status != http.StatusOK || !strings.Contains(r.body, "Fellowship Hall") {
 		t.Fatalf("leader couldn't open edit date: %d", r.status)
 	}
-	r := lee.post(editURL, editURL, url.Values{
+	r := lee.submitDate(editURL, url.Values{
 		"time":    {"18:30"},
 		"hours":   {"2"},
 		"minutes": {"0"},
@@ -95,12 +95,8 @@ func TestSingleDateOverrides(t *testing.T) {
 		t.Fatalf("ICS missing override:\n%s", ics.body)
 	}
 
-	// Mia got a date.changed notice at the bell.
-	if n := s.Count(t, `SELECT count(*) FROM notices WHERE kind = 'date.changed'`); n != 1 {
-		t.Fatalf("date.changed notices = %d, want 1", n)
-	}
-	if noticesPage := mia.get("/notices"); !strings.Contains(noticesPage.body, "has updated details") {
-		t.Fatalf("Mia's notices page missing date.changed wording: %s", noticesPage.body)
+	if page := mia.get("/notices"); strings.Count(page.body, "The time and location of") != 1 {
+		t.Fatal("expected one notice about both the new time and the new location")
 	}
 
 	// Overnight duration crossing into the next local day is refused.
@@ -111,7 +107,7 @@ func TestSingleDateOverrides(t *testing.T) {
 		"place":   {"Julia Davis Park"},
 		"note":    {""},
 	}
-	if ro := lee.post(editURL, editURL, overnight); ro.status != http.StatusUnprocessableEntity || !strings.Contains(ro.body, "Keep the end time on the same day") {
+	if ro := lee.submitDate(editURL, overnight); ro.status != http.StatusUnprocessableEntity || !strings.Contains(ro.body, "Keep the end time on the same day") {
 		t.Fatalf("overnight edit should fail 422, got %d", ro.status)
 	}
 
@@ -147,7 +143,7 @@ func TestSingleDateOverrides(t *testing.T) {
 	}
 
 	// Reset restores d1 to the series's current usual time (8:00 pm) and place, and clears the note.
-	rr := lee.post(editURL, editURL, url.Values{"reset": {"1"}})
+	rr := lee.submitDate(editURL, url.Values{"reset": {"1"}})
 	if rr.status != http.StatusSeeOther || rr.header.Get("Location") != "/dates/"+d1+"?done=reset" {
 		t.Fatalf("reset date: %d %q", rr.status, rr.header.Get("Location"))
 	}
@@ -158,7 +154,7 @@ func TestSingleDateOverrides(t *testing.T) {
 
 	// Cancelling and restoring a date that had a custom time clears custom_time = 0
 	// so future series edits move it cleanly.
-	lee.post(editURL, editURL, url.Values{"time": {"17:30"}, "hours": {"1"}, "minutes": {"0"}, "place": {"Fellowship Hall"}, "note": {""}})
+	lee.submitDate(editURL, url.Values{"time": {"17:30"}, "hours": {"1"}, "minutes": {"0"}, "place": {"Fellowship Hall"}, "note": {""}})
 	lee.post("/dates/"+d1, "/dates/"+d1+"/cancel", nil)
 	lee.post("/dates/"+d1, "/dates/"+d1+"/restore", nil)
 	if n := s.Count(t, `SELECT count(*) FROM dates WHERE uid = ? AND custom_time = 0`, d1); n != 1 {
@@ -215,7 +211,7 @@ func TestRetimeOutsideCutoffSettlesWaitlist(t *testing.T) {
 				}
 			} else {
 				editURL := "/dates/" + d1 + "/edit"
-				if r := lee.post(editURL, editURL, url.Values{
+				if r := lee.submitDate(editURL, url.Values{
 					"time": {"21:00"}, "hours": {"1"}, "minutes": {"0"}, "place": {""}, "note": {""},
 				}); r.status != http.StatusSeeOther {
 					t.Fatalf("single-date retime: %d %s", r.status, r.body)
@@ -245,7 +241,7 @@ func TestEditDatePreservesDSTFlagAndOvernightSchedule(t *testing.T) {
 	evOv := s.schedule(lee, g, ov)
 	dOv := firstDate(lee.get("/events/" + evOv).body)
 	editOv := "/dates/" + dOv + "/edit"
-	if r := lee.post(editOv, editOv, url.Values{
+	if r := lee.submitDate(editOv, url.Values{
 		"time": {"23:00"}, "hours": {"2"}, "minutes": {"0"}, "place": {"Chapel"}, "note": {"Bring coffee"},
 	}); r.status != http.StatusSeeOther {
 		t.Fatalf("place-only edit on overnight date failed: %d %s", r.status, r.body)
@@ -262,7 +258,7 @@ func TestEditDatePreservesDSTFlagAndOvernightSchedule(t *testing.T) {
 		t.Fatalf("expected DST date to start with moved=1")
 	}
 	editDST := "/dates/" + dDST + "/edit"
-	if r := lee.post(editDST, editDST, url.Values{
+	if r := lee.submitDate(editDST, url.Values{
 		"time": {"03:30"}, "hours": {"1"}, "minutes": {"30"}, "place": {"Room 2"}, "note": {""},
 	}); r.status != http.StatusSeeOther {
 		t.Fatalf("place-only edit on DST-shifted date failed: %d %s", r.status, r.body)
@@ -270,4 +266,65 @@ func TestEditDatePreservesDSTFlagAndOvernightSchedule(t *testing.T) {
 	if n := s.Count(t, `SELECT count(*) FROM dates WHERE uid = ? AND moved = 1`, dDST); n != 1 {
 		t.Fatalf("place-only edit wiped DST moved=1 flag")
 	}
+}
+
+func TestStaleDateEditAndReset(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	lee := s.member("Lee Leader", "lee@example.org")
+	g := s.start(lee, "Study", "public")
+	admin.post("/admin/groups", "/admin/groups/"+g+"/approve", nil)
+	form := eventForm("Study", "2026-12-01", "19:00", "once")
+	form.Set("place", "Room A")
+	ev := s.schedule(lee, g, form)
+	date := "/dates/" + firstDate(lee.get("/events/"+ev).body)
+	edit := date + "/edit"
+	draft := url.Values{"time": {"19:00"}, "hours": {"1"}, "minutes": {"30"}, "place": {"Room A"}, "note": {"Bring a book"}}
+	if r := admin.post(edit, edit, draft); r.status != http.StatusConflict {
+		t.Fatalf("missing sequence on an untouched date: %d", r.status)
+	}
+	draft.Set("seq", dateSequence(t, admin.get(edit).body))
+	if r := lee.submitDate(edit, url.Values{"time": {"19:00"}, "hours": {"1"}, "minutes": {"30"}, "place": {"Room B"}}); r.status != http.StatusSeeOther {
+		t.Fatalf("first edit: %d", r.status)
+	}
+	r := admin.post(edit, edit, draft)
+	if r.status != http.StatusConflict || !strings.Contains(r.body, "Bring a book") || !strings.Contains(r.body, `value="Room B"`) {
+		t.Fatalf("expected the draft beside the latest details: %d", r.status)
+	}
+	if page := lee.get(date); !strings.Contains(page.body, "Room B") || strings.Contains(page.body, "Bring a book") {
+		t.Fatal("stale edit overwrote saved details")
+	}
+	draft.Set("seq", dateSequence(t, r.body))
+	draft.Set("place", "Room B")
+	if r := admin.post(edit, edit, draft); r.status != http.StatusSeeOther {
+		t.Fatalf("saving reconciled draft: %d", r.status)
+	}
+	reset := url.Values{"reset": {"1"}, "seq": {draft.Get("seq")}}
+	if r := lee.post(edit, edit, reset); r.status != http.StatusConflict || !strings.Contains(r.body, "Bring a book") {
+		t.Fatalf("stale reset: %d", r.status)
+	}
+	if page := lee.get(date); !strings.Contains(page.body, "Room B") || !strings.Contains(page.body, "Bring a book") {
+		t.Fatal("reset erased the newer details")
+	}
+}
+
+func (b *browser) submitDate(path string, form url.Values) resp {
+	b.s.t.Helper()
+	page := b.get(path)
+	form.Set("seq", dateSequence(b.s.t, page.body))
+	token := csrfPattern.FindStringSubmatch(page.body)
+	if token == nil {
+		b.s.t.Fatalf("no CSRF token on %s", path)
+	}
+	form.Set("csrf", token[1])
+	return b.postRaw(path, form, nil)
+}
+
+func dateSequence(t *testing.T, body string) string {
+	t.Helper()
+	m := regexp.MustCompile(`name="seq" value="([0-9]+)"`).FindStringSubmatch(body)
+	if m == nil {
+		t.Fatal("missing date sequence")
+	}
+	return m[1]
 }

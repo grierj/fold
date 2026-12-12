@@ -335,18 +335,25 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		return write.ErrNotAllowed
 	}
 	plan := PlanSeries(have, next, tx.Now)
-	var dropped []answers.Signed
-	if len(plan.Cancel) > 0 {
-		where, args := dateIDs(plan.Cancel)
-		if dropped, err = signedUp(tx.Context(), tx, e, g, where, args...); err != nil {
-			return err
+	notifyDates := func(ids []int64, kind string) ([]notices.New, error) {
+		if len(ids) == 0 {
+			return nil, nil
 		}
+		where, args := dateIDs(ids)
+		list, err := signedUp(tx.Context(), tx, e, g, where, args...)
+		if err != nil {
+			return nil, err
+		}
+		return audience(list, e, g, c.Visibility, tx.Actor.Person.ID, kind), nil
 	}
 	dropKind := notices.DatesDropped
 	if len(plan.Add) > 0 {
 		dropKind = notices.DatesMoved
 	}
-	told := audience(dropped, e, g, c.Visibility, tx.Actor.Person.ID, dropKind)
+	told, err := notifyDates(plan.Cancel, dropKind)
+	if err != nil {
+		return err
+	}
 	if len(plan.Cancel) > 0 && !c.Confirmed {
 		c.Drops, c.Told = len(plan.Cancel), len(told)
 		return ErrDropsDates
@@ -379,13 +386,20 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		if _, err := tx.Exec(`UPDATE dates SET `+touched+` WHERE event_id = ?`, tx.Now.Unix(), e.ID); err != nil {
 			return err
 		}
+	} else if p.Start[11:] != e.StartsLocal[11:] || p.Minutes != e.Minutes {
+		// Custom dates keep their times, but Reset now targets a different schedule.
+		if _, err := tx.Exec(`UPDATE dates SET `+touched+` WHERE event_id = ? AND custom_time = 1`, tx.Now.Unix(), e.ID); err != nil {
+			return err
+		}
 	}
 	for _, ch := range append(plan.Move, plan.Restore...) {
 		if err := retime(tx, ch.ID, ch.Date); err != nil {
 			return err
 		}
 	}
+	cancelled := map[int64]bool{}
 	for _, id := range plan.Cancel {
+		cancelled[id] = true
 		if err := cancelDate(tx, id, policy.DateCancelledBySeries); err != nil {
 			return err
 		}
@@ -409,34 +423,35 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	if remind != e.Remind {
 		tx.Detail("remind", remind)
 	}
-	ns := told
-	var settle []int64
-	if len(plan.Move) > 0 {
-		var retimed []int64
-		for _, ch := range plan.Move {
-			retimed = append(retimed, ch.ID)
-		}
-		where, args := dateIDs(retimed)
-		list, err := signedUp(tx.Context(), tx, e, g, where, args...)
-		if err != nil {
-			return err
-		}
-		ns = append(ns, audience(list, e, g, c.Visibility, tx.Actor.Person.ID, notices.DatesRetimed)...)
-		settle = append(settle, retimed...)
+	var retimed, relocated, back []int64
+	for _, ch := range plan.Move {
+		retimed = append(retimed, ch.ID)
 	}
-	if len(plan.Restore) > 0 {
-		var back []int64
-		for _, ch := range plan.Restore {
-			back = append(back, ch.ID)
-		}
-		where, args := dateIDs(back)
-		list, err := signedUp(tx.Context(), tx, e, g, where, args...)
-		if err != nil {
-			return err
-		}
-		ns = append(ns, audience(list, e, g, c.Visibility, tx.Actor.Person.ID, notices.DatesRestored)...)
-		settle = append(settle, back...)
+	for _, ch := range plan.Restore {
+		back = append(back, ch.ID)
 	}
+	if c.Place != e.Place {
+		for _, d := range have {
+			if d.StartsAt.After(tx.Now) && !d.Cancelled() && !cancelled[d.ID] && !d.HasPlaceOverride {
+				relocated = append(relocated, d.ID)
+			}
+		}
+	}
+	times, err := notifyDates(retimed, notices.DatesRetimed)
+	if err != nil {
+		return err
+	}
+	locations, err := notifyDates(relocated, notices.LocationChanged)
+	if err != nil {
+		return err
+	}
+	restored, err := notifyDates(back, notices.DatesRestored)
+	if err != nil {
+		return err
+	}
+	ns := append(told, combineUpdates(have, times, locations)...)
+	ns = append(ns, restored...)
+	settle := append(retimed, back...)
 	if c.Seats != e.Seats {
 		if settle, err = scanDates(tx, `SELECT d.id FROM dates d WHERE d.event_id = ? AND `+upcoming, e.ID, tx.Now.Unix()); err != nil {
 			return err
@@ -447,10 +462,6 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	}
 	if err := answers.Settle(tx, settle); err != nil {
 		return err
-	}
-	cancelled := map[int64]bool{}
-	for _, id := range plan.Cancel {
-		cancelled[id] = true
 	}
 	for _, d := range have {
 		tx.Notify("date:" + d.UID)
@@ -687,6 +698,7 @@ var ErrPastStart = errors.New("events: that time has already passed")
 // it restores the date to the event's usual time and place and clears its note.
 type EditDate struct {
 	UID       string
+	Sequence  int
 	StartTime string // HH:MM in the event's zone (ignored when Reset is true)
 	Minutes   int    // duration in minutes (ignored when Reset is true)
 	Place     string // effective place; matches e.Place -> clears override
@@ -703,6 +715,9 @@ func (c EditDate) Apply(tx *write.Tx) error {
 	}
 	if !policy.CanEditDate(true, d.State(tx.Now)) {
 		return ErrDateGone
+	}
+	if d.Sequence != c.Sequence {
+		return write.ErrConflict
 	}
 	loc, err := clock.LoadZone(e.Zone)
 	if err != nil {
@@ -725,9 +740,7 @@ func (c EditDate) Apply(tx *write.Tx) error {
 	var nextStart, nextEnd time.Time
 	var nextLocal string
 	var nextMoved, nextCustom bool
-	var nextPlace any
-	var nextPlaceStr string
-	var nextHasPlace bool
+	nextPlace := e.Place
 	var nextNote string
 
 	if c.Reset {
@@ -735,8 +748,6 @@ func (c EditDate) Apply(tx *write.Tx) error {
 			return ErrPastStart
 		}
 		nextStart, nextEnd, nextLocal, nextMoved = defStart, defEnd, defLocal, defMoved
-		nextCustom = false
-		nextPlace, nextHasPlace, nextNote = nil, false, ""
 	} else {
 		hm, err := time.Parse("15:04", c.StartTime)
 		if err != nil || hm.Format("15:04") != c.StartTime {
@@ -761,21 +772,23 @@ func (c EditDate) Apply(tx *write.Tx) error {
 		}
 		nextLocal = nextStart.In(loc).Format(WallLayout)
 		nextCustom = !nextStart.Equal(defStart) || !nextEnd.Equal(defEnd)
-		if c.Place != e.Place {
-			nextPlace, nextPlaceStr, nextHasPlace = c.Place, c.Place, true
-		}
-		nextNote = c.Note
+		nextPlace, nextNote = c.Place, c.Note
 	}
 
-	timeChanged := !nextStart.Equal(d.StartsAt) || !nextEnd.Equal(d.EndsAt) || nextCustom != d.CustomTime
-	placeChanged := nextHasPlace != d.HasPlaceOverride || (nextHasPlace && nextPlaceStr != d.PlaceOverride)
+	timeChanged := !nextStart.Equal(d.StartsAt) || !nextEnd.Equal(d.EndsAt)
+	placeChanged := nextPlace != d.EffectivePlace(e)
 	noteChanged := nextNote != d.Note
-	if !timeChanged && !placeChanged && !noteChanged {
+	detailsChanged := timeChanged || placeChanged || noteChanged
+	var placeOverride *string
+	if nextPlace != e.Place {
+		placeOverride = &nextPlace
+	}
+	if !detailsChanged && nextCustom == d.CustomTime && (placeOverride != nil) == d.HasPlaceOverride {
 		return write.ErrNothing
 	}
 	if _, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, custom_time = ?,
 		place_override = ?, note = ?, `+touched+` WHERE id = ?`,
-		nextStart.Unix(), nextEnd.Unix(), nextLocal, nextMoved, nextCustom, nextPlace, nextNote, tx.Now.Unix(), d.ID); err != nil {
+		nextStart.Unix(), nextEnd.Unix(), nextLocal, nextMoved, nextCustom, placeOverride, nextNote, tx.Now.Unix(), d.ID); err != nil {
 		return err
 	}
 	tx.Notify("date:" + d.UID)
@@ -793,11 +806,21 @@ func (c EditDate) Apply(tx *write.Tx) error {
 			tx.Detail("note", "1")
 		}
 	}
+	if !detailsChanged {
+		return nil
+	}
+	kind := notices.DateChanged
+	if placeChanged {
+		kind = notices.LocationChanged
+		if timeChanged {
+			kind = notices.TimeAndPlaceChanged
+		}
+	}
 	list, err := signedUp(tx.Context(), tx, e, g, `d.id = ?`, d.ID)
 	if err != nil {
 		return err
 	}
-	if err := tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, notices.DateChanged)); err != nil {
+	if err := tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, kind)); err != nil {
 		return err
 	}
 	if timeChanged {

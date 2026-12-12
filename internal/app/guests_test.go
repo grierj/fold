@@ -380,7 +380,7 @@ func TestManageLink(t *testing.T) {
 			t.Error("a manage token at /l/ answers differently from an unknown link, or signs in")
 		}
 	}
-	if r := stranger.post("/g/"+tok, "/g/"+tok, nil); !strings.Contains(r.body, "Your RSVP is cancelled") {
+	if r := stranger.post("/g/"+tok, "/g/"+tok, url.Values{"action": {"cancel"}}); !strings.Contains(r.body, "Your RSVP is cancelled") {
 		t.Fatalf("cancel: %s", between(r.body, "<main", "</main>"))
 	}
 	if s.Count(t, `SELECT count(*) FROM answers WHERE status = 'cancelled'`) != 1 {
@@ -833,5 +833,33 @@ func TestAFourthWaitingLinkIsRefused(t *testing.T) {
 	s.work()
 	if n := s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'guest'`); n != accounts.MaxGuestPending {
 		t.Fatalf("%d links waiting for one address, want %d", n, accounts.MaxGuestPending)
+	}
+}
+
+func TestGuestLocationChangeAndOriginalRSVPLink(t *testing.T) {
+	s, admin, _, date := publicDate(t, "")
+	const email = "gina@example.org"
+	guest := s.guestGoing(date, "Gina Guest", email)
+	confirmation, _ := s.outbox.LatestTo(email)
+	link := managePattern.FindString(confirmation.Text)
+	if link == "" {
+		t.Fatal("missing RSVP link")
+	}
+	edit := "/dates/" + date + "/edit"
+	if r := admin.submitDate(edit, url.Values{"time": {"18:00"}, "hours": {"1"}, "minutes": {"30"}, "place": {"Chapel"}}); r.status != http.StatusSeeOther {
+		t.Fatalf("change location: %d", r.status)
+	}
+	s.work()
+	updates := 0
+	for _, m := range s.outbox.All() {
+		if m.To == email && strings.Contains(m.Subject, "location changed") && strings.Contains(m.Text, "/dates/"+date) {
+			updates++
+		}
+	}
+	if updates != 1 {
+		t.Errorf("got %d location emails, want one with a link to the date", updates)
+	}
+	if r := guest.get(link); r.status != http.StatusOK || !strings.Contains(r.body, "Chapel") || strings.Contains(r.body, "Room 4") {
+		t.Fatalf("original RSVP link should show the new location: %d", r.status)
 	}
 }

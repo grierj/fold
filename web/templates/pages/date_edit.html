@@ -2,9 +2,21 @@
 {{define "content"}}<div class="page-form">
   <p class="text-sm"><a class="text-link wrap-anywhere" href="/dates/{{.Data.UID}}">{{.Data.Event.Title}}, {{.Data.Day}}</a></p>
   <h1 class="mt-1 text-2xl font-bold sm:text-3xl">Edit this date</h1>
+  {{with .Data.Conflict}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be saved" .)}}</div>{{end}}
+  {{with .Data.Draft}}
+  <section class="section mt-4 wrap-anywhere" aria-labelledby="draft">
+    <h2 id="draft" class="text-lg font-bold">Your unsaved draft</h2>
+    <p><strong>Start time</strong> {{.Time}}</p>
+    <p><strong>Duration</strong> {{or .Hours "0"}} h {{or .Minutes "0"}} min</p>
+    <p><strong>Place</strong> {{or .Place "No place"}}</p>
+    <p class="whitespace-pre-line"><strong>Note</strong> {{or .Note "No note"}}</p>
+  </section>
+  <h2 class="mt-6 text-lg font-bold">Latest saved details</h2>
+  {{end}}
   <p class="mt-2 text-text-muted">Changes apply only to {{.Data.Day}}. The rest of the event stays as it is, and people who already answered keep their RSVPs and get a notice.</p>
   <form class="form-stack mt-6" method="post" action="/dates/{{.Data.UID}}/edit" data-dirty novalidate>
     {{template "csrf" .}}
+    {{template "hidden" (hidden "seq" .Data.Sequence)}}
     {{template "errorsummary" .Data.Errors}}
     <p class="text-sm text-text-muted">{{.Data.ZoneHint}}</p>
     {{template "field" .Data.Time}}

@@ -37,15 +37,17 @@ const (
 	// To the people signed up to a date (Going, Maybe or waiting), about
 	// that date; event and date. Where one change touches many dates, each
 	// person gets one notice naming the first of theirs.
-	Promoted      = "answer.promoted" // moved up off the waitlist
-	NoRoom        = "answer.no_room"  // turned back on, and a date said Going to is full
-	DateCancelled = "date.cancelled"  // one date cancelled by hand
-	EventDeleted  = "event.deleted"   // the event deleted
-	DatesDropped  = "dates.dropped"   // a series edit no longer makes the dates
-	DatesMoved    = "dates.moved"     // a series edit moved the dates to other days
-	DatesRestored = "dates.restored"  // dates back on, answers as they were
-	DatesRetimed  = "dates.retimed"   // a series edit moved the dates to new times the same day; answers stay
-	DateChanged   = "date.changed"    // a single date's time, place or note changed; answers stay
+	Promoted            = "answer.promoted" // moved up off the waitlist
+	NoRoom              = "answer.no_room"  // turned back on, and a date said Going to is full
+	DateCancelled       = "date.cancelled"  // one date cancelled by hand
+	EventDeleted        = "event.deleted"   // the event deleted
+	DatesDropped        = "dates.dropped"   // a series edit no longer makes the dates
+	DatesMoved          = "dates.moved"     // a series edit moved the dates to other days
+	DatesRestored       = "dates.restored"  // dates back on, answers as they were
+	DatesRetimed        = "dates.retimed"   // a series edit moved the dates to new times the same day; answers stay
+	LocationChanged     = "date.location"
+	TimeAndPlaceChanged = "date.time_location"
+	DateChanged         = "date.changed"
 	// To a person those running an event took off it; actor.
 	AnswerRemoved    = "answer.removed"     // off one date
 	AnswerRemovedAll = "answer.removed_all" // off every date still to come; date: the first
@@ -378,7 +380,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordMember(ctx, q, r, x, n)
 	case EventOpened, HostNamed:
 		return wordEvent(ctx, q, r, x, n)
-	case Promoted, NoRoom, DateCancelled, EventDeleted, DatesDropped, DatesMoved, DatesRestored, DatesRetimed, DateChanged, AnswerRemoved, AnswerRemovedAll:
+	case Promoted, NoRoom, DateCancelled, EventDeleted, DatesDropped, DatesMoved, DatesRestored, DatesRetimed, LocationChanged, TimeAndPlaceChanged, DateChanged, AnswerRemoved, AnswerRemovedAll:
 		return wordSignedUp(ctx, q, r, x, n)
 	case AnnouncementRefused:
 		return wordRefused(ctx, q, r, x, n)

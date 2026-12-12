@@ -106,6 +106,10 @@ func wordSignedUp(ctx context.Context, q db.Querier, r Reader, x row, n Notice) 
 		n.Text, n.Subject = quoted+" is back on, starting "+day+", with your answer as it was.", "A date is back on"
 	case DatesRetimed:
 		n.Text, n.Subject = "The time of "+quoted+" changed, starting "+day+". Your answer stays as it was.", "A time changed"
+	case LocationChanged:
+		n.Text, n.Subject = "The location of "+quoted+" changed. Check the details for "+day+" and any other dates you answered. Your answer stays as it was.", "An event location changed"
+	case TimeAndPlaceChanged:
+		n.Text, n.Subject = "The time and location of "+quoted+" changed. Check the details for "+day+" and any other dates you answered. Your answer stays as it was.", "An event time and location changed"
 	case DateChanged:
 		n.Text, n.Subject = quoted+" on "+day+" has updated details. Check the date page for the latest time, place or note. Your answer stays as it was.", "A date was updated"
 	case AnswerRemoved:

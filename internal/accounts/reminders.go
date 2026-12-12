@@ -90,11 +90,12 @@ func reminderEmail(site string, s settings.Settings, r remind.Mail, manage strin
 	switch {
 	case r.Kind == policy.ReminderWaiting:
 		subject = "Still on the waitlist: "
-		b.line(quoted + " on " + when + " is full, and you're still on the waitlist, number " + strconv.Itoa(r.Place) + ".")
 		if policy.CanPromote(true, false, r.Date.StartsAt, now) {
-			b.line("If a seat opens, you'll move up and we'll email you.")
+			b.line(quoted + " on " + when + " is full, and you're still on the waitlist, number " + strconv.Itoa(r.Place) + ".")
+			b.line("We'll email you if you get a seat. " + events.WaitlistRule)
 		} else {
-			b.line("From now until it starts, a seat that opens goes to whoever says Going first.")
+			b.line("You're still on the waitlist for " + quoted + " on " + when + ".")
+			b.line(events.LateWaitlistRule)
 		}
 	case r.Answer == policy.AnswerMaybe:
 		b.line("You said maybe to " + quoted + " on " + when + ". We hope you can make it.")

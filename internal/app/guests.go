@@ -161,25 +161,17 @@ func (a *App) useGuestLink(w http.ResponseWriter, r *http.Request, token string)
 	a.render(w, r, http.StatusOK, "link", "", f.page)
 }
 
-// The manage link's page: the date and a Cancel. It never acts on a GET, signs
-// nobody in, and every link that does not work answers alike, but a guest's that
-// may RSVP again (policy.ManageLinkAskAgain).
-
-func (a *App) showManage(w http.ResponseWriter, r *http.Request, status string) {
+// A manage link shows just this RSVP and never signs anyone in.
+func (a *App) getManage(w http.ResponseWriter, r *http.Request) {
 	token := r.PathValue("token")
 	var f pageFacts
 	var m accounts.Manage
-	var d events.Row
-	var e events.Event
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		var err error
 		if f, err = a.load(r.Context(), r, q); err != nil {
 			return err
 		}
-		if m, err = accounts.LookUpManage(r.Context(), q, token, a.clock.Now()); err != nil || !m.Works {
-			return err
-		}
-		d, e, err = events.DateByUID(r.Context(), q, m.DateUID)
+		m, err = accounts.LookUpManage(r.Context(), q, token, a.clock.Now())
 		return err
 	})
 	if err != nil {
@@ -190,20 +182,36 @@ func (a *App) showManage(w http.ResponseWriter, r *http.Request, status string) 
 		a.deadManage(w, r, f, m)
 		return
 	}
+	d, e := m.Date, m.Event
 	loc := churchZone(f)
 	start, end := d.StartsAt.In(loc), d.EndsAt.In(loc)
 	answer := "You're going."
 	if m.Answer == policy.AnswerWaiting {
-		answer = "You're on the waitlist. If a seat opens, you'll move up and we'll email you."
+		answer = "You're on the waitlist."
+		switch {
+		case d.Cancelled():
+		case policy.CanPromote(true, false, d.StartsAt, a.clock.Now()):
+			answer += " We'll email you if you get a seat. " + events.WaitlistRule
+		case m.CanClaim:
+			answer += " A seat is available. " + events.LateWaitlistRule
+		case m.Full:
+			answer += " All seats are taken. " + events.LateWaitlistRule
+		default:
+			answer += " " + events.LateWaitlistRule
+		}
 	}
 	f.Data = struct {
 		Works               bool
-		Event               events.Event
+		Title, Place        string
 		Day, When, ZoneLine string
-		Answer, Status      string
-		Cancelled           bool
-		Action              string
-	}{true, e, longDay(start), clockSpan(start, end), "Times are in " + events.ZoneCity(loc.String()) + " time.", answer, status, d.Cancelled(), "/g/" + token}
+		Answer              string
+		Cancelled, CanClaim bool
+		Action, DateUID     string
+	}{
+		Works: true, Title: e.Title, Place: d.EffectivePlace(e), Day: longDay(start), When: clockSpan(start, end),
+		ZoneLine: "Times are in " + events.ZoneCity(loc.String()) + " time.", Answer: answer,
+		Cancelled: d.Cancelled(), CanClaim: m.CanClaim, Action: "/g/" + token, DateUID: d.UID,
+	}
 	a.render(w, r, http.StatusOK, "manage", "", f.page)
 }
 
@@ -213,11 +221,9 @@ func (a *App) deadManage(w http.ResponseWriter, r *http.Request, f pageFacts, m 
 	f.Data = struct {
 		Works, AskAgain bool
 		DateUID         string
-	}{false, m.AskAgain, m.DateUID}
+	}{false, m.AskAgain, m.Date.UID}
 	a.render(w, r, http.StatusNotFound, "manage", "", f.page)
 }
-
-func (a *App) getManage(w http.ResponseWriter, r *http.Request) { a.showManage(w, r, "") }
 
 func (a *App) postManage(w http.ResponseWriter, r *http.Request) {
 	if !a.limits.manage.Allow(httpx.ClientKey(a.cfg.Proxies.ClientIP(r))) {
@@ -233,14 +239,30 @@ func (a *App) postManage(w http.ResponseWriter, r *http.Request) {
 		a.deadManage(w, r, f, accounts.Manage{})
 		return
 	}
-	c := &accounts.CancelByManageLink{Token: r.PathValue("token")}
-	err := a.exec.Run(r.Context(), write.Anonymous(), c)
-	switch {
-	case errors.Is(err, write.ErrNotAllowed):
-		a.showManage(w, r, "")
+	token := r.PathValue("token")
+	cancel := &accounts.CancelByManageLink{Token: token}
+	var cmd write.Command
+	action := r.PostFormValue("action")
+	switch action {
+	case "claim":
+		cmd = accounts.ClaimByManageLink{Token: token}
+	case "cancel":
+		cmd = cancel
+	default:
+		a.getManage(w, r)
 		return
-	case err != nil:
+	}
+	err := a.exec.Run(r.Context(), write.Anonymous(), cmd)
+	if err != nil && !errors.Is(err, write.ErrNotAllowed) {
 		a.serverError(w, r, err)
+		return
+	}
+	if action == "claim" {
+		http.Redirect(w, r, r.URL.EscapedPath(), http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		a.getManage(w, r)
 		return
 	}
 	var f pageFacts
@@ -253,7 +275,7 @@ func (a *App) postManage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f.Data = linkPage{State: linkOutcome, Title: "Your RSVP is cancelled", Text: "Thanks for letting us know. This link won't work any more; you can RSVP again from the date's page if your plans change.",
-		Next: &LinkButton{Kind: "primary", Label: "Back to the date", Href: "/dates/" + c.DateUID}}
+		Next: &LinkButton{Kind: "primary", Label: "Back to the date", Href: "/dates/" + cancel.DateUID}}
 	a.render(w, r, http.StatusOK, "link", "", f.page)
 }
 

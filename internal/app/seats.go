@@ -39,7 +39,7 @@ func (a *App) showPrivate(w http.ResponseWriter, r *http.Request, f pageFacts, v
 		}
 		row := unseenRow{ID: id, Name: u.Name, Guest: u.Guest, Teen: u.Teen, Dates: plural(u.Dates, "date", "dates"),
 			Remove: Dialog{ID: "remove-" + u.UID, OpenLabel: "Remove", OpenKind: "secondary", OpenName: "Remove " + u.Name,
-				Title: "Take " + u.Name + " off " + v.Event.Title + "?", Text: "This takes off " + what + ". If that frees a seat, the next person waiting moves up and is told.",
+				Title: "Take " + u.Name + " off " + v.Event.Title + "?", Text: "This takes off " + what + ". " + events.WaitlistRule,
 				CancelLabel: "Keep them", ConfirmLabel: "Remove", ConfirmKind: "danger", Action: action, CSRF: a.csrfToken(r), Target: "#" + id}}
 		if v.Date != nil {
 			row.Dates = ""
