@@ -204,7 +204,7 @@ func TestConcurrentWorkerPoolDoesNotStallAuth(t *testing.T) {
 	loopDone := make(chan struct{})
 	go func() {
 		defer close(loopDone)
-		r.Loop(ctx)
+		r.Loop(ctx, nil)
 	}()
 	// Wait until 3 bulk workers are occupied.
 	for range 3 {
@@ -259,7 +259,7 @@ func TestFollowUpJobWaitsForInFlightAuthJobOnSameRef(t *testing.T) {
 	loopDone := make(chan struct{})
 	go func() {
 		defer close(loopDone)
-		r.Loop(ctx)
+		r.Loop(ctx, nil)
 	}()
 	<-authStarted
 	// audit.advance must NOT start while mail.audit for ref 7 is still in-flight.

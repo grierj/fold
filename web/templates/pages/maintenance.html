@@ -1,0 +1,24 @@
+{{define "title"}}We’ll be right back{{end}}
+{{define "base"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{template "title" .}} · {{.Product}}</title>
+  <link rel="stylesheet" href="{{asset "app.css"}}">
+  <script src="{{asset "maintenance.js"}}" defer></script>
+</head>
+<body>
+  {{template "content" .}}
+</body>
+</html>{{end}}
+{{define "content"}}<main class="flex min-h-screen items-center justify-center px-4 text-center"{{if .Data}} data-return-home{{end}}>
+    <div class="page-narrow">
+      <img class="mx-auto" src="{{asset "brand/fold-icon-1.svg"}}" width="56" height="56" alt="">
+      <h1 class="mt-6 text-2xl font-bold sm:text-3xl">{{template "title" .}}</h1>
+      <p class="mt-2 text-text-muted">We’re doing a little maintenance.</p>
+      {{if .Data}}<p class="mt-2">Your changes weren’t saved. Please try again when the site is back.</p>{{end}}
+      <p id="automatic" hidden class="mt-2">This page will refresh automatically when we’re finished.</p>
+      <noscript><p class="mt-4">{{if .Data}}{{template "linkbutton" (linkbutton "secondary" "Try again" "/")}}{{else}}<a class="btn-secondary no-underline" href="">Try again</a>{{end}}</p></noscript>
+    </div>
+</main>{{end}}

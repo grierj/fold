@@ -34,6 +34,7 @@ import (
 	"fold/internal/clock"
 	"fold/internal/db"
 	"fold/internal/keys"
+	"fold/internal/policy"
 	"fold/internal/settings"
 	"fold/internal/write"
 )
@@ -186,7 +187,13 @@ func ReadMeta(dataDir, name string) (Meta, error) {
 		return Meta{}, err
 	}
 	var m Meta
-	return m, json.Unmarshal(b, &m)
+	if err := json.Unmarshal(b, &m); err != nil {
+		return Meta{}, err
+	}
+	if m.Name != name {
+		return Meta{}, errors.New("backup: checkpoint has the wrong name")
+	}
+	return m, nil
 }
 
 func prune(dir string) error {
@@ -220,8 +227,7 @@ func pruneExcept(dir, preserve string) error {
 	return err
 }
 
-// Prepare stages a backup for restoring and returns the staging file's path.
-func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.Keys) (_ string, err error) {
+func prepare(ctx context.Context, dataDir, name, requestedBy string, c clock.Clock, k *keys.Keys) (_ string, err error) {
 	meta, err := ReadMeta(dataDir, name)
 	if err != nil {
 		return "", fmt.Errorf("backup: no backup named %s: %w", name, err)
@@ -271,7 +277,7 @@ func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.K
 	} else if !ok {
 		return "", fmt.Errorf("backup: %s does not match its checkpoint file", name)
 	}
-	if err := e.Run(ctx, write.System(), restored{meta}); err != nil {
+	if err := e.Run(ctx, write.System(), restored{meta, requestedBy}); err != nil {
 		return "", err
 	}
 	// The restore cancelled the emails telling of a request for the audit
@@ -292,7 +298,10 @@ func Prepare(ctx context.Context, dataDir, name string, c clock.Clock, k *keys.K
 
 // restored finishes a staged database: everything a restore must undo
 // happens here, before it goes live.
-type restored struct{ m Meta }
+type restored struct {
+	m           Meta
+	requestedBy string
+}
 
 func (restored) Action() string { return "backup.restored" }
 
@@ -335,6 +344,9 @@ func (c restored) Apply(tx *write.Tx) error {
 	if _, err := accounts.ResealSecondFactors(tx); err != nil {
 		return fmt.Errorf("backup: %w. Set SECRET_KEY_PREVIOUS to the key in use when %s was taken, then restore again (docs/OPERATIONS.md)", err, c.m.Name)
 	}
+	if c.requestedBy != "" {
+		tx.Detail("requested_by", c.requestedBy)
+	}
 	tx.Detail("from", c.m.Name)
 	tx.Detail("from_seq", strconv.FormatInt(c.m.Checkpoint.Seq, 10))
 	return nil
@@ -344,6 +356,34 @@ func (c restored) Apply(tx *write.Tx) error {
 // server's writer. A copy of the live database is kept first, as a backup
 // like any other.
 func Restore(ctx context.Context, e *write.Executor, dataDir, name string) (Meta, error) {
+	return restore(ctx, e, dataDir, name, "")
+}
+
+// RestoreAsAdmin rechecks the session after other requests and jobs have
+// finished. A role change or sign-out during the drain must take effect.
+func RestoreAsAdmin(ctx context.Context, e *write.Executor, dataDir, name string, actor write.ActorRef) (Meta, error) {
+	var check authorizeRestore
+	if err := e.Run(ctx, actor, &check); err != nil {
+		return Meta{}, err
+	}
+	return restore(ctx, e, dataDir, name, check.uid)
+}
+
+type authorizeRestore struct{ uid string }
+
+func (*authorizeRestore) Action() string { return "backup.authorize" }
+func (c *authorizeRestore) Apply(tx *write.Tx) error {
+	if tx.Actor.Person == nil || !policy.IsAdmin(tx.Actor.Person.Policy()) {
+		return write.ErrNotAllowed
+	}
+	if err := tx.NeedFreshCode(); err != nil {
+		return err
+	}
+	c.uid = tx.Actor.Person.UID
+	return write.ErrNothing
+}
+
+func restore(ctx context.Context, e *write.Executor, dataDir, name, requestedBy string) (Meta, error) {
 	meta, err := ReadMeta(dataDir, name)
 	if err != nil {
 		return Meta{}, fmt.Errorf("backup: no backup named %s: %w", name, err)
@@ -360,7 +400,7 @@ func Restore(ctx context.Context, e *write.Executor, dataDir, name string) (Meta
 	if _, err := take(ctx, e, dataDir, "before restoring "+name); err != nil {
 		return Meta{}, fmt.Errorf("backup: could not keep a copy of the live database first: %w", err)
 	}
-	staging, err := Prepare(ctx, dataDir, name, e.Clock(), e.Keys())
+	staging, err := prepare(ctx, dataDir, name, requestedBy, e.Clock(), e.Keys())
 	if err != nil {
 		return Meta{}, errors.Join(err, pruneExcept(Dir(dataDir), name))
 	}
@@ -381,7 +421,7 @@ func RestoreOffline(ctx context.Context, dataDir, livePath, name string, c clock
 	if err != nil {
 		return Meta{}, fmt.Errorf("backup: no backup named %s: %w", name, err)
 	}
-	staging, err := Prepare(ctx, dataDir, name, c, k)
+	staging, err := prepare(ctx, dataDir, name, "", c, k)
 	if err != nil {
 		return Meta{}, err
 	}

@@ -39,19 +39,21 @@ type Config struct {
 // App is the server's state. It caches nothing read from the database: a
 // restore can change anything, and every page reads what it shows.
 type App struct {
-	cfg    Config
-	reader *db.Reader
-	exec   *write.Executor
-	queue  *accounts.Queue
-	keys   *keys.Keys
-	clock  clock.Clock
-	log    *slog.Logger
-	outbox *mail.Outbox
-	tmpl   *templates
-	limits limits
-	setup  setupCode
-	secure bool // cookies are Secure and __Host- prefixed
-	origin string
+	dataDir     string
+	maintenance Maintenance
+	cfg         Config
+	reader      *db.Reader
+	exec        *write.Executor
+	queue       *accounts.Queue
+	keys        *keys.Keys
+	clock       clock.Clock
+	log         *slog.Logger
+	outbox      *mail.Outbox
+	tmpl        *templates
+	limits      limits
+	setup       setupCode
+	secure      bool // cookies are Secure and __Host- prefixed
+	origin      string
 
 	exports export.Store // the church's data, waiting for its download
 	audits  auditreq.Store
@@ -64,13 +66,14 @@ type App struct {
 }
 
 type Deps struct {
-	Reader *db.Reader
-	Exec   *write.Executor
-	Queue  *accounts.Queue
-	Keys   *keys.Keys
-	Clock  clock.Clock
-	Log    *slog.Logger
-	Outbox *mail.Outbox
+	Maintenance Maintenance
+	Reader      *db.Reader
+	Exec        *write.Executor
+	Queue       *accounts.Queue
+	Keys        *keys.Keys
+	Clock       clock.Clock
+	Log         *slog.Logger
+	Outbox      *mail.Outbox
 	// DataDir holds the church's data while it waits for its download.
 	DataDir string
 	// Live is the in-process SSE topic broker; nil uses default caps.
@@ -107,7 +110,7 @@ func New(cfg Config, d Deps) (*App, error) {
 		wt = liveWriteTimeout
 	}
 	c := d.Clock
-	a := &App{cfg: cfg, reader: d.Reader, exec: d.Exec, queue: d.Queue, keys: d.Keys, clock: c, log: d.Log,
+	a := &App{cfg: cfg, dataDir: d.DataDir, maintenance: d.Maintenance, reader: d.Reader, exec: d.Exec, queue: d.Queue, keys: d.Keys, clock: c, log: d.Log,
 		outbox: d.Outbox, tmpl: t, secure: cfg.SiteURL.Scheme == "https", exports: export.NewStore(d.DataDir, d.Keys), audits: auditreq.NewStore(d.DataDir, d.Keys), erased: accounts.ErasedListIn(d.DataDir),
 		origin: cfg.SiteURL.Scheme + "://" + cfg.SiteURL.Host,
 		limits: newLimits(c), live: broker, life: life, liveHeartbeat: hb, liveWriteTimeout: wt}
@@ -119,13 +122,17 @@ func New(cfg Config, d Deps) (*App, error) {
 const maxBody = 64 << 10
 
 // Handler is the whole server, outermost first: access log, security
-// headers, body cap, request checks, routes.
+// headers, maintenance, body cap, request checks, routes.
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
 	a.routes(mux)
 	var h http.Handler = mux
 	h = a.guard(h)
 	h = a.limitBody(h)
+	// The upload limits check administrator access in the database.
+	if a.maintenance != nil {
+		h = a.duringMaintenance(h)
+	}
 	h = httpx.SecurityHeaders(a.secure, h)
 	return httpx.AccessLog(a.log, a.cfg.Proxies.ClientIP, h)
 }

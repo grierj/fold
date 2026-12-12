@@ -321,3 +321,25 @@ func TestFailedRestorePreservesSourceAndLimitsCopies(t *testing.T) {
 		t.Fatalf("kept %d backups: %v", len(list), err)
 	}
 }
+
+func TestMismatchedBackupNameIsNotOfferedOrRestored(t *testing.T) {
+	env := testenv.New(t)
+	m, err := backup.Take(t.Context(), env.Exec, env.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(backup.Dir(env.Dir), m.Name+".json")
+	meta, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(meta), m.Name, "20250101-000000", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := backup.List(env.Dir); err != nil || len(list) != 0 {
+		t.Fatalf("mismatched backup listed: %v %v", list, err)
+	}
+	if _, err := backup.Restore(t.Context(), env.Exec, env.Dir, m.Name); err == nil {
+		t.Fatal("restored a mismatched backup")
+	}
+}
