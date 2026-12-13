@@ -154,7 +154,10 @@ func TestConfirmLink(t *testing.T) {
 	s.work()
 	tok := s.confirmLink("gina@example.org")
 	other := s.browser()
-	if r := other.get("/l/" + tok); r.status != http.StatusOK || !strings.Contains(r.body, "Confirm my RSVP") {
+	if m := latestMailTo(t, s, "gina@example.org"); strings.Contains(m.Text, "waitlist") {
+		t.Error("an unlimited event's confirmation email should not mention the waitlist")
+	}
+	if r := other.get("/l/" + tok); r.status != http.StatusOK || !strings.Contains(r.body, "Confirm my RSVP") || strings.Contains(r.body, "waitlist") {
 		t.Fatalf("another browser: %d", r.status)
 	}
 	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'gina@example.org'`) != 0 {
@@ -227,7 +230,7 @@ func TestConfirmRechecksTheDate(t *testing.T) {
 			tok := s.confirmLink("gina@example.org")
 			c.change(s, admin, event, date)
 			r := b.get("/l/" + tok)
-			if !strings.Contains(r.body, "isn&#39;t taking RSVPs now") {
+			if !strings.Contains(r.body, "isn&#39;t taking RSVPs now") || !strings.Contains(between(r.body, "<main", "</main>"), `href="/calendar"`) {
 				t.Fatalf("%d %s", r.status, between(r.body, "<main", "</main>"))
 			}
 			if s.Count(t, `SELECT count(*) FROM people WHERE email = 'gina@example.org'`)+s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'guest'`) != 0 {
@@ -310,6 +313,12 @@ func TestAGuestIsSignedOutElsewhere(t *testing.T) {
 	if r := g.get("/dates/" + date); r.status != http.StatusNotFound {
 		t.Errorf("a guest sees a church-only date: %d", r.status)
 	}
+	visitor := s.browser()
+	hidden := visitor.post("/signin", "/dates/"+date+"/withdraw", nil)
+	missing := visitor.post("/signin", "/dates/missing/withdraw", nil)
+	if hidden.status != http.StatusNotFound || missing.status != http.StatusNotFound || hidden.body != missing.body {
+		t.Error("a signed-out cancellation reveals a hidden date")
+	}
 	s.Writer.Exec(`UPDATE events SET visibility = 'public' WHERE title = 'Supper'`)
 	// Joining, starting a group and editing a profile are refused.
 	public := between(admin.get("/dates/"+date).body, `href="/groups/`, `"`)
@@ -357,7 +366,7 @@ func TestManageLink(t *testing.T) {
 	dead := func(path string) resp { return s.browser().get(path) }
 	unknown := dead("/g/" + strings.Repeat("A", 43))
 	// An unknown link says only that it no longer works.
-	if !strings.Contains(unknown.body, "This link no longer works") || !strings.Contains(unknown.body, `href="/groups"`) || strings.Contains(unknown.body, "RSVP as a guest again") {
+	if !strings.Contains(unknown.body, "This link no longer works") || !strings.Contains(between(unknown.body, "<main", "</main>"), `href="/calendar"`) || strings.Contains(unknown.body, "RSVP as a guest again") {
 		t.Errorf("an unknown link says %q", between(unknown.body, "<main", "</main>"))
 	}
 	s.browser().rsvp(date, "Zed", "zed@example.org")
@@ -472,9 +481,16 @@ func TestGuestsWaitAndCancelTheirOwn(t *testing.T) {
 	s, admin, _, date := publicDate(t, "1")
 	answer(admin, date, "going", "date")
 	g := s.browser()
-	g.rsvp(date, "Gina Guest", "gina@example.org")
+	sent := g.rsvp(date, "Gina Guest", "gina@example.org")
 	s.work()
-	g.get("/l/" + s.confirmLink("gina@example.org"))
+	token := s.confirmLink("gina@example.org")
+	email := latestMailTo(t, s, "gina@example.org")
+	for _, step := range []string{sent.body, email.Text} {
+		if !strings.Contains(step, "join the waitlist") {
+			t.Error("confirmation should explain that a full event means joining the waitlist")
+		}
+	}
+	g.get("/l/" + token)
 	if s.Count(t, `SELECT count(*) FROM answers WHERE status = 'waiting'`) != 1 {
 		t.Fatal("a guest on a full date isn't waiting")
 	}
@@ -820,19 +836,29 @@ func TestAFourthWaitingLinkIsRefused(t *testing.T) {
 	for _, m := range regexp.MustCompile(`href="/dates/([a-z0-9]+)"`).FindAllStringSubmatch(body, 4) {
 		dates = append(dates, m[1])
 	}
-	var first string
-	for i, d := range dates {
-		r := s.browser().rsvp(d, "Gina Guest", "gina@example.org")
-		page := stripTokens(between(r.body, "<main", "</main>"))
-		page = strings.ReplaceAll(page, d, "DATE")
-		if r.status != http.StatusOK || (i > 0 && page != first) {
-			t.Fatalf("date %d answered differently: %d", i, r.status)
+	if len(dates) != 4 {
+		t.Fatalf("expected four dates, got %d", len(dates))
+	}
+	var last resp
+	for _, d := range dates {
+		last = s.browser().rsvp(d, "Gina Guest", "gina@example.org")
+		if last.status != http.StatusOK {
+			t.Fatalf("guest form: %d", last.status)
 		}
-		first = page
 	}
 	s.work()
 	if n := s.Count(t, `SELECT count(*) FROM links WHERE purpose = 'guest'`); n != accounts.MaxGuestPending {
 		t.Fatalf("%d links waiting for one address, want %d", n, accounts.MaxGuestPending)
+	}
+	// Each page now includes its own public date and time. Compare a
+	// refused and an accepted request for exactly the same invitation.
+	accepted := s.browser().rsvp(dates[3], "Gina Guest", "other@example.org")
+	s.work()
+	if _, ok := s.outbox.LatestTo("other@example.org"); !ok {
+		t.Fatal("the comparison request did not receive a link")
+	}
+	if last.status != accepted.status || stripTokens(last.body) != strings.ReplaceAll(stripTokens(accepted.body), "other@example.org", "gina@example.org") {
+		t.Fatal("the guest can tell the fourth request was refused")
 	}
 }
 
@@ -865,16 +891,76 @@ func TestGuestLocationChangeAndOriginalRSVPLink(t *testing.T) {
 }
 
 func TestVisitorCanExploreAndReturnToDate(t *testing.T) {
-	s, _, _, date := publicDate(t, "")
+	s, _, event, date := publicDate(t, "")
 	b := s.browser()
 	main := between(b.get("/").body, "<main", "</main>")
 	if !strings.Contains(main, "/dates/"+date) || strings.Index(main, "/dates/"+date) > strings.Index(main, "Request an account") {
 		t.Error("visitors should see the public event before account actions")
 	}
 	path := "/dates/" + date
-	for _, r := range []resp{b.get(path + "/guest"), b.rsvp(date, "", "")} {
-		if !strings.Contains(r.body, `href="/signin?next=`+path+`"`) {
-			t.Error("switching to sign-in loses the date")
+	group := between(b.get(path).body, `href="/groups/`, `"`)
+	for _, dest := range []string{path, "/events/" + event, "/groups/" + group} {
+		header := between(b.get(dest).body, "<header", "</header>")
+		if !strings.Contains(header, `href="/signin?next=`+dest+`"`) {
+			t.Errorf("header sign-in loses %s", dest)
+		}
+	}
+	sent := b.rsvp(date, "Vera Visitor", "vera@example.org")
+	for _, r := range []resp{b.get(path + "/guest"), b.rsvp(date, "", ""), sent} {
+		if !strings.Contains(between(r.body, "<header", "</header>"), `href="/signin?next=`+path+`"`) {
+			t.Error("guest header loses the invitation")
+		}
+		main := between(r.body, "<main", "</main>")
+		for _, want := range []string{"Supper", "Tuesday, December 1", "Room 4 &amp; the hall", `href="` + path + `"`, "/static/covers/"} {
+			if !strings.Contains(main, want) {
+				t.Errorf("guest step lacks %q", want)
+			}
+		}
+	}
+	if strings.Contains(sent.body, "waitlist") {
+		t.Error("an unlimited event should not suggest guests might be waitlisted")
+	}
+	if !strings.Contains(sent.body, `href="`+path+`/guest"`) {
+		t.Error("a guest cannot request a replacement link")
+	}
+	for action, dest := range map[string]string{
+		path + "/answer": path, path + "/withdraw": path, "/groups/" + group + "/join": "/groups/" + group,
+	} {
+		if r := b.post("/signin", action, nil); r.status != http.StatusSeeOther || r.header.Get("Location") != "/signin?next="+dest {
+			t.Errorf("expired session on %s loses the destination", action)
+		}
+	}
+	token := csrfPattern.FindStringSubmatch(b.get("/signin").body)[1]
+	r := b.postRaw(path+"/answer", url.Values{"answer": {"going"}, "csrf": {token}}, http.Header{"HX-Request": {"true"}})
+	if r.header.Get("HX-Redirect") != "/signin?next="+path || r.status != http.StatusOK {
+		t.Error("the live RSVP must navigate to sign-in when a session has ended")
+	}
+}
+
+func TestGuestInvitationUsesCurrentRoomAndOvernightTime(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Prayer", "public")
+	form := eventForm("Night watch", "2026-12-01", "23:00", "once")
+	form.Set("hours", "2")
+	form.Set("minutes", "0")
+	event := s.schedule(admin, group, form)
+	date := firstDate(admin.get("/events/" + event).body)
+	path := "/dates/" + date
+	if r := admin.submitDate(path+"/edit", url.Values{"time": {"23:00"}, "hours": {"2"}, "minutes": {"00"}, "place": {"Chapel"}}); r.status != http.StatusSeeOther {
+		t.Fatalf("change time and location: %d", r.status)
+	}
+	b := s.browser()
+	guestPage := b.get(path + "/guest")
+	sent := b.rsvp(date, "Gina Guest", "gina@example.org")
+	s.work()
+	b.get("/l/" + s.confirmLink("gina@example.org"))
+	s.work()
+	link := managePattern.FindString(latestMailTo(t, s, "gina@example.org").Text)
+	for _, step := range []resp{guestPage, sent, s.browser().get(link)} {
+		if !strings.Contains(step.body, "Chapel") || strings.Contains(step.body, "Room 4") ||
+			!strings.Contains(step.body, "11:00 pm to Wed, Dec 2, 1:00 am") {
+			t.Errorf("guest step should show the updated location and the next day's end time: %d", step.status)
 		}
 	}
 }

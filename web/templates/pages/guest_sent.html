@@ -1,9 +1,9 @@
 {{define "title"}}Check your email{{end}}
 {{define "content"}}<div class="page-form">
-  <img src="{{asset "illustrations/request-sent.svg"}}" alt="" width="160" height="120" class="mb-4 h-auto w-32">
   <h1 class="text-2xl font-bold sm:text-3xl">Check your email</h1>
-  <p class="mt-2">We've sent a link to <strong class="wrap-anywhere">{{.Data.Email}}</strong>. Open it to confirm you're going to {{.Data.Event.Title}}. Until you do, nothing is saved.</p>
-  <p class="mt-3">Open it in this browser and you're done at once. It works once, within 24 hours.</p>
-  <p class="mt-3 text-text-muted">Nothing after a few minutes? Look in your spam folder, or ask again.</p>
-  <div class="mt-6">{{template "linkbutton" (linkbutton "secondary" "Back to the date" (print "/dates/" .Data.UID))}}</div>
+  <p class="mt-3 wrap-anywhere">Open the link sent to <strong>{{.Data.Email}}</strong> to confirm your RSVP for <strong>{{.Data.Invitation.Title}}</strong>.</p>
+  {{if .Data.Invitation.Limited}}<p class="mt-3">Requesting a link doesn't reserve a seat. If the event is full when you confirm, you'll join the waitlist.</p>{{end}}
+  {{template "guestinvitation" .Data.Invitation}}
+  <p class="mt-5 text-sm text-text-muted">The link works once, within 24 hours. If it hasn't arrived after a few minutes, check your spam folder or request another link.</p>
+  <div class="mt-3">{{template "linkbutton" (linkbutton "secondary" "Request another link" (print "/dates/" .Data.Invitation.UID "/guest"))}}</div>
 </div>{{end}}

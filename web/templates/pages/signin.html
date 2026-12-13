@@ -1,5 +1,6 @@
 {{define "title"}}Sign in{{end}}
 {{define "content"}}<div class="page-form">
+  {{with .Data.Invitation}}<a class="text-link mb-2" href="{{.}}">Back to the invitation</a>{{end}}
   <h1 class="text-2xl font-bold sm:text-3xl">Sign in</h1>
   {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
   <p class="mt-2 text-text-muted">We will email you a link. There is no password to remember.</p>

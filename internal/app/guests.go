@@ -24,24 +24,36 @@ func (a *App) guestOpen(f eventFacts) bool {
 	return f.someone() == nil && policy.GuestCanAnswer(f.ev(), f.date.Visibility, f.group.Policy(), f.date.Cancelled(), !f.date.EndsAt.After(a.clock.Now()))
 }
 
+// Only the public date's details travel through the guest flow. The
+// series and group can be private even when this invitation is public.
+type guestInvitation struct {
+	UID, Title, Day, When, Place, Cover string
+	Limited                             bool
+}
+
+func (a *App) guestInvitation(f eventFacts) guestInvitation {
+	loc := viewerZone(f.pageFacts)
+	start, end := f.date.StartsAt.In(loc), f.date.EndsAt.In(loc)
+	return guestInvitation{
+		UID: f.date.UID, Title: f.event.Title, Cover: eventCover(f.event.Title),
+		Day: longDay(start), When: timeSpan(start, end, a.clock.Now().In(loc)) + zoneNote(f.event.Zone, loc),
+		Limited: f.event.Seats > 0,
+		Place:   f.date.EffectivePlace(f.event),
+	}
+}
+
 type guestForm struct {
-	Event      events.Event
-	Day, When  string
-	UID        string
-	Name       Field
-	Email      Field
-	Adult      Choice
-	Errors     []FieldError
-	SignInHref string
+	Invitation  guestInvitation
+	Name, Email Field
+	Adult       Choice
+	Errors      []FieldError
 }
 
 func (a *App) guestFormView(f eventFacts, name, email string, adult bool, errs map[string]string) guestForm {
-	loc := viewerZone(f.pageFacts)
-	start, end := f.date.StartsAt.In(loc), f.date.EndsAt.In(loc)
-	v := guestForm{Event: f.event, Day: longDay(start), When: clockSpan(start, end), UID: f.date.UID, SignInHref: "/signin?next=/dates/" + f.date.UID,
+	v := guestForm{Invitation: a.guestInvitation(f),
 		Name: Field{ID: "name", Name: "name", Label: "Your name", Hint: "So the people running it know who's coming.", Value: name,
 			Autocomplete: "name", MaxLength: maxName, Required: true, Error: errs["name"]},
-		Email: Field{ID: "email", Name: "email", Label: "Your email", Hint: "We'll send a link to confirm. Nothing is saved until you open it.",
+		Email: Field{ID: "email", Name: "email", Label: "Your email", Hint: "We'll email you a link to confirm your RSVP.",
 			Type: "email", Value: email, Autocomplete: "email", MaxLength: maxEmail, Required: true, Error: errs["email"]},
 		Adult: Choice{ID: "adult", Name: "adult", Type: "checkbox", Value: "yes", Label: "I am 18 or older", Checked: adult, Error: errs["adult"]}}
 	if errs == nil {
@@ -114,10 +126,9 @@ func (a *App) postGuest(w http.ResponseWriter, r *http.Request) {
 		a.queue.Add(accounts.RequestGuest{Name: name, Email: email, DateUID: f.date.UID})
 	}
 	f.Data = struct {
-		Email string
-		Event events.Event
-		UID   string
-	}{email, f.event, f.date.UID}
+		Email      string
+		Invitation guestInvitation
+	}{email, a.guestInvitation(f)}
 	a.render(w, r, http.StatusOK, "guest_sent", "", f.page)
 }
 
@@ -153,7 +164,7 @@ func (a *App) useGuestLink(w http.ResponseWriter, r *http.Request, token string)
 	}
 	// Only the owner of the address reads this: only they opened the email.
 	lp := linkPage{State: linkOutcome, Title: "Your RSVP could not be saved", Text: "Please get in touch with the church to RSVP to this date.",
-		Next: &LinkButton{Kind: "primary", Label: "See what's coming up", Href: "/groups"}}
+		Next: &LinkButton{Kind: "primary", Label: "Browse public events", Href: "/calendar"}}
 	if c.Outcome == policy.ConfirmDateGone {
 		lp.Title, lp.Text = "This date isn't taking RSVPs now", "It changed after you asked, so your RSVP could not be saved. Nothing about you was kept."
 	}
@@ -208,7 +219,7 @@ func (a *App) getManage(w http.ResponseWriter, r *http.Request) {
 		Cancelled, CanClaim bool
 		Action, DateUID     string
 	}{
-		Works: true, Title: e.Title, Place: d.EffectivePlace(e), Day: longDay(start), When: clockSpan(start, end),
+		Works: true, Title: e.Title, Place: d.EffectivePlace(e), Day: longDay(start), When: timeSpan(start, end, a.clock.Now().In(loc)),
 		ZoneLine: "Times are in " + events.ZoneCity(loc.String()) + " time.", Answer: answer,
 		Cancelled: d.Cancelled(), CanClaim: m.CanClaim, Action: "/g/" + token, DateUID: d.UID,
 	}
@@ -284,6 +295,10 @@ func (a *App) postGuestCancel(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if f.someone() == nil {
+		http.Redirect(w, r, f.SignInHref, http.StatusSeeOther)
+		return
+	}
 	if f.guest == nil {
 		a.notFound(w, r)
 		return
@@ -298,7 +313,7 @@ func (a *App) postGuestCancel(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=gone", http.StatusSeeOther)
 		return
 	case errors.Is(err, write.ErrSignedOut):
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		http.Redirect(w, r, f.SignInHref, http.StatusSeeOther)
 		return
 	case err != nil:
 		a.serverError(w, r, err)

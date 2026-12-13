@@ -27,6 +27,8 @@ test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }
   await asker.getByLabel("I am 18 or older").check();
   await asker.getByRole("button", { name: "Email me a link to confirm" }).click();
   await expect(asker.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await expect(asker.getByRole("link", { name: "Back to the invitation" })).toHaveAttribute("href", new URL(date).pathname);
+  await expect(asker.getByRole("link", { name: "Request another link" })).toHaveAttribute("href", new URL(date).pathname + "/guest");
   await gate(asker, "guest check your email");
 
   const confirm = await latestLink(page, "vera@example.org", "l");
@@ -40,10 +42,14 @@ test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }
   await expect(elsewhere.getByRole("button", { name: "Cancel my RSVP" })).toBeVisible();
   await expect(elsewhere.getByRole("heading", { name: "Your RSVP", exact: true })).toBeVisible();
   await gate(elsewhere, "date as a guest");
-  await elsewhere.goto("/");
+  await elsewhere.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "My RSVPs" }).click();
   await expect(elsewhere.getByRole("heading", { name: "Your RSVPs" })).toBeVisible();
   await gate(elsewhere, "guest home");
   await elsewhere.setViewportSize({ width: 390, height: 844 });
+  await elsewhere.getByRole("link", { name: "Browse public events" }).click();
+  await expect(elsewhere.getByRole("link", { name: /Open house/ }).first()).toBeVisible();
+  await elsewhere.getByRole("navigation", { name: "Tabs" }).getByRole("link", { name: "My RSVPs" }).click();
+  await expect(elsewhere.getByRole("link", { name: "Open house" })).toHaveAttribute("href", new URL(date).pathname);
   const signOut = elsewhere.getByRole("button", { name: "Sign out" });
   const brand = await elsewhere.getByRole("banner").getByRole("link", { name: "Cloverdale Church of God" }).boundingBox();
   expect((await signOut.boundingBox())!.y).toBeLessThan(brand!.y + brand!.height);
@@ -112,4 +118,37 @@ test("a guest can claim a late opening from their original RSVP link", async ({ 
   await claim.click();
   await expect(guest.getByText("You're going.")).toBeVisible();
   await expect(guest.getByRole("button", { name: "Claim a seat" })).toHaveCount(0);
+});
+
+test("signing in from a guest form returns to the invitation after an address correction", async ({ adminPage: admin, browser }) => {
+  const page = await (await browser.newContext()).newPage();
+  await openHouse(admin);
+  await admin.getByRole("link", { name: /^Sat, / }).first().click();
+  const date = admin.url().split("?")[0];
+  await watchCSP(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(date);
+  await page.getByRole("link", { name: "RSVP as a guest" }).click();
+  const header = page.getByRole("banner").getByRole("link", { name: "Sign in" });
+  const signIn = "/signin?next=" + new URL(date).pathname;
+  await expect(header).toHaveAttribute("href", signIn);
+  await expect(page.getByRole("main").getByRole("link", { name: "Sign in" })).toHaveAttribute("href", signIn);
+  await header.click();
+  const back = page.getByRole("link", { name: "Back to the invitation" });
+  await expect(back).toHaveAttribute("href", new URL(date).pathname);
+  await page.getByLabel("Email", { exact: true }).fill("typo@example.org");
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(back).toBeVisible();
+  await gate(page, "invitation sign in by email or code");
+  await page.getByRole("link", { name: "Use a different address" }).click();
+  await expect(back).toBeVisible();
+  const account = "pat@cloverdale.example";
+  const before = await latestLink(admin, account);
+  await page.getByLabel("Email", { exact: true }).fill(account);
+  await page.getByRole("button", { name: "Email me a sign-in link" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  await page.goto(await latestLink(admin, account, "l", before));
+  await expect(page).toHaveURL(date);
+  await expect(page.getByRole("heading", { name: "Open house" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Going", exact: true })).toBeVisible();
 });

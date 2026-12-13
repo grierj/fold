@@ -31,3 +31,14 @@
   {{if or .Place .Group .ChurchWide}}<span class="block text-sm text-text-muted wrap-anywhere">{{.Place}}{{if and .Place (or .Group .ChurchWide)}} · {{end}}{{if .Group}}{{.Group}}{{else if .ChurchWide}}Church-wide{{end}}</span>{{end}}
   </span></span>
 </a>{{end}}
+
+{{/* Keep the invitation in view while a guest confirms by email. */}}
+{{define "guestinvitation"}}<div class="mt-4 overflow-hidden rounded-xl border border-border bg-surface">
+  {{template "cover" .Cover}}
+  <div class="px-4 pb-3 pt-2 wrap-anywhere">
+    <a class="text-link" href="/dates/{{.UID}}">Back to the invitation</a>
+    <p class="font-semibold">{{.Day}}</p>
+    <p>{{.When}}</p>
+    {{with .Place}}<p class="text-sm text-text-muted">{{.}}</p>{{end}}
+  </div>
+</div>{{end}}

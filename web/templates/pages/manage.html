@@ -25,6 +25,6 @@
 {{else if .Data.AskAgain}}
   {{template "empty" (emptypage "link-expired.svg" "This link no longer works" "RSVP as a guest again from the date's page, with the same email, and we'll send you a new one." (linkbutton "primary" "Go to the date" (print "/dates/" .Data.DateUID)))}}
 {{else}}
-  {{template "empty" (emptypage "link-expired.svg" "This link no longer works" "" (linkbutton "primary" "See what's coming up" "/groups"))}}
+  {{template "empty" (emptypage "link-expired.svg" "This link no longer works" "" (linkbutton "primary" "Browse public events" "/calendar"))}}
 {{end}}
 </div>{{end}}

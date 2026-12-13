@@ -4,7 +4,10 @@
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Welcome, {{.Viewer.Name}}</h1></div>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   <section aria-labelledby="rsvps">
-    <h2 id="rsvps" class="mb-2 text-xl font-bold">Your RSVPs</h2>
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
+      <h2 id="rsvps" class="text-xl font-bold">Your RSVPs</h2>
+      {{template "linkbutton" (linkbutton "ghost" "Browse public events" "/calendar")}}
+    </div>
     {{if .Data.RSVPs}}<ul class="divide-y divide-border border-y border-border">{{range .Data.RSVPs}}{{template "daterow" .}}{{end}}</ul>
     {{else}}<p class="text-text-muted">Nothing coming up. When you RSVP to something, it shows here.</p>{{end}}
   </section>

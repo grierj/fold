@@ -230,3 +230,46 @@ func TestMobileAdminShortcutAndPendingBadges(t *testing.T) {
 		t.Fatalf("adminnav missing pending badges: %s", between(reqPage.body, `<nav aria-label="Admin"`, "</nav>"))
 	}
 }
+
+func TestInvitationSurvivesSignInRetriesAndOtherTabs(t *testing.T) {
+	s, _, _, date := publicDate(t, "")
+	const addr = "mia@example.org"
+	s.member("Mia Member", addr)
+	path := "/dates/" + date
+	start := "/signin?next=" + path
+	retry := "/signin?next=" + url.QueryEscape(path)
+	b := s.browser()
+	sent := b.post(start, "/signin", url.Values{"email": {addr}, "next": {path}})
+	s.work()
+	code := signInCodeFrom(t, latestMailTo(t, s, addr).Text)
+	// Another tab requests a sign-in email while the invitation is open.
+	b.post("/signin", "/signin", url.Values{"email": {"other@example.org"}, "next": {"/groups"}})
+	bad := b.post(start, "/signin/code", url.Values{"email": {addr}, "next": {path}, "code": {"invalid"}})
+	for _, step := range []resp{sent, bad} {
+		for _, want := range []string{`href="` + path + `"`, `href="` + retry + `"`, `name="next" value="` + path + `"`} {
+			if !strings.Contains(step.body, want) {
+				t.Errorf("sign-in retry lacks %q", want)
+			}
+		}
+	}
+	if r := b.post(start, "/signin/code", url.Values{"email": {"invalid"}, "next": {path}}); r.header.Get("Location") != retry {
+		t.Error("correcting the address should keep the invitation")
+	}
+	r := b.post(start, "/signin/code", url.Values{"email": {addr}, "next": {path}, "code": {code}})
+	if r.header.Get("Location") != path {
+		t.Fatalf("code sign-in used the other tab's destination: %s", r.header.Get("Location"))
+	}
+}
+
+func TestSignInRetriesRejectUnsafeDestinations(t *testing.T) {
+	s := newSite(t)
+	s.finishSetup()
+	b := s.browser()
+	for _, next := range []string{"https://example.org/other", "//example.org", "/g/secret", "/l/secret", "/feed/secret"} {
+		r := b.post("/signin", "/signin/code", url.Values{"email": {"member@example.org"}, "next": {next}, "code": {"invalid"}})
+		if r.status != http.StatusUnprocessableEntity || strings.Contains(r.body, "Back to the invitation") ||
+			strings.Contains(r.body, `name="next"`) || strings.Contains(r.body, "/signin?next=") {
+			t.Fatalf("sign-in recovery reused unsafe destination %q", next)
+		}
+	}
+}
