@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -105 640 336">
+  <defs>
+    <g id="box">
+      <path fill="#b66145" d="M-72-41H72V44H-72Z"/>
+      <path fill="#e4a458" d="M-72-31H72V44H-72Z"/>
+      <path fill="#f9c77e" d="M-72-41H72L89-14H-89Z"/>
+      <path fill="#fff4cb" d="M-17-14H17V44H-17Z"/>
+    </g>
+    <path id="heart" d="M0 19C-7 14-25 3-21-10Q-16-24 0-12Q16-24 21-10C25 3 7 14 0 19Z"/>
+    <g id="rays" fill="none" stroke="#ffdf8a" stroke-width="4" stroke-linecap="round">
+      <path d="M0 0 14 8M17-16l6 13M-5 23l15-1"/>
+    </g>
+  </defs>
+  <path fill="#244d59" d="M0-105H640V231H0Z"/>
+  <circle cx="320" cy="66" r="181" fill="#357571"/>
+  <circle cx="320" cy="66" r="130" fill="#69a987"/>
+  <path fill="#193c47" d="M0 86Q360 54 640 83V231H0Z"/>
+  <g opacity=".85">
+    <use href="#box" x="35" y="53"/><use href="#box" x="43" y="151"/>
+    <use href="#box" x="579" y="98"/><use href="#box" x="612" y="5"/>
+  </g>
+  <use href="#rays" x="162" y="25"/><use href="#rays" transform="translate(478 25) scale(-1 1)"/>
+  <g transform="translate(70.4 24) scale(.78)">
+    <ellipse cx="320" cy="127" rx="126" ry="11" fill="#112f39"/>
+    <path fill="#95543a" d="M240 56 259 24H381L400 56V126H240Z"/>
+    <g transform="rotate(-20 275 53)">
+      <rect x="260" y="-6" width="34" height="83" rx="17" fill="#e48738"/>
+      <path stroke="#ffe3a4" stroke-width="5" stroke-linecap="round" d="M269 13 282 9M269 28l13-4M269 43l13-4"/>
+    </g>
+    <path fill="#c3d57f" d="M349 59Q297 47 311 13Q340 16 349 59Q312-11 359-27Q388-8 355 38Q376 4 400 13Q407 51 349 59Z"/>
+    <path d="M352 51 359-9M347 50 322 25M356 54 390 23" stroke="#477956" stroke-width="3" fill="none"/>
+    <g transform="translate(307 42)">
+      <path fill="#b34237" d="M0-12C-40-29-29 24-7 22H8C31 20 39-31 0-12"/>
+      <path fill="#36593f" d="M0-12Q-19-13-20-26Q-3-28 0-12"/>
+      <path d="M0-9Q-2-19 5-24" fill="none" stroke="#5c342d" stroke-width="3"/>
+    </g>
+    <path fill="#e59a53" d="M240 56H400V126H240Z"/>
+    <path fill="#ffcc83" d="M240 56H400L423 77H217Z"/>
+    <path d="M240 56H400" stroke="#fff0ad" stroke-width="3"/>
+    <use href="#heart" x="320" y="92" fill="#ac3836"/>
+  </g>
+  <path fill="#295561" d="M0 155Q224 212 640 146V231H0Z"/>
+</svg>

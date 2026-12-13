@@ -213,13 +213,14 @@ func (a *App) getManage(w http.ResponseWriter, r *http.Request) {
 	}
 	f.Data = struct {
 		Works               bool
-		Title, Place        string
+		Title, Place, Cover string
 		Day, When, ZoneLine string
 		Answer              string
 		Cancelled, CanClaim bool
 		Action, DateUID     string
 	}{
-		Works: true, Title: e.Title, Place: d.EffectivePlace(e), Day: longDay(start), When: timeSpan(start, end, a.clock.Now().In(loc)),
+		Works: true, Title: e.Title, Place: d.EffectivePlace(e), Cover: eventCover(e.Title),
+		Day: longDay(start), When: timeSpan(start, end, a.clock.Now().In(loc)),
 		ZoneLine: "Times are in " + events.ZoneCity(loc.String()) + " time.", Answer: answer,
 		Cancelled: d.Cancelled(), CanClaim: m.CanClaim, Action: "/g/" + token, DateUID: d.UID,
 	}

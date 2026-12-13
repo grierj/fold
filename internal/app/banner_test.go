@@ -53,9 +53,19 @@ func TestInvitationCovers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, title := range []string{"Sunday service", "Memorial service", "Worship service"} {
+		if eventCover(title) == "covers/volunteer.png" {
+			t.Errorf("%q need not mean volunteering", title)
+		}
+	}
 	for title, cover := range map[string]string{
 		"Game night and chili supper": "games", "CHOIR rehearsal": "music",
-		"Men’s Bible Study": "study", "Open house": "gathering", "Bookkeeping": "gathering",
+		"Men’s Bible Study": "study", "Book club": "study", "Open house": "gathering",
+		"Wednesday family supper": "meal", "Bring-a-dish POTLUCK!": "meal",
+		"Volunteer breakfast": "volunteer", "Pantry distribution": "volunteer",
+		"Donation drive": "volunteer", "Local trails": "outdoors", "Summer picnics": "outdoors",
+		"Playdate at the park": "outdoors", "Trail hike": "outdoors", "Choir picnic": "music",
+		"Couples night": "quilt", "Couples’ NIGHT!": "quilt", "Leaders meeting": "arches", "Bookkeeping": "arches",
 	} {
 		got := eventCover(title)
 		if got != "covers/"+cover+".png" || tmpl.assets[got] == "" {

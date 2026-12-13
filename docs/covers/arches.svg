@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -105 640 336">
+  <defs>
+    <g id="window">
+      <path d="M0 250V10A64 64 0 0 1 128 10V250" fill="#844864"/>
+      <path d="M16 250V10A48 48 0 0 1 112 10V250" fill="#ec8865"/>
+      <path d="M32 250V10A32 32 0 0 1 96 10V250" fill="#ffcf88"/>
+      <path d="M48 250V10A16 16 0 0 1 80 10V250" fill="#ffebbb"/>
+    </g>
+    <g id="pair">
+      <use href="#window" x="-32" y="63"/>
+      <use href="#window" x="96" y="17"/>
+    </g>
+    <g id="bough">
+      <path fill="#336561" d="M0 185Q54 100 196 28Q129 84 97 145L0 192"/>
+      <path fill="#47847a" d="M0 183Q0 77 57 43Q57 122 0 183M75 124Q69 66 112 29Q121 88 75 124M126 83Q164 54 233 76Q187 107 126 83M78 129Q135 95 186 124Q138 153 78 129"/>
+    </g>
+  </defs>
+  <path fill="#432e4c" d="M0-105H640V231H0Z"/>
+  <use href="#pair"/><use href="#pair" transform="translate(640) scale(-1 1)"/>
+  <use href="#window" transform="translate(224 0) scale(1.5)"/>
+  <circle cx="320" cy="63" r="42" fill="#dd6b4e"/>
+  <circle cx="320" cy="63" r="31" fill="#fff4ce"/>
+  <path d="M320 20Q322 61 363 63Q322 65 320 106Q318 65 277 63Q318 61 320 20Z" fill="#904058"/>
+  <path fill="#254c51" d="M0 102Q189 97 320 172Q451 97 640 102V231H0Z"/>
+  <use href="#bough"/><use href="#bough" transform="translate(640) scale(-1 1)"/>
+</svg>

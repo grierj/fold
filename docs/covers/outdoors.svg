@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -105 640 336">
+  <defs>
+    <path id="fir" d="M-3 0V-14H-26L-12-40H-20L-8-66H-14L0-105 14-66H8L20-40H12L26-14H3V0Z"/>
+    <path id="bird" d="M0 0q10-3 15 6 2-10 14-11" stroke="#305874" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </defs>
+  <path fill="#80b9c5" d="M0-105H640V231H0Z"/>
+  <path fill="#b0d6c5" d="M0-52Q221 4 640-44V98H0Z"/>
+  <circle cx="343" cy="52" r="104" fill="#f9cb77"/>
+  <circle cx="343" cy="52" r="47" fill="#fff4c6"/>
+  <path fill="#5c81a0" d="M0 66 89-15 126 18 175-39 305 68 369 44 437-18 521 55 596-5 640 38V104H0Z"/>
+  <path fill="#eaf0d5" d="M122 23 175-39 243 17 201 1 193 14 165-11 161 5 149 1ZM393 22 437-18 476 16 451 7 447 16 432 5Z"/>
+  <path fill="#345972" d="M0 0 113 60 174 18 263 68 374 79 483 24 531 52 640 0V106H0Z"/>
+  <path fill="#21625d" d="M0 19Q71 29 147 71Q186 55 307 84L388 86Q480 46 512 62Q566 31 640 36V114H0Z"/>
+  <path fill="#78c1b2" d="M0 85H640V231H0Z"/>
+  <path fill="#ffdf8c" d="M316 85H370L413 99 355 102 414 119 322 123 389 144 265 143 326 128 275 121 346 116 301 99 348 94Z"/>
+  <path fill="#328386" d="M0 88H225L114 100 251 104 147 112 280 137 196 154H405L374 147 497 119 421 114 549 94 448 87H640V231H0Z"/>
+  <g stroke="#d5edd0" stroke-width="3" stroke-linecap="round">
+    <path d="M171 99h86m-42 23h57m137-20h44m-98 30h49m67 6h58m-324 37h99"/>
+  </g>
+  <path fill="#d14d33" d="M250 86Q307 102 373 86L355 106H271Z"/>
+  <path d="M250 86Q307 102 373 86" stroke="#702f35" fill="none" stroke-width="4"/>
+  <path d="M281 112H350" stroke="#206969" stroke-width="3" stroke-linecap="round"/>
+  <g fill="#133f44">
+    <path d="M0 65Q39 74 124 119L190 128 119 148Q198 206 434 158L503 142 470 136Q563 115 640 48V231H0Z"/>
+    <use href="#fir" transform="translate(48 118) scale(1.8)"/><use href="#fir" x="96" y="118"/>
+    <use href="#fir" transform="translate(137 133) scale(.72)"/>
+    <use href="#fir" transform="translate(586 110) scale(1.65)"/><use href="#fir" x="544" y="130"/>
+    <use href="#fir" transform="translate(506 140) scale(.6)"/>
+  </g>
+  <use href="#bird" x="232" y="-26"/><use href="#bird" x="261" y="3"/>
+  <use href="#bird" transform="translate(220 12) scale(.72)"/>
+  <path fill="#102e39" d="M0 144Q290 227 640 150V231H0Z"/>
+</svg>

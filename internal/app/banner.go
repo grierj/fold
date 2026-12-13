@@ -80,17 +80,29 @@ func peopleOf(names []string, words string) People {
 // Covers depend only on the title already shown on this invitation. An open
 // date may belong to a group or series the reader cannot see.
 func eventCover(title string) string {
-	for _, word := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) }) {
+	words := strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) })
+	// The first theme wins, e.g. "Game night and chili supper".
+	for _, word := range words {
 		switch word {
 		case "game", "games", "boardgames":
 			return "covers/games.png"
 		case "choir", "music", "singing", "concert", "cantata":
 			return "covers/music.png"
-		case "study", "book", "scripture", "reading":
+		case "study", "book", "books", "scripture", "reading":
 			return "covers/study.png"
+		case "breakfast", "brunch", "lunch", "luncheon", "supper", "dinner", "meal", "meals", "potluck":
+			return "covers/meal.png"
+		case "pantry", "volunteer", "volunteers", "volunteering", "donation", "donations", "outreach":
+			return "covers/volunteer.png"
+		case "outdoors", "outdoor", "hike", "hikes", "hiking", "camping", "campout", "picnic", "picnics", "park", "trail", "trails":
+			return "covers/outdoors.png"
 		}
 	}
-	return "covers/gathering.png"
+	// Keep the same design through changes in capitalization or punctuation.
+	neutral := [...]string{"covers/quilt.png", "covers/arches.png", "covers/gathering.png"}
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(strings.Join(words, " ")))
+	return neutral[h.Sum32()%uint32(len(neutral))]
 }
 
 func (a *App) coverURL(cover string) string {
