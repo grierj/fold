@@ -15,6 +15,7 @@ test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }
   const asker = await (await browser.newContext()).newPage();
   await watchCSP(asker);
   await asker.goto(date);
+  await expect(asker.getByRole("heading", { name: "Are you going?" })).toBeVisible();
   await asker.getByRole("link", { name: "RSVP as a guest" }).click();
   await expect(asker.getByRole("heading", { name: "RSVP to Open house" })).toBeVisible();
   await gate(asker, "guest form");
@@ -37,10 +38,20 @@ test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }
   await elsewhere.getByRole("button", { name: "Confirm my RSVP" }).click();
   await expect(elsewhere.getByText("You're going. We've emailed you a link")).toBeVisible();
   await expect(elsewhere.getByRole("button", { name: "Cancel my RSVP" })).toBeVisible();
+  await expect(elsewhere.getByRole("heading", { name: "Your RSVP", exact: true })).toBeVisible();
   await gate(elsewhere, "date as a guest");
   await elsewhere.goto("/");
   await expect(elsewhere.getByRole("heading", { name: "Your RSVPs" })).toBeVisible();
   await gate(elsewhere, "guest home");
+  await elsewhere.setViewportSize({ width: 390, height: 844 });
+  const signOut = elsewhere.getByRole("button", { name: "Sign out" });
+  const brand = await elsewhere.getByRole("banner").getByRole("link", { name: "Cloverdale Church of God" }).boundingBox();
+  expect((await signOut.boundingBox())!.y).toBeLessThan(brand!.y + brand!.height);
+  await signOut.click();
+  await expect(elsewhere.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
+  await elsewhere.goto("/");
+  await expect(elsewhere.getByRole("heading", { name: /^Welcome to / })).toBeVisible();
+  await expect(elsewhere.getByRole("heading", { name: "Your RSVPs" })).toHaveCount(0);
 
   // The manage link shows the date and a Cancel, and dies once used; then
   // it points back to the date, where Vera may RSVP again.

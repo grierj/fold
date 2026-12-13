@@ -9,6 +9,9 @@
 <meta property="og:title" content="{{.Title}}">
 {{with .Description}}<meta property="og:description" content="{{.}}">{{end}}
 <meta property="og:url" content="{{.URL}}">
+{{with .Image}}<meta property="og:image" content="{{.}}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">{{end}}
 {{with $.Church}}<meta property="og:site_name" content="{{.}}">{{end}}{{end}}
 <link rel="icon" type="image/svg+xml" href="{{asset "brand/fold-icon-1.svg"}}">
 <link rel="apple-touch-icon" href="{{asset "brand/fold-touch-180.png"}}">
@@ -28,8 +31,8 @@
 <body class="min-h-screen">
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
-  <div class="site-header-row">
-    <a class="inline-flex min-h-11 items-center gap-2 text-lg font-bold text-text no-underline" href="/">
+  <div class="site-header-row{{if and .Viewer .Viewer.Guest}} max-sm:flex-nowrap max-sm:gap-x-1{{end}}">
+    <a class="inline-flex min-h-11 min-w-0 items-center gap-2 text-lg font-bold text-text no-underline wrap-anywhere" href="/">
       {{if .LogoURL}}<img class="site-logo" src="{{.LogoURL}}" alt="" width="32" height="32">{{else}}<img src="{{asset "brand/fold-icon-1.svg"}}" alt="" width="32" height="32">{{end}}
       <span>{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}</span>
     </a>
@@ -37,13 +40,15 @@
     <a class="text-link px-2 sm:hidden" href="/admin/requests">Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>
     {{end}}
     {{if and .Viewer .Viewer.Guest}}
-    <nav aria-label="Main" class="site-nav">
-      <a class="text-link px-2" href="/calendar">Calendar</a>
-      <a class="text-link px-2" href="/groups">Groups</a>
-      <a class="text-link px-2" href="/notices">Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
-      <span class="px-2 text-sm text-text-muted">{{.Viewer.Name}}, guest</span>
-      <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>
-    </nav>
+    <div class="flex flex-wrap items-center gap-2 max-sm:shrink-0">
+      <nav aria-label="Main" class="site-nav">
+        <a class="text-link px-2" href="/calendar">Calendar</a>
+        <a class="text-link px-2" href="/groups">Groups</a>
+        <a class="text-link px-2" href="/notices">Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
+        <span class="px-2 text-sm text-text-muted">{{.Viewer.Name}}, guest</span>
+      </nav>
+      <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "ghost" "Sign out")}}</form>
+    </div>
     {{else if .Viewer}}
     <nav aria-label="Main" class="site-nav">
       <a class="text-link px-2" href="/calendar">Calendar</a>

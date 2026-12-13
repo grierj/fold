@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -105 640 336">
+  <rect y="-105" width="640" height="336" fill="#23504b"/>
+  <circle cx="320" cy="86" r="143" fill="#417866"/>
+  <circle cx="320" cy="86" r="85" fill="#80a982"/>
+  <path fill="#173c3b" d="M0 80Q188 66 320 90T640 53V235H0Z"/>
+  <g fill="#e3b477">
+    <path id="twig" d="M170 117Q120 53 65 23Q116 32 134 73Q115 52 141 14Q149 57 142 78L176 114Q155 75 189 52Q185 80 176 112L184 119ZM151 99Q104 105 80 68Q116 63 151 99"/>
+    <use href="#twig" transform="translate(640 -8) scale(-1 1)"/>
+  </g>
+  <path fill="#b15742" d="M221 40H420V110H221Z"/>
+  <path fill="#f0bb7d" d="M229 27H411V104Q348 93 320 110Q290 94 229 104Z"/>
+  <path fill="#fff4d1" d="M235 96V20Q296 12 320 34Q359 11 405 20V96Q355 88 320 107Q281 88 235 96"/>
+  <g fill="none" stroke="#c79160" stroke-linecap="round" stroke-width="3">
+    <path d="M320 34V105"/>
+    <path id="line" d="M249 37Q280 33 304 45M335 45Q360 33 390 37"/>
+    <use href="#line" y="13"/><use href="#line" y="26"/><use href="#line" y="39"/>
+  </g>
+  <path d="M362 19V85L370 77L378 85V17Z" fill="#b8523e"/>
+</svg>

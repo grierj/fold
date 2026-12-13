@@ -54,7 +54,7 @@ test("open a date, manage RSVPs and promote the next person waiting", async ({ a
   await stranger.goto(opened);
   await expect(stranger.getByRole("heading", { name: "Thursday prayer" })).toBeVisible();
   await expect(stranger.getByText("Tuesday Bible Study")).toHaveCount(0);
-  await expect(stranger.getByRole("link", { name: "About this event and its other dates" })).toHaveCount(0);
+  await expect(stranger.getByRole("link", { name: "Event details" })).toHaveCount(0);
   await gate(stranger, "opened date to a stranger");
 
   await page.goto("/admin/events");
@@ -127,13 +127,27 @@ async function answerSeries(page: Page) {
   await page.locator("#answer summary", { hasText: "Show who's coming" }).click();
   await gate(page, "date answered");
 
-  await page.getByLabel("All event dates").check();
-  await page.getByRole("button", { name: "Can't go" }).click();
+  const scope = page.getByRole("combobox", { name: "Answer for" });
+  await expect(scope).toHaveValue("date");
+  await expect(scope).toHaveAccessibleDescription("New dates added later won't be answered for you.");
+  await scope.selectOption({ label: "All event dates" });
+  // A live headcount refresh between selecting a scope and answering must
+  // keep the choice, even when the focus has moved to a button.
+  const decline = page.getByRole("button", { name: "Can't go" });
+  await decline.focus();
+  await page.locator("#answer").evaluate((answer) => new Promise<void>((resolve) => {
+    document.addEventListener("htmx:afterSettle", () => resolve(), { once: true });
+    answer.dispatchEvent(new CustomEvent("live"));
+  }));
+  await expect(scope).toHaveValue("all");
+  await expect(decline).toBeFocused();
+  await decline.click();
   await expect(page.getByText(/Say you can't go to \d+ dates\?/)).toBeVisible();
   await gate(page, "answer can't go confirm");
   await page.getByRole("button", { name: /^Yes, I can't go to/ }).click();
   await expect(page.getByText("Got it. Only the people running the event see this.")).toBeVisible();
   await expect(page.getByText(/1 can't go/)).toBeVisible();
+  await expect(scope).toHaveValue("date");
 
   await page.goto("/groups");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
@@ -181,7 +195,7 @@ async function waitlist(page: Page, zed: Page, opened: string) {
   await expect(zed.getByText(/A seat opened, so you're going to “Membership class”/)).toBeVisible();
 
   await page.goto(date);
-  await page.getByRole("link", { name: "About this event and its other dates" }).click();
+  await page.getByRole("link", { name: "Event details" }).click();
   await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("button", { name: "Delete the event" }).click();
   await expect(page.getByRole("dialog").getByText("1 other person signed up will be told.")).toBeVisible();

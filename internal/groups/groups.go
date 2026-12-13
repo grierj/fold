@@ -111,16 +111,15 @@ func escapeLike(s string) string {
 	return r.Replace(s)
 }
 
-// nextSQL is a group's next date the viewer may see: from dates passing
-// DateVisibleSQL only, so neither the "Next" line nor the order of a list gives
-// away a hidden date. ?3 is now.
-const nextSQL = `(SELECT min(d.starts_at) FROM dates d JOIN events e ON e.id = d.event_id
-	WHERE e.group_id = g.id AND d.status = 'scheduled' AND d.starts_at > ?3 AND ` + DateVisibleSQL + `)`
-
-// nextZoneSQL is the zone of the event nextSQL's date belongs to.
-const nextZoneSQL = `(SELECT e.zone FROM dates d JOIN events e ON e.id = d.event_id
+// Pick the first visible date in the requested time windows (or any future
+// time when ?4 is empty). Its start and zone must come from the same row.
+const nextMeeting = ` LEFT JOIN dates meeting ON meeting.id = (
+	SELECT d.id FROM dates d JOIN events e ON e.id = d.event_id
 	WHERE e.group_id = g.id AND d.status = 'scheduled' AND d.starts_at > ?3 AND ` + DateVisibleSQL + `
-	ORDER BY d.starts_at, d.id LIMIT 1)`
+	AND (?4 = '' OR EXISTS (SELECT 1 FROM json_each(?4) w
+		WHERE d.starts_at >= json_extract(w.value, '$[0]') AND d.starts_at < json_extract(w.value, '$[1]')))
+	ORDER BY d.starts_at, d.id LIMIT 1)
+	LEFT JOIN events series ON series.id = meeting.event_id `
 
 // byNext sorts a list by next meeting, groups with none last.
 const byNext = ` ORDER BY next IS NULL, next, g.name COLLATE NOCASE, g.id`
@@ -146,13 +145,11 @@ func Directory(ctx context.Context, q db.Querier, v Viewer, f Find, now time.Tim
 	return listed(ctx, q, `SELECT `+columns+`,
 		(SELECT count(*) FROM active_memberships am WHERE am.group_id = g.id),
 		coalesce((SELECT am.role FROM active_memberships am WHERE am.group_id = g.id AND am.person_id = ?1), ''),
-		`+nextSQL+` AS next, coalesce(`+nextZoneSQL+`, '')
-		FROM groups g WHERE `+visibleSQL+`
-		AND (?4 = '' OR g.name LIKE ?4 ESCAPE '\' OR g.about LIKE ?4 ESCAPE '\')
-		AND (?5 = '' OR EXISTS (SELECT 1 FROM dates d JOIN events e ON e.id = d.event_id, json_each(?5) w
-			WHERE e.group_id = g.id AND d.status = 'scheduled' AND d.starts_at > ?3
-			AND d.starts_at >= json_extract(w.value, '$[0]') AND d.starts_at < json_extract(w.value, '$[1]') AND `+DateVisibleSQL+`))`+
-		byNext+` LIMIT `+strconv.Itoa(limit), v.ID, v.Admin, now.Unix(), search, f.Times)
+		meeting.starts_at AS next, coalesce(series.zone, '')
+		FROM groups g`+nextMeeting+`WHERE `+visibleSQL+`
+		AND (?5 = '' OR g.name LIKE ?5 ESCAPE '\' OR g.about LIKE ?5 ESCAPE '\')
+		AND (?4 = '' OR meeting.id IS NOT NULL)`+
+		byNext+` LIMIT `+strconv.Itoa(limit), v.ID, v.Admin, now.Unix(), f.Times, search)
 }
 
 func listed(ctx context.Context, q db.Querier, query string, args ...any) ([]Listed, error) {
@@ -181,9 +178,9 @@ func listed(ctx context.Context, q db.Querier, query string, args ...any) ([]Lis
 // archived ones they lead, by their next meeting as that person sees it.
 func Mine(ctx context.Context, q db.Querier, v Viewer, now time.Time) ([]Listed, error) {
 	return listed(ctx, q, `SELECT `+columns+`,
-		(SELECT count(*) FROM active_memberships x WHERE x.group_id = g.id), am.role, `+nextSQL+` AS next, coalesce(`+nextZoneSQL+`, '')
-		FROM active_memberships am JOIN groups g ON g.id = am.group_id
-		WHERE am.person_id = ?1 AND (g.status = 'active' OR am.role = 'leader')`+byNext, v.ID, v.Admin, now.Unix())
+		(SELECT count(*) FROM active_memberships x WHERE x.group_id = g.id), am.role, meeting.starts_at AS next, coalesce(series.zone, '')
+		FROM active_memberships am JOIN groups g ON g.id = am.group_id`+nextMeeting+
+		`WHERE am.person_id = ?1 AND (g.status = 'active' OR am.role = 'leader')`+byNext, v.ID, v.Admin, now.Unix(), "")
 }
 
 // DateVisibleSQL is policy.CanSeeDate as SQL, so a list of dates is filtered

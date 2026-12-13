@@ -91,7 +91,7 @@
 {{define "chip"}}<button class="chip{{if .Row}} chip-row{{end}}" type="{{or .Type "button"}}"{{with .ID}} id="{{.}}"{{end}} aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{with .Name}} name="{{.}}"{{end}}{{with .Value}} value="{{.}}"{{end}}{{if .Disabled}} disabled{{end}}>{{.Label}}{{range .Tags}} <span class="tag">{{.}}</span>{{end}}</button>{{end}}
 
 {{define "segment"}}<div class="segment-bar" role="group" aria-label="{{.Label}}">
-{{- range .Options}}<button class="segment" type="submit" name="{{$.Name}}" value="{{.Value}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{if .Disabled}} disabled{{end}}>{{.Label}}</button>{{end -}}
+{{- range .Options}}<button class="segment" id="{{$.Name}}-{{.Value}}" type="submit" name="{{$.Name}}" value="{{.Value}}" aria-pressed="{{if .Pressed}}true{{else}}false{{end}}"{{if .Disabled}} disabled{{end}}>{{.Label}}</button>{{end -}}
 </div>{{end}}
 
 {{define "pick"}}<nav class="pick-bar" aria-label="{{.Label}}">
@@ -155,9 +155,9 @@
 
 {{/* share: a date's link, ready to copy. share.js adds a Share or Copy link
      button where the browser can; without it the field selects for copying. */}}
-{{define "share"}}{{template "field" .}}
-<div class="mt-3" id="share-actions" hidden>
+{{define "share"}}<div id="share-field" class="min-w-0 flex-1 basis-56">{{template "field" .}}</div>
+<div id="share-actions" class="flex flex-wrap items-center gap-3" hidden>
   <button class="btn-secondary" type="button" id="share-copy">Copy link</button>
-  <p class="status-line mt-2" id="share-status" role="status" aria-live="polite"></p>
+  <p class="status-line" id="share-status" role="status" aria-live="polite"></p>
 </div>{{end}}
 {{define "teenbadge"}}{{if .}} <span class="tag">Teen</span>{{end}}{{end}}

@@ -221,7 +221,7 @@ func (s *seeder) build() {
 	}
 	for _, e := range eventList {
 		g := groupNamed(e.group)
-		c := &events.Create{GroupUID: uids[g.name], Input: events.Input{Title: e.title, Place: e.place, Visibility: g.vis, Pattern: pattern(e), VideoURL: e.video, Seats: e.seats, Remind: e.remind}}
+		c := &events.Create{GroupUID: uids[g.name], Input: events.Input{Title: e.title, About: e.about, Place: e.place, Visibility: g.vis, Pattern: pattern(e), VideoURL: e.video, Seats: e.seats, Remind: e.remind}}
 		s.run(email(g.leader), c)
 		made[e.title] = c.UID
 		// Members answer the first date: mostly going, some maybe, some

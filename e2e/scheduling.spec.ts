@@ -46,11 +46,11 @@ test("schedule, reschedule and cancel a weekly series", async ({ adminPage: page
   await page.getByLabel("Every week").check();
   await expect(page.getByLabel("Last date (optional)")).toBeVisible();
   await expect(page.getByText("Which week of the month")).toBeHidden();
-  await page.getByLabel("Where").fill("Room 4, by the library");
+  await page.getByLabel("Where").fill("1200 Elm St, Boise - Room 4, by the library");
   await page.getByRole("button", { name: "Schedule it" }).click();
   await expect(page.getByText("Your event is scheduled.")).toBeVisible();
   await expect(page.getByText("Every Tuesday, 7:00 to 8:30 pm")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Open in maps" })).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/search\//);
+  await expect(page.getByRole("link", { name: "Open in maps" })).toHaveAttribute("href", /^https:\/\/www\.google\.com\/maps\/search\/.*query=1200\+Elm\+St%2C\+Boise$/);
   await gate(page, "event page");
   await page.locator("summary", { hasText: "More" }).click();
   await gate(page, "event page more");
@@ -60,9 +60,11 @@ test("schedule, reschedule and cancel a weekly series", async ({ adminPage: page
   await gate(page, "group coming up");
   await page.getByRole("link", { name: "Tuesday study night" }).first().click();
   await expect(page.getByText("7:00 to 8:30 pm")).toBeVisible();
+  await expect(page.getByText("We read a chapter a week.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Answer for" })).toHaveValue("date");
   await gate(page, "date page");
 
-  await page.getByRole("link", { name: "About this event and its other dates" }).click();
+  await page.getByRole("link", { name: "Event details and other dates" }).click();
   await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("link", { name: "Edit the event" }).click();
   await expect(page.getByText("Times are in Boise time (America/Boise).")).toBeVisible();

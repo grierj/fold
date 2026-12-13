@@ -1,0 +1,57 @@
+# How Fold can welcome people
+
+December 12, 2026 · Review of 86d33d0
+
+An invitation should help someone picture themselves there. A returning member should know where to go tonight, what changed and whether anyone needs an answer. A volunteer should be able to help people while holding a phone in one hand.
+
+Open the [interactive design study](design-study.html) locally in a browser. Try the full event, the last two hours and an open seat. Change your answer, then visit My week. In Find a group, switch to Evenings and watch the date for Young Adults change. The examples are fictional and stay in the page. This is a design reference, separate from the running app.
+
+The review used the [original directory](screenshots/groups.png), [original RSVP page](screenshots/event-rsvp.png), templates, styles, handlers, browser tests and reconstructed mobile layouts. These findings are design judgments to test with people. The initial review did not include a live walkthrough or user interviews.
+
+## Patterns worth borrowing
+
+| Reference | How to apply it in Fold |
+| --- | --- |
+| [Meetup discovery](https://help.meetup.com/hc/en-us/articles/39235072484109-Finding-an-event) | Let people explore around their availability. Show the meeting that matched. |
+| [Heylo events](https://www.heylo.com/help/events) | Keep the next gathering, recent news and people connected to the group. |
+| [Partiful invitations](https://help.partiful.com/en-us/articles/15525299-creating-your-first-partiful-event) | Give invitations personality with recognizable artwork that takes little work to choose. |
+| [Luma registration](https://help.luma.com/p/event-registration-process) | Bring the occasion, decision and confirmation together. Offer the calendar at the point of commitment. |
+| [My Church Center](https://www.planningcenter.com/changelog/church-center/9480632599451-improved-my-church-center-experience) | Welcome a newcomer with ways to get involved. Give a regular quick access to their schedule and groups. |
+| [ChurchTrac Church Connect](https://www.churchtrac.com/support/connect/sign-in) | Make common tasks easy to reach on a phone, including attendance for leaders. |
+
+## Findings and priorities
+
+1. **Bring the invitation and RSVP together.** The share link opens a date with an answer control, but the description lives on the parent event. Put a distinctive cover, host group, date, time, room, description and availability together. Keep changes and cancellations obvious. Default to this occurrence and disclose the other scopes on request. Keep the chosen scope visible. Show the saved answer, waitlist position and what happens next. Keep directions, calendar, sharing and other dates close. Never show private series details to someone who can see only one opened date.
+2. **Remove guest dead ends.** The phone header hides the only guest sign-out action. Switching from the guest form to sign-in loses the event destination. Public Home leads with account actions even though visitors can already explore and RSVP. Help people get to an event, confirm by email and return to it. Keep public form responses independent of account status.
+3. **Make Home useful at a glance.** Lead with tonight’s commitment and any room or time change, then the rest of the week, relevant announcements and group shortcuts. Give newcomers an obvious first step. Keep declined invitations out of personal plans. Offer a calendar subscription alongside the one-date download for members.
+4. **Help people find a group that fits.** A Friday filter can show Tuesday on a matching card. Use the next visible matching date. Show the time horizon, clearable filters, a count and a large tap target. Give the group a human introduction. Prospective members need expectations and a way to join. Members need the next gathering, news and people. Keep the existing visibility rules throughout.
+5. **Make navigation predictable.** Surface Home and the current destination on desktop, keep labelled tabs on phones and consider Updates for Notices. Reduce the prominence of sign-out while keeping it reachable. Keep Agenda easy to scan and Week and Month one tap away. Distinguish Maybe, waiting and unanswered in words. A room name alone makes a poor map query. Separate room directions from a usable destination.
+6. **Give gatherings a visual identity.** Aim for a modern church bulletin with warm paper, restrained plum accents, confident headings and original illustrations. Keep ordinary interface text easy to read. Try shared meals, music, games, books, service and outdoor themes, with geometric fallbacks. Provide artwork in public link previews without exposing restricted data.
+7. **Help leaders on busy mornings.** Group scheduling, announcements and attendance should be easy to find. Summarize audience, recurrence, capacity and reminders before scheduling. At the gathering, surface attendance, a running total, visitor counts and roster search. Retain tap-to-save and recovery when a write fails.
+8. **Explore discovery attributes with church staff.** Childcare, accessibility, online meetings and beginner-friendly activities may help people decide. Agree on who maintains that information before adding fields or filters.
+
+## What to protect and test
+
+Keep the church’s name and colors, passwordless access, generous touch targets, server-rendered forms and quiet feedback. Avoid popularity contests and extra communication channels that require ongoing moderation. Role-specific suggestions and new data fields need separate product decisions.
+
+- Ask a newcomer to find a group that meets after work and explain why it appeared.
+- Open a shared invitation on a phone. Can a visitor tell what to bring, find the entrance, respond, change their mind and sign out?
+- Ask a member to answer for one rehearsal, then the remaining rehearsals. Check whether they can predict which dates will change and explain what happens when a seat opens.
+- Ask a leader to find tonight’s room change and take attendance for 30 people in under a minute. See the [pilot checklist](FIRST-CHURCH-CHECKS.md).
+- Exercise the same paths with a keyboard, narrow screens, large text and JavaScript disabled. Verify separately opened dates, hidden groups, teen privacy and public metadata against [Fold’s behavior checks](BEHAVIOR.md).
+
+## First implementation
+
+Compare the [original date page](screenshots/event-rsvp.png) with the [game night invitation](screenshots/invitation.png) from the demo church. A shared date now includes the description when the reader can see the event. Longer descriptions expand in place. Headcount updates keep the selected dates and keyboard focus. Submitting an answer returns the selector to just this date. The event overview still lists dates and houses event management.
+
+Guests can sign out on a phone and return to an invitation after signing in. Visitors see public events before account actions. A day or time filter shows the next matching meeting. Invitations and reminder emails keep the full location text and offer a map for a numbered address or a venue separated from directions by a dash. The map destination is inferred from that text. Fold never assumes the church’s mailing address is the meeting place.
+
+The [cover sources](covers/) are original SVGs. The app picks one from words in the visible title, with a sunset for other gatherings. Public previews use the same 1200 × 630 PNGs. Keep the subject in the central horizontal band for the shorter in-app crop. After editing a cover, regenerate the PNGs from the repository root with librsvg.
+
+```sh
+for source in docs/covers/*.svg; do
+  rsvg-convert -w 1200 "$source" -o "web/static/covers/$(basename "$source" .svg).png"
+done
+```
+
+The personalized week, broader discovery ideas, navigation changes and leader tools in this review remain proposals.

@@ -5,7 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"fold/internal/db"
@@ -287,11 +289,32 @@ func ChurchWide(ctx context.Context, q db.Querier) ([]Event, error) {
 	return out, rows.Err()
 }
 
-// MapsLink is "Open in maps": a Google Maps search for the place's text, built
-// as a plain link; the server fetches nothing.
+// A numbered street can follow a venue name. A spaced dash separates
+// directions from a destination without breaking hyphenated house numbers.
+var (
+	placeDivider   = regexp.MustCompile(`\s+-\s+|\s*[–—]\s*`)
+	directionCount = regexp.MustCompile(`(?i)^[0-9]+\s+(?:miles?|blocks?|doors?|steps?|minutes?|yards?|feet|km|meters?)\b`)
+	streetAddress  = regexp.MustCompile(`(?:^|,\s*)([0-9]+(?:-[0-9a-zA-Z]+)?[a-zA-Z]?\s+\S)`)
+)
+
+// MapsLink keeps the full place on the invitation. Prefer a street address
+// on either side of the dash, then an explicitly separated venue. A room
+// label alone is not enough to offer directions.
 func MapsLink(place string) string {
-	if place == "" {
+	parts := placeDivider.Split(place, -1)
+	destination := ""
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if m := streetAddress.FindStringSubmatchIndex(part); m != nil && !directionCount.MatchString(part[m[2]:]) {
+			destination = part[m[2]:]
+			break
+		}
+	}
+	if destination == "" && len(parts) > 1 {
+		destination = strings.TrimSpace(parts[0])
+	}
+	if destination == "" {
 		return ""
 	}
-	return "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(place)
+	return "https://www.google.com/maps/search/?api=1&query=" + url.QueryEscape(destination)
 }

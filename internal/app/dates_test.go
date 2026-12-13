@@ -77,7 +77,7 @@ func TestOpenOneDateWider(t *testing.T) {
 	if r.status != http.StatusOK || !strings.Contains(r.body, "Prayer night") {
 		t.Fatalf("a stranger can't see the opened date: %d", r.status)
 	}
-	for _, leak := range []string{"Elders Prayer", group, uid, "Mel Leader", "About this event"} {
+	for _, leak := range []string{"Elders Prayer", group, uid, "Mel Leader", "Event details", "Bring a Bible.", "Coffee at 6:45.", `name="scope"`} {
 		if strings.Contains(r.body, leak) {
 			t.Errorf("the opened date shows %q", leak)
 		}
@@ -90,6 +90,26 @@ func TestOpenOneDateWider(t *testing.T) {
 	}
 	if r := mel.get("/dates/" + date); !strings.Contains(r.body, "open wider than the rest of the event") {
 		t.Fatal("the leader is not told the date is opened")
+	}
+}
+
+func TestPublicDateOfChurchWideEvent(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	form := eventForm("Christmas service", "2026-12-24", "18:00", "once")
+	form.Set("visibility", "church")
+	loc := admin.post("/events/new", "/events/new", form).header.Get("Location")
+	path := "/dates/" + firstDate(admin.get(loc).body)
+	admin.post(path+"/open", path+"/open", url.Values{"visibility": {"public"}})
+	public := s.browser().get(path)
+	if public.status != http.StatusOK || !strings.Contains(public.body, "Christmas service") {
+		t.Fatal("the visitor cannot see the open invitation")
+	}
+	member := s.member("Mia Member", "mia@example.org").get(path)
+	for _, detail := range []string{"Church-wide", "Bring a Bible.", "Event details"} {
+		if strings.Contains(public.body, detail) || !strings.Contains(member.body, detail) {
+			t.Errorf("only the member should see %q", detail)
+		}
 	}
 }
 
@@ -230,5 +250,55 @@ func TestUndoneOpeningLeavesTheBell(t *testing.T) {
 	}
 	if r := admin.get("/notices"); strings.Contains(r.body, "Open house") {
 		t.Fatal("the bell still says the event was opened")
+	}
+}
+
+func TestLongInvitationKeepsTheRestWithinReach(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Young Adults", "public")
+	form := eventForm("Potluck", "2026-12-01", "19:00", "once")
+	rest := strings.Repeat("🥘 Bring a dish. ", 20) + "We'll have plates."
+	form.Set("about", "Come for dinner.\n"+rest)
+	uid := s.schedule(admin, group, form)
+	date := firstDate(admin.get("/events/" + uid).body)
+	body := s.browser().get("/dates/" + date).body
+	intro := between(body, "<main", "Read the rest")
+	extra := between(body, "Read the rest", "</details>")
+	if !strings.Contains(intro, "Come for dinner.") || !strings.Contains(extra, strings.ReplaceAll(rest, "'", "&#39;")) {
+		t.Fatal("the invitation should keep the introduction visible and offer the rest before the RSVP")
+	}
+	if !strings.Contains(body, "Event details</a>") || strings.Contains(body, "and other dates") {
+		t.Error("a one-time event should not promise other dates")
+	}
+}
+
+func TestInvitationIncludesDescriptionAndScopedRSVP(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Young Adults", "public")
+	form := eventForm("Game night", "2026-12-01", "19:00", "weekly")
+	form.Set("about", "Bring a friend & a game.\nWe’ll teach you to play.")
+	form.Set("place", "1200 Elm St - Youth room")
+	uid := s.schedule(admin, group, form)
+	date := firstDate(admin.get("/events/" + uid).body)
+	path := "/dates/" + date
+	for _, b := range []*browser{admin, s.browser()} {
+		body := b.get(path).body
+		intro, answer := strings.Index(body, "Bring a friend &amp; a game."), strings.Index(body, `id="answer"`)
+		if intro < 0 || intro >= answer || !strings.Contains(body, "We’ll teach you to play.") {
+			t.Error("the invitation should explain the event before asking for a response")
+		}
+		for _, want := range []string{"1200 Elm St - Youth room", "query=1200&#43;Elm&#43;St", `src="/static/covers/games.png?v=`, `href="/events/` + uid + `"`} {
+			if !strings.Contains(body, want) {
+				t.Errorf("invitation missing %q", want)
+			}
+		}
+	}
+	if body := admin.get(path).body; !strings.Contains(body, `<select class="input" id="scope" name="scope"`) || !strings.Contains(body, `value="date" selected>Just this date`) {
+		t.Error("series RSVP must default visibly to this date")
+	}
+	if body := s.browser().get(path).body; strings.Contains(body, `name="scope"`) || !strings.Contains(body, "RSVP as a guest") {
+		t.Error("visitors should see a guest RSVP without series options")
 	}
 }

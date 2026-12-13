@@ -432,14 +432,30 @@
   .swatch-teal { background-color: #1f6066; }
   .swatch-charcoal { background-color: #44403c; }
 
-  /* The date page's answer is a clear card in flow. A sticky bar was tried
-     and covered its own heading while scrolling, so prominence comes from
-     the card, not from following the reader. */
-  .answer-bar { @apply rounded-lg border border-border bg-surface p-3 shadow-sm; }
+  /* A shared invitation with in-flow controls so the phone tabs and large
+     text never compete with a second fixed bar. */
+  .invitation-page { @apply pt-4 sm:pt-8; }
+  .invitation-cover { @apply block w-full object-cover; height: clamp(5.5rem, 20vw, 9rem); }
+  .invitation-host { @apply text-sm font-semibold text-primary; }
+  .invitation-host:has(a) { @apply -mt-3; }
+  .invitation-title { @apply mt-1 text-3xl font-bold leading-tight wrap-anywhere sm:text-4xl; font-family: Georgia, "Times New Roman", serif; }
+  .invitation-details { @apply mt-4 flex flex-wrap items-start gap-x-8 gap-y-3; }
+  .invitation-detail { @apply flex min-w-0 items-start gap-2; }
+  .invitation-detail svg { @apply mt-0.5 size-5 shrink-0 fill-none stroke-primary; stroke-width: 1.8; stroke-linecap: round; }
+  .answer-bar { @apply rounded-xl border border-border bg-page p-3 sm:p-4; }
+  .answer-bar .segment-bar { @apply grid grid-cols-2 gap-2 sm:grid-cols-3; }
+  .answer-bar .segment { @apply m-0 rounded-lg py-2 whitespace-normal text-base; }
+  .answer-bar .segment:first-child { @apply col-span-2 sm:col-span-1; }
+  .answer-bar .segment-bar:not(:has([aria-pressed="true"])) .segment:first-child { @apply border-primary bg-primary text-primary-foreground hover:bg-primary-hover; }
+  .answer-bar .status-line:empty, #share-status:empty { @apply min-h-0; }
+  .answer-scope > div { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
+  .answer-scope .field-hint { @apply order-last mb-0 basis-full; }
+  .answer-scope .label { @apply mb-0; }
+  .answer-scope .input { @apply min-w-0 flex-1 basis-52 px-2 py-1; }
 
   @media print {
     .site-header, .tabbar, .no-print { display: none; }
-    .banner { display: none; }
+    .banner, .invitation-cover { display: none; }
     body { background-color: #ffffff; }
   }
 }

@@ -863,3 +863,18 @@ func TestGuestLocationChangeAndOriginalRSVPLink(t *testing.T) {
 		t.Fatalf("original RSVP link should show the new location: %d", r.status)
 	}
 }
+
+func TestVisitorCanExploreAndReturnToDate(t *testing.T) {
+	s, _, _, date := publicDate(t, "")
+	b := s.browser()
+	main := between(b.get("/").body, "<main", "</main>")
+	if !strings.Contains(main, "/dates/"+date) || strings.Index(main, "/dates/"+date) > strings.Index(main, "Request an account") {
+		t.Error("visitors should see the public event before account actions")
+	}
+	path := "/dates/" + date
+	for _, r := range []resp{b.get(path + "/guest"), b.rsvp(date, "", "")} {
+		if !strings.Contains(r.body, `href="/signin?next=`+path+`"`) {
+			t.Error("switching to sign-in loses the date")
+		}
+	}
+}

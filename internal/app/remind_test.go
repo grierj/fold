@@ -98,8 +98,11 @@ func TestRemindersGoToThoseComing(t *testing.T) {
 		t.Fatalf("reminded %v", keys(got))
 	}
 	m := got["mia@example.org"]
+	if strings.Contains(m.Text+m.HTML, "Open in maps") {
+		t.Error("the room alone is not a map destination")
+	}
 	for _, want := range []string{"You're going to “Supper” on Tuesday, December 1 at 6:00 pm. See you there!", "Where: Room 4 & the hall",
-		"Open in maps: https://www.google.com/maps/search/?api=1&query=Room+4+%26+the+hall", "Join the video call: https://meet.example.org/supper",
+		"Join the video call: https://meet.example.org/supper",
 		"See the date:\n" + s.srv.URL + "/dates/" + date, "event updates are on", "Turn off event updates: " + s.srv.URL + "/u/"} {
 		if !strings.Contains(m.Text, want) {
 			t.Errorf("the reminder lacks %q:\n%s", want, m.Text)
@@ -251,6 +254,7 @@ func TestAnOpenedDateRemindsWithoutTheGroup(t *testing.T) {
 	f := eventForm("Prayer night", "2026-12-01", "18:00", "once")
 	f.Set("visibility", "invite_only")
 	f.Set("video", "https://meet.example.org/prayer")
+	f.Set("place", "1200 Elm St, Boise - Room 4")
 	event := s.schedule(mel, group, f)
 	date := firstDate(mel.get("/events/" + event).body)
 	open := "/dates/" + date + "/open"
@@ -260,7 +264,8 @@ func TestAnOpenedDateRemindsWithoutTheGroup(t *testing.T) {
 	sent := len(s.outbox.All())
 	s.remindAt("2026-11-30T18:00")
 	m := s.reminders(sent)["mia@example.org"]
-	if !strings.Contains(m.Text, "You're going to “Prayer night”") || !strings.Contains(m.Text, "Where: Room 4 & the hall") ||
+	if !strings.Contains(m.Text, "You're going to “Prayer night”") || !strings.Contains(m.Text, "Where: 1200 Elm St, Boise - Room 4") ||
+		!strings.Contains(m.Text, "Open in maps: https://www.google.com/maps/search/?api=1&query=1200+Elm+St%2C+Boise\n") ||
 		!strings.Contains(m.Text, "meet.example.org/prayer") || !strings.Contains(m.Text, "/dates/"+date) {
 		t.Fatalf("the opened date's reminder: %s", m.Text)
 	}

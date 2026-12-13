@@ -34,6 +34,9 @@ func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 		if !strings.Contains(r.body, `property="og:title"`) || !strings.Contains(r.body, `property="og:url"`) {
 			t.Errorf("%s missing Open Graph tags", path)
 		}
+		if !strings.HasPrefix(path, "/groups/") && !strings.Contains(r.body, `property="og:image" content="`+s.srv.URL+`/static/covers/`) {
+			t.Errorf("%s missing absolute public cover URL", path)
+		}
 	}
 	for _, path := range []string{
 		"/groups/" + churchGroup, "/groups/" + inviteGroup,
@@ -47,6 +50,24 @@ func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 		if strings.Contains(r.body, `property="og:`) {
 			t.Errorf("non-public %s leaked Open Graph tags", path)
 		}
+	}
+	// Preview the opened date only if it is visible without a session.
+	path := "/dates/" + inviteDate
+	admin.post(path+"/open", path+"/open", url.Values{"visibility": {"church"}})
+	member := s.member("Mia Member", "mia@example.org")
+	if r := member.get(path); r.status != 200 || strings.Contains(r.body, `property="og:`) {
+		t.Fatal("a church-only opening must not have a public preview")
+	}
+	admin.post(path+"/open", path+"/open", url.Values{"visibility": {"public"}})
+	visitor := s.browser()
+	page := visitor.get(path)
+	cover := between(page.body, `property="og:image" content="`, `"`)
+	if !strings.HasPrefix(cover, s.srv.URL+"/static/covers/study.png?v=") ||
+		strings.Contains(page.body, "Prayer Circle") || strings.Contains(page.body, "Bring a Bible.") {
+		t.Fatal("public preview should use the date's cover without revealing its private series")
+	}
+	if r := visitor.get(strings.TrimPrefix(cover, s.srv.URL)); r.status != 200 || r.header.Get("Content-Type") != "image/png" {
+		t.Fatalf("preview image: %d %s", r.status, r.header.Get("Content-Type"))
 	}
 }
 

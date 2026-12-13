@@ -138,8 +138,9 @@ var groupStatuses = map[string]string{
 // zone.
 type groupItem struct {
 	groups.Listed
-	Next   string
-	Banner Banner
+	Next     string
+	Filtered bool
+	Banner   Banner
 }
 
 func groupItems(list []groups.Listed, loc *time.Location, now time.Time) []groupItem {
@@ -237,6 +238,11 @@ func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
 		{Value: "morning", Label: "Morning, before noon", Selected: part == "morning"},
 		{Value: "afternoon", Label: "Afternoon, noon to 5 pm", Selected: part == "afternoon"},
 		{Value: "evening", Label: "Evening, after 5 pm", Selected: part == "evening"}}}
+	items := groupItems(list, viewerZone(f), now)
+	filtered := day != "" || part != ""
+	for i := range items {
+		items[i].Filtered = filtered
+	}
 	var start *LinkButton
 	if policy.CanCreateGroup(viewerFacts(f.session)) {
 		start = &LinkButton{Kind: "primary", Label: "Start a group", Href: "/groups/new"}
@@ -250,8 +256,8 @@ func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
 		Filtered  bool
 		Clear     string // the same search without the day and time
 		Labels    map[string]string
-	}{start, groupItems(list, viewerZone(f), now), Field{ID: "q", Name: "q", Label: "Search groups", Type: "search", Value: search, MaxLength: 100},
-		days, parts, search, day != "" || part != "", clearFilters(search), visibilityLabels}
+	}{start, items, Field{ID: "q", Name: "q", Label: "Search groups", Type: "search", Value: search, MaxLength: 100},
+		days, parts, search, filtered, clearFilters(search), visibilityLabels}
 	a.render(w, r, http.StatusOK, "groups", "", f.page)
 }
 

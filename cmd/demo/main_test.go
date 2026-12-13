@@ -66,6 +66,9 @@ func TestSeed(t *testing.T) {
 		if n := count(q, `SELECT count(*) FROM settings WHERE key = 'church.office_email' AND value <> ''`); n != 1 {
 			t.Error("the demo has no office email")
 		}
+		if n := count(q, `SELECT count(*) FROM events WHERE title = 'Game night and chili supper' AND about <> ''`); n != 1 {
+			t.Error("game night should include an invitation")
+		}
 		wantGroups := map[string]int{}
 		for _, g := range groupList {
 			wantGroups[g.status]++
