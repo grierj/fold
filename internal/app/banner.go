@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Made banners and date medallions. A banner is derived only from a server-made
@@ -74,4 +75,24 @@ func peopleOf(names []string, words string) People {
 		p.Initials = append(p.Initials, Avatar{Initials: initialsOf(n), Hue: i % 6, Name: n})
 	}
 	return p
+}
+
+// Covers depend only on the title already shown on this invitation. An open
+// date may belong to a group or series the reader cannot see.
+func eventCover(title string) string {
+	for _, word := range strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) }) {
+		switch word {
+		case "game", "games", "boardgames":
+			return "covers/games.png"
+		case "choir", "music", "singing", "concert", "cantata":
+			return "covers/music.png"
+		case "study", "book", "scripture", "reading":
+			return "covers/study.png"
+		}
+	}
+	return "covers/gathering.png"
+}
+
+func (a *App) coverURL(cover string) string {
+	return a.origin + "/static/" + cover + "?v=" + a.tmpl.assets[cover]
 }

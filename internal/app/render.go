@@ -124,6 +124,7 @@ type inviteFormView struct {
 
 // ogMeta holds Open Graph metadata emitted only on strictly public pages.
 type ogMeta struct {
+	Image       string
 	Title       string
 	Description string
 	URL         string

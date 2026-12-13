@@ -106,7 +106,11 @@ func reminderEmail(site string, s settings.Settings, r remind.Mail, manage strin
 		b.line("This event keeps " + events.ZoneCity(r.Event.Zone) + " time. The time here is " + events.ZoneCity(loc.String()) + " time.")
 	}
 	if place := r.Date.EffectivePlace(r.Event); place != "" {
-		b.link("Where: "+place, "Open in maps", events.MapsLink(place))
+		if maps := events.MapsLink(place); maps != "" {
+			b.link("Where: "+place, "Open in maps", maps)
+		} else {
+			b.line("Where: " + place)
+		}
 	}
 	if r.Event.VideoURL != "" && policy.CanSeeVideo(false, r.Answer) {
 		b.link("Joining online?", "Join the video call", r.Event.VideoURL)

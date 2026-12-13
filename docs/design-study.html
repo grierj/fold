@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fold · Design study</title><style>body{max-width:728px;padding:16px;margin:auto!important}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 var(--font-sans,system-ui);color:var(--foreground,#272021)}
+button,select{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #28749e;outline-offset:3px}
+button:hover,summary:hover{text-decoration:underline}
+nav,.choice,.brand,.flex,.item,.meta,.match{display:flex;align-items:center;gap:10px}
+nav{gap:5px;margin:0 0 12px;flex-wrap:wrap}
+nav button{border-radius:var(--radius,9px);padding:9px 14px;font-weight:600;font-size:14px;min-height:44px}
+nav button[aria-pressed=true]{color:var(--primary-foreground,#fff);background:var(--primary,#47253f)}
+.note{font-size:12px;color:var(--muted-foreground,#69605f);margin:10px 0 0;text-align:center}
+main{--wine:#833861;--ink:#2c1d26;--mut:#635860;--line:#e7dfdb;--paper:#fffaf4;--rose:#f8eaf1;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 4px 10px #48263c08;font:16px/1.45 system-ui,sans-serif}
+.brand{padding:14px 22px;font-weight:680;font-size:15px;letter-spacing:-.3px;border-bottom:1px solid var(--line)}
+.brand svg{width:26px;height:26px}
+.brand span{flex:1}
+.brand small,.muted{font-size:14px;color:var(--mut);font-weight:450}
+.art{display:flex;justify-content:center;background:#5b2347;overflow:hidden}
+.art svg{flex:none;width:100%;height:auto;min-width:470px;max-width:800px}
+article{padding:21px 25px 23px}
+h1,h2,p{margin:0}
+h1{font:600 clamp(27px,4.9vw,36px)/1.12 Georgia,serif;letter-spacing:-1.15px;text-wrap:balance}
+h2{font-size:18px;line-height:1.3;letter-spacing:-.4px}
+.kicker{font-size:13px;color:var(--wine);font-weight:700;margin-bottom:5px}
+.meta{margin:18px 0;flex-wrap:wrap;column-gap:23px;row-gap:7px}
+.meta span{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px}
+.meta svg{color:var(--wine)}
+.details{color:#50424b;max-width:57ch;text-wrap:pretty}
+.box{margin:20px 0 0;border-radius:13px;padding:16px;background:var(--paper);border:1px solid #eee0d4}
+.flex{justify-content:space-between;flex-wrap:wrap;gap:6px}
+.choice{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px;margin:13px 0 9px}
+.choice button,.filters button,select{min-height:44px;font-weight:650;border-radius:9px;background:white;color:#64304e;border:1px solid #ad8fa0;padding:6px 10px;font-size:15px}
+.choice [aria-pressed=true],.choice .cta,.filters [aria-pressed=true]{background:var(--wine);color:white;border-color:var(--wine)}
+.choice [aria-pressed=true]::before{content:'✓ '}
+.status{color:#5e4c46;font-size:14px;line-height:1.45}
+#reply{color:#5e2548;font-weight:650}
+.going,.pill{padding:4px 9px;font-size:13px;border-radius:7px;background:#e6f2e9;color:#26563b;font-weight:650;display:inline-block}
+.pill{background:var(--rose);color:#743354}
+.soon{background:#f4eef9;padding:18px;border-radius:13px;margin:19px 0 23px}
+.soon h2{font-size:23px;margin:7px 0}
+.change{border-top:1px solid #dbd0e4;margin-top:14px;padding-top:12px;font-size:15px}
+.item{gap:15px;border-bottom:1px solid var(--line);padding:16px 0;width:100%;text-align:left}
+.item:last-child{border:0;padding-bottom:0}
+.date{font-weight:700;font-size:12px;color:var(--wine);background:var(--rose);border-radius:10px;min-width:50px;text-align:center;padding:6px}
+.date b{font-size:22px;display:block;line-height:1.1}
+.grow{flex:1}
+.item strong,.item .muted{display:block}
+.link{font-size:14px;font-weight:650;color:var(--wine)}
+.filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 10px}
+.filters button{border-radius:24px;padding:7px 15px;font-size:14px}
+.list{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px;align-items:start}
+.group{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.group summary{cursor:pointer;list-style:none}
+.group summary::-webkit-details-marker{display:none}
+.group summary:after{content:'More about this group  ＋';display:block;color:var(--wine);font-weight:640;margin:11px 15px 14px;font-size:14px}
+.group[open] summary:after{content:'Less  −'}
+.strip{height:35px;background:repeating-conic-gradient(from 30deg at 28% 200%,#ffffff22 0 10deg,transparent 10deg 20deg),#844368}
+.group[data-slot='morning'] .strip{background:repeating-linear-gradient(50deg,#ffffff22 0 15px,transparent 15px 30px),#456e57}
+.group:has(#newcomers) .strip{background:radial-gradient(circle at 65% 200%,#ffffff44 0 60px,transparent 61px),#9d562e}
+.group h2,.group p{margin:12px 15px 0}
+.group p{font-size:14px;margin-top:7px}
+.group>p{margin:0 15px 16px}
+.match{color:#693050;font-weight:650;display:block}
+.match:before{content:attr(data-label) ' · ';font-weight:500}
+.group:has(h2[id=choir]) .strip{background:radial-gradient(circle at 28% 110%,#ffffff24 0 45px,transparent 46px),#61466e}
+.mode{font-size:13px;display:flex;align-items:center;gap:10px;justify-content:center;flex-wrap:wrap;margin:12px 0 0}
+select{font-size:14px;min-height:38px;padding:5px 10px}
+ [hidden]{display:none!important}
+
+@media(max-width:540px){article{padding:17px 15px}
+.brand{padding:13px 15px}
+.brand small{display:none}
+.choice{grid-template-columns:1fr 1fr}
+.choice button:first-child{grid-column:span 2}
+.box{padding:13px;margin-top:16px}
+.list{grid-template-columns:1fr}
+nav{justify-content:center;gap:2px}
+nav button{font-size:13px;padding:8px 10px}
+.meta{margin:14px 0}
+.meta span{font-size:14px}
+.details{font-size:15px}
+.item{gap:10px}
+.filters button{padding:6px 11px}
+.item .pill{margin-top:5px}
+.soon{padding:15px}
+.soon h2{font-size:21px}
+.note{font-size:12px}
+.change{font-size:14px}
+}
+</style><body>
+<nav aria-label="Design concepts"><button data-view="invite" aria-pressed="true">Invitation</button><button data-view="home" aria-pressed="false">My week</button><button data-view="groups" aria-pressed="false">Find a group</button></nav>
+<main><div class="brand"><svg width='32' height='32' xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#8a3d6b"/><g transform="translate(4 4)" fill="none" stroke="#ffffff" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20 12 4l8 16"/><path d="M8 20h8"/></g></svg><span>Grace Community Church</span><small id="person">Hannah Price</small></div>
+<section id="invite">
+<div class="art"><svg viewBox="0 0 640 126" width="640" height="126" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+<defs>
+<pattern id="check" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><path fill="#f5a783" d="M0 0h17v17H0zm17 17h17v17H17z"/></pattern>
+<path id="star" d="M0-12C1-3 3-1 12 0 3 1 1 3 0 12-1 3-3 1-12 0-3-1-1-3 0-12Z"/>
+<g id="die"><rect x="-21" y="-21" width="42" height="42" rx="9" fill="#fff0cb"/><g fill="#843958"><circle r="3.8"/><circle cx="-11" cy="-11" r="3.8"/><circle cx="11" cy="11" r="3.8"/><circle cx="-11" cy="11" r="3.8"/><circle cx="11" cy="-11" r="3.8"/></g></g>
+</defs>
+<rect width="640" height="126" fill="#5b2347"/><circle cx="320" cy="113" r="109" fill="#b45055"/><circle cx="320" cy="113" r="90" fill="#df6d54"/>
+<path fill="#f6b876" d="M0 71Q137 36 255 82T640 47V126H0Z"/>
+<path fill="url(#check)" d="M0 71Q137 36 255 82T640 47V126H0Z"/>
+<g fill="#ffdc9a"><use href="#star" x="141" y="33"/><use href="#star" x="242" y="20"/><use href="#star" x="415" y="42"/><use href="#star" x="532" y="29"/><use href="#star" x="31" y="42"/></g>
+<g fill="#f18773"><circle cx="104" cy="17" r="4"/><circle cx="180" cy="44" r="3"/><circle cx="448" cy="17" r="3"/><circle cx="568" cy="49" r="4"/></g>
+<g transform="translate(65 70) rotate(-18)"><rect x="-30" y="-36" width="60" height="82" rx="7" fill="#cb654c"/><rect x="-24" y="-30" width="48" height="70" rx="4" fill="none" stroke="#ffdd9b" stroke-width="2"/><use href="#star" fill="#ffdd9b"/></g>
+<g transform="translate(100 77) rotate(12)"><rect x="-30" y="-40" width="60" height="82" rx="7" fill="#fff5d7"/><path fill="#ba4145" d="M0 20C-33-1-12-21 0-8 12-21 33-1 0 20"/></g>
+<ellipse fill="#bd5551" cx="320" cy="110" rx="79" ry="8"/>
+<g stroke-linecap="round"><path d="M301 43q-7-7 0-14m17 12q9-8 2-15t2-14m16 29q-4-5 2-12" stroke="#ffe7b9" fill="none" stroke-width="4"/><path d="m352 67 28-36" stroke="#56233d" stroke-width="8"/></g>
+<path fill="#fff1d1" d="M256 61h128q-6 35-47 46v5h-34v-5q-41-11-47-46"/>
+<path fill="#a43d44" d="M259 72h122l-4 7H263Z"/><ellipse fill="#fff1d1" cx="320" cy="61" rx="64" ry="12"/><ellipse fill="#802d36" cx="320" cy="62" rx="56" ry="8"/>
+<g stroke-linecap="round" stroke-width="5"><path stroke="#ec8f53" d="M280 63h9m15-5h8m19 6h5m11-5h6"/><path stroke="#96ad75" d="m293 59 5 4m18 1 4-5m39 6 3-3"/></g>
+<use href="#die" transform="translate(207 90) rotate(-15)"/><use href="#die" transform="translate(438 89) rotate(19)"/>
+<path fill="#9c3b53" d="M555 114q-5-6 7-14 13-14 12-32a21 21 0 1 1 21 0q-1 18 12 32 12 8 7 14z"/><path stroke="#f6ae75" stroke-width="5" stroke-linecap="round" d="M572 70h25m-34 34h42"/>
+</svg></div>
+<article>
+<p class="kicker">Young Adults &nbsp;·&nbsp; Public event</p>
+<h1>Game night and chili supper</h1>
+<div class="meta"><span><svg width="19" height="19" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg>Fri, Dec 18 &nbsp;·&nbsp; 6:30–9 pm</span><span><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S4 15 4 10a8 8 0 0 1 16 0c0 5-8 12-8 12Z"/><circle cx="12" cy="10" r="2.8"/></svg>Youth room &nbsp;·&nbsp; East entrance</span></div>
+<p class="details">We’ll have chili on the stove and a game ready to teach. Bring a favorite if you like. Coming solo? We’ll introduce you around.</p>
+<div class="box">
+<div class="flex"><h2 id="prompt">Are you coming?</h2><span class="muted" id="seats"></span></div>
+<div class="choice" id="choices"><button id="yes" data-reply="yes">Going</button><button data-reply="maybe">Maybe</button><button data-reply="no">Can’t go</button></div>
+<div role="status"><p class="status" id="reply"></p><p class="status" id="rule"></p></div></div>
+</article></section>
+<section id="home" hidden><article>
+<p class="kicker">Wednesday, December 16</p><h1>Good afternoon, Hannah</h1>
+<div class="soon"><div class="flex"><strong>Tonight &nbsp;·&nbsp; 7–8:30 pm</strong><span class="going">✓ Going</span></div>
+<h2>Christmas cantata rehearsal</h2><p>Sanctuary &nbsp;·&nbsp; Choir</p>
+<p class="change"><strong>Room change</strong> &nbsp; We’re in the sanctuary tonight. Come in through the front doors.</p></div>
+<div class="flex"><h2>Later this week</h2><button class="link" data-go="groups">Find a group →</button></div>
+<button class="item" id="gamenight" data-go="invite"><span class="date">FRI<b>18</b></span><span class="grow"><strong>Game night and chili supper</strong><span class="muted">6:30 pm · Youth room</span><span class="pill" id="mine">RSVP</span></span><span class="link">→</span></button>
+<div class="item"><span class="date">SAT<b>19</b></span><span class="grow"><strong>Pantry distribution</strong><span class="muted">9 am · North parking lot</span><span class="going">✓ Going</span></span></div>
+</article></section>
+<section id="groups" hidden><article>
+<p class="kicker">Groups at Grace</p><h1>What fits your week?</h1>
+<div class="filters" aria-label="Meeting times"><button aria-pressed="true" data-time="all">Any time</button><button aria-pressed="false" data-time="morning">Mornings</button><button aria-pressed="false" data-time="evening">Evenings</button></div>
+<p class="muted" id="count" role="status"></p><div class="list">
+<details class="group" data-slot="morning evening"><summary><div class="strip"></div><h2>Young Adults</h2><p class="match" id="matchday">Thu, Dec 17 · 8 am</p><p>Coffee on Thursdays and games on Fridays for people in their twenties and early thirties.</p></summary><p>Led by Danielle Ortiz. Coffee is in the lobby on Thursday. Friday’s game night is in the youth room.<br><button class="link" data-go="invite">See Friday’s game night →</button></p></details><details class="group" data-slot="morning"><summary><div class="strip"></div><h2>Food Pantry Team</h2><p class="match">Sat, Dec 19 · 9 am</p><p>Sort donations or help hand out groceries. Come for one shift or every week.</p></summary><p>Led by Linda Kowalski. Meet in the north parking lot.</p></details><details class="group" data-slot="morning"><summary><div class="strip"></div><h2 id="newcomers">Newcomers</h2><p class="match">Sun, Dec 20 · 11:30 am</p><p>New to Grace? Stay for coffee, a short tour and a chance to meet a few friendly faces.</p></summary><p>Led by Nate Fischer. Meet in the lobby after the second service.</p></details><details class="group" data-slot="evening"><summary><div class="strip"></div><h2 id="choir">Choir</h2><p class="match">Wed, Dec 16 · 7 pm</p><p>We sing on Sundays and rehearse on Wednesday evenings. No audition needed.</p></summary><p>Led by Evelyn Tanaka. We’re rehearsing the Christmas cantata this week.</p></details>
+</div></article></section>
+</main>
+<div class="mode" id="mode"><label for="example">Try a different RSVP</label><select id="example"><option value="full">Full event</option><option value="open">Seats available</option><option value="late">Last two hours</option></select></div>
+<p class="note">Interactive concept · Sample events and local responses only</p>
+<script>
+const el=id=>document.getElementById(id), all=s=>[...document.querySelectorAll(s)];
+function view(id){
+  all('section').forEach(s=>s.hidden=s.id!==id);
+  all('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===id));
+  el('mode').hidden=id!=='invite';
+}
+all('[data-view],[data-go]').forEach(b=>b.onclick=()=>{view(b.dataset.view||b.dataset.go);if(b.dataset.go)document.querySelector('[data-view="'+b.dataset.go+'"]').focus({preventScroll:true})});
+function filter(k){
+  all('[data-time]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.time===k));
+  all('[data-slot]').forEach(a=>a.hidden=k!=='all'&&!a.dataset.slot.includes(k));
+  el('matchday').textContent=k==='evening'?'Fri, Dec 18 · 6:30 pm':'Thu, Dec 17 · 8 am';
+  all('.match').forEach(p=>p.dataset.label=k==='all'?'Next meeting':'Next match');
+  const list=document.querySelector('.list');
+  [...list.children].sort((a,b)=>parseInt(a.querySelector('.match').textContent.slice(9))-parseInt(b.querySelector('.match').textContent.slice(9))).forEach(a=>list.append(a));
+  el('count').textContent=all('.group:not([hidden])').length+' groups meeting in the next eight weeks';
+}
+all('[data-time]').forEach(b=>b.onclick=()=>filter(b.dataset.time));filter('all');
+function answer(a){
+  const mode=el('example').value,full=mode==='full',late=mode==='late',yes=a==='yes';
+  const my=late&&!a?'On the waitlist':yes?(full?'On the waitlist':'Going'):a==='maybe'?'Maybe':a==='no'?'Can’t go':'RSVP';
+  el('mine').textContent=my;el('mine').className=yes&&!full?'going':'pill';el('gamenight').hidden=a==='no';
+  el('yes').textContent=yes?my:full?'Join the waitlist':late?'Claim a seat':'Going';
+  el('yes').className=!a?'cta':'';
+  all('[data-reply]').forEach(b=>b.setAttribute('aria-pressed',a===b.dataset.reply));
+  el('seats').textContent=full?'Full · '+(yes?'3':'2')+' on the waitlist':late?(yes?'12 going · Full':'1 seat open · You’re on the waitlist'):(yes?'10 going · 2 seats left':'9 going · 3 seats left');
+  el('reply').textContent=yes?(full?'You’re third on the waitlist. We’ll email you if you get a seat.':'You’re going. See you Friday!'):a==='maybe'?'You’ve answered Maybe.':a==='no'?'Only the people running this event can see that you can’t go.':'';
+  el('rule').textContent=full?'We fill seats in order until 4:30 pm Friday. After that, the first to claim a seat gets it.':late&&!yes?'The first person to claim this seat gets it. We’ve stopped assigning seats automatically.':!a?'You can change your answer here.':'';
+}
+all('[data-reply]').forEach(b=>b.onclick=()=>answer(b.dataset.reply));el('example').onchange=()=>answer('');answer('');
+</script></body></html>

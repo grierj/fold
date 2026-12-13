@@ -47,3 +47,19 @@ func TestInitialsOf(t *testing.T) {
 		}
 	}
 }
+
+func TestInvitationCovers(t *testing.T) {
+	tmpl, err := loadTemplates()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for title, cover := range map[string]string{
+		"Game night and chili supper": "games", "CHOIR rehearsal": "music",
+		"Men’s Bible Study": "study", "Open house": "gathering", "Bookkeeping": "gathering",
+	} {
+		got := eventCover(title)
+		if got != "covers/"+cover+".png" || tmpl.assets[got] == "" {
+			t.Errorf("unexpected or missing artwork for %q: %s", title, got)
+		}
+	}
+}

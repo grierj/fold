@@ -43,11 +43,7 @@
   {{end}}
 {{else}}
   <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Welcome to {{.Church}}</h1></div>
-  <div class="flex flex-wrap items-center gap-3">
-    {{template "linkbutton" (linkbutton "primary" "Sign in" "/signin")}}
-    {{template "linkbutton" (linkbutton "secondary" "Request an account" "/request")}}
-  </div>
-  <section class="section mt-8" aria-labelledby="public-events">
+  <section aria-labelledby="public-events">
     <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <h2 id="public-events" class="text-xl font-bold">Coming up</h2>
       {{template "linkbutton" (linkbutton "ghost" "Browse public events" "/calendar")}}
@@ -62,5 +58,9 @@
     <p class="mt-4">{{template "linkbutton" (linkbutton "secondary" "See every group" "/groups")}}</p>
   </section>
   {{end}}
+  <div class="section mt-8 flex flex-wrap items-center gap-3">
+    {{template "linkbutton" (linkbutton "primary" "Sign in" "/signin")}}
+    {{template "linkbutton" (linkbutton "secondary" "Request an account" "/request")}}
+  </div>
 {{end}}
 </div>{{end}}

@@ -228,6 +228,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		hostNames = append(hostNames, h.Name)
 	}
 	manages := f.canManage()
+	cover := eventCover(f.event.Title)
 	var video, reminder string
 	if policy.CanSeeEventVideo(manages, coming) {
 		video = f.event.VideoURL
@@ -252,12 +253,12 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		Status               string
 		Delete               Dialog
 		News                 newsBlock
-		Banner               Banner
+		Cover                string
 	}{
-		News:   news,
-		Banner: heroBanner(f.event.UID),
-		Video:  video,
-		Event:  f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
+		News:  news,
+		Cover: cover,
+		Video: video,
+		Event: f.event, Pattern: pattern(f.event, now), ZoneLine: zoneLine(f.event.Zone, loc),
 		Visibility: visibilityLabels[f.event.Visibility], GroupName: groupName, GroupHref: groupHref,
 		ChurchWide: f.event.ChurchWide(), Hosts: hostNames,
 		Maps: events.MapsLink(f.event.Place), Dates: dateItems(list, loc, now, false), Recent: dateItems(recent, loc, now, false), More: more, All: all,
@@ -272,7 +273,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 			Action: "/events/" + f.event.UID + "/delete", CSRF: a.csrfToken(r)},
 	}
 	if policy.CanSeeEvent(nil, f.event.Policy(false), f.group.Policy(), policy.NoMembership) {
-		f.OG = &ogMeta{Title: f.event.Title, Description: ogSnippet(f.event.About), URL: a.origin + "/events/" + f.event.UID}
+		f.OG = &ogMeta{Image: a.coverURL(cover), Title: f.event.Title, Description: ogSnippet(f.event.About), URL: a.origin + "/events/" + f.event.UID}
 	}
 	a.render(w, r, http.StatusOK, "event", "", f.page)
 }
@@ -541,6 +542,8 @@ func reminderLine(choice string) string {
 	return "People coming get a reminder email " + remindLabels[choice] + " each date."
 }
 
+const placeHelp = "For a map, use a street address or put directions after a dash, like Riverside Park - north shelter."
+
 // eventFormView builds the form. allowed is the visibilities it may offer;
 // groupVis is what a choice must be wider than to open the event and be
 // told (openedFrom), or "" for a church-wide event.
@@ -555,7 +558,7 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 		Minutes: Field{ID: "minutes", Name: "minutes", Label: "Minutes", Type: "number", Inputmode: "numeric", Value: v.Minutes, MaxLength: 2},
 		Until: Field{ID: "until", Name: "until", Label: "Last date (optional)", Hint: "Leave it empty to keep going.", Type: "date",
 			Value: v.Until, Error: errs["until"]},
-		Place: Field{ID: "place", Name: "place", Label: "Where", Hint: "An address or a room. People get a link to open it in maps.",
+		Place: Field{ID: "place", Name: "place", Label: "Where", Hint: placeHelp,
 			Value: v.Place, MaxLength: events.MaxPlace, Error: errs["place"]},
 		Reason: reasonField(v.Reason, errs["reason"]),
 		Video: Field{ID: "video", Name: "video", Label: "Video call link (optional)", Type: "url", Inputmode: "url",

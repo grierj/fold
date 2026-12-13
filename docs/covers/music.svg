@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -105 640 336">
+  <rect y="-105" width="640" height="336" fill="#362952"/>
+  <circle cx="350" cy="65" r="126" fill="#674377"/>
+  <path fill="#95507d" d="M0-20C216 99 312-25 640 92V250H0Z"/>
+  <path fill="#c26479" d="M0 48C210-15 320 190 640 45V250H0Z"/>
+  <g fill="none" stroke="#f6b997" stroke-width="2">
+    <path id="staff" d="M0 75C180 135 305-43 640 74"/>
+    <use href="#staff" y="11"/><use href="#staff" y="22"/><use href="#staff" y="33"/><use href="#staff" y="44"/>
+  </g>
+  <g fill="#fff2c7">
+    <g id="notes" transform="translate(285 90) rotate(-9)">
+      <ellipse rx="19" ry="13"/><ellipse cx="61" cy="-6" rx="19" ry="13"/>
+      <path d="M11 0V-63L80-70V-6H72V-54L19-49V0Z"/>
+    </g>
+    <g id="spark"><path d="M0-11Q2 0 11 0 0 2 0 11-2 0-11 0-2-2 0-11"/></g>
+    <use href="#spark" x="78" y="26"/><use href="#spark" x="216" y="62"/><use href="#spark" x="448" y="31"/><use href="#spark" x="591" y="51"/>
+    <path id="note" d="M119 81v-55q8 22 30 20l-3 9-21-4v30a14 10-12 1 1-6 0"/>
+    <use href="#note" transform="translate(404 -13) rotate(11 119 81)"/>
+  </g>
+  <path fill="#362952" d="M0 119Q136 93 300 135T640 83V250H0Z"/>
+</svg>

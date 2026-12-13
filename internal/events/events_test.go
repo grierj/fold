@@ -705,3 +705,24 @@ func TestSeriesAnswerRollsBackOnUnreadableDate(t *testing.T) {
 		t.Fatalf("stored %d answers after a failed read", n)
 	}
 }
+
+func TestMapsLinkKeepsRoomDirectionsOutOfSearch(t *testing.T) {
+	const prefix = "https://www.google.com/maps/search/?api=1&query="
+	for place, want := range map[string]string{
+		"":                               "",
+		"Youth room":                     "",
+		"Riverside Park, 2 miles north":  "",
+		"Hall, 2 doors past the kitchen": "",
+		"Room 4, by the library":         "",
+		"1200 Elm St, Boise, ID":         prefix + "1200+Elm+St%2C+Boise%2C+ID",
+		"Room 4 - 1200 Elm St, Boise — north entrance": prefix + "1200+Elm+St%2C+Boise",
+		"42-15 Main St – Room 4":                       prefix + "42-15+Main+St",
+		"Riverside Park — north shelter":               prefix + "Riverside+Park",
+		"Community hall, 12 Main St - side entrance":   prefix + "12+Main+St",
+		"Riverside Park - north shelter":               prefix + "Riverside+Park",
+	} {
+		if got := events.MapsLink(place); got != want {
+			t.Errorf("MapsLink(%q) = %q, want %q", place, got, want)
+		}
+	}
+}

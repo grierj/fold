@@ -30,7 +30,7 @@ func TestAnswerADate(t *testing.T) {
 		t.Fatalf("answer: %d %s", r.status, r.header.Get("Location"))
 	}
 	page := mia.get(r.header.Get("Location"))
-	for _, want := range []string{"You&#39;re going. See you there!", "1 going", "Mia Member", `aria-pressed="true">Going`, "New dates added later won't be answered for you."} {
+	for _, want := range []string{"You&#39;re going. See you there!", "1 going", "Mia Member", `aria-pressed="true">Going`, "New dates added later won&#39;t be answered for you."} {
 		if !strings.Contains(page.body, want) {
 			t.Errorf("the date page lacks %q: %s", want, between(page.body, `id="answer"`, "</section>"))
 		}
@@ -180,15 +180,30 @@ func TestAnsweringAnOpenedDate(t *testing.T) {
 	admin.post("/dates/"+date+"/open", "/dates/"+date+"/open", url.Values{"visibility": {"public"}})
 	answer(admin, date, "going", "date")
 	oscar := s.member("Oscar Other", "oscar@example.org")
-	r := oscar.get("/dates/" + date)
-	if !strings.Contains(r.body, "1 going") || strings.Contains(r.body, "Pat Admin") || strings.Contains(r.body, "Answer for") {
-		t.Fatal("the outsider sees names, or the series question")
+	path := "/dates/" + date
+	check := func(r resp, count string) {
+		t.Helper()
+		if r.status != http.StatusOK || !strings.Contains(r.body, count) {
+			t.Fatalf("outsider cannot see %q (status %d)", count, r.status)
+		}
+		for _, private := range []string{"Pat Admin", "Elders Prayer", "Bring a Bible.", uid, "Answer for", `name="scope"`} {
+			if strings.Contains(r.body, private) {
+				t.Errorf("opened date exposed %q", private)
+			}
+		}
 	}
+	page := oscar.get(path)
+	check(page, "1 going")
+	check(oscar.getHTMX(path, "answer"), "1 going")
 	answer(oscar, date, "going", "all")
 	if n := s.Count(t, `SELECT count(*) FROM answers a JOIN people p ON p.id = a.person_id WHERE p.email = 'oscar@example.org'`); n != 0 {
 		t.Fatalf("a forged series answer wrote %d answers", n)
 	}
-	answer(oscar, date, "going", "date")
+	token := csrfPattern.FindStringSubmatch(page.body)
+	if token == nil {
+		t.Fatal("no answer form")
+	}
+	check(oscar.postRaw(path+"/answer", url.Values{"answer": {"going"}, "scope": {"date"}, "csrf": {token[1]}}, http.Header{"HX-Request": {"true"}}), "2 going")
 	if n := s.Count(t, `SELECT count(*) FROM answers a JOIN people p ON p.id = a.person_id WHERE p.email = 'oscar@example.org'`); n != 1 {
 		t.Fatalf("%d answers for the outsider", n)
 	}

@@ -30,9 +30,9 @@ And just as importantly, what Fold is **not**: it is not an all-in-one ChMS. The
 
 ---
 
-![Event page with RSVP segmented control and automatic waitlist in Fold](docs/screenshots/event-rsvp.png)
+![Game night invitation with a saved Maybe, waitlist and live headcount in Fold](docs/screenshots/invitation.png)
 
-*Event pages stay calm and obvious: when, where (with a maps link), one-tap RSVP or waitlist, and live headcounts.*
+*One invitation brings together what to expect, when and where to meet, your RSVP and what happens if a seat opens.*
 
 ---
 
@@ -95,6 +95,7 @@ Handy commands:
 ## Project docs
 
 - **[Behavior and testing](docs/BEHAVIOR.md)** — how to verify changes across pages, mail, and background jobs.
+- **[UI review and interactive design study](docs/UI-REVIEW.md)** — design direction, findings and priorities for invitations, discovery and member and leader workflows.
 - **[`AGENTS.md`](AGENTS.md)** — minimal contributor & agent judgment guidelines (architecture, CSP, partials, and budget invariants are enforced directly in tests and `make check`).
 - **[`docs/INSTALL.md`](docs/INSTALL.md)** — church server installation guide.
 - **[`docs/OPERATIONS.md`](docs/OPERATIONS.md)** — backups, restores, upgrades, and day-to-day maintenance.

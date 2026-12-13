@@ -31,6 +31,22 @@ var dateStatuses = map[string]string{
 	"many":      "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
 
+// Keep a long description from burying the RSVP on a phone. Break at a
+// paragraph or word when possible and leave the rest in a native disclosure.
+func invitationText(s string) (string, string) {
+	text := []rune(s)
+	if len(text) <= 240 && strings.Count(s, "\n") < 4 {
+		return s, ""
+	}
+	intro := string(text[:min(len(text), 220)])
+	if i := strings.IndexByte(intro, '\n'); i > 0 {
+		intro = intro[:i]
+	} else if i := strings.LastIndexByte(intro, ' '); i > 0 {
+		intro = intro[:i]
+	}
+	return intro, strings.TrimSpace(s[len(intro):])
+}
+
 // answerFacts are what the date page shows about answers, read in the page's one
 // read. Can't go is read only for those who may see it.
 type answerFacts struct {
@@ -126,8 +142,8 @@ type answerBlock struct {
 	Mine                        string
 	Heading                     string
 	Segment                     Segment
-	Series                      bool
-	Scopes                      []Choice
+	Scope                       *Select
+	KeepScope                   bool
 	Status                      string
 	Waitlist                    string
 	Counts, Seats               string
@@ -245,8 +261,12 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 			}
 		}
 	}
-	if b.CanAnswer {
+	if b.CanAnswer || b.SignIn || b.GuestGoing || b.ClaimSeat {
 		b.Heading = "Are you going?"
+	} else if b.GuestCancel {
+		b.Heading = "Your RSVP"
+	}
+	if b.CanAnswer {
 		b.Segment = Segment{Label: "Your answer", Name: "answer"}
 		for _, v := range []string{policy.AnswerGoing, policy.AnswerMaybe, policy.AnswerCant} {
 			o := SegmentOption{Label: answerLabels[v], Value: v, Pressed: af.mine == v}
@@ -261,10 +281,15 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 			b.Segment.Options = append(b.Segment.Options, o)
 		}
 		if policy.CanAnswerSeries(p, ev, g, f.rel, f.event.Repeat != events.Once) {
-			b.Series = true
-			for _, sc := range []struct{ v, label string }{{policy.ScopeDate, "Just this date"}, {policy.ScopeFollowing, "This date and the ones after it"}, {policy.ScopeAll, "All event dates"}} {
-				b.Scopes = append(b.Scopes, Choice{ID: "scope-" + sc.v, Name: "scope", Type: "radio", Value: sc.v, Label: sc.label, Checked: sc.v == policy.ScopeDate})
-			}
+			// A live headcount refresh must not silently change a pending
+			// choice. A completed answer starts over at just this date.
+			b.KeepScope = r.Method == http.MethodGet && r.Header.Get("HX-Request") == "true"
+			b.Scope = &Select{ID: "scope", Name: "scope", Label: "Answer for",
+				Hint: "New dates added later won't be answered for you.", Options: []Option{
+					{Value: policy.ScopeDate, Label: "Just this date", Selected: true},
+					{Value: policy.ScopeFollowing, Label: "This and later dates"},
+					{Value: policy.ScopeAll, Label: "All event dates"},
+				}}
 		}
 	}
 	var parts []string
@@ -382,36 +407,43 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	if block == "answer" || strings.HasPrefix(status, "You") || strings.HasPrefix(status, "Got it") {
 		pageStatus, answerStatus = "", status
 	}
+	cover := eventCover(f.event.Title)
+	var about, moreAbout, eventHref string
+	if f.seesEvent() {
+		about, moreAbout = invitationText(f.event.About)
+		eventHref = "/events/" + f.event.UID
+	}
 	place := f.date.EffectivePlace(f.event)
 	overrideTitle, overrideText := dateOverrideSummary(f.date, f.event)
 	f.Data = struct {
-		Event                       events.Event
-		Day, When, ZoneLine         string
-		Moved, Opened               string
-		Visibility                  string
-		Cancelled, BySeries         bool
-		Past, SeesEvent             bool
-		GroupName, GroupHref        string
-		Place, Maps                 string
-		HasOverride                 bool
-		OverrideTitle, OverrideText string
-		DateNote                    string
-		Status                      string
-		CanCancel, CanOpen, CanEdit bool
-		CanRestore                  bool
-		UID                         string
-		Cancel, Restore             Dialog
-		Answer                      answerBlock
-		Share                       Field
-		News                        newsBlock
-		Attended                    *attendedBlock
-		Banner                      Banner
-		Medal                       Medal
+		Title, About, MoreAbout, EventHref string
+		Repeats                            bool
+		Day, When, ZoneLine                string
+		Moved, Opened                      string
+		Visibility                         string
+		Cancelled, BySeries                bool
+		Past, ChurchWide                   bool
+		GroupName, GroupHref               string
+		Place, Maps                        string
+		HasOverride                        bool
+		OverrideTitle, OverrideText        string
+		DateNote                           string
+		Status                             string
+		CanCancel, CanOpen, CanEdit        bool
+		CanRestore                         bool
+		UID                                string
+		Cancel, Restore                    Dialog
+		Answer                             answerBlock
+		Share                              Field
+		News                               newsBlock
+		Attended                           *attendedBlock
+		Cover                              string
 	}{
-		News: af.news, Attended: af.attended, Banner: heroBanner(f.event.UID), Medal: medalFor(start, now.In(loc)),
-		Event: f.event, Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
+		News: af.news, Attended: af.attended, Cover: cover,
+		Title: f.event.Title, About: about, MoreAbout: moreAbout, EventHref: eventHref, Repeats: f.event.Repeat != events.Once,
+		Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
-		Cancelled:  f.date.Cancelled(), BySeries: state.Cancellation == policy.DateCancelledBySeries, Past: !f.date.EndsAt.After(now), SeesEvent: f.seesEvent(),
+		Cancelled:  f.date.Cancelled(), BySeries: state.Cancellation == policy.DateCancelledBySeries, Past: !f.date.EndsAt.After(now), ChurchWide: f.event.ChurchWide() && eventHref != "",
 		GroupName: groupName, GroupHref: groupHref, Place: place, Maps: events.MapsLink(place),
 		HasOverride: f.date.HasOverride(), OverrideTitle: overrideTitle, OverrideText: overrideText, DateNote: f.date.Note,
 		Status:     pageStatus,
@@ -437,7 +469,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		if place != "" {
 			desc += " · " + place
 		}
-		f.OG = &ogMeta{Title: f.event.Title, Description: ogSnippet(desc), URL: a.origin + "/dates/" + f.date.UID}
+		f.OG = &ogMeta{Image: a.coverURL(cover), Title: f.event.Title, Description: ogSnippet(desc), URL: a.origin + "/dates/" + f.date.UID}
 	}
 	a.render(w, r, code, "date", block, f.page)
 }
@@ -781,7 +813,7 @@ func (a *App) editDateView(r *http.Request, f eventFacts, v dateForm, errs map[s
 		Time:        Field{ID: "time", Name: "time", Label: "Start time", Type: "time", Value: v.Time, Required: true, Error: errs["time"]},
 		Hours:       Field{ID: "hours", Name: "hours", Label: "Hours", Type: "number", Inputmode: "numeric", Value: v.Hours, MaxLength: 3, Error: errs["hours"]},
 		Minutes:     Field{ID: "minutes", Name: "minutes", Label: "Minutes", Type: "number", Inputmode: "numeric", Value: v.Minutes, MaxLength: 2},
-		Place:       Field{ID: "place", Name: "place", Label: "Place", Hint: placeHint, Value: v.Place, MaxLength: events.MaxPlace, Error: errs["place"]},
+		Place:       Field{ID: "place", Name: "place", Label: "Place", Hint: placeHint + " " + placeHelp, Value: v.Place, MaxLength: events.MaxPlace, Error: errs["place"]},
 		Note:        Field{ID: "note", Name: "note", Label: "Note for this date", Hint: "Optional, shown on this date's page (for example, what to bring or where to park).", Value: v.Note, MaxLength: events.MaxDateNote, Rows: 4, Error: errs["note"]},
 		HasOverride: f.date.HasOverride(),
 		Reset: Dialog{

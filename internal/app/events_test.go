@@ -52,10 +52,13 @@ func TestScheduleAWeeklyEvent(t *testing.T) {
 	uid := s.schedule(admin, group, form)
 	r := admin.get("/events/" + uid + "?done=created")
 	for _, want := range []string{"Every Tuesday, 7:00 to 8:30 pm", "Your event is scheduled.", "Tue, Dec 1, 7:00 to 8:30 pm",
-		"See all dates", "Room 4 &amp; the hall", "https://www.google.com/maps/search/?api=1&amp;query=Room&#43;4&#43;%26&#43;the&#43;hall", "Tuesday Study"} {
+		"See all dates", "Room 4 &amp; the hall", "Tuesday Study"} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("the event page lacks %q", want)
 		}
+	}
+	if strings.Contains(r.body, "Open in maps") {
+		t.Error("room instructions should not become a map search")
 	}
 	if strings.Contains(r.body, "This event keeps") {
 		t.Error("a zone line when the zones agree")

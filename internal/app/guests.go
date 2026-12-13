@@ -38,7 +38,7 @@ type guestForm struct {
 func (a *App) guestFormView(f eventFacts, name, email string, adult bool, errs map[string]string) guestForm {
 	loc := viewerZone(f.pageFacts)
 	start, end := f.date.StartsAt.In(loc), f.date.EndsAt.In(loc)
-	v := guestForm{Event: f.event, Day: longDay(start), When: clockSpan(start, end), UID: f.date.UID, SignInHref: "/signin",
+	v := guestForm{Event: f.event, Day: longDay(start), When: clockSpan(start, end), UID: f.date.UID, SignInHref: "/signin?next=/dates/" + f.date.UID,
 		Name: Field{ID: "name", Name: "name", Label: "Your name", Hint: "So the people running it know who's coming.", Value: name,
 			Autocomplete: "name", MaxLength: maxName, Required: true, Error: errs["name"]},
 		Email: Field{ID: "email", Name: "email", Label: "Your email", Hint: "We'll send a link to confirm. Nothing is saved until you open it.",

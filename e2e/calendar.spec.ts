@@ -54,7 +54,48 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
   expect(await ics.text()).toContain("SUMMARY:Open house");
   await expect(page.getByLabel("Link to this date")).toHaveValue(page.url().split("?")[0]);
   await expect(page.locator("#share-copy")).toBeVisible();
+  await expect(page.getByLabel("Link to this date")).toBeHidden();
   await gate(page, "date add to calendar and share");
+
+  const link = page.getByLabel("Link to this date");
+  const status = page.locator("#share-status");
+  await expect(status).toHaveRole("status");
+  await expect(status).not.toHaveCSS("display", "none");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (url: string) => { if (url !== location.href.split("?")[0]) throw new Error("Wrong date"); },
+    } });
+  });
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(status).toHaveText("Link copied.");
+  await expect(link).toBeHidden();
+
+  // A blocked clipboard still leaves the date link ready to copy by hand.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error("Denied"); };
+  });
+  await page.locator("#share-copy").click();
+  await expect(link).toBeFocused();
+
+  // Cancelling a native share is routine. Only a failure needs recovery.
+  await page.addInitScript(() => {
+    navigator.share = async () => { throw new DOMException("Cancelled", "AbortError"); };
+  });
+  await page.reload();
+  const share = page.getByRole("button", { name: "Share", exact: true });
+  await share.click();
+  await expect(link).toBeHidden();
+  await page.evaluate(() => {
+    navigator.share = async () => { throw new DOMException("Denied", "NotAllowedError"); };
+  });
+  await share.click();
+  await expect(link).toBeFocused();
+
+  const plain = await browser.newPage({ javaScriptEnabled: false });
+  await plain.goto(page.url());
+  await expect(plain.getByLabel("Link to this date")).toBeVisible();
+  await expect(plain.getByRole("link", { name: "RSVP as a guest" })).toBeVisible();
+  await plain.close();
 
   const visitor = await (await browser.newContext()).newPage();
   await watchCSP(visitor);

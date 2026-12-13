@@ -27,11 +27,11 @@ func TestFinderUsesOnlyVisibleDates(t *testing.T) {
 			t.Error("an outsider finds the group by its invite-only Tuesday")
 		}
 		r := b.get("/groups?day=thu&time=evening")
-		if !found(r.body, "Supper Club") || !strings.Contains(r.body, "Next: Thu, Dec 3, 6:00 pm") || strings.Contains(r.body, "Dec 1") {
+		if !found(r.body, "Supper Club") || !strings.Contains(r.body, "Next match: Thu, Dec 3, 6:00 pm") || strings.Contains(r.body, "Dec 1") {
 			t.Error("the group's card is not by its visible Thursday")
 		}
 	}
-	if r := admin.get("/groups?day=tue"); !found(r.body, "Supper Club") || !strings.Contains(r.body, "Next: Tue, Dec 1, 7:00 pm") {
+	if r := admin.get("/groups?day=tue"); !found(r.body, "Supper Club") || !strings.Contains(r.body, "Next match: Tue, Dec 1, 7:00 pm") {
 		t.Fatal("the leader does not find their own group by its Tuesday")
 	}
 	if r := mia.get("/groups?q=supper&day=tue"); !strings.Contains(r.body, "No groups match that search on those days and times") ||
@@ -126,5 +126,25 @@ func TestGroupsSortByNextMeeting(t *testing.T) {
 		if b < 0 || !(b < a && a < c) {
 			t.Errorf("%s is not by next meeting: Bravo %d, Alpha %d, Charlie %d", page, b, a, c)
 		}
+	}
+}
+
+func TestFinderShowsAndSortsByNextMatch(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Young Adults", "public")
+	s.schedule(admin, group, eventForm("Coffee", "2026-12-01", "08:00", "once"))
+	s.schedule(admin, group, eventForm("Game night", "2026-12-04", "18:30", "once"))
+	choir := s.start(admin, "Choir", "public")
+	s.schedule(admin, choir, eventForm("Rehearsal", "2026-12-02", "19:00", "once"))
+	b := s.browser()
+	body := b.get("/groups?time=evening").body
+	if !strings.Contains(body, "Next match: Fri, Dec 4, 6:30 pm") || strings.Contains(body, "Dec 1") ||
+		!found(body, "Choir") || strings.Index(body, ">Choir</a>") > strings.Index(body, ">Young Adults</a>") ||
+		!strings.Contains(body, "Clear filters") {
+		t.Fatal("expected Wednesday rehearsal then Friday game night, with a way to clear the filter")
+	}
+	if !strings.Contains(b.get("/groups").body, "Next: Tue, Dec 1, 8:00 am") {
+		t.Fatal("clearing filters should bring back the earlier coffee meeting")
 	}
 }
