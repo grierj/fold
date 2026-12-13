@@ -2,30 +2,54 @@
 {{define "content"}}<div class="page-narrow">
   <div class="hero mb-6">
     {{template "banner" .Data.Banner}}
-    <div class="hero-body flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-    <div class="min-w-0">
-      <h1 class="text-2xl font-bold wrap-anywhere sm:text-3xl">{{.Data.Group.Name}}</h1>
-      <p class="mt-1 text-sm text-text-muted">{{.Data.Visibility}}{{with .Data.Leaders}} · Led by {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}{{end}}</p>
-    </div>
-    <div class="flex flex-wrap gap-2">
-      {{if .Data.CanJoin}}<form method="post" action="/groups/{{.Data.Group.UID}}/join">{{template "csrf" .}}{{template "button" (button "primary" "Join")}}</form>
-      {{else if and (not .Viewer) (eq .Data.Group.Status "active")}}{{template "linkbutton" (linkbutton "primary" "Sign in to join" .SignInHref)}}{{end}}
-      {{if .Data.CanManage}}{{template "linkbutton" (linkbutton "secondary" "Edit" (print "/groups/" .Data.Group.UID "/edit"))}}{{end}}
-    </div>
+    <div class="hero-body">
+      <p class="invitation-host">{{.Data.Visibility}}{{if .Data.Member}} · You're a member{{end}}</p>
+      <h1 class="invitation-title">{{.Data.Group.Name}}</h1>
+      {{with .Data.Leaders.Words}}<div class="mt-3 text-sm text-text-muted wrap-anywhere">{{template "people" $.Data.Leaders}}</div>{{end}}
+      {{with .Data.Intro}}<p class="mt-4 whitespace-pre-line wrap-anywhere">{{.}}</p>{{end}}
+      {{with .Data.More}}<details><summary class="text-link">More about this group</summary>
+        <p class="whitespace-pre-line wrap-anywhere">{{.}}</p>
+      </details>{{end}}
+      {{if and .Viewer .Viewer.Guest}}<p class="mt-4 text-sm text-text-muted">You can RSVP to public meetings as a guest. To join this group, ask for a church account.</p>
+      {{else if or .Data.CanJoin (not .Data.HasAccount)}}<p class="mt-4 text-sm text-text-muted">Join to follow this group on your calendar. You can RSVP to each meeting separately.</p>{{end}}
+      {{if or .Data.CanJoin (not .Data.HasAccount) .Data.CanSeeMembers .Data.CanManage}}
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        {{if .Data.CanJoin}}<form method="post" action="{{print "/groups/" .Data.Group.UID "/join" .Data.Schedule}}">{{template "csrf" .}}{{template "button" (button "primary" "Join")}}</form>
+        {{else if not .Data.HasAccount}}
+          {{if not .Viewer}}{{template "linkbutton" (linkbutton "primary" "Sign in to join" .SignInHref)}}{{end}}
+          <a class="text-link" href="/request">Ask for an account</a>
+        {{end}}
+        {{if .Data.CanSeeMembers}}{{template "linkbutton" (linkbutton "secondary" (print "Members (" .Data.Members ")") (print "/groups/" .Data.Group.UID "/members"))}}{{end}}
+        {{if .Data.CanManage}}{{template "linkbutton" (linkbutton "secondary" "Edit" (print "/groups/" .Data.Group.UID "/edit"))}}{{end}}
+      </div>
+      {{end}}
     </div>
   </div>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   {{if .Data.Waiting}}<div class="mb-6">{{template "notice" (notice "info" "Waiting for approval" "An administrator will look at this group soon. Only its leaders and admins can see it until then.")}}</div>{{end}}
   {{if .Data.Archived}}<div class="mb-6">{{template "notice" (notice "warning" "Archived" (print "This group no longer shows in the list. " .Data.Reason))}}{{with .Data.Group.DecisionNote}}<p class="mt-2 whitespace-pre-line wrap-anywhere text-text-muted">{{.}}</p>{{end}}</div>{{end}}
-  {{if .Data.Group.About}}<p class="whitespace-pre-line wrap-anywhere">{{.Data.Group.About}}</p>{{else}}<p class="text-text-muted">No description yet.</p>{{end}}
-  {{if .Data.CanSeeMembers}}<p class="mt-6">{{template "linkbutton" (linkbutton "secondary" (print "Members (" .Data.Members ")") (print "/groups/" .Data.Group.UID "/members"))}}</p>{{end}}
 
-  <section class="section mt-8" aria-labelledby="coming">
+  <section aria-labelledby="coming">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="coming" class="text-xl font-bold">Coming up</h2>
-      {{if and .Data.CanSchedule .Data.Coming}}{{template "linkbutton" (linkbutton "secondary" "Schedule an event" (print "/groups/" .Data.Group.UID "/events/new"))}}{{end}}
+      <h2 id="coming" class="text-xl font-bold">{{if .Data.Match}}Matching meetings{{else}}Coming up{{end}}</h2>
+      {{if and .Data.CanSchedule (or .Data.Coming .Data.Match)}}{{template "linkbutton" (linkbutton "secondary" "Schedule an event" (print "/groups/" .Data.Group.UID "/events/new"))}}{{end}}
     </div>
-    {{if .Data.Coming}}<ul class="mt-2 divide-y divide-border border-y border-border">{{range .Data.Coming}}{{template "daterow" .}}{{end}}</ul>
+    {{with .Data.Match}}<div class="flex flex-wrap items-center justify-between gap-x-3 text-sm">
+      <p class="text-text-muted">{{.}} · Next eight weeks</p>
+      <a class="text-link" href="/groups/{{$.Data.Group.UID}}">Clear filters</a>
+    </div>{{end}}
+    {{if .Data.Coming}}<ul class="mt-3 space-y-2">{{range .Data.Coming}}<li>
+      <a class="group-meeting" href="/dates/{{.UID}}">
+        {{template "medal" .Medal}}
+        <span class="min-w-0 wrap-anywhere">
+          <span class="cal-row-title text-lg">{{.Title}}</span>
+          <span class="block">{{.When}}{{if .Moved}} · Moved for the clocks changing{{end}}</span>
+          {{with .Place}}<span class="block text-sm text-text-muted">{{.}}</span>{{end}}
+          {{with .Mine}}<span class="mt-1 block text-sm font-semibold">{{.}}</span>{{end}}
+        </span>
+      </a>
+    </li>{{end}}</ul>
+    {{else if .Data.Match}}<p class="mt-2 text-text-muted">No meetings match these filters now. Clear the filters to see other dates.</p>
     {{else if .Data.CanSchedule}}<p class="mt-2 text-text-muted">Nothing is scheduled yet. Add the group's first meeting so people know when to come.</p>
     <p class="mt-3">{{template "linkbutton" (linkbutton "primary" "Schedule an event" (print "/groups/" .Data.Group.UID "/events/new"))}}</p>
     {{else}}<p class="mt-2 text-text-muted">Nothing is scheduled yet. Dates show here when the group's leaders add them.</p>{{end}}
