@@ -117,3 +117,7 @@ The [phone attendance list](screenshots/attendance.png) adds the people marked h
 If a save loses its connection, **Reload attendance** to check what went through before tapping again. Without JavaScript, use the full list and the **Save** button for the visitor count. The page shows the total after each submission.
 
 The [scheduling tests](../e2e/scheduling.spec.ts) cover monthly repeats, end dates and changes to the audience. The [attendance tests](../e2e/attendance.spec.ts) include a 30-person roster and a lost response after saving. The [timed trial with a leader](FIRST-CHURCH-CHECKS.md) still needs a real phone.
+
+## A first visit
+
+Try [three Fridays at Game night](first-visit.html). The welcome stays the same while the room, childcare and online options change. Use the [staff exercise and decision table](DISCOVERY.md) to see which details people rely on and who could keep them accurate. This is a fictional study. Staff input and a product decision are still needed before adding fields or filters.

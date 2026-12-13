@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game night at Grace · Fold design study</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #faf7f4; color: #2c1d26; font: 1rem/1.5 system-ui, sans-serif }
+  main { max-width: 40rem; margin: auto; padding: 1rem }
+  article { overflow: hidden; background: white; border: 1px solid #e7dfdb; border-radius: 1rem; box-shadow: 0 4px 12px #48263c08 }
+  svg { display: block; width: 100% }
+  header, fieldset, section { padding: 1.25rem }
+  p, h1, h2, dl, dd, fieldset, legend { margin: 0 }
+  p { text-wrap: pretty }
+  h1 { margin: .2rem 0 .55rem; font: bold 2rem/1.15 Georgia, serif; letter-spacing: -.04em }
+  .eyebrow, dt { color: #79335b; font-size: .9rem; font-weight: 700 }
+  .note { margin: .25rem 0 1rem; color: #615660; font-size: .875rem; text-align: center }
+  fieldset { min-width: 0; border: 0; padding-top: .65rem }
+  legend { padding: 0; font-weight: 700 }
+  .dates { display: flex; flex-wrap: wrap; gap: .5rem }
+  label { display: flex; align-items: center; justify-content: center; gap: .35rem; flex: 1 0 auto; min-height: 46px;
+    padding: .4rem .25rem; border: 1px solid #947585; border-radius: .6rem; font-weight: 600; cursor: pointer }
+  input { margin: 0; width: 1rem; height: 1rem; accent-color: #79335b }
+  label:has(:checked) { color: #692549; background: #faeaf2; border-color: #79335b; box-shadow: inset 0 0 0 1px }
+  label:focus-within { outline: 3px solid #246287; outline-offset: 3px }
+  section { border-top: 1px solid #e7dfdb }
+  h2 { font-size: 1.125rem; line-height: 1.3 }
+  h2 + p { margin-top: .25rem; color: #615660 }
+  dt { margin-top: 1rem }
+  .change { padding: .7rem; margin-top: .75rem; border-left: 4px solid #79335b; background: #fcf1f6 }
+  @media (max-width: 22rem) {
+    header, fieldset, section { padding-inline: .8rem }
+    label { font-size: .9rem }
+  }
+  @media screen {
+    article:has(:checked) section { display: none }
+    article:has(#jan8:checked) #first, article:has(#jan15:checked) #second, article:has(#jan22:checked) #third { display: block }
+  }
+  @media print {
+    html { font-size: 11pt }
+    body { background: white }
+    main { max-width: none; padding: 0 }
+    article { box-shadow: none; border: 0; border-radius: 0; overflow: visible }
+    svg, fieldset { display: none }
+    header, section { padding: .7rem 0; break-inside: avoid }
+    dt { margin-top: .4rem }
+    .change { padding: 0 .5rem; background: none }
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="note">Fold design study · Fictional meetings</p>
+  <article>
+    <!-- Center crop of covers/games.svg so this handout works as a single file. -->
+    <svg viewBox="0 -17 640 160" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+    <pattern id="check" width="34" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(20)"><path fill="#f5a783" d="M0 0h17v17H0zm17 17h17v17H17z"/></pattern>
+    <path id="star" d="M0-12C1-3 3-1 12 0 3 1 1 3 0 12-1 3-3 1-12 0-3-1-1-3 0-12Z"/>
+    <g id="die"><rect x="-21" y="-21" width="42" height="42" rx="9" fill="#fff0cb"/><g fill="#843958"><circle r="3.8"/><circle cx="-11" cy="-11" r="3.8"/><circle cx="11" cy="11" r="3.8"/><circle cx="-11" cy="11" r="3.8"/><circle cx="11" cy="-11" r="3.8"/></g></g>
+    </defs>
+    <rect y="-105" width="640" height="336" fill="#5b2347"/><circle cx="320" cy="113" r="109" fill="#b45055"/><circle cx="320" cy="113" r="90" fill="#df6d54"/>
+    <path fill="#f6b876" d="M0 71Q137 36 255 82T640 47V231H0Z"/>
+    <path fill="url(#check)" d="M0 71Q137 36 255 82T640 47V231H0Z"/>
+    <g fill="#ffdc9a"><use href="#star" x="141" y="33"/><use href="#star" x="242" y="20"/><use href="#star" x="415" y="42"/><use href="#star" x="532" y="29"/><use href="#star" x="31" y="42"/></g>
+    <g fill="#f18773"><circle cx="104" cy="17" r="4"/><circle cx="180" cy="44" r="3"/><circle cx="448" cy="17" r="3"/><circle cx="568" cy="49" r="4"/></g>
+    <g transform="translate(65 70) rotate(-18)"><rect x="-30" y="-36" width="60" height="82" rx="7" fill="#cb654c"/><rect x="-24" y="-30" width="48" height="70" rx="4" fill="none" stroke="#ffdd9b" stroke-width="2"/><use href="#star" fill="#ffdd9b"/></g>
+    <g transform="translate(100 77) rotate(12)"><rect x="-30" y="-40" width="60" height="82" rx="7" fill="#fff5d7"/><path fill="#ba4145" d="M0 20C-33-1-12-21 0-8 12-21 33-1 0 20"/></g>
+    <ellipse fill="#bd5551" cx="320" cy="110" rx="79" ry="8"/>
+    <g stroke-linecap="round"><path d="M301 43q-7-7 0-14m17 12q9-8 2-15t2-14m16 29q-4-5 2-12" stroke="#ffe7b9" fill="none" stroke-width="4"/><path d="m352 67 28-36" stroke="#56233d" stroke-width="8"/></g>
+    <path fill="#fff1d1" d="M256 61h128q-6 35-47 46v5h-34v-5q-41-11-47-46"/>
+    <path fill="#a43d44" d="M259 72h122l-4 7H263Z"/><ellipse fill="#fff1d1" cx="320" cy="61" rx="64" ry="12"/><ellipse fill="#802d36" cx="320" cy="62" rx="56" ry="8"/>
+    <g stroke-linecap="round" stroke-width="5"><path stroke="#ec8f53" d="M280 63h9m15-5h8m19 6h5m11-5h6"/><path stroke="#96ad75" d="m293 59 5 4m18 1 4-5m39 6 3-3"/></g>
+    <use href="#die" transform="translate(207 90) rotate(-15)"/><use href="#die" transform="translate(438 89) rotate(19)"/>
+    <path fill="#9c3b53" d="M555 114q-5-6 7-14 13-14 12-32a21 21 0 1 1 21 0q-1 18 12 32 12 8 7 14z"/><path stroke="#f6ae75" stroke-width="5" stroke-linecap="round" d="M572 70h25m-34 34h42"/>
+    <g fill="#ffdc9a"><use href="#star" x="71" y="-54"/><use href="#star" x="299" y="-31"/><use href="#star" x="497" y="-48"/></g>
+    <g fill="#9c3b53"><path d="M-10 220Q115 135 255 196T650 147V245H-10Z"/></g>
+    </svg>
+    <header>
+      <p class="eyebrow">Grace Church · Friday evenings</p>
+      <h1>Game night</h1>
+      <p>Come on your own or bring a friend. We’ll help you find a table and teach you the rules before we play.</p>
+    </header>
+    <fieldset>
+      <legend>Which Friday works for you?</legend>
+      <div class="dates">
+        <label><input type="radio" name="date" id="jan8" aria-controls="first" checked>Jan 8</label>
+        <label><input type="radio" name="date" id="jan15" aria-controls="second">Jan 15</label>
+        <label><input type="radio" name="date" id="jan22" aria-controls="third">Jan 22</label>
+      </div>
+    </fieldset>
+    <section id="first">
+      <h2>Friday, January 8, 2027</h2>
+      <p>6:30 pm · Fellowship hall</p>
+      <dl>
+        <dt>Getting in</dt><dd>There’s a step-free route from the east parking lot through the garden doors to the hall.</dd>
+        <dt>Bringing children</dt><dd>Children can play at your table. You’ll look after them during the games.</dd>
+        <dt>Joining online</dt><dd>We’re meeting in person only.</dd>
+      </dl>
+    </section>
+    <section id="second">
+      <h2>Friday, January 15, 2027</h2>
+      <p>6:30 pm · Library and online</p>
+      <p class="change"><strong>Room change</strong> · This week we’re in the library while the hall is being painted.</p>
+      <dl>
+        <dt>Getting in</dt><dd>The lobby stairs lead to the library. We’re checking whether the lift will be working.</dd>
+        <dt>Bringing children</dt><dd>Childcare is available for ages 3–6. Reserve a place with the church office by Wednesday.</dd>
+        <dt>Joining online</dt><dd>You can play from home at a table hosted by video.</dd>
+      </dl>
+    </section>
+    <section id="third">
+      <h2>Friday, January 22, 2027</h2>
+      <p>6:30 pm · Fellowship hall</p>
+      <dl>
+        <dt>Getting in</dt><dd>Use the garden doors for a step-free route from the east parking lot to the hall.</dd>
+        <dt>Bringing children</dt><dd>We haven’t confirmed childcare for this Friday. Check with the church office before making plans.</dd>
+        <dt>Joining online</dt><dd>We’re meeting in person only.</dd>
+      </dl>
+    </section>
+  </article>
+</main>
+</body>
+</html>
