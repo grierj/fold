@@ -54,6 +54,8 @@ test("set up a new site, enroll, sign in and reject reused links", async ({ page
   await expect(page.getByRole("heading", { name: /^Good (morning|afternoon|evening), Pat Admin$/ })).toBeVisible();
   await expect(page.getByText("You're not in any groups yet")).toBeVisible();
   await gate(page, "home signed in");
+  await expect(page.getByRole("link", { name: "Find a group" })).toHaveAttribute("href", "/groups");
+  await expect(page.getByRole("link", { name: "Browse events" })).toHaveAttribute("href", "/calendar");
 
   // The first admin page asks the first admin to set up the authenticator app, and
   // then opens.

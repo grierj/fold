@@ -219,12 +219,13 @@ func TestHomeComingUp(t *testing.T) {
 	}
 	answer(mia, date, "going", "date")
 	r = mia.get("/")
-	if !strings.Contains(r.body, `class="cal-row cal-going" href="/dates/`+date+`"`) || !strings.Contains(r.body, "Tue, Dec 1, 6:00 to 7:30 pm") || strings.Count(r.body, `<a class="cal-row`) != 1 {
+	lead := between(r.body, `href="/dates/`+date+`"`, "</a>")
+	if !strings.Contains(lead, "Going") || !strings.Contains(lead, "Tue, Dec 1, 6:00 to 7:30 pm") || strings.Count(r.body, `href="/dates/`) != 1 {
 		t.Fatalf("Coming up lacks her answered date, or lists unanswered public ones: %s", between(r.body, "Coming up", "</section>"))
 	}
 	mia.post("/groups/"+group, "/groups/"+group+"/join", nil)
 	r = mia.get("/")
-	if n := strings.Count(r.body, `<a class="cal-row`); n != 4 || strings.Contains(r.body, "Groups meeting soon") || !strings.Contains(r.body, "See calendar") {
+	if n := len(dateUIDs(r.body)); n != 4 || strings.Count(r.body, `href="/dates/`) != 4 || strings.Contains(r.body, "Groups meeting soon") || !strings.Contains(r.body, "See calendar") {
 		t.Fatalf("Coming up for a member: %d rows", n)
 	}
 	s.Clock.Advance(9 * 60 * 60 * 1e9) // 7 pm in Boise

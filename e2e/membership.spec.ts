@@ -108,6 +108,8 @@ test("approve a request, form a group, invite members and verify teen consent", 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Your groups" })).toBeVisible();
   await gate(page, "home with groups");
+  await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
+  await expect(page.getByRole("heading", { name: "Tuesday Bible Study", exact: true })).toBeVisible();
 
   // Sam, the leader, sees the roster, makes Pat a co-leader, searches and invites.
   await visitor.goto("/groups");

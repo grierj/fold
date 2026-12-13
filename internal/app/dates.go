@@ -422,7 +422,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Moved, Opened                      string
 		Visibility                         string
 		Cancelled, BySeries                bool
-		Past, ChurchWide                   bool
+		Past, ChurchWide, CanSubscribe     bool
 		GroupName, GroupHref               string
 		Place, Maps                        string
 		HasOverride                        bool
@@ -439,7 +439,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Attended                           *attendedBlock
 		Cover                              string
 	}{
-		News: af.news, Attended: af.attended, Cover: cover,
+		News: af.news, Attended: af.attended, Cover: cover, CanSubscribe: policy.CanHaveFeed(f.viewer()),
 		Title: f.event.Title, About: about, MoreAbout: moreAbout, EventHref: eventHref, Repeats: f.event.Repeat != events.Once,
 		Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],

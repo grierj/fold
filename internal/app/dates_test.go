@@ -85,6 +85,13 @@ func TestOpenOneDateWider(t *testing.T) {
 			}
 		}
 	}
+	mia := s.member("Mia Member", "mia@example.org")
+	answer(mia, date, "going", "date")
+	home := mia.get("/").body
+	if !strings.Contains(home, "Prayer night") || strings.Contains(home, "Elders Prayer") || strings.Contains(home, group) ||
+		strings.Contains(home, uid) || strings.Contains(home, "Bring a Bible.") || len(dateUIDs(home)) != 1 {
+		t.Fatal("Home should show only the open date, without private group or series details")
+	}
 	if r := stranger.get("/events/" + uid); r.status != http.StatusNotFound {
 		t.Fatal("the event shows to a stranger")
 	}

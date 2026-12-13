@@ -38,6 +38,7 @@
       <div class="mt-4 flex flex-wrap items-end gap-3">
         {{if not .Data.Cancelled}}{{template "linkbutton" (linkbutton "secondary" "Add to calendar" (print "/dates/" .Data.UID "/calendar.ics"))}}{{end}}
         {{template "share" .Data.Share}}
+        {{if and .Data.CanSubscribe (not .Data.Cancelled)}}<a class="text-link text-sm" href="/profile#feed">Subscribe to my calendar</a>{{end}}
       </div>
       {{with .Data.EventHref}}<a class="text-link mt-2 text-sm" href="{{.}}">Event details{{if $.Data.Repeats}} and other dates{{end}}</a>{{end}}
     </div>
