@@ -41,7 +41,7 @@ test("subscribe, rotate and revoke a calendar feed and filter groups", async ({ 
   expect((await page.request.get(second)).status()).toBe(404);
 
   await page.goto("/calendar");
-  await page.getByRole("link", { name: "Put your calendar on your phone" }).click();
+  await page.getByRole("link", { name: "Subscribe to my calendar" }).click();
   await expect(page).toHaveURL(/\/profile#feed$/);
 
   await page.goto("/groups");

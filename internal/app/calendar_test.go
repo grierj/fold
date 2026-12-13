@@ -60,7 +60,7 @@ func TestCalendarDaysAreTheViewers(t *testing.T) {
 	if dayOn(r.body, sunday) != "Sun, Mar 14, 2027" || dayOn(r.body, monday) != "Mon, Mar 15, 2027" {
 		t.Fatalf("across the change: Sunday's on %q, Monday's on %q", dayOn(r.body, sunday), dayOn(r.body, monday))
 	}
-	if r := admin.get("/calendar?view=month&date=2027-03-15"); !strings.Contains(r.body, `<span class="sr-only">Monday, March 15, 2027, 1 date</span>`) {
+	if r := admin.get("/calendar?view=month&date=2027-03-15"); !strings.Contains(r.body, `<span class="sr-only">Monday, March 15, 2027, 1 date, 12:30 am Monday dawn, Not answered</span>`) {
 		t.Fatal("the month's Monday after the change lost its date")
 	}
 }
@@ -143,7 +143,7 @@ func TestCalendarAnswersAreYourOwn(t *testing.T) {
 			t.Errorf("Sam's calendar shows %q", leak)
 		}
 	}
-	if !strings.Contains(r.body, `class="cal-row cal-ghost" href="/dates/`+first+`"`) || !strings.Contains(r.body, "Not answered") {
+	if !strings.Contains(r.body, `class="cal-row cal-unanswered" href="/dates/`+first+`"`) || !strings.Contains(r.body, "Not answered") {
 		t.Fatal("Sam's own group's date is not marked unanswered")
 	}
 
@@ -259,5 +259,83 @@ func TestGuestCalendar(t *testing.T) {
 	}
 	if r := g.get("/calendar?mine=1"); strings.Contains(r.body, date) {
 		t.Fatal("a date made private stays in a guest's calendar")
+	}
+}
+
+func TestCalendarMarksAndMonthSummary(t *testing.T) {
+	s, admin, event, date := publicDate(t, "1")
+	g := s.guestGoing(date, "Gina Guest", "gina@example.org")
+	answer(admin, date, "going", "date") // the one seat is already taken
+	group := s.groupOf(event)
+	for _, item := range []struct{ title, at, reply string }{
+		{"Set up", "17:00", "maybe"}, {"Clean up", "20:00", ""}, {"Coffee", "21:00", "cant"},
+	} {
+		e := s.schedule(admin, group, eventForm(item.title, "2026-12-01", item.at, "once"))
+		if item.reply != "" {
+			answer(admin, firstDate(admin.get("/events/"+e).body), item.reply, "date")
+		}
+	}
+
+	path := "/calendar?date=2026-12-01&group=" + group
+	for _, view := range []string{"agenda", "week", "month"} {
+		body := admin.get(path + "&view=" + view).body
+		for mark, label := range map[string]string{"maybe": "Maybe", "waiting": "On the waitlist", "unanswered": "Not answered", "cant": "Can&#39;t go"} {
+			row := between(body, `class="cal-row cal-`+mark+`"`, "</a>")
+			if !strings.Contains(row, label) || !strings.Contains(row, "dot-"+mark) {
+				t.Errorf("%s missing %s in %s", view, label, row)
+			}
+		}
+	}
+	month := path + "&view=month"
+	body := admin.get(month).body
+	if !strings.Contains(body, `aria-label="Tuesday, December 1, 2026, 4 dates"`) {
+		t.Fatal("the desktop day number should leave the meeting descriptions to the individual links")
+	}
+	if !strings.Contains(body, "4 dates, 5:00 pm Set up, Maybe, 6:00 pm Supper, On the waitlist, 8:00 pm Clean up, Not answered, 1 more") {
+		t.Fatal("the month should describe the three visible markers and say how many more dates the day has")
+	}
+	legend := between(body, `aria-label="Key to the dots"`, "</ul>")
+	if !strings.Contains(legend, "dot-waiting") || strings.Contains(legend, "dot-cant") || strings.Contains(legend, "dot-going") {
+		t.Fatal("the phone key should explain only markers in this month grid")
+	}
+	for _, b := range []*browser{g, s.browser()} {
+		body := b.get(month).body
+		if strings.Contains(body, "Maybe") || strings.Contains(body, "On the waitlist") || strings.Contains(body, "Not answered") || strings.Contains(body, "Can&#39;t go") ||
+			strings.Contains(body, "dot-going") != (b == g) {
+			t.Fatal("a month exposed someone else's answer or hid the guest's own")
+		}
+	}
+	if body := s.browser().get(month + "&junk=discard&mine=1").body; !strings.Contains(body, `href="/signin?next=`+url.QueryEscape(month)+`"`) {
+		t.Fatal("a calendar sign-in should retain only the visible group, date and view")
+	}
+}
+
+func TestCurrentDestinationOnDetailPages(t *testing.T) {
+	s, admin, event, date := publicDate(t, "")
+	visitor := s.browser()
+	guest := s.guestGoing(date, "Gina Guest", "gina@example.org")
+	for _, tc := range []struct {
+		b          *browser
+		path, want string
+	}{
+		{visitor, "/events/" + event, "/calendar"},
+		{admin, "/dates/" + date, "/calendar"},
+		{guest, "/dates/" + date, "/calendar"},
+		{guest, "/email", "/notices"},
+		{admin, "/email", "/profile"},
+		{admin, "/teen-accounts", "/profile"},
+		{s.sessionFor("pat@cloverdale.example"), "/announcements", "/notices"},
+		{guest, "/", "/"},
+	} {
+		body := tc.b.get(tc.path).body
+		for _, name := range []string{"Main", "Tabs"} {
+			nav := between(body, `<nav aria-label="`+name+`"`, "</nav>")
+			if tc.b == visitor && name == "Tabs" && nav == "" {
+				continue
+			}
+			if strings.Count(nav, `aria-current="page"`) != 1 || !strings.Contains(nav, `href="`+tc.want+`" aria-current="page"`) {
+				t.Errorf("%s on %s should highlight only %s", name, tc.path, tc.want)
+			}
+		}
 	}
 }

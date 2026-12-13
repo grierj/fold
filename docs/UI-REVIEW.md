@@ -85,3 +85,13 @@ In the demo church, [search for evening meetings](screenshots/group-search.png) 
 Only the day and time choices follow you to the group, through sign-in and after joining. The group checks the schedule again before showing up to five matching meetings. A changed time, a different personal time zone or a change in access can change the matches. Clear the filters on the group page to see the next meetings across all days and times.
 
 The [browser test](../e2e/groups.spec.ts) follows that path from a Friday evening search through joining. The [finder tests](../internal/app/finder_test.go) cover hidden meetings, changed rooms and a match beyond the first five dates.
+
+## Finding your way around the calendar
+
+In the [desktop agenda](screenshots/calendar-agenda.png), scan down the time column or look across a row for the room and your answer. Each day has one heading, even when several groups meet. Choose **Just mine** to narrow the list. You can switch between Agenda, Week and Month without losing the selected date, group or scope. Signing in from a public calendar brings you back to its date, view and group.
+
+The [phone month](screenshots/calendar-phone.png) shows up to three markers per day. A plus means there are more. Tap a day to read all its meetings and your replies. The key explains the markers in view. A screen reader gets the day, total, times, titles and your own answers for those first three meetings. An event outside your personal schedule has no RSVP label.
+
+**Home** leads to your plans. Guests see **My RSVPs** there. The highlighted destination stays with you when you open an invitation or group. **Notices** keeps the same wording as account and email settings. On a phone, members can sign out at the top of **You**. Guests can sign out in the header.
+
+The [calendar tests](../internal/app/calendar_test.go) cover a full day, privacy and time changes. The [browser tests](../e2e/calendar.spec.ts) exercise the navigation at 320 pixels and follow a member from Home to an invitation.

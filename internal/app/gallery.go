@@ -105,9 +105,9 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 		Toggle: Chip{Label: "Remind me", Name: "on", Value: "1", Type: "submit"},
 		Pick:   Pick{Label: "Calendar view", Options: []PickOption{{Label: "Agenda", Href: "#pick", Current: true}, {Label: "Week", Href: "#pick"}, {Label: "Month", Href: "#pick"}}},
 		CalRows: []calRow{
-			{UID: "going", Title: "Tuesday study", When: "7:00 to 8:30 pm", Place: "Room 4", Group: "Bible Study", Mark: "going", Label: "Going", Medal: Medal{Weekday: "Tue", Num: "8", Month: "Dec", Note: "Tonight"}, Banner: bannerFor("gallery-going")},
-			{UID: "maybe", Title: "Harvest supper", When: "5:30 to 7:00 pm", Place: "Fellowship hall", ChurchWide: true, Mark: "ghost", Label: "Not answered", Medal: Medal{Weekday: "Wed", Num: "9", Month: "Dec", Note: "Tomorrow"}, Banner: bannerFor("church-wide")},
-			{UID: "other", Title: "Choir practice", When: "7:00 to 8:00 pm", Place: "Sanctuary", Medal: Medal{Weekday: "Thu", Num: "10", Month: "Dec"}, Banner: bannerFor("gallery-other")},
+			{UID: "going", Title: "Tuesday study", When: "7:00 to 8:30 pm", Place: "Room 4", Group: "Bible Study", Mark: "going", Label: "Going", Medal: Medal{Weekday: "Tue", Num: "8", Month: "Dec", Note: "Tonight"}},
+			{UID: "maybe", Title: "Harvest supper", When: "5:30 to 7:00 pm", Place: "Fellowship hall", ChurchWide: true, Mark: "unanswered", Label: "Not answered", Medal: Medal{Weekday: "Wed", Num: "9", Month: "Dec", Note: "Tomorrow"}},
+			{UID: "other", Title: "Choir practice", When: "7:00 to 8:00 pm", Place: "Sanctuary", Medal: Medal{Weekday: "Thu", Num: "10", Month: "Dec"}},
 		},
 		Banners: func() []Banner {
 			var out []Banner

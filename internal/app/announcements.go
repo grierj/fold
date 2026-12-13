@@ -607,6 +607,7 @@ func (a *App) getAnnouncements(w http.ResponseWriter, r *http.Request) {
 	f, ok := a.signedIn(w, r, func(q *sql.Tx, f *pageFacts) error {
 		author := f.session.Person.ID
 		if policy.IsAdmin(f.session.Person.Policy()) {
+			f.Section = "admin"
 			author = 0
 		}
 		list, err := announce.List(r.Context(), q, author, 100)

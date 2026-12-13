@@ -142,8 +142,9 @@ func ogSnippet(s string) string {
 
 // page is what every template receives.
 type page struct {
-	SignInHref string // explicit destination on a visible invitation or group
-	Path       string // the request's path, for marking the current tab
+	SignInHref string // return to a visible invitation, group or calendar
+	Path       string
+	Section    string // the current destination in both navigation bars
 	Product    string
 	Church     string
 	Palette    string // curated palette name for data-palette, "" for default Plum
@@ -176,11 +177,40 @@ type viewerInfo struct {
 	Admin     adminCounts
 }
 
+// Keep detail pages in their parent section. Guests reach email settings
+// from Notices and have no profile tab.
+func navSection(path string, viewer *viewerInfo) string {
+	switch path {
+	case "/":
+		return "home"
+	case "/events/new":
+		return "admin"
+	}
+	root, _, _ := strings.Cut(strings.TrimPrefix(path, "/"), "/")
+	switch root {
+	case "dates", "events":
+		return "calendar"
+	case "email":
+		if viewer != nil && viewer.Guest {
+			return "notices"
+		}
+		return "profile"
+	case "teen-accounts":
+		return "profile"
+	case "announcements":
+		return "notices"
+	}
+	return root
+}
+
 // render writes a whole page, or one named block of it for a fragment
 // request. A render error is found before anything is written.
 func (a *App) render(w http.ResponseWriter, r *http.Request, status int, name, block string, p page) {
 	p.Product = brand.Name
 	p.Path = r.URL.Path
+	if p.Section == "" && name != "problem" && name != "notfound" {
+		p.Section = navSection(p.Path, p.Viewer)
+	}
 	if p.CSRF == "" {
 		p.CSRF = a.csrfToken(r)
 	}
