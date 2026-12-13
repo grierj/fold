@@ -419,7 +419,7 @@ func TestLiveAttendanceCoLeadersAndFragments(t *testing.T) {
 	if !strings.Contains(p.body, `id="attendees" data-live="/live/attendance/`+date+`"`) {
 		t.Fatalf("missing #attendees live attr: %s", between(p.body, "<main", "</main>"))
 	}
-	if !strings.Contains(p.body, `id="visitors" class="section mt-10" aria-labelledby="visitors-h" data-live="/live/attendance/`+date+`"`) {
+	if !strings.Contains(between(p.body, `id="visitors"`, ">"), `data-live="/live/attendance/`+date+`"`) {
 		t.Fatalf("missing #visitors live attr: %s", between(p.body, "<main", "</main>"))
 	}
 

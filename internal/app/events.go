@@ -513,7 +513,8 @@ type eventFormData struct {
 	GroupVisibility                                       string // "" for a church-wide event
 	ShowReason                                            bool
 	Repeat, MonthWeek, Visibility                         []Choice
-	ZoneHint                                              string
+	ZoneHint, ZoneCity                                    string
+	MaxSeats                                              int
 	Warning                                               string
 	Errors                                                []FieldError
 	Action, Submit, Heading                               string
@@ -574,7 +575,8 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 		Seats: Field{ID: "seats", Name: "seats", Label: "Seats (optional)", Type: "number", Inputmode: "numeric",
 			Hint:  "Leave it empty for no limit. " + events.WaitlistRule,
 			Value: v.Seats, MaxLength: 5, Error: errs["seats"]},
-		Remind:          remindSelect(v.Remind, errs["remind"]),
+		Remind:   remindSelect(v.Remind, errs["remind"]),
+		MaxSeats: policy.MaxSeats, ZoneCity: events.ZoneCity(zone),
 		ZoneHint:        "Times are in " + events.ZoneCity(zone) + " time (" + zone + ").",
 		GroupVisibility: groupVis,
 		MoreOpen:        v.Seats != "" || cmp.Or(v.Remind, events.Remind1d) != events.Remind1d || errs["seats"] != "" || errs["remind"] != "" || errs["reason"] != "",

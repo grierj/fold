@@ -38,3 +38,57 @@
   dateInput.addEventListener("change", sync);
   sync();
 })();
+
+// Read the same choices the leader sees, including settings inside More options.
+// Dates here are calendar days in the event's zone, regardless of the device.
+(() => {
+  const byID = (id) => document.getElementById(id);
+  const review = byID("schedule-review");
+  const form = review.closest("form");
+  const selected = (name) => form.querySelector(`input[name="${name}"]:checked`);
+  const formatDay = (field, options) =>
+    field.valueAsDate?.toLocaleDateString("en-US", { ...options, timeZone: "UTC" });
+
+  const schedule = () => {
+    const date = byID("date");
+    const start = formatDay(date, { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    const repeat = selected("repeat");
+    if (!start || !repeat) return "Choose a start date and repeat option";
+    let pattern = repeat.labels[0].textContent.trim();
+    if (repeat.value === "once") return `${pattern} · ${start}`;
+    if (repeat.value === "monthly") {
+      const week = selected("month_week")?.labels[0].textContent.trim();
+      if (week) pattern = `${week} ${formatDay(date, { weekday: "long" })} of each month`;
+    }
+    const until = byID("until");
+    if (until.validity.badInput || (until.valueAsDate && until.valueAsDate < date.valueAsDate)) {
+      return "Check the last date";
+    }
+    const end = formatDay(until, { month: "short", day: "numeric", year: "numeric" });
+    return `${pattern} · From ${start} · ${end ? "Through " + end : "No end date"}`;
+  };
+
+  const update = () => {
+    const audience = selected("visibility");
+    byID("review-audience").textContent = audience?.labels[0].querySelector(".choice-hint")?.textContent || "Choose who can see it";
+    byID("review-repeat").textContent = schedule();
+    const time = byID("time").valueAsDate?.toLocaleTimeString("en-US", {
+      hour: "numeric", minute: "2-digit", timeZone: "UTC",
+    });
+    byID("review-time").textContent = time ? `${time} (${review.dataset.zone} time)` : "Choose a start time";
+    const seats = byID("seats");
+    let limit = "No limit";
+    if (seats.validity.badInput || seats.value) {
+      const n = seats.valueAsNumber;
+      limit = /^\d+$/.test(seats.value) && n >= 1 && n <= Number(review.dataset.maxSeats)
+        ? `${n} per date, then a waitlist` : "Check the seat limit";
+    }
+    byID("review-seats").textContent = limit;
+    byID("review-remind").textContent = byID("remind").selectedOptions[0].textContent;
+    review.hidden = false;
+  };
+  form.addEventListener("input", update);
+  form.addEventListener("change", update);
+  window.addEventListener("pageshow", update);
+  update();
+})();

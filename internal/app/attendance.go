@@ -41,20 +41,23 @@ type visitorsBlock struct {
 }
 
 type attendanceData struct {
-	Event    events.Event
-	Day, UID string
-	Rows     []attendRow
-	Find     Field
-	Searched bool
-	Found    []people.Named
-	Visitors visitorsBlock
-	Status   string
-	Row      attendRow // the one a press swaps
-	LiveVer  uint64
+	Event         events.Event
+	Day, UID      string
+	Rows          []attendRow
+	Total, Marked int
+	Filter        Field
+	Clear         Button
+	Find          Field
+	Searched      bool
+	Found         []people.Named
+	Visitors      visitorsBlock
+	Saved         bool
+	Warning       string
+	Row           attendRow // the one a press swaps
+	LiveVer       uint64
 }
 
-var attendanceStatuses = map[string]string{
-	"saved":   "Saved.",
+var attendanceWarnings = map[string]string{
 	"refused": "That could not be done. The list shows how things stand now.",
 	"number":  "Enter how many visitors came, from 0 to 500.",
 	"many":    tooMany,
@@ -88,7 +91,7 @@ func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 	find := searchTerm(r.URL.Query().Get("find"))
 	var list []events.Attendee
 	var found []people.Named
-	var visitors int
+	var marked, visitors int
 	allowed, searched, busy := false, false, false
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
 		if allowed = f.takesAttendance(a.clock.Now()); !allowed {
@@ -98,7 +101,7 @@ func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 		if list, err = events.Attendees(r.Context(), q, f.date.ID); err != nil {
 			return err
 		}
-		if _, visitors, err = events.Attended(r.Context(), q, f.date.ID); err != nil {
+		if marked, visitors, err = events.Attended(r.Context(), q, f.date.ID); err != nil {
 			return err
 		}
 		if len([]rune(find)) >= 2 {
@@ -121,11 +124,17 @@ func (a *App) getAttendance(w http.ResponseWriter, r *http.Request) {
 		a.hidden(w, r, f.pageFacts)
 		return
 	}
+	done := r.URL.Query().Get("done")
 	d := attendanceData{Event: f.event, Day: longDay(f.date.StartsAt.In(viewerZone(f.pageFacts))), UID: f.date.UID,
+		Total: marked + visitors, Marked: marked,
+		Filter:   Field{ID: "roster-filter", Name: "filter", Label: "Filter this list by name", Type: "search", Autocomplete: "off", MaxLength: 100},
+		Clear:    Button{Kind: "secondary", Label: "Clear", Type: "button", ID: "clear-filter"},
 		Find:     Field{ID: "find", Name: "find", Label: "Find someone by name", Hint: "Type at least two letters of their name.", Type: "search", Value: find, MaxLength: 100},
-		Searched: searched, Found: found, Visitors: visitorsView(f.date.UID, visitors, ""), Status: attendanceStatuses[r.URL.Query().Get("done")], LiveVer: liveVer}
+		Searched: searched, Found: found, Visitors: visitorsView(f.date.UID, visitors, ""), Saved: done == "saved", Warning: attendanceWarnings[done], LiveVer: liveVer}
 	if busy {
-		d.Status = "That's a lot of searches in a short time. Try again in a little while."
+		d.Find.Error = "That's a lot of searches in a short time. Try again in a little while."
+	} else if find != "" && !searched {
+		d.Find.Error = "Enter at least two letters to search."
 	}
 	for _, p := range list {
 		d.Rows = append(d.Rows, a.attendRow(r, f.date.UID, p))

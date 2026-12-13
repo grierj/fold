@@ -11,7 +11,7 @@ import { watchCSP } from "./gates";
 import { signIn } from "./session";
 import { setUp } from "./totp";
 
-type Site = "empty" | "admin" | "group" | "import" | "members" | "audit" | "mail";
+type Site = "empty" | "admin" | "group" | "import" | "members" | "roster" | "audit" | "mail";
 const pat = "pat@cloverdale.example";
 
 // Seed only a stopped, migrated site. Authentication always goes through the UI.
@@ -47,6 +47,17 @@ function seed(dir: string, site: Site) {
       person("Ivy Admin", "ivy@example.org");
       person("Vera Visitor", "vera@example.org", "guest");
       person("Una Asker", "una@example.org", "pending");
+    }
+    if (site === "roster") {
+      for (let i = 1; i <= 30; i++) person(`Member ${String(i).padStart(2, "0")}`, `member${i}@example.org`);
+      db.exec(`INSERT INTO events (uid, title, visibility, zone, starts_local, minutes, repeat, created_at, updated_at)
+          VALUES ('zyxwvutsrqponmlkjihgfedcba', 'Community lunch', 'church', 'UTC',
+            strftime('%Y-%m-%dT%H:%M','now','-1 hour'), 180, 'once', unixepoch(), unixepoch());
+        INSERT INTO dates (uid, event_id, day, starts_at, ends_at, starts_local)
+          SELECT 'abcdefghijklmnopqrstuvwxyz', id, substr(starts_local,1,10), unixepoch(starts_local),
+            unixepoch(starts_local,'+3 hours'), starts_local FROM events;
+        INSERT INTO answers (date_id, person_id, status, created_at, updated_at)
+          SELECT d.id, p.id, 'going', unixepoch(), unixepoch() FROM dates d CROSS JOIN people p WHERE p.is_admin = 0`);
     }
     if (site === "members") {
       person("Una Asker", "una@example.org");
