@@ -221,10 +221,17 @@ func TestMobileAdminShortcutAndPendingBadges(t *testing.T) {
 
 	// Verified admin sees mobile Admin link and pending count badges (1 request + 1 group = 2).
 	home := admin.get("/")
-	if !strings.Contains(home.body, `sm:hidden" href="/admin/requests">Admin <span class="admin-badge">2<span class="sr-only"> waiting</span></span>`) {
+	mobile := between(home.body, `<div class="sm:hidden">`, "</div>")
+	if !strings.Contains(mobile, `href="/admin/requests">Admin <span class="admin-badge">2<span class="sr-only"> waiting</span></span>`) {
 		t.Fatalf("mobile admin badge missing on home: %s", between(home.body, "<header", "</header>"))
 	}
 	reqPage := admin.get("/admin/requests")
+	for _, path := range []string{"/admin/requests", "/announcements", "/events/new"} {
+		header := between(admin.get(path).body, "<header", "</header>")
+		if strings.Count(header, `href="/admin/requests" aria-current="page"`) != 2 {
+			t.Errorf("both shortcuts should mark the admin section on %s", path)
+		}
+	}
 	if !strings.Contains(reqPage.body, `Account requests <span class="admin-badge">1<span class="sr-only"> waiting</span></span>`) ||
 		!strings.Contains(reqPage.body, `Groups to approve <span class="admin-badge">1<span class="sr-only"> waiting</span></span>`) {
 		t.Fatalf("adminnav missing pending badges: %s", between(reqPage.body, `<nav aria-label="Admin"`, "</nav>"))

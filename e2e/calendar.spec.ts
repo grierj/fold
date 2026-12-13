@@ -43,8 +43,10 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
   await page.goto(`/calendar?view=month&date=${saturday}`);
   await expect(page.locator("#picked").getByRole("link", { name: /Open house/ })).toBeVisible();
   await gate(page, "calendar month");
+  await expect(page.locator(".cal-num [aria-current]")).not.toHaveAccessibleName(/Open house/);
   // On a phone, the month's days are buttons and the picked day is listed below.
   await page.setViewportSize({ width: 390, height: 900 });
+  await expect(page.locator(".cal-daybtn[aria-current]")).toHaveAccessibleName(/Open house, Going/);
   const friday = new Date(`${saturday}T12:00:00Z`);
   friday.setUTCDate(friday.getUTCDate() - 1);
   await page.locator(`.cal-daybtn[href*="date=${friday.toISOString().slice(0, 10)}&"]`).click();
@@ -117,4 +119,36 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
   await gate(visitor, "calendar signed out");
   await visitor.goto(`/calendar?view=month&date=${saturday}`);
   await gate(visitor, "calendar month signed out");
+});
+
+test("navigate between sections and change calendar views without losing the selected day", async ({ adminPage: page }) => {
+  await page.goto("/");
+  const main = page.getByRole("navigation", { name: "Main" });
+  const tabs = page.getByRole("navigation", { name: "Tabs" });
+  await expect(main.locator("[aria-current]")).toHaveText("Home");
+  await main.getByRole("link", { name: "Groups", exact: true }).click();
+  await expect(main.locator("[aria-current]")).toHaveText("Groups");
+  await page.getByRole("link", { name: "Start a group" }).first().click();
+  await expect(main.locator("[aria-current]")).toHaveText("Groups");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await expect(tabs.locator("[aria-current]")).toHaveText("Groups");
+  await tabs.getByRole("link", { name: "Calendar" }).click();
+  await expect(tabs.locator("[aria-current]")).toHaveText("Calendar");
+  await page.getByRole("link", { name: "Just mine" }).click();
+  const day = new URL(page.url()).searchParams.get("date");
+  const views = page.getByRole("navigation", { name: "Calendar view" });
+  for (const name of ["Month", "Week", "Agenda"]) {
+    await views.getByRole("link", { name, exact: true }).click();
+    await expect(views.locator("[aria-current]")).toHaveText(name);
+    const url = new URL(page.url());
+    expect(url.searchParams.get("date")).toBe(day);
+    expect(url.searchParams.get("mine")).toBe("1");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
+  await tabs.getByRole("link", { name: "You" }).click();
+  await expect(tabs.locator("[aria-current]")).toHaveText("You");
+  const signOut = page.getByRole("button", { name: "Sign out" });
+  await expect(signOut).toBeInViewport();
+  await signOut.click();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
 });

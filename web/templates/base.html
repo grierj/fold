@@ -36,36 +36,21 @@
       {{if .LogoURL}}<img class="site-logo" src="{{.LogoURL}}" alt="" width="32" height="32">{{else}}<img src="{{asset "brand/fold-icon-1.svg"}}" alt="" width="32" height="32">{{end}}
       <span>{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}</span>
     </a>
-    {{if and .Viewer (not .Viewer.Guest) .Viewer.IsAdmin}}
-    <a class="text-link px-2 sm:hidden" href="/admin/requests">Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>
-    {{end}}
-    {{if and .Viewer .Viewer.Guest}}
-    <div class="flex flex-wrap items-center gap-2 max-sm:shrink-0">
-      <nav aria-label="Main" class="site-nav">
-        <a class="text-link px-2" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>My RSVPs</a>
-        <a class="text-link px-2" href="/calendar">Calendar</a>
-        <a class="text-link px-2" href="/groups">Groups</a>
-        <a class="text-link px-2" href="/notices">Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
-        <span class="px-2 text-sm text-text-muted">{{.Viewer.Name}}, guest</span>
+    {{if and .Viewer .Viewer.IsAdmin}}<div class="sm:hidden">{{template "adminlink" .}}</div>{{end}}
+    <div class="flex min-w-0 flex-wrap items-center gap-1{{if .Viewer}}{{if .Viewer.Guest}} max-sm:shrink-0{{else}} max-sm:hidden{{end}}{{end}}">
+      <nav aria-label="Main" class="site-nav{{if .Viewer}} max-sm:hidden{{end}}">
+        {{template "destinations" .}}
+        {{if not .Viewer}}
+          {{if not (hasPrefix .Path "/signin")}}<a href="{{or .SignInHref "/signin"}}">Sign in</a>{{end}}
+        {{else if .Viewer.Guest}}
+          <span class="px-2 text-sm text-text-muted wrap-anywhere">{{.Viewer.Name}}, guest</span>
+        {{else}}
+          {{if .Viewer.IsAdmin}}{{template "adminlink" .}}{{end}}
+          <a href="/profile"{{if eq .Section "profile"}} aria-current="page"{{end}}>{{.Viewer.Name}}</a>
+        {{end}}
       </nav>
-      <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "ghost" "Sign out")}}</form>
+      {{if .Viewer}}<form class="site-signout" method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "ghost" "Sign out")}}</form>{{end}}
     </div>
-    {{else if .Viewer}}
-    <nav aria-label="Main" class="site-nav">
-      <a class="text-link px-2" href="/calendar">Calendar</a>
-      <a class="text-link px-2" href="/groups">Groups</a>
-      <a class="text-link px-2" href="/notices">Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
-      {{if .Viewer.IsAdmin}}<a class="text-link px-2" href="/admin/requests">Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>{{end}}
-      <a class="text-link px-2" href="/profile">{{.Viewer.Name}}</a>
-      <form method="post" action="/signout">{{template "csrf" .}}{{template "button" (button "secondary" "Sign out")}}</form>
-    </nav>
-    {{else}}
-    <nav aria-label="Main" class="flex flex-wrap items-center gap-2">
-      <a class="text-link px-2" href="/calendar">Calendar</a>
-      <a class="text-link px-2" href="/groups">Groups</a>
-      {{if not (hasPrefix .Path "/signin")}}<a class="text-link px-2" href="{{or .SignInHref "/signin"}}">Sign in</a>{{end}}
-    </nav>
-    {{end}}
   </div>
 </header>
 <main id="main" tabindex="-1">
@@ -75,12 +60,18 @@
 <footer class="mx-auto px-4 py-8 text-center text-sm text-text-muted{{if .Viewer}} footer-above-tabs{{end}}">Powered by {{.Product}} · <a class="text-link" href="/privacy">Privacy</a> · <a class="text-link" href="/terms">Terms</a></footer>
 {{if .Viewer}}
 <nav aria-label="Tabs" class="tabbar">
-  <a class="tab" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{if .Viewer.Guest}}My RSVPs{{else}}Home{{end}}</a>
-  <a class="tab" href="/calendar"{{if eq .Path "/calendar"}} aria-current="page"{{end}}>Calendar</a>
-  <a class="tab" href="/groups"{{if or (eq .Path "/groups") (hasPrefix .Path "/groups/")}} aria-current="page"{{end}}>Groups</a>
-  <a class="tab" href="/notices"{{if eq .Path "/notices"}} aria-current="page"{{end}}>Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
-  {{if not .Viewer.Guest}}<a class="tab" href="/profile"{{if eq .Path "/profile"}} aria-current="page"{{end}}>You</a>{{end}}
+  {{template "destinations" .}}
+  {{if not .Viewer.Guest}}<a href="/profile"{{if eq .Section "profile"}} aria-current="page"{{end}}>You<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21a8 8 0 0 1 16 0Z"/></svg></a>{{end}}
 </nav>
 {{end}}
 </body>
 </html>{{end}}
+
+{{define "destinations"}}
+  <a href="/"{{if eq .Section "home"}} aria-current="page"{{end}}>{{if and .Viewer .Viewer.Guest}}My RSVPs{{else}}Home{{end}}<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg></a>
+  <a href="/calendar"{{if eq .Section "calendar"}} aria-current="page"{{end}}>Calendar<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></svg></a>
+  <a href="/groups"{{if eq .Section "groups"}} aria-current="page"{{end}}>Groups<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8m2 2q4 1 4 6"/></svg></a>
+  {{if .Viewer}}<a href="/notices"{{if eq .Section "notices"}} aria-current="page"{{end}}>Notices<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0q0 4 2 7H3q2-3 2-7M10 20q2 3 4 0"/></svg>{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>{{end}}
+{{end}}
+
+{{define "adminlink"}}<a class="site-admin" href="/admin/requests"{{if eq .Section "admin"}} aria-current="page"{{end}}>Admin{{if .Viewer.Admin.Total}} <span class="admin-badge">{{.Viewer.Admin.Total}}<span class="sr-only"> waiting</span></span>{{end}}</a>{{end}}

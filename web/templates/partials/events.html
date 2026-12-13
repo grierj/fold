@@ -20,16 +20,15 @@
   {{with .Maps}}<a class="text-link" href="{{.}}" rel="noopener noreferrer">Open in maps</a>{{end}}
 </section>{{end}}{{end}}
 
-{{/* calrow: one date on the calendar, the whole row a link to its page. It carries
-     the viewer's own answer and nothing about anyone else's; the answer sits below
-     the time. */}}
+{{/* calrow: a whole-row link with only the viewer's own answer. */}}
 {{define "calrow"}}<a class="cal-row{{with .Mark}} cal-{{.}}{{end}}" href="/dates/{{.UID}}">
-  <span class="flex items-start gap-3">{{template "medal" .Medal}}<span class="min-w-0">
-  <span class="cal-row-title">{{.Title}}</span>
-  <span class="block text-sm text-text-muted">{{.When}}</span>
-  {{with .Label}}<span class="cal-label">{{if eq $.Mark "going"}}<span aria-hidden="true">✓ </span>{{end}}{{.}}</span>{{end}}
-  {{if or .Place .Group .ChurchWide}}<span class="block text-sm text-text-muted wrap-anywhere">{{.Place}}{{if and .Place (or .Group .ChurchWide)}} · {{end}}{{if .Group}}{{.Group}}{{else if .ChurchWide}}Church-wide{{end}}</span>{{end}}
-  </span></span>
+  {{template "medal" .Medal}}
+  <span class="cal-time">{{.When}}</span>
+  <span class="cal-description">
+    <span class="cal-row-title">{{.Title}}</span>
+    {{if or .Place .Group .ChurchWide}}<span class="block text-sm text-text-muted wrap-anywhere">{{.Place}}{{if and .Place (or .Group .ChurchWide)}} · {{end}}{{if .Group}}{{.Group}}{{else if .ChurchWide}}Church-wide{{end}}</span>{{end}}
+  </span>
+  {{with .Label}}<span class="cal-label"><span class="dot dot-{{$.Mark}}" aria-hidden="true"></span>{{.}}</span>{{end}}
 </a>{{end}}
 
 {{/* Keep the invitation in view while a guest confirms by email. */}}

@@ -101,11 +101,9 @@ type calRow struct {
 	UID, Title, When, Place, Group string
 	Starts                         string // its start alone, for a month's chip
 	ChurchWide                     bool
-	Mark                           string // going, ghost or "": how its answer is drawn
+	Mark                           string // known answer, "unanswered", or empty outside own scope
 	Label                          string // its answer in words, in the viewer's own scope
-	Dot                            string // the phone month's dot: going, ghost, cant or other
 	Medal                          Medal
-	Banner                         Banner
 }
 
 type calDay struct {
@@ -120,8 +118,8 @@ type calCell struct {
 	InMonth, Picked bool
 	Shown           []calRow // up to three chips from sm up
 	More            int
-	Dots            []string // the phone's dots, at most three
-	Summary         string   // the phone day's name for a screen reader
+	DayLabel        string // the date and count on desktop, where each meeting has its own link
+	Summary         string // also describe the phone markers when those links are hidden
 }
 
 type calendarData struct {
@@ -133,6 +131,7 @@ type calendarData struct {
 	Prev, Today, Next       LinkButton
 	Days                    []calDay // the agenda's days with dates, or the week's seven
 	Weeks                   [][]calCell
+	Legend                  []calSymbol
 	Picked                  *calDay
 	More                    string // the agenda's Show more
 	Full                    bool   // the read stopped at calendarRows
@@ -144,7 +143,13 @@ type calFilter struct {
 	Group  Select
 }
 
-var calLabels = map[string]string{policy.AnswerGoing: "Going", policy.AnswerMaybe: "Maybe", policy.AnswerWaiting: "On the waitlist", policy.AnswerCant: "Can't go"}
+type calSymbol struct{ Mark, Label string }
+
+var calLabels = map[string]string{
+	policy.AnswerGoing: "Going", policy.AnswerMaybe: "Maybe",
+	policy.AnswerWaiting: "On the waitlist", policy.AnswerCant: "Can't go",
+	"unanswered": "Not answered", "other": "Other dates",
+}
 
 func (a *App) getCalendar(w http.ResponseWriter, r *http.Request) {
 	now := a.clock.Now()
@@ -195,6 +200,7 @@ func (a *App) getCalendar(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		f.SignInHref = "/signin?next=" + url.QueryEscape(ask.href(nil))
 		data = calendarView(ask, s.Kind(), list, options, today, now)
 		data.Full = len(list) == calendarRows
 		data.ZoneLine = "Times are shown in " + events.ZoneCity(loc.String()) + " time."
@@ -308,6 +314,7 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 		start := time.Date(ask.day.Year(), ask.day.Month(), 1, 0, 0, 0, 0, loc)
 		d.Prev, d.Next = move("Previous", "Previous month", start.AddDate(0, -1, 0)), move("Next", "Next month", start.AddDate(0, 1, 0))
 		empty := true
+		used := map[string]bool{}
 		for w := range 6 {
 			var week []calCell
 			for i := range 7 {
@@ -315,12 +322,20 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 				c := calCell{calDay: day(t), Number: t.Day(), InMonth: t.Month() == ask.day.Month(), Picked: t.Equal(ask.day)}
 				c.Shown = c.Rows[:min(3, len(c.Rows))]
 				c.More = len(c.Rows) - len(c.Shown)
-				for _, row := range c.Shown {
-					c.Dots = append(c.Dots, row.Dot)
-				}
-				c.Summary = longDay(t) + ", " + plural(len(c.Rows), "date", "dates")
+				c.DayLabel = longDay(t) + ", " + plural(len(c.Rows), "date", "dates")
 				if c.Today {
-					c.Summary += ", today"
+					c.DayLabel += ", today"
+				}
+				c.Summary = c.DayLabel
+				for _, row := range c.Shown {
+					used[row.Symbol()] = true
+					c.Summary += ", " + row.Starts + " " + row.Title
+					if row.Label != "" {
+						c.Summary += ", " + row.Label
+					}
+				}
+				if c.More > 0 {
+					c.Summary += ", " + strconv.Itoa(c.More) + " more"
 				}
 				empty = empty && len(c.Rows) == 0
 				week = append(week, c)
@@ -331,6 +346,11 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 			}
 			d.Weeks = append(d.Weeks, week)
 		}
+		for _, mark := range []string{policy.AnswerGoing, policy.AnswerMaybe, policy.AnswerWaiting, "unanswered", policy.AnswerCant, "other"} {
+			if used[mark] {
+				d.Legend = append(d.Legend, calSymbol{mark, calLabels[mark]})
+			}
+		}
 		if empty {
 			d.Empty = &Empty{Title: "Nothing this month", Text: "Dates show here as they are scheduled.", Action: &d.Next}
 		}
@@ -340,26 +360,23 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 
 func calendarRow(c events.CalDate, own bool, loc *time.Location, now time.Time) calRow {
 	start, end := c.StartsAt.In(loc), c.EndsAt.In(loc)
-	key := c.GroupUID
-	if c.ChurchWide {
-		key = "church-wide"
-	} else if key == "" {
-		key = c.UID
-	}
-	row := calRow{UID: c.UID, Title: c.Title, When: timeSpan(start, end, now), Starts: clockWords(start), Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Dot: "other", Medal: medalFor(start, now.In(loc)), Banner: bannerFor(key)}
-	if !own {
-		return row
-	}
-	row.Label, row.Mark, row.Dot = calLabels[c.Answer], "ghost", "ghost"
-	switch {
-	case c.Answer == policy.AnswerGoing:
-		row.Mark, row.Dot = "going", "going"
-	case c.Answer == policy.AnswerCant:
-		row.Mark, row.Dot = "", "cant"
-	case row.Label == "":
-		row.Label = "Not answered"
+	row := calRow{UID: c.UID, Title: c.Title, When: timeSpan(start, end, now), Starts: clockWords(start),
+		Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Medal: medalFor(start, now.In(loc))}
+	if own {
+		row.Mark = "unanswered"
+		if policy.Answered(c.Answer) {
+			row.Mark = c.Answer
+		}
+		row.Label = calLabels[row.Mark]
 	}
 	return row
+}
+
+func (r calRow) Symbol() string {
+	if r.Mark == "" {
+		return "other"
+	}
+	return r.Mark
 }
 
 // calendarEmpty says what would appear and offers the next step.

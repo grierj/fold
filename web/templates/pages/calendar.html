@@ -1,34 +1,32 @@
 {{define "title"}}Calendar{{end}}
-{{define "content"}}<div class="page">
-  <div class="page-header">
-    <div class="min-w-0">
-      <h1 class="text-2xl font-bold sm:text-3xl">Calendar</h1>
-      <p class="mt-1 text-sm text-text-muted">{{.Data.ZoneLine}}</p>
-      {{if .Data.FeedLink}}<p class="text-sm"><a class="text-link" href="/profile#feed">Put your calendar on your phone</a></p>{{end}}
-    </div>
+{{define "content"}}<div class="page calendar">
+  <div class="flex flex-wrap items-center justify-between gap-x-4">
+    <h1 class="invitation-title">Calendar</h1>
+    {{if .Data.FeedLink}}<a class="text-link text-sm" href="/profile#feed">Subscribe to my calendar</a>{{end}}
   </div>
-  <div class="flex flex-wrap items-end gap-x-6 gap-y-4">
+  <p class="text-sm text-text-muted">{{.Data.ZoneLine}}</p>
+  <div class="calendar-tools">
     {{template "pick" .Data.Views}}
     {{with .Data.Scopes}}{{template "pick" .}}{{end}}
-    {{with .Data.Filter}}<form class="flex flex-wrap items-end gap-3" method="get" action="/calendar">
+    {{with .Data.Filter}}<form method="get" action="/calendar">
       {{range .Hidden}}{{template "hidden" .}}{{end}}
       {{template "select" .Group}}
       {{template "button" (button "secondary" "Show")}}
     </form>{{end}}
   </div>
-  <div class="mt-8 flex flex-wrap items-center justify-between gap-3">
+  <div class="mt-5 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-xl font-bold">{{.Data.Heading}}</h2>
-    <nav class="flex flex-wrap gap-2" aria-label="Move through the calendar">
+    <nav class="calendar-move" aria-label="Move through the calendar">
       {{template "linkbutton" .Data.Prev}}{{template "linkbutton" .Data.Today}}{{template "linkbutton" .Data.Next}}
     </nav>
   </div>
   {{if eq .Data.View "week"}}{{template "week" .Data}}{{else if eq .Data.View "month"}}{{template "month" .Data}}{{else}}{{template "agenda" .Data}}{{end}}
 </div>{{end}}
 
-{{define "agenda"}}{{with .Empty}}{{template "empty" .}}{{else}}<ol class="mt-4 space-y-6">
+{{define "agenda"}}{{with .Empty}}{{template "empty" .}}{{else}}<ol class="cal-agenda">
   {{range .Days}}<li>
     <h3 class="font-bold">{{.Label}}{{if .Today}} <span class="tag">Today</span>{{end}}</h3>
-    <ul class="mt-2 space-y-2">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>
+    <ul class="space-y-2">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>
   </li>{{end}}
 </ol>{{end}}
 {{if .Full}}<p class="mt-6 text-sm text-text-muted">That's as many dates as one page shows. Choose a group to see fewer.</p>
@@ -48,20 +46,17 @@
   <thead><tr><th scope="col">Sun</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th></tr></thead>
   <tbody>{{range .Weeks}}<tr>{{range .}}<td class="cal-cell{{if not .InMonth}} cal-out{{end}}">
     <a class="cal-daybtn" href="{{.Href}}#picked"{{if .Picked}} aria-current="true"{{end}}><span aria-hidden="true">{{.Number}}</span><span class="sr-only">{{.Summary}}</span>
-      <span class="cal-dots" aria-hidden="true">{{range .Dots}}<span class="dot dot-{{.}}"></span>{{end}}</span></a>
+      <span class="cal-dots" aria-hidden="true">{{range .Shown}}<span class="dot dot-{{.Symbol}}"></span>{{end}}{{if .More}}<span class="cal-plus">+</span>{{end}}</span></a>
     <div class="cal-wide">
-      <p class="cal-num{{if .Today}} cal-num-today{{end}}"><a href="{{.Href}}#picked" aria-label="{{.Summary}}"{{if .Picked}} aria-current="true"{{end}}>{{.Number}}</a></p>
+      <p class="cal-num{{if .Today}} cal-num-today{{end}}"><a href="{{.Href}}#picked" aria-label="{{.DayLabel}}"{{if .Picked}} aria-current="true"{{end}}>{{.Number}}</a></p>
       {{with .Shown}}<ul class="cal-chips">{{range .}}<li class="{{.Mark}}"><a href="/dates/{{.UID}}">{{if eq .Mark "going"}}<span aria-hidden="true">✓ </span>{{end}}{{.Starts}} {{.Title}}{{with .Label}}<span class="block font-semibold">{{.}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
       {{if .More}}<p class="cal-more"><a href="{{.Href}}#picked">+{{.More}} more</a></p>{{end}}
     </div>
   </td>{{end}}</tr>{{end}}</tbody>
 </table>
-<ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-muted" aria-label="Key to the dots">
-  <li class="inline-flex items-center gap-1.5"><span class="dot dot-going" aria-hidden="true"></span>Going</li>
-  <li class="inline-flex items-center gap-1.5"><span class="dot dot-ghost" aria-hidden="true"></span>Maybe, waiting or not answered</li>
-  <li class="inline-flex items-center gap-1.5"><span class="dot dot-cant" aria-hidden="true"></span>Can't go</li>
-  <li class="inline-flex items-center gap-1.5"><span class="dot dot-other" aria-hidden="true"></span>Other dates</li>
-</ul>
+{{with .Legend}}<ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-text-muted sm:hidden" aria-label="Key to the dots">
+  {{range .}}<li class="inline-flex items-center gap-1.5"><span class="dot dot-{{.Mark}}" aria-hidden="true"></span>{{.Label}}</li>{{end}}
+</ul>{{end}}
 {{with .Empty}}{{template "empty" .}}{{end}}
 {{with .Picked}}<section id="picked" class="section mt-6" aria-labelledby="picked-h">
   <h3 id="picked-h" class="font-bold">{{.Label}}{{if .Today}} <span class="tag">Today</span>{{end}}</h3>

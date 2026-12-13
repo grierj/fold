@@ -324,11 +324,20 @@
 /* Phones get a bottom tab bar; wider screens the same links in the header
    (DEC-62). */
 @layer components {
-  .site-nav { @apply hidden flex-wrap items-center gap-2 sm:flex; }
+  .site-nav { @apply flex min-w-0 flex-wrap items-center sm:gap-1; }
+  .site-nav a, .site-admin { @apply inline-flex min-h-11 min-w-0 items-center rounded-lg px-2 text-sm font-semibold text-text no-underline wrap-anywhere hover:bg-sunken sm:px-3; }
+  .site-nav svg { display: none; }
+  .site-header [aria-current="page"] { @apply bg-primary-subtle font-bold text-primary-on-subtle; }
+  .site-signout button { @apply text-sm font-medium text-text-muted; }
   .tabbar { @apply fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t border-border bg-surface sm:hidden; padding-bottom: env(safe-area-inset-bottom); }
-  .tab { @apply flex min-h-14 flex-wrap content-center items-center justify-center gap-x-1 px-1 text-sm font-semibold text-text no-underline hover:bg-sunken; }
-  .tab[aria-current="page"] { @apply text-primary; }
+  .tabbar a { @apply relative flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 py-1 text-center text-xs font-semibold text-text no-underline wrap-anywhere hover:bg-sunken min-[24rem]:text-sm; }
+  .tabbar svg { @apply order-first size-5 fill-none stroke-current; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .tabbar .badge { @apply absolute top-0.5 left-1/2 ml-1 min-w-5 px-1; }
+  .tabbar [aria-current="page"] { @apply bg-primary-subtle font-bold text-primary-on-subtle; box-shadow: inset 0 3px var(--color-primary-border); }
   .footer-above-tabs { @apply pb-24 sm:pb-8; }
+  @media (width < 40rem) {
+    html:has(.tabbar) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  }
 }
 
 /* Links that pick a page, joined like the segment control. */
@@ -339,26 +348,37 @@
   .pick[aria-current="true"]::before { content: "✓" / ""; }
 }
 
-/* The calendar (DEC-67, DEC-71). In the viewer's own scope Going is quietly
-   tinted with a solid accent, and Maybe, waiting and not answered are
-   dashed; each also says its answer in words (DEC-60). */
+/* Keep the view and scope one tap away, including on narrow phones. */
 @layer components {
-  .cal-row { @apply block min-h-11 rounded-md border border-border bg-surface px-3 py-2 text-text no-underline hover:bg-sunken; }
+  .calendar-tools { @apply mt-3 flex flex-wrap items-end gap-2 border-b border-border pb-4 sm:gap-4; }
+  .calendar-tools form { @apply flex w-full min-w-0 items-end gap-2 lg:ml-auto lg:w-auto lg:flex-1 lg:max-w-sm; }
+  .calendar-tools form > div { @apply min-w-0 flex-1; }
+  .calendar-tools .pick { @apply max-sm:px-2; }
+  .calendar-move { @apply flex flex-wrap gap-2 max-sm:w-full; }
+  .calendar-move a { @apply px-3 text-sm max-sm:flex-1; }
+  .cal-agenda { @apply mt-4 space-y-5; }
+  .cal-agenda > li { @apply lg:grid lg:grid-cols-[10rem_1fr] lg:gap-4; }
+  .cal-agenda h3 { @apply lg:pt-5; }
+  .cal-agenda ul { @apply mt-2 min-w-0 lg:mt-0; }
+  .cal-row { @apply grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 rounded-lg border border-border bg-surface p-3 text-text no-underline hover:border-primary-border; }
+  .cal-row .medal { @apply row-span-3; }
+  .cal-time { @apply text-sm font-semibold text-text-muted wrap-anywhere; font-variant-numeric: tabular-nums; }
   .cal-row-title { @apply block font-semibold text-primary underline wrap-anywhere; }
+  .cal-label { @apply inline-flex max-w-full items-center gap-2 justify-self-start rounded-full px-2 py-1 text-sm font-semibold text-text wrap-anywhere; }
   .cal-going { @apply border-l-4 border-primary-border bg-primary-subtle; }
   .cal-going .cal-row-title { @apply text-primary-on-subtle; }
-  .cal-ghost { @apply border-dashed border-border-strong bg-page; }
-  .cal-label { @apply mt-1 block text-sm font-semibold text-text; }
-
-  .cal-week { @apply mt-4 grid gap-4 sm:grid-cols-7 sm:gap-2; }
-  .cal-week-empty { @apply hidden sm:block; }
-  /* Seven day columns have no room for a medallion beside the words: the
-     day heading above each column already says the date, and the medal
-     only repeats it. Phones stack the days, so it stays there. */
-  @media (width >= 40rem) {
-    .cal-week .medal { display: none; }
-    .cal-week .cal-row { @apply px-2; }
-  }
+  .cal-going .cal-label { @apply bg-surface text-primary; }
+  .cal-maybe .cal-label { @apply bg-info-subtle text-info-on-subtle; }
+  .cal-waiting .cal-label { @apply bg-warning-subtle text-warning-on-subtle; }
+  .cal-unanswered .cal-label { @apply border border-dashed border-border-strong; }
+  .cal-cant .cal-label { @apply text-text-muted; }
+  /* Calendar day headings already give the date. Home keeps the medallion. */
+  .calendar .medal { @apply hidden; }
+  .calendar .cal-row { @apply grid-cols-1 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:items-center; }
+  .cal-week { @apply mt-4 grid gap-4 lg:grid-cols-7 lg:gap-2; }
+  .cal-week-empty { @apply hidden lg:block; }
+  .cal-week .cal-row { @apply lg:grid-cols-1 lg:px-2; }
+  .cal-week .cal-label { @apply lg:px-1; }
 
   .cal-month { @apply mt-4 w-full table-fixed border-collapse; }
   .cal-month th { @apply pb-2 text-sm font-semibold text-text-muted; }
@@ -366,12 +386,19 @@
   .cal-out { @apply bg-page text-text-muted; }
   .cal-daybtn { @apply flex min-h-11 w-full flex-col items-center justify-center gap-0.5 text-text no-underline sm:hidden; }
   .cal-daybtn[aria-current="true"] { @apply bg-primary-subtle font-bold text-primary-on-subtle; box-shadow: inset 0 0 0 2px var(--color-primary-border); }
-  .cal-dots { @apply flex h-1.5 gap-0.5; }
-  .dot { @apply inline-block size-1.5 shrink-0 rounded-full border; }
-  .dot-going { @apply border-primary bg-primary; }
-  .dot-ghost { @apply border-primary; }
-  .dot-cant { @apply border-border-strong; }
-  .dot-other { @apply border-border-strong bg-border-strong; }
+  .cal-dots { @apply flex h-3 items-center gap-0.5; }
+  .cal-plus { @apply text-xs font-bold leading-none; }
+  .dot { @apply inline-block size-2 shrink-0 rounded-full border-current; }
+  .dot-going { @apply bg-primary; }
+  .dot-maybe { @apply rotate-45 rounded-none bg-info-on-subtle; }
+  .dot-waiting { @apply rounded-none border-2 border-warning-on-subtle; }
+  .dot-unanswered { @apply border border-text-muted; }
+  .dot-cant { @apply h-0.5 bg-text-muted; }
+  .dot-other { @apply w-1 rounded-sm bg-text-muted; }
+  @media (forced-colors: active) {
+    .dot { forced-color-adjust: none; border-color: CanvasText; }
+    .dot-going, .dot-maybe, .dot-cant, .dot-other { background-color: CanvasText; }
+  }
   .cal-wide { @apply hidden min-h-28 sm:block; }
   .cal-num > a { @apply inline-flex min-h-6 min-w-6 items-center justify-center rounded-full text-sm font-semibold text-text no-underline hover:bg-sunken; }
   .cal-num > a[aria-current="true"] { box-shadow: 0 0 0 2px var(--color-primary-border); }
@@ -379,7 +406,9 @@
   .cal-chips { @apply mt-1 space-y-1; }
   .cal-chips a { @apply block min-h-6 rounded-sm border border-border bg-surface px-1 py-0.5 text-xs text-text no-underline wrap-anywhere hover:bg-sunken; }
   .cal-chips .going a { @apply border-l-4 border-primary-border bg-primary-subtle; }
-  .cal-chips .ghost a { @apply border-dashed border-border-strong bg-page; }
+  .cal-chips .maybe a { @apply bg-info-subtle text-info-on-subtle; }
+  .cal-chips .waiting a { @apply bg-warning-subtle text-warning-on-subtle; }
+  .cal-chips .unanswered a { @apply border-dashed border-border-strong bg-page; }
   .cal-more > a { @apply inline-flex min-h-6 items-center px-1 text-sm font-semibold text-primary underline; }
 }
 
