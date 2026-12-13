@@ -126,6 +126,7 @@ type homeAgenda struct {
 type homeDate struct {
 	calRow
 	Day, Change, Note string
+	Cover             string // only for the first plan
 }
 
 // Lead with the first Going on the nearest day that has plans, then
@@ -186,6 +187,7 @@ func plansFor(ctx context.Context, q db.Querier, f pageFacts, now time.Time) (ho
 			default:
 				d.When = day + ", " + d.When
 			}
+			d.Cover = eventCover(d.Title)
 			agenda.First = &d
 			continue
 		}

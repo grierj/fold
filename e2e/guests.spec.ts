@@ -64,6 +64,7 @@ test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }
   const manage = await latestLink(page, "vera@example.org", "g");
   await asker.goto(manage);
   await expect(asker.getByText("You're going.")).toBeVisible();
+  await expect(asker.locator("img.invitation-cover")).toHaveAttribute("referrerpolicy", "no-referrer");
   await gate(asker, "guest manage");
   await asker.getByRole("button", { name: "Cancel my RSVP" }).click();
   await expect(asker.getByRole("heading", { name: "Your RSVP is cancelled" })).toBeVisible();
@@ -71,6 +72,7 @@ test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }
   await asker.goto(manage);
   await expect(asker.getByRole("heading", { name: "This link no longer works" })).toBeVisible();
   await expect(asker.getByRole("link", { name: "Go to the date" })).toBeVisible();
+  await expect(asker.locator("img.invitation-cover")).toHaveCount(0);
   await gate(asker, "guest manage link gone");
 });
 

@@ -81,6 +81,9 @@ test("set up a new site, enroll, sign in and reject reused links", async ({ page
 
   // The gallery: every control, and a fragment update under the strict policy.
   await expect(page).toHaveURL(/\/admin\/gallery$/);
+  const covers = page.locator("#g-covers img");
+  await expect(covers).toHaveCount(9);
+  await covers.evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())));
   await gate(page, "gallery");
   const toggle = page.locator("#g-toggle");
   await toggle.getByRole("button", { name: "Remind me" }).click();

@@ -7,6 +7,8 @@ import (
 // The component gallery shows every partial in every state, for the browser
 // gates and for checking a real phone. Admins only.
 
+type coverExample struct{ Title, Cover string }
+
 type galleryData struct {
 	Buttons      [][]Button
 	LinkButtons  []LinkButton
@@ -30,6 +32,7 @@ type galleryData struct {
 	CalRows      []calRow
 	Share        Field
 	Banners      []Banner
+	Covers       []coverExample
 	Medals       []Medal
 	Peoples      []People
 }
@@ -129,6 +132,13 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 			peopleOf([]string{"Sam Member", "Jo Leader", "Pat Friend", "Mia Member", "Gina Guest", "Alex New"}, "6 going · 2 maybe"),
 		},
 		Share: Field{ID: "share-link", Name: "link", Label: "Link to this date", Value: a.origin + "/dates/example", ReadOnly: true},
+	}
+	for _, title := range []string{
+		"Family supper", "Pantry distribution", "Trail hike",
+		"Game night", "Choir rehearsal", "Book club",
+		"Open house", "Couples night", "Leaders meeting",
+	} {
+		d.Covers = append(d.Covers, coverExample{title, eventCover(title)})
 	}
 	f.Data = d
 	a.render(w, r, http.StatusOK, "gallery", "", f.page)

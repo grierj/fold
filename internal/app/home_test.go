@@ -44,7 +44,10 @@ func TestHomeTonight(t *testing.T) {
 		t.Fatalf("unexpected personal plans: %v", got)
 	}
 	lead := between(home, `href="/dates/`+rehearsal+`"`, "</a>")
-	for _, want := range []string{"Tonight · 7:00 to 8:30 pm", "Going", "Time and place changed", "Sanctuary", "Use the front doors &amp; &lt;ring&gt;."} {
+	if strings.Count(home, `class="invitation-cover"`) != 1 {
+		t.Fatal("only the first plan should have artwork")
+	}
+	for _, want := range []string{`src="/static/covers/music.png?v=`, "Tonight · 7:00 to 8:30 pm", "Going", "Time and place changed", "Sanctuary", "Use the front doors &amp; &lt;ring&gt;."} {
 		if !strings.Contains(lead, want) {
 			t.Errorf("missing %q in %s", want, lead)
 		}

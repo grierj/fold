@@ -11,7 +11,7 @@ func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 	admin := s.finishSetup()
 	pubGroup := s.start(admin, "Welcome Crew", "public")
 	churchGroup := s.start(admin, "Deacons", "church")
-	inviteGroup := s.start(admin, "Prayer Circle", "invite_only")
+	inviteGroup := s.start(admin, "Chapel Choir", "invite_only")
 
 	pubEv := s.schedule(admin, pubGroup, eventForm("Sunday Lunch", "2026-12-01", "12:00", "once"))
 	pubDate := firstDate(admin.get("/events/" + pubEv).body)
@@ -21,8 +21,9 @@ func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 	churchEv := s.schedule(admin, churchGroup, churchForm)
 	churchDate := firstDate(admin.get("/events/" + churchEv).body)
 
-	invForm := eventForm("Private Study", "2026-12-03", "19:00", "once")
+	invForm := eventForm("Open house", "2026-12-03", "19:00", "once")
 	invForm.Set("visibility", "invite_only")
+	invForm.Set("about", "Potluck after rehearsal.")
 	inviteEv := s.schedule(admin, inviteGroup, invForm)
 	inviteDate := firstDate(admin.get("/events/" + inviteEv).body)
 
@@ -34,8 +35,11 @@ func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 		if !strings.Contains(r.body, `property="og:title"`) || !strings.Contains(r.body, `property="og:url"`) {
 			t.Errorf("%s missing Open Graph tags", path)
 		}
-		if !strings.HasPrefix(path, "/groups/") && !strings.Contains(r.body, `property="og:image" content="`+s.srv.URL+`/static/covers/`) {
-			t.Errorf("%s missing absolute public cover URL", path)
+		if !strings.HasPrefix(path, "/groups/") {
+			src := between(r.body, `class="invitation-cover" src="`, `"`)
+			if !strings.HasPrefix(src, "/static/covers/meal.png?v=") || between(r.body, `property="og:image" content="`, `"`) != s.srv.URL+src {
+				t.Errorf("%s should share the invitation's versioned lunch cover", path)
+			}
 		}
 	}
 	for _, path := range []string{
@@ -62,8 +66,12 @@ func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 	visitor := s.browser()
 	page := visitor.get(path)
 	cover := between(page.body, `property="og:image" content="`, `"`)
-	if !strings.HasPrefix(cover, s.srv.URL+"/static/covers/study.png?v=") ||
-		strings.Contains(page.body, "Prayer Circle") || strings.Contains(page.body, "Bring a Bible.") {
+	// Only the neutral title is public. Neither "Choir" nor "Potluck" should
+	// influence the image, including on the guest form.
+	src := between(page.body, `class="invitation-cover" src="`, `"`)
+	if !strings.HasPrefix(src, "/static/covers/gathering.png?v=") || cover != s.srv.URL+src ||
+		!strings.Contains(visitor.get(path+"/guest").body, `src="`+src+`"`) ||
+		strings.Contains(page.body, "Chapel Choir") || strings.Contains(page.body, "Potluck after rehearsal.") {
 		t.Fatal("public preview should use the date's cover without revealing its private series")
 	}
 	if r := visitor.get(strings.TrimPrefix(cover, s.srv.URL)); r.status != 200 || r.header.Get("Content-Type") != "image/png" {

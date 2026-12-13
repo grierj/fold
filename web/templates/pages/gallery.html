@@ -38,6 +38,13 @@
         <span class="swatch bg-violet-700">Violet, pressed</span>
       </div>
     </section>
+    <section class="section" id="g-covers" aria-labelledby="g-covers-h">
+      <h2 id="g-covers-h" class="mb-4 text-xl font-bold">Invitation artwork</h2>
+      <p class="mb-3 max-w-xl text-text-muted">{{.Product}} uses the event title to pick an illustration. Here are some examples.</p>
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{{range .Data.Covers}}
+        <figure class="card">{{template "cover" .Cover}}<figcaption class="card-body font-semibold">{{.Title}}</figcaption></figure>
+      {{end}}</div>
+    </section>
     <section class="section" aria-labelledby="g-banners-h"><h2 id="g-banners-h" class="mb-4 text-xl font-bold">Made banners</h2>
       <p class="mb-3 max-w-xl text-text-muted">Every hue in every pattern. A group keeps the one its UID makes. No words sit on a banner.</p>
       <div class="grid gap-3 sm:grid-cols-3">{{range .Data.Banners}}<div class="card">{{template "banner" .}}<p class="card-body text-sm">Hue {{.Hue}} · pattern {{.Pattern}}</p></div>{{end}}</div>

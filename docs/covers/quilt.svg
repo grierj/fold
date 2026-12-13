@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -105 640 336">
+  <defs>
+    <g id="square">
+      <path fill="#7e405d" d="M0 0H112V112H0Z"/>
+      <path fill="#e58667" d="M0 0Q56 0 56 56Q0 56 0 0M112 112Q56 112 56 56Q112 56 112 112"/>
+      <path fill="#ffc67e" d="M0 112Q0 56 56 56Q56 112 0 112M112 0Q112 56 56 56Q56 0 112 0"/>
+      <circle cx="56" cy="56" r="9" fill="#fff2cf"/>
+    </g>
+    <g id="diamond">
+      <path fill="#fcbe7b" d="M0 0H112V112H0Z"/>
+      <path fill="#b64f54" d="M0 56 56 0 112 56 56 112Z"/>
+      <path fill="#ffe7b0" d="M0 56 56 28 112 56 56 84Z"/>
+      <circle cx="56" cy="56" r="17" fill="#683856"/>
+    </g>
+    <g id="band">
+      <use href="#square" x="-16"/><use href="#diamond" x="96"/><use href="#square" x="208"/>
+      <use href="#square" x="320"/><use href="#diamond" x="432"/><use href="#square" x="544"/>
+    </g>
+  </defs>
+  <path fill="#693456" d="M0-105H640V231H0Z"/>
+  <use href="#band" y="-105" opacity=".52"/>
+  <use href="#band" y="7"/>
+  <use href="#band" y="119" opacity=".52"/>
+  <path fill="#572d50" d="M320-49 432 63 320 175 208 63Z"/>
+  <path fill="#fff1cb" d="M320-11 339 17 372 11 366 44 394 63 366 82 372 115 339 109 320 137 301 109 268 115 274 82 246 63 274 44 268 11 301 17Z"/>
+  <path fill="#db6b58" d="M320 10 333 50 373 63 333 76 320 116 307 76 267 63 307 50Z"/>
+  <circle cx="320" cy="63" r="11" fill="#ffca72"/>
+  <path d="M0 7H225M415 7H640M0 119H225M415 119H640" fill="none" stroke="#ffcd92" stroke-width="2" stroke-dasharray="5 5"/>
+</svg>

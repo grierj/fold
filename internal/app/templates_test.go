@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"image/png"
 	"io/fs"
 	"net/url"
 	"regexp"
@@ -94,6 +95,30 @@ func TestEveryPageLinksTheLegalPages(t *testing.T) {
 	for _, path := range []string{"/", "/profile", "/email", "/admin/settings", "/admin/pages/terms"} {
 		if r := admin.get(path); !strings.Contains(r.body, footerLinks) {
 			t.Errorf("%s lacks the links", path)
+		}
+	}
+}
+
+func TestGalleryShowsEveryInvitationCover(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	section := between(admin.get("/admin/gallery").body, `id="g-covers"`, "</section>")
+	files, err := fs.Glob(web.Static, "static/covers/*.png")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("embedded invitations: %v, %v", files, err)
+	}
+	for _, file := range files {
+		if strings.Count(section, `src="/`+file+`?v=`) != 1 {
+			t.Errorf("expected one example of %s in the gallery", file)
+		}
+		image, err := web.Static.Open(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := png.DecodeConfig(image)
+		image.Close()
+		if err != nil || cfg.Width != 1200 || cfg.Height != 630 {
+			t.Errorf("%s doesn't match the declared preview size: %dx%d, %v", file, cfg.Width, cfg.Height, err)
 		}
 	}
 }

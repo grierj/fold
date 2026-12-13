@@ -360,11 +360,17 @@ func TestManageLink(t *testing.T) {
 	if r.status != http.StatusOK || !strings.Contains(r.body, "Cancel my RSVP") || !strings.Contains(r.body, "Supper") || strings.Contains(r.body, "maps") {
 		t.Fatalf("manage page: %d", r.status)
 	}
+	if !strings.Contains(r.body, `src="/static/covers/meal.png?v=`) || strings.Contains(r.body, `property="og:`) {
+		t.Error("a valid management link should have the same supper cover but no public preview")
+	}
 	if strings.Contains(r.header.Get("Set-Cookie"), "session=") || !strings.Contains(r.header.Get("Cache-Control"), "no-store") || r.header.Get("Referrer-Policy") != "same-origin" {
 		t.Fatal("the manage page signs someone in, or may be cached or leak its address")
 	}
 	dead := func(path string) resp { return s.browser().get(path) }
 	unknown := dead("/g/" + strings.Repeat("A", 43))
+	if strings.Contains(unknown.body, "/static/covers/") || strings.Contains(unknown.body, `property="og:`) {
+		t.Error("an unusable management link must not reveal any invitation artwork")
+	}
 	// An unknown link says only that it no longer works.
 	if !strings.Contains(unknown.body, "This link no longer works") || !strings.Contains(between(unknown.body, "<main", "</main>"), `href="/calendar"`) || strings.Contains(unknown.body, "RSVP as a guest again") {
 		t.Errorf("an unknown link says %q", between(unknown.body, "<main", "</main>"))
@@ -911,7 +917,7 @@ func TestVisitorCanExploreAndReturnToDate(t *testing.T) {
 			t.Error("guest header loses the invitation")
 		}
 		main := between(r.body, "<main", "</main>")
-		for _, want := range []string{"Supper", "Tuesday, December 1", "Room 4 &amp; the hall", `href="` + path + `"`, "/static/covers/"} {
+		for _, want := range []string{"Supper", "Tuesday, December 1", "Room 4 &amp; the hall", `href="` + path + `"`, "/static/covers/meal.png?v="} {
 			if !strings.Contains(main, want) {
 				t.Errorf("guest step lacks %q", want)
 			}
