@@ -200,10 +200,12 @@ type Listed struct {
 	Event     string // the event's uid
 	Title     string
 	Zone      string
+	Place     string // the effective place for this date
 }
 
 // Filter narrows a list of dates.
 type Filter struct {
+	Times   string // optional meeting windows, as in groups.Find
 	GroupID int64
 	EventID int64
 	// ByHand includes future dates cancelled by hand, for the people who run
@@ -223,13 +225,13 @@ func Upcoming(ctx context.Context, q db.Querier, v Viewer, f Filter, now time.Ti
 		admin = 1
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.uid, d.starts_at, d.ends_at, d.moved, d.status = 'cancelled',
-		coalesce((SELECT a.status FROM answers a WHERE a.date_id = d.id AND a.person_id = coalesce(nullif(?7, 0), ?1)), ''), e.uid, e.title, e.zone
+		coalesce((SELECT a.status FROM answers a WHERE a.date_id = d.id AND a.person_id = coalesce(nullif(?8, 0), ?1)), ''), e.uid, e.title, e.zone, coalesce(d.place_override, e.place)
 		FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id
 		WHERE `+visibleSQL+` AND d.ends_at > ?3
-		AND (d.status = 'scheduled' OR (?6 = 1 AND d.cancelled_by = 'person' AND d.starts_at > ?3))
-		AND (?4 = 0 OR e.group_id = ?4) AND (?5 = 0 OR e.id = ?5)
-		AND (?7 = 0 OR EXISTS (SELECT 1 FROM answers x WHERE x.date_id = d.id AND x.person_id = ?7 AND x.status IN ('going', 'maybe', 'waiting')))
-		ORDER BY d.starts_at, d.id LIMIT `+strconv.Itoa(limit), v.ID, admin, now.Unix(), f.GroupID, f.EventID, f.ByHand, f.Answerer)
+		AND (d.status = 'scheduled' OR (?7 = 1 AND d.cancelled_by = 'person' AND d.starts_at > ?3))
+		AND `+groups.DateMatchesSQL+` AND (?5 = 0 OR e.group_id = ?5) AND (?6 = 0 OR e.id = ?6)
+		AND (?8 = 0 OR EXISTS (SELECT 1 FROM answers x WHERE x.date_id = d.id AND x.person_id = ?8 AND x.status IN ('going', 'maybe', 'waiting')))
+		ORDER BY d.starts_at, d.id LIMIT `+strconv.Itoa(limit), v.ID, admin, now.Unix(), f.Times, f.GroupID, f.EventID, f.ByHand, f.Answerer)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +240,7 @@ func Upcoming(ctx context.Context, q db.Querier, v Viewer, f Filter, now time.Ti
 	for rows.Next() {
 		var l Listed
 		var starts, ends int64
-		if err := rows.Scan(&l.UID, &starts, &ends, &l.Moved, &l.Cancelled, &l.Mine, &l.Event, &l.Title, &l.Zone); err != nil {
+		if err := rows.Scan(&l.UID, &starts, &ends, &l.Moved, &l.Cancelled, &l.Mine, &l.Event, &l.Title, &l.Zone, &l.Place); err != nil {
 			return nil, err
 		}
 		l.StartsAt, l.EndsAt = time.Unix(starts, 0).UTC(), time.Unix(ends, 0).UTC()

@@ -1,5 +1,7 @@
 package app
 
+import "strings"
+
 //go:generate go run ./zonegen
 
 // The values each partial in web/templates/partials takes. A page builds
@@ -53,10 +55,25 @@ type FileInput struct {
 // posting to Trigger by htmx.
 type Select struct {
 	ID, Name, Label, Hint string
+	SharedHintID          string // optional hint shared by several controls
 	Options               []Option
 	Error                 string
 	Trigger               string // the URL a change posts to, or ""
 	Autofocus             bool
+}
+
+func (s Select) DescribedBy() string {
+	var ids []string
+	if s.SharedHintID != "" {
+		ids = append(ids, s.SharedHintID)
+	}
+	if s.Hint != "" {
+		ids = append(ids, s.ID+"-hint")
+	}
+	if s.Error != "" {
+		ids = append(ids, s.ID+"-error")
+	}
+	return strings.Join(ids, " ")
 }
 
 type Option struct {

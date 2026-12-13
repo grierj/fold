@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -148,5 +149,82 @@ func TestFinderShowsAndSortsByNextMatch(t *testing.T) {
 	}
 	if !strings.Contains(b.get("/groups").body, "Next: Tue, Dec 1, 8:00 am") {
 		t.Fatal("clearing filters should bring back the earlier coffee meeting")
+	}
+}
+
+// Filtering must happen before the group page takes its first five meetings.
+// Use the viewer's clock and that meeting's actual place, even after an edit.
+func TestFinderFollowsTheMatchingMeeting(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Choir", "public")
+	path := "/groups/" + group
+	s.schedule(admin, group, eventForm("Rehearsal", "2026-11-26", "08:00", "weekly"))
+	event := s.schedule(admin, group, eventForm("Late prayer", "2027-01-01", "23:30", "once"))
+	date := firstDate(admin.get("/events/" + event).body)
+	if r := admin.submitDate("/dates/"+date+"/edit", url.Values{"time": {"23:30"}, "hours": {"1"}, "minutes": {"30"}, "place": {"Sanctuary"}}); r.status != http.StatusSeeOther {
+		t.Fatal("couldn't move prayer to the sanctuary")
+	}
+	mia := s.member("Mia Member", "mia@example.org")
+	setZone(s, "mia@example.org", "America/New_York")
+	filter := "?day=sat&time=morning"
+	if r := mia.get("/groups" + filter + "&q=Choir"); !strings.Contains(r.body, "1 group</h2>") ||
+		!strings.Contains(r.body, "Next match: Sat, Jan 2, 2027, 1:30 am New York time") ||
+		!strings.Contains(r.body, `href="`+path+`?day=sat&amp;time=morning"`) {
+		t.Fatal("the group card should keep only the valid schedule filters")
+	}
+	if body := mia.get(path).body; strings.Contains(body, date) || !strings.Contains(body, "Rehearsal") {
+		t.Fatal("test needs more than five earlier meetings")
+	}
+	body := mia.get(path + filter).body
+	for _, want := range []string{"Saturdays · Morning", "Late prayer", "Sanctuary", "1:30 to 3:00 am New York time", `href="/dates/` + date + `"`, `href="` + path + `">Clear filters`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("matching meeting missing %q", want)
+		}
+	}
+	if strings.Contains(body, "Rehearsal") || strings.Contains(body, "Room 4") || strings.Contains(body, "/members") {
+		t.Fatal("saw unrelated dates, stale place or member list before joining")
+	}
+	if r := admin.get(path + filter); !strings.Contains(r.body, "No meetings match") || strings.Contains(r.body, date) {
+		t.Fatal("a shared link should apply the filter in the new viewer's time zone")
+	}
+	if _, err := s.Writer.Exec(`UPDATE events SET visibility='invite_only' WHERE uid=?`, event); err != nil {
+		t.Fatal(err)
+	}
+	body = mia.get(path + filter).body
+	if !strings.Contains(body, "No meetings match") || strings.Contains(body, date) || strings.Contains(body, "Sanctuary") || strings.Contains(body, "Late prayer") {
+		t.Fatal("a private meeting stayed on the filtered group page")
+	}
+}
+
+func TestGroupGuestAndNewcomer(t *testing.T) {
+	s, _, event, date := publicDate(t, "")
+	path := "/groups/" + s.groupOf(event)
+	g := s.guestGoing(date, "Gina Guest", "gina@example.org")
+	if body := g.get(path).body; !strings.Contains(body, "as a guest") || !strings.Contains(body, `href="/request"`) || strings.Contains(body, "/join") || strings.Contains(body, "/members") {
+		t.Fatal("guest needs an account request and no member actions")
+	}
+	if body := s.browser().get(path + "?time=invalid&day=holiday").body; !strings.Contains(body, "Sign in to join") ||
+		!strings.Contains(body, `href="/request"`) || strings.Contains(body, "Matching meetings") || !strings.Contains(body, "Supper") {
+		t.Fatal("newcomer needs both ways in and unrecognized filters ignored")
+	}
+	if _, err := s.Writer.Exec(`UPDATE groups SET visibility='church'`); err != nil {
+		t.Fatal(err)
+	}
+	if body := g.get("/groups").body; !strings.Contains(body, `href="/request"`) || strings.Contains(body, "Sign in to see") {
+		t.Fatal("an empty directory should offer a guest an account, not another sign-in")
+	}
+	if body := s.browser().get("/groups").body; !strings.Contains(body, `href="/signin?next=/groups"`) {
+		t.Fatal("a visitor should return to the empty directory after sign-in")
+	}
+}
+
+func TestFinderSearchKeepsWholeCharacters(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	name := strings.Repeat("音", 35)
+	s.start(admin, name, "public")
+	if body := s.browser().get("/groups?q=" + url.QueryEscape("  "+name+"  ")).body; !found(body, name) || !strings.Contains(body, `value="`+name+`"`) {
+		t.Fatal("a short search should trim spaces and keep the whole name")
 	}
 }

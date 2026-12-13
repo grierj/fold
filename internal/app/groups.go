@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"fold/internal/accounts"
@@ -37,8 +38,9 @@ var visibilityHints = map[string]string{
 
 type groupFacts struct {
 	pageFacts
-	group groups.Group
-	rel   policy.Rel
+	group  groups.Group
+	rel    policy.Rel
+	filter meetingFilter
 }
 
 func (f groupFacts) viewer() *policy.Person { return viewerFacts(f.session) }
@@ -52,7 +54,7 @@ const groupDates = 5
 // relation, in one read; ok is false (and the not-found page written) when
 // the viewer may not see it.
 func (a *App) loadGroup(w http.ResponseWriter, r *http.Request, extra func(q *sql.Tx, f *groupFacts) error) (groupFacts, bool) {
-	var f groupFacts
+	f := groupFacts{filter: meetingFilters(r.URL.Query())}
 	visible := false
 	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
 		var err error
@@ -85,7 +87,7 @@ func (a *App) loadGroup(w http.ResponseWriter, r *http.Request, extra func(q *sq
 		a.hidden(w, r, f.pageFacts)
 		return f, false
 	}
-	f.SignInHref = "/signin?next=/groups/" + f.group.UID
+	f.SignInHref = "/signin?next=/groups/" + f.group.UID + url.QueryEscape(f.filter.suffix())
 	return f, true
 }
 
@@ -101,8 +103,13 @@ func (a *App) runGroup(w http.ResponseWriter, r *http.Request, c write.Command, 
 		http.Redirect(w, r, f.SignInHref, http.StatusSeeOther)
 		return
 	}
+	back := func(status string) {
+		query := f.filter.values()
+		query.Set("done", status)
+		http.Redirect(w, r, "/groups/"+f.group.UID+"?"+query.Encode(), http.StatusSeeOther)
+	}
 	if !a.limits.groupActions.Allow(f.session.Person.UID) {
-		http.Redirect(w, r, "/groups/"+f.group.UID+"?done=many", http.StatusSeeOther)
+		back("many")
 		return
 	}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
@@ -118,7 +125,7 @@ func (a *App) runGroup(w http.ResponseWriter, r *http.Request, c write.Command, 
 		a.serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/groups/"+f.group.UID+"?done="+done, http.StatusSeeOther)
+	back(done)
 }
 
 var groupStatuses = map[string]string{
@@ -140,7 +147,7 @@ var groupStatuses = map[string]string{
 type groupItem struct {
 	groups.Listed
 	Next     string
-	Filtered bool
+	Schedule string
 	Banner   Banner
 }
 
@@ -198,19 +205,60 @@ func clearFilters(search string) string {
 	return "/groups?" + url.Values{"q": {search}}.Encode()
 }
 
+// Only carry valid schedule choices to the group and through sign-in.
+// Free-text searches and unrelated query parameters stay in the directory.
+type meetingFilter struct{ day, part string }
+
+func meetingFilters(query url.Values) meetingFilter {
+	var f meetingFilter
+	if day := query.Get("day"); slices.Contains(findDays, day) {
+		f.day = day
+	}
+	part := query.Get("time")
+	if _, ok := findParts[part]; ok {
+		f.part = part
+	}
+	return f
+}
+
+func (f meetingFilter) values() url.Values {
+	v := url.Values{}
+	if f.day != "" {
+		v.Set("day", f.day)
+	}
+	if f.part != "" {
+		v.Set("time", f.part)
+	}
+	return v
+}
+
+func (f meetingFilter) suffix() string {
+	if q := f.values().Encode(); q != "" {
+		return "?" + q
+	}
+	return ""
+}
+
+func (f meetingFilter) label() string {
+	var parts []string
+	if i := slices.Index(findDays, f.day); i >= 0 {
+		parts = append(parts, time.Weekday(i).String()+"s")
+	}
+	if f.part != "" {
+		parts = append(parts, map[string]string{"morning": "Morning", "afternoon": "Afternoon", "evening": "Evening"}[f.part])
+	}
+	return strings.Join(parts, " · ")
+}
+
 func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
+	const limit = 200
 	query := r.URL.Query()
-	search := query.Get("q")
-	if len(search) > 100 {
-		search = search[:100]
+	search := strings.TrimSpace(query.Get("q"))
+	if text := []rune(search); len(text) > 100 {
+		search = string(text[:100])
 	}
-	day, part := query.Get("day"), query.Get("time")
-	if !slices.Contains(findDays, day) {
-		day = ""
-	}
-	if _, ok := findParts[part]; !ok {
-		part = ""
-	}
+	filter := meetingFilters(query)
+	day, part := filter.day, filter.part
 	now := a.clock.Now()
 	var list []groups.Listed
 	var f pageFacts
@@ -220,7 +268,7 @@ func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		find := groups.Find{Search: search, Times: findTimes(day, part, dayOf(now.In(viewerZone(f)), 0))}
-		list, err = groups.Directory(r.Context(), q, groups.Viewer(listViewer(f)), find, now, 200)
+		list, err = groups.Directory(r.Context(), q, groups.Viewer(listViewer(f)), find, now, limit+1)
 		return err
 	})
 	if err != nil {
@@ -231,22 +279,23 @@ func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/setup", http.StatusSeeOther)
 		return
 	}
-	days := Select{ID: "day", Name: "day", Label: "Meets on", Options: []Option{{Value: "", Label: "Any day", Selected: day == ""}}}
+	days := Select{ID: "day", Name: "day", Label: "Meets on", SharedHintID: "search-help", Options: []Option{{Value: "", Label: "Any day", Selected: day == ""}}}
 	for i, d := range findDays {
 		days.Options = append(days.Options, Option{Value: d, Label: time.Weekday(i).String() + "s", Selected: d == day})
 	}
-	parts := Select{ID: "time", Name: "time", Label: "Time of day", Options: []Option{{Value: "", Label: "Any time", Selected: part == ""},
-		{Value: "morning", Label: "Morning, before noon", Selected: part == "morning"},
-		{Value: "afternoon", Label: "Afternoon, noon to 5 pm", Selected: part == "afternoon"},
-		{Value: "evening", Label: "Evening, after 5 pm", Selected: part == "evening"}}}
-	items := groupItems(list, viewerZone(f), now)
-	filtered := day != "" || part != ""
+	parts := Select{ID: "time", Name: "time", Label: "Time of day", SharedHintID: "search-help", Options: []Option{{Value: "", Label: "Any time", Selected: part == ""},
+		{Value: "morning", Label: "Morning", Selected: part == "morning"},
+		{Value: "afternoon", Label: "Afternoon", Selected: part == "afternoon"},
+		{Value: "evening", Label: "Evening", Selected: part == "evening"}}}
+	items := groupItems(list[:min(len(list), limit)], viewerZone(f), now)
+	schedule := filter.suffix()
+	f.SignInHref = "/signin?next=/groups" + url.QueryEscape(schedule)
 	for i := range items {
-		items[i].Filtered = filtered
+		items[i].Schedule = schedule
 	}
 	var start *LinkButton
 	if policy.CanCreateGroup(viewerFacts(f.session)) {
-		start = &LinkButton{Kind: "primary", Label: "Start a group", Href: "/groups/new"}
+		start = &LinkButton{Kind: "secondary", Label: "Start a group", Href: "/groups/new"}
 	}
 	f.Data = struct {
 		Start     *LinkButton
@@ -254,11 +303,14 @@ func (a *App) getGroups(w http.ResponseWriter, r *http.Request) {
 		Search    Field
 		Day, Time Select
 		Query     string
-		Filtered  bool
+		Schedule  string
 		Clear     string // the same search without the day and time
-		Labels    map[string]string
-	}{start, items, Field{ID: "q", Name: "q", Label: "Search groups", Type: "search", Value: search, MaxLength: 100},
-		days, parts, search, filtered, clearFilters(search), visibilityLabels}
+		More      bool
+	}{
+		Start: start, Groups: items,
+		Search: Field{ID: "q", Name: "q", Label: "Search groups", Type: "search", Value: search, MaxLength: 100},
+		Day:    days, Time: parts, Query: search, Schedule: schedule, Clear: clearFilters(search), More: len(list) > limit,
+	}
 	a.render(w, r, http.StatusOK, "groups", "", f.page)
 }
 
@@ -413,7 +465,8 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		if leaders, err = groups.Leaders(r.Context(), q, f.group.ID); err != nil {
 			return err
 		}
-		if coming, err = events.Upcoming(r.Context(), q, f.listViewer(), events.Filter{GroupID: f.group.ID}, now, groupDates); err != nil {
+		times := findTimes(f.filter.day, f.filter.part, now.In(viewerZone(f.pageFacts)))
+		if coming, err = events.Upcoming(r.Context(), q, f.listViewer(), events.Filter{GroupID: f.group.ID, Times: times}, now, groupDates); err != nil {
 			return err
 		}
 		if err = q.QueryRowContext(r.Context(), `SELECT count(*) FROM active_memberships WHERE group_id = ?`, f.group.ID).Scan(&members); err != nil {
@@ -439,40 +492,51 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 	case standing > 1:
 		leaveText = "You've answered " + strconv.Itoa(standing) + " dates of this group that are still to come. Leaving takes you off them. You can join again any time."
 	}
+	loc := viewerZone(f.pageFacts)
+	dates := dateItems(coming, loc, now, true)
+	for i, c := range coming {
+		dates[i].When += zoneNote(c.Zone, loc)
+	}
+	intro, more := invitationText(f.group.About)
+	var hosts People
+	if len(leaders) > 0 {
+		hosts = peopleOf(leaders, "Led by "+strings.Join(leaders, ", "))
+	}
 	d := struct {
-		Group                        groups.Group
-		Visibility                   string
-		Leaders                      []string
-		Status                       string
-		CanJoin, CanLeave, CanManage bool
-		CanArchive, CanUnarchive     bool
-		CanDelete, Waiting, Archived bool
-		SignedIn, LastLeader         bool
-		CanSeeMembers                bool
-		Members                      int
-		Delete, Leave                Dialog
-		Reason                       string
-		Coming                       []dateItem
-		CanSchedule                  bool
-		News                         newsBlock
-		Banner                       Banner
+		Group                          groups.Group
+		Visibility                     string
+		Leaders                        People
+		Intro, More, Schedule, Match   string
+		Status                         string
+		CanJoin, CanLeave, CanManage   bool
+		CanArchive, CanUnarchive       bool
+		CanDelete, Waiting, Archived   bool
+		HasAccount, Member, LastLeader bool
+		CanSeeMembers                  bool
+		Members                        int
+		Delete, Leave                  Dialog
+		Reason                         string
+		Coming                         []dateItem
+		CanSchedule                    bool
+		News                           newsBlock
+		Banner                         Banner
 	}{
-		News:        news,
-		Banner:      heroBanner(f.group.UID),
-		Coming:      dateItems(coming, viewerZone(f.pageFacts), now, true),
+		News:   news,
+		Banner: heroBanner(f.group.UID),
+		Coming: dates, Intro: intro, More: more, Schedule: f.filter.suffix(), Match: f.filter.label(),
 		CanSchedule: policy.CanScheduleEvent(p, g, f.rel),
-		Group:       f.group, Visibility: visibilityLabels[f.group.Visibility], Leaders: leaders,
-		Status:        groupStatuses[r.URL.Query().Get("done")],
-		CanJoin:       policy.CanJoinGroup(p, g, f.rel) && !f.rel.Member(),
-		CanLeave:      policy.CanLeaveGroup(f.rel, leaderCount),
-		LastLeader:    f.rel.Leader() && leaderCount == 1,
-		CanManage:     policy.CanManageGroup(p, g, f.rel),
-		CanArchive:    policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupArchived) == policy.GroupStatusArchive,
-		CanUnarchive:  policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupActive) == policy.GroupStatusUnarchive,
-		CanDelete:     policy.CanDeleteGroup(p, g),
-		Waiting:       f.group.Status == policy.GroupPending,
-		Archived:      f.group.Status == policy.GroupArchived,
-		SignedIn:      f.session != nil,
+		Group:       f.group, Visibility: visibilityLabels[f.group.Visibility], Leaders: hosts,
+		Status:       groupStatuses[r.URL.Query().Get("done")],
+		CanJoin:      policy.CanJoinGroup(p, g, f.rel) && !f.rel.Member(),
+		CanLeave:     policy.CanLeaveGroup(f.rel, leaderCount),
+		LastLeader:   f.rel.Leader() && leaderCount == 1,
+		CanManage:    policy.CanManageGroup(p, g, f.rel),
+		CanArchive:   policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupArchived) == policy.GroupStatusArchive,
+		CanUnarchive: policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupActive) == policy.GroupStatusUnarchive,
+		CanDelete:    policy.CanDeleteGroup(p, g),
+		Waiting:      f.group.Status == policy.GroupPending,
+		Archived:     f.group.Status == policy.GroupArchived,
+		Member:       f.rel.Member(), HasAccount: f.session != nil,
 		CanSeeMembers: policy.CanSeeRoster(p, g, f.rel),
 		Members:       members,
 		Reason:        policy.GroupReasons[f.group.DecisionReason],

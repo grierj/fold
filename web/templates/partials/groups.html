@@ -1,10 +1,15 @@
-{{define "grouprow"}}<li class="card">
+{{define "grouprow"}}<li class="card group-card">
   {{template "banner" .Banner}}
-  <div class="card-body">
-    <a class="text-link text-lg" href="/groups/{{.UID}}">{{.Name}}</a>
-    {{with .Next}}<p class="text-sm font-semibold">Next{{if $.Filtered}} match{{end}}: {{.}}</p>{{end}}
-    <p class="text-sm text-text-muted">{{.Members}} {{if eq .Members 1}}member{{else}}members{{end}}{{if .Membership.Leader}} · You lead it{{else if .Membership.Member}} · You're a member{{end}}{{if eq .Status "pending"}} · Waiting for approval{{else if eq .Status "archived"}} · Archived{{end}}</p>
-    {{with .About}}<p class="mt-1 line-clamp-2 wrap-anywhere">{{.}}</p>{{end}}
+  <div class="card-body flex flex-1 flex-col">
+    <h3 class="flex items-center justify-between gap-3">
+      <a class="text-link min-w-0 text-xl wrap-anywhere" href="{{print "/groups/" .UID .Schedule}}">{{.Name}}</a>
+      <span class="text-xl text-primary" aria-hidden="true">→</span>
+    </h3>
+    {{with .About}}<p class="mb-4 line-clamp-3 wrap-anywhere">{{.}}</p>{{end}}
+    <div class="mt-auto">
+      {{with .Next}}<p class="text-sm font-semibold text-primary">Next{{if $.Schedule}} match{{end}}: {{.}}</p>{{end}}
+      <p class="mt-1 text-sm text-text-muted">{{.Members}} {{if eq .Members 1}}member{{else}}members{{end}}{{if .Membership.Leader}} · You lead it{{else if .Membership.Member}} · You're a member{{end}}{{if eq .Status "pending"}} · Waiting for approval{{else if eq .Status "archived"}} · Archived{{end}}</p>
+    </div>
   </div>
 </li>{{end}}
 

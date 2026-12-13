@@ -111,13 +111,18 @@ func escapeLike(s string) string {
 	return r.Replace(s)
 }
 
+// DateMatchesSQL keeps the directory and group page on the same schedule.
+// ?3 is now and ?4 holds the finder's time windows, or "" for no filter.
+const DateMatchesSQL = `(?4 = '' OR (d.starts_at > ?3 AND EXISTS (
+	SELECT 1 FROM json_each(?4) w WHERE d.starts_at >= json_extract(w.value, '$[0]')
+	AND d.starts_at < json_extract(w.value, '$[1]'))))`
+
 // Pick the first visible date in the requested time windows (or any future
 // time when ?4 is empty). Its start and zone must come from the same row.
 const nextMeeting = ` LEFT JOIN dates meeting ON meeting.id = (
 	SELECT d.id FROM dates d JOIN events e ON e.id = d.event_id
 	WHERE e.group_id = g.id AND d.status = 'scheduled' AND d.starts_at > ?3 AND ` + DateVisibleSQL + `
-	AND (?4 = '' OR EXISTS (SELECT 1 FROM json_each(?4) w
-		WHERE d.starts_at >= json_extract(w.value, '$[0]') AND d.starts_at < json_extract(w.value, '$[1]')))
+	AND ` + DateMatchesSQL + `
 	ORDER BY d.starts_at, d.id LIMIT 1)
 	LEFT JOIN events series ON series.id = meeting.event_id `
 

@@ -154,7 +154,10 @@ func TestDirectoryFiltersBeforeLimiting(t *testing.T) {
 		s.Writer.Exec(`INSERT INTO groups (uid, name, visibility, status, created_at, updated_at) VALUES (?, ?, 'invite_only', 'active', 0, 0)`,
 			"hidden"+strings.Repeat("0", 3)+string(rune('a'+i%26))+string(rune('a'+i/26)), "AAA hidden")
 	}
-	if r := member.get("/groups"); !strings.Contains(r.body, "Open Choir") {
+	if r := admin.get("/groups"); !strings.Contains(r.body, "First 200 groups") || strings.Count(r.body, "group-card") != 200 {
+		t.Fatal("the list should disclose its limit when there are more groups")
+	}
+	if r := member.get("/groups"); !strings.Contains(r.body, "3 groups</h2>") || !strings.Contains(r.body, "Open Choir") {
 		t.Fatal("hidden groups pushed a visible one past the limit")
 	}
 	// A % in a search is a literal character, not a wildcard.
@@ -172,7 +175,7 @@ func TestJoinLeaveAndRemoved(t *testing.T) {
 	if r := mia.get("/"); !strings.Contains(r.body, "Open Choir") {
 		t.Fatal("joined group not on home")
 	}
-	if r := mia.post("/groups/"+uid, "/groups/"+uid+"/join", nil); !strings.HasSuffix(r.header.Get("Location"), "done=already") {
+	if r := mia.post("/groups/"+uid, "/groups/"+uid+"/join?day=fri&time=evening&q=skip", nil); r.header.Get("Location") != "/groups/"+uid+"?day=fri&done=already&time=evening" {
 		t.Fatalf("a second join: %s", r.header.Get("Location"))
 	}
 	mia.post("/groups/"+uid, "/groups/"+uid+"/leave", nil)
@@ -181,6 +184,9 @@ func TestJoinLeaveAndRemoved(t *testing.T) {
 		t.Fatal("could not rejoin after leaving")
 	}
 	s.Writer.Exec(`UPDATE memberships SET state = 'removed' WHERE role = 'member'`)
+	if body := mia.get("/groups/" + uid).body; strings.Contains(body, "/join") || strings.Contains(body, "Join to follow") || strings.Contains(body, "/members") {
+		t.Fatal("someone removed was offered a way to join or see members")
+	}
 	if r := mia.post("/groups/"+uid, "/groups/"+uid+"/join", nil); !strings.HasSuffix(r.header.Get("Location"), "done=refused") {
 		t.Fatalf("a removed person rejoined: %s", r.header.Get("Location"))
 	}

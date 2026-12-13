@@ -432,6 +432,16 @@
   .swatch-teal { background-color: #1f6066; }
   .swatch-charcoal { background-color: #44403c; }
 
+  .group-search { @apply grid grid-cols-1 items-end gap-3 rounded-xl border border-border bg-surface p-4 min-[23rem]:grid-cols-2 sm:grid-cols-[1fr_1fr_auto] lg:grid-cols-[1fr_auto_auto_auto]; }
+  .group-search > * { @apply min-w-0; }
+  .group-search select { @apply max-sm:px-2; }
+  .group-search button { @apply max-sm:col-span-full; }
+  .group-card { @apply relative flex flex-col hover:border-primary-border focus-within:border-primary-border; }
+  .group-card a::after { content: ""; position: absolute; inset: 0; }
+  .group-meeting { @apply flex items-start gap-3 rounded-lg border border-border bg-surface p-3 text-text no-underline hover:border-primary-border; }
+  li:first-child > .group-meeting { @apply border-transparent bg-primary-subtle p-4 hover:border-primary-border; }
+  li:first-child > .group-meeting .cal-row-title { @apply text-primary-on-subtle; }
+
   .home-first { @apply block rounded-xl bg-primary-subtle p-5 text-text no-underline wrap-anywhere sm:p-6 hover:shadow-sm; }
   .home-reply { @apply inline-block rounded-full border border-border bg-surface px-2.5 py-1 text-sm font-semibold; }
   .home-going { @apply border-success-border bg-success-subtle text-success-on-subtle; }

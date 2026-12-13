@@ -75,3 +75,13 @@ Members also see up to three announcements addressed to them in the past 30 days
 On an invitation, **Add to calendar** downloads one date. **Subscribe to my calendar** opens the private feed controls in Profile. Home and invitations never include the secret feed address.
 
 The [Home tests](../internal/app/home_test.go) cover busy days, local week boundaries, changes of plan, announcements and subscription access. The [calendar browser test](../e2e/calendar.spec.ts) follows a member from Home to their invitation and calendar settings.
+
+## Finding a group that fits
+
+In the demo church, [search for evening meetings](screenshots/group-search.png) and [open Choir on a phone](screenshots/group-intro.png). The whole card opens the group. Its introduction names the leaders, explains what to expect and shows how to join. Members can reach the roster and announcements from the same page.
+
+**Clear search** keeps the schedule. **Clear filters** keeps the words you searched for. The directory counts only groups you can see and flags the 200-group display limit when needed. A day or time filter looks ahead eight weeks in your time zone.
+
+Only the day and time choices follow you to the group, through sign-in and after joining. The group checks the schedule again before showing up to five matching meetings. A changed time, a different personal time zone or a change in access can change the matches. Clear the filters on the group page to see the next meetings across all days and times.
+
+The [browser test](../e2e/groups.spec.ts) follows that path from a Friday evening search through joining. The [finder tests](../internal/app/finder_test.go) cover hidden meetings, changed rooms and a match beyond the first five dates.
