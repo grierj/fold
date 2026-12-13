@@ -54,7 +54,7 @@ for source in docs/covers/*.svg; do
 done
 ```
 
-The remaining proposals cover leader tools and discovery attributes that need input from church staff.
+The final proposal on discovery attributes needs input from church staff.
 
 ## Guest navigation and sign-in
 
@@ -105,3 +105,15 @@ The first recognized word in the title picks the theme. For example, **Game nigh
 When no theme matches, the words in the title consistently select the quilt, arches or sunset. A title change can change the cover. Leaders have no additional fields to fill in. The choice never uses a group name, a private description or attendance. Opening one date to the public still shows only information that a visitor can read.
 
 The [cover tests](../internal/app/banner_test.go) check title matching and the [preview tests](../internal/app/ux_safety_test.go) compare the invitation with its public preview. The [gallery tests](../internal/app/templates_test.go) check every embedded image against the advertised dimensions.
+
+## Leading a gathering
+
+Leaders can schedule an event or write to the group from the top of the group page. **Check the details** on the [scheduling form](screenshots/check-schedule.png) shows who can see the event, when it repeats, the seat limit and the reminder. Try widening the audience, then closing **More options**. The summary still shows who will hear about that change.
+
+On the date page, look just below the time and place. **Take attendance** appears when you can record it. **Write to the people signed up** on a date reaches that date’s sign-ups. On the event page it covers the series.
+
+The [phone attendance list](screenshots/attendance.png) adds the people marked here and the visitor count. Tap a name again to undo. Filtering searches names already on the page, keeps the full total and stays in place as a co-leader checks people in. Use **Add someone** to look up someone missing from the list. Count people without an account as visitors.
+
+If a save loses its connection, **Reload attendance** to check what went through before tapping again. Without JavaScript, use the full list and the **Save** button for the visitor count. The page shows the total after each submission.
+
+The [scheduling tests](../e2e/scheduling.spec.ts) cover monthly repeats, end dates and changes to the audience. The [attendance tests](../e2e/attendance.spec.ts) include a 30-person roster and a lost response after saving. The [timed trial with a leader](FIRST-CHURCH-CHECKS.md) still needs a real phone.

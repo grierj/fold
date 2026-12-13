@@ -29,6 +29,18 @@
       {{with .Data.ZoneLine}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
       {{if .Data.Past}}<p class="mt-1 text-sm text-text-muted">This date has passed.</p>{{end}}
       {{with .Data.Opened}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
+      {{if or .Data.Attended .Data.News.Write}}
+      <section class="date-tools" aria-label="Date tools">
+        {{with .Data.Attended}}<div>
+          <h2 id="attended-h" class="font-bold">Attendance</h2>
+          <p class="text-sm">{{.Line}}</p>
+        </div>{{end}}
+        {{if or (and .Data.Attended .Data.Attended.Take) .Data.News.Write}}
+        <div class="flex flex-wrap items-center gap-3">
+          {{with .Data.Attended}}{{if .Take}}{{template "linkbutton" (linkbutton "primary" "Take attendance" (print "/dates/" $.Data.UID "/attendance"))}}{{end}}{{end}}
+          {{template "writeNews" .Data.News}}
+        </div>{{end}}
+      </section>{{end}}
       {{with .Data.About}}<p class="mt-4 whitespace-pre-line wrap-anywhere">{{.}}</p>{{end}}
       {{with .Data.MoreAbout}}<details>
         <summary class="text-link text-sm">Read the rest</summary>
@@ -43,11 +55,6 @@
       {{with .Data.EventHref}}<a class="text-link mt-2 text-sm" href="{{.}}">Event details{{if $.Data.Repeats}} and other dates{{end}}</a>{{end}}
     </div>
   </div>
-  {{with .Data.Attended}}<section class="section mt-6" aria-labelledby="attended-h">
-    <h2 id="attended-h" class="text-lg font-bold">Attendance</h2>
-    <p class="mt-2">{{.Line}}</p>
-    {{if .Take}}<p class="mt-3">{{template "linkbutton" (linkbutton "primary" "Take attendance" (print "/dates/" $.Data.UID "/attendance"))}}</p>{{end}}
-  </section>{{end}}
   {{template "news" .Data.News}}
   {{if or .Data.CanEdit .Data.CanCancel .Data.CanRestore .Data.CanOpen}}
   <details class="section mt-10">

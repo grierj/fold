@@ -2,14 +2,12 @@
      links open with noopener, nothing is marked safe. */}}
 {{define "plaintext"}}<div class="plain-text">{{range .}}<p>{{range .}}{{if .Break}}<br>{{end}}{{if .URL}}<a href="{{.URL}}" rel="noopener noreferrer">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</p>{{end}}</div>{{end}}
 
-{{define "news"}}{{if or .Items .Write}}<section class="section mt-8" aria-labelledby="news-h">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2 id="news-h" class="text-xl font-bold">Announcements</h2>
-    {{with .Write}}{{template "linkbutton" (linkbutton "secondary" $.WriteLabel .)}}{{end}}
-  </div>
-  {{if .Items}}<ul class="mt-2 divide-y divide-border border-y border-border">{{range .Items}}<li class="py-3">
+{{define "writeNews"}}{{with .Write}}{{template "linkbutton" (linkbutton "secondary" $.WriteLabel .)}}{{end}}{{end}}
+
+{{define "news"}}{{if .Items}}<section class="section mt-8" aria-labelledby="news-h">
+  <h2 id="news-h" class="text-xl font-bold">Announcements</h2>
+  <ul class="mt-2 divide-y divide-border border-y border-border">{{range .Items}}<li class="py-3">
     <a class="text-link wrap-anywhere" href="/announcements/{{.UID}}">{{.Subject}}</a>
     <p class="text-sm text-text-muted">{{.When}}</p>
   </li>{{end}}</ul>
-  {{else}}<p class="mt-2 text-text-muted">None yet. What you send shows here to the people it's for.</p>{{end}}
 </section>{{end}}{{end}}

@@ -449,6 +449,18 @@
 
   .hero { @apply overflow-hidden rounded-xl border border-border bg-surface shadow-sm; }
   .hero-body { @apply p-4 sm:p-6; }
+  .leader-actions { @apply flex flex-wrap items-center gap-3 border-t border-border bg-sunken px-4 py-3 sm:px-6; }
+  .leader-actions a { @apply w-full sm:w-auto; }
+  .date-tools { @apply mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-border py-4; }
+  .summary-card { @apply rounded-lg border border-primary-border bg-primary-subtle p-4 text-primary-on-subtle; }
+  .attendance-bar { @apply z-10 flex flex-wrap items-center justify-between gap-x-3 py-2; }
+  .attendance-row { @apply flex items-center gap-2; }
+  .attendance-row .chip-row { @apply flex-wrap gap-x-2 gap-y-1; }
+  .attendance-row .status-line:empty { display: none; }
+  @media (min-height: 32rem) and (min-width: 22rem) {
+    .attendance-bar { @apply sticky top-0; }
+    html:has(.attendance-bar) { scroll-padding-top: 6rem; }
+  }
 
   .swatch { @apply flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-semibold text-white; }
   .site-logo { @apply size-8 shrink-0 rounded-sm object-contain; }

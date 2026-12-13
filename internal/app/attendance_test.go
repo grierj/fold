@@ -105,6 +105,9 @@ func TestTakeAttendance(t *testing.T) {
 	}
 
 	// Someone who didn't answer is found by name and added.
+	if r := lee.get(page + "?find=m"); !strings.Contains(between(r.body, `id="add-h"`, "</section>"), "Enter at least two letters") {
+		t.Fatal("a short search gives no feedback by the search field")
+	}
 	found := lee.get(page + "?find=me")
 	if !strings.Contains(found.body, "Nell Newcomer") || strings.Contains(between(found.body, `id="add-h"`, "</section>"), "Mia Member") {
 		t.Fatalf("the search: %s", between(found.body, `id="add-h"`, "</section>"))
@@ -132,6 +135,10 @@ func TestTakeAttendance(t *testing.T) {
 		if n, r := visitors(v); n != 2 || !strings.HasSuffix(r.header.Get("HX-Redirect"), "done=number") {
 			t.Fatalf("%s visitors: %d %v", v, n, r.header)
 		}
+	}
+	if tally := between(lee.get(page).body, `id="tally"`, "</div>"); !strings.Contains(tally, `id="total">5</span> here`) ||
+		!strings.Contains(tally, `id="marked-count">3</span>`) || !strings.Contains(tally, `id="visitor-total">2</span>`) {
+		t.Fatalf("attendance total on full page: %s", tally)
 	}
 	visitors("1")
 	if r := lee.get("/dates/" + date); !strings.Contains(r.body, ">3 came · 1 visitor</p>") {

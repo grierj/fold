@@ -7,6 +7,7 @@
       <h1 class="invitation-title">{{.Data.Event.Title}}</h1>
       {{with .Data.Hosts}}<p class="mt-2 text-sm text-text-muted">Hosted by {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
     </div>
+    {{if .Data.News.Write}}<nav class="leader-actions" aria-label="Event tools">{{template "writeNews" .Data.News}}</nav>{{end}}
   </div>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   {{if .Data.Frozen}}<div class="mb-6">{{template "notice" (notice "info" "This group isn't active" "Its events can't be changed until it is active again, and only its leaders and admins can see them.")}}</div>{{end}}
