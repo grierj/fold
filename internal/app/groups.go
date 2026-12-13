@@ -148,13 +148,13 @@ type groupItem struct {
 	groups.Listed
 	Next     string
 	Schedule string
-	Banner   Banner
+	Cover    string
 }
 
 func groupItems(list []groups.Listed, loc *time.Location, now time.Time) []groupItem {
 	out := make([]groupItem, 0, len(list))
 	for _, g := range list {
-		it := groupItem{Listed: g, Banner: bannerFor(g.UID)}
+		it := groupItem{Listed: g, Cover: coverFor(g.Name)}
 		if !g.NextAt.IsZero() {
 			it.Next = meetingWords(g.NextAt, g.NextZone, loc, now)
 		}
@@ -519,10 +519,10 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		Coming                         []dateItem
 		CanSchedule                    bool
 		News                           newsBlock
-		Banner                         Banner
+		Cover                          string
 	}{
 		News:   news,
-		Banner: heroBanner(f.group.UID),
+		Cover:  coverFor(f.group.Name),
 		Coming: dates, Intro: intro, More: more, Schedule: f.filter.suffix(), Match: f.filter.label(),
 		CanSchedule: policy.CanScheduleEvent(p, g, f.rel),
 		Group:       f.group, Visibility: visibilityLabels[f.group.Visibility], Leaders: hosts,
@@ -549,7 +549,7 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 			Action: "/groups/" + f.group.UID + "/delete", CSRF: a.csrfToken(r)},
 	}
 	if policy.CanSeeGroup(nil, g, policy.NoMembership) {
-		f.OG = &ogMeta{Title: f.group.Name, Description: ogSnippet(f.group.About), URL: a.origin + "/groups/" + f.group.UID}
+		f.OG = &ogMeta{Title: f.group.Name, Description: ogSnippet(f.group.About), URL: a.origin + "/groups/" + f.group.UID, Image: a.coverURL(d.Cover)}
 	}
 	f.Data = d
 	a.render(w, r, http.StatusOK, "group", "", f.page)

@@ -10,6 +10,37 @@ import (
 
 func found(body, name string) bool { return strings.Contains(body, ">"+name+"</a>") }
 
+// A group's picture follows its visible name, even when different viewers
+// and filters see different first meetings.
+func TestGroupCoverAcrossViews(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Choir", "public")
+	page := "/groups/" + group
+	visitor := s.browser()
+	src := between(visitor.get(page).body, `class="invitation-cover" src="`, `"`)
+	if !strings.HasPrefix(src, "/static/covers/music.png?v=") {
+		t.Fatalf("Choir without meetings got %q", src)
+	}
+	private := eventForm("Game night", "2026-12-01", "19:00", "once")
+	private.Set("visibility", "invite_only")
+	s.schedule(admin, group, private)
+	s.schedule(admin, group, eventForm("Potluck", "2026-12-03", "18:00", "once"))
+	mia := s.member("Mia Member", "mia@example.org")
+	for _, tc := range []struct {
+		who  *browser
+		path string
+	}{
+		{visitor, page}, {visitor, "/groups?day=thu"}, {admin, page + "?day=tue"}, {admin, "/groups"},
+		{visitor, "/"}, {mia, "/"}, {admin, "/"}, {admin, "/admin/people/" + s.uidOf("pat@cloverdale.example")},
+	} {
+		r := tc.who.get(tc.path)
+		if r.status != http.StatusOK || !strings.Contains(r.body, `src="`+src+`"`) {
+			t.Errorf("%s missing Choir artwork %s (status %d)", tc.path, src, r.status)
+		}
+	}
+}
+
 // The finder filters by day and time of day from the dates the viewer may see. A
 // group whose only Tuesday meeting is invite-only is not under Tuesday for an
 // outsider, and its card gives the hidden date's time to nobody who may not see

@@ -407,7 +407,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	if block == "answer" || strings.HasPrefix(status, "You") || strings.HasPrefix(status, "Got it") {
 		pageStatus, answerStatus = "", status
 	}
-	cover := eventCover(f.event.Title)
+	cover := coverFor(f.event.Title)
 	var about, moreAbout, eventHref string
 	if f.seesEvent() {
 		about, moreAbout = invitationText(f.event.About)

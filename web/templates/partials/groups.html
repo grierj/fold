@@ -1,5 +1,5 @@
 {{define "grouprow"}}<li class="card group-card">
-  {{template "banner" .Banner}}
+  {{template "groupthumb" .Cover}}
   <div class="card-body flex flex-1 flex-col">
     <h3 class="flex items-center justify-between gap-3">
       <a class="text-link min-w-0 text-xl wrap-anywhere" href="{{print "/groups/" .UID .Schedule}}">{{.Name}}</a>

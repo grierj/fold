@@ -155,13 +155,6 @@ type Notice struct {
 
 type FieldError struct{ ID, Message string }
 
-// Banner is a group's or event's made face: a hue and a pattern derived from its
-// UID, never from words a person wrote.
-type Banner struct {
-	Hue, Pattern int
-	Small        bool
-}
-
 // Medal is one date as a calendar block: weekday, day number, month, and
 // a note such as "Tonight" when it helps.
 type Medal struct {

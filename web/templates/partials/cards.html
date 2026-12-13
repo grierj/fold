@@ -1,7 +1,6 @@
-{{/* Made faces for groups and dates. A banner carries no words; a medal repeats the
-     date already in words beside it, so neither is the only way anything is said. */}}
+{{define "cover"}}<img class="invitation-cover" src="{{asset .}}" alt="" width="1200" height="630" referrerpolicy="no-referrer">{{end}}
 
-{{define "banner"}}<span class="banner banner-hue-{{.Hue}} banner-pat-{{.Pattern}}{{if .Small}} banner-sm{{end}}" aria-hidden="true"></span>{{end}}
+{{define "groupthumb"}}<img class="group-thumb" src="{{asset .}}" alt="" width="1200" height="630" referrerpolicy="no-referrer">{{end}}
 
 {{define "medal"}}<span class="medal" aria-hidden="true"><span class="medal-day">{{.Weekday}}</span><span class="medal-num">{{.Num}}</span><span class="medal-mon">{{.Month}}</span>{{with .Note}}<span class="medal-note">{{.}}</span>{{end}}</span>{{end}}
 

@@ -12,9 +12,9 @@ No per-member pricing. No "please make a Facebook account to see when Bible stud
 
 ---
 
-![Grace Community Church groups directory in Fold](docs/screenshots/groups.png)
+![Evening groups at Grace Community Church in Fold](docs/screenshots/group-search.png)
 
-*Finding a group that fits your week — clean search, day/time filters, generated geometric banners, and your church's own name and colors up front.*
+*Find a group that fits your week. Filter by day and time, then follow the same illustration from the directory to the group page.*
 
 ---
 

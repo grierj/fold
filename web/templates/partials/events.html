@@ -1,5 +1,3 @@
-{{define "cover"}}<img class="invitation-cover" src="{{asset .}}" alt="" width="1200" height="630" referrerpolicy="no-referrer">{{end}}
-
 {{define "occasion"}}<p class="invitation-host">
   {{if .GroupName}}<a class="text-link wrap-anywhere" href="{{.GroupHref}}">{{.GroupName}}</a> · {{else if .ChurchWide}}Church-wide · {{end}}{{.Visibility}}
 </p>{{end}}

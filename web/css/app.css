@@ -54,14 +54,13 @@
   --color-primary-on-subtle: var(--color-plum-700);
   --color-primary-border: var(--color-plum-600);
 
-  /* Banner hues: decoration only, never status (DEC-60). Each has a light
-     ground with a dark partner for avatar initials at 4.5:1. */
-  --color-banner-0: #8a3d6b; --color-banner-0-soft: #f7e8f2; --color-banner-0-ink: #713257;
-  --color-banner-1: #9a5b2e; --color-banner-1-soft: #fbf0e2; --color-banner-1-ink: #7c481f;
-  --color-banner-2: #3f6d4e; --color-banner-2-soft: #e6f2e9; --color-banner-2-ink: #2f553c;
-  --color-banner-3: #3d5a80; --color-banner-3-soft: #e6edf5; --color-banner-3-ink: #2f4768;
-  --color-banner-4: #8a6d2f; --color-banner-4-soft: #f7f0d8; --color-banner-4-ink: #6d561f;
-  --color-banner-5: #6d4a7a; --color-banner-5-soft: #efe8f3; --color-banner-5-ink: #573b63;
+  /* Avatar initials have at least 4.5:1 contrast against their background. */
+  --color-avatar-0-soft: #f7e8f2; --color-avatar-0-ink: #713257;
+  --color-avatar-1-soft: #fbf0e2; --color-avatar-1-ink: #7c481f;
+  --color-avatar-2-soft: #e6f2e9; --color-avatar-2-ink: #2f553c;
+  --color-avatar-3-soft: #e6edf5; --color-avatar-3-ink: #2f4768;
+  --color-avatar-4-soft: #f7f0d8; --color-avatar-4-ink: #6d561f;
+  --color-avatar-5-soft: #efe8f3; --color-avatar-5-ink: #573b63;
 
   --color-page: var(--color-stone-50);
   --color-surface: var(--color-white);
@@ -412,22 +411,8 @@
   .cal-more > a { @apply inline-flex min-h-6 items-center px-1 text-sm font-semibold text-primary underline; }
 }
 
-/* Made banners (docs/UI-PLAN.md): a group's or event's face, derived from
-   its UID in Go. Decoration only; no words sit on a banner. Patterns are
-   pale overlays so any hue stays quiet. */
+/* Shared cards, date medallions and avatars. */
 @layer components {
-  .banner { @apply block h-20 w-full shrink-0 rounded-t-lg sm:h-24; }
-  .banner-sm { @apply h-12 sm:h-12; }
-  .banner-hue-0 { background-color: var(--color-banner-0); }
-  .banner-hue-1 { background-color: var(--color-banner-1); }
-  .banner-hue-2 { background-color: var(--color-banner-2); }
-  .banner-hue-3 { background-color: var(--color-banner-3); }
-  .banner-hue-4 { background-color: var(--color-banner-4); }
-  .banner-hue-5 { background-color: var(--color-banner-5); }
-  .banner-pat-0 { background-image: repeating-linear-gradient(45deg, rgb(255 255 255 / 0.08) 0 20px, transparent 20px 40px); }
-  .banner-pat-1 { background-image: radial-gradient(circle at 18% 120%, rgb(255 255 255 / 0.28) 0 52px, transparent 53px), radial-gradient(circle at 82% 120%, rgb(255 255 255 / 0.18) 0 72px, transparent 73px); }
-  .banner-pat-2 { background-image: repeating-conic-gradient(from -90deg at 50% 130%, rgb(255 255 255 / 0.13) 0deg 10deg, transparent 10deg 20deg); }
-
   .card { @apply overflow-hidden rounded-lg border border-border bg-surface shadow-sm; }
   .card-body { @apply p-4; }
   .card-link { @apply block text-text no-underline hover:bg-sunken; }
@@ -440,12 +425,12 @@
 
   .avatars { @apply flex flex-wrap items-center gap-1; }
   .avatar { @apply inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sm font-bold; }
-  .avatar-0 { background-color: var(--color-banner-0-soft); color: var(--color-banner-0-ink); }
-  .avatar-1 { background-color: var(--color-banner-1-soft); color: var(--color-banner-1-ink); }
-  .avatar-2 { background-color: var(--color-banner-2-soft); color: var(--color-banner-2-ink); }
-  .avatar-3 { background-color: var(--color-banner-3-soft); color: var(--color-banner-3-ink); }
-  .avatar-4 { background-color: var(--color-banner-4-soft); color: var(--color-banner-4-ink); }
-  .avatar-5 { background-color: var(--color-banner-5-soft); color: var(--color-banner-5-ink); }
+  .avatar-0 { background-color: var(--color-avatar-0-soft); color: var(--color-avatar-0-ink); }
+  .avatar-1 { background-color: var(--color-avatar-1-soft); color: var(--color-avatar-1-ink); }
+  .avatar-2 { background-color: var(--color-avatar-2-soft); color: var(--color-avatar-2-ink); }
+  .avatar-3 { background-color: var(--color-avatar-3-soft); color: var(--color-avatar-3-ink); }
+  .avatar-4 { background-color: var(--color-avatar-4-soft); color: var(--color-avatar-4-ink); }
+  .avatar-5 { background-color: var(--color-avatar-5-soft); color: var(--color-avatar-5-ink); }
 
   .hero { @apply overflow-hidden rounded-xl border border-border bg-surface shadow-sm; }
   .hero-body { @apply p-4 sm:p-6; }
@@ -489,7 +474,8 @@
   .home-change { @apply mt-4 block border-l-4 border-primary-border pl-3; }
   .home-date { @apply flex items-start gap-3 py-3 text-text no-underline hover:bg-sunken; }
   .home-group { @apply flex h-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-sm text-text-muted no-underline hover:bg-sunken; }
-  .home-group .banner { @apply size-12 shrink-0 rounded-md; }
+  .group-thumb { @apply block max-h-24 w-full shrink-0 object-cover; height: auto; aspect-ratio: 4 / 1; }
+  .home-group .group-thumb { @apply w-20 max-w-[30%] rounded-md; aspect-ratio: 5 / 3; }
 
   /* A shared invitation with in-flow controls so the phone tabs and large
      text never compete with a second fixed bar. */
@@ -515,7 +501,7 @@
 
   @media print {
     .site-header, .tabbar, .no-print { display: none; }
-    .banner, .invitation-cover { display: none; }
+    .group-thumb, .invitation-cover { display: none; }
     body { background-color: #ffffff; }
   }
 }
