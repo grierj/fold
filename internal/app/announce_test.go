@@ -303,6 +303,11 @@ func TestEventAudiencesAndGuests(t *testing.T) {
 	if r := g.get("/dates/" + date); !strings.Contains(r.body, "Parking") {
 		t.Fatal("the guest doesn't see it on the date page")
 	}
+	// Home highlights the intended recipients' news, including for members
+	// with email turned off. The date itself still has the full history.
+	if !strings.Contains(off.get("/").body, "Parking") || strings.Contains(ned.get("/").body, "Parking") || strings.Contains(g.get("/").body, "Parking") {
+		t.Error("Home got the date announcement's audience wrong")
+	}
 	if r := ned.get("/dates/" + date); !strings.Contains(r.body, "Parking") {
 		t.Fatal("someone signed up now doesn't read it")
 	}

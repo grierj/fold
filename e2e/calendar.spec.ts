@@ -13,7 +13,16 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Coming up for you" })).toBeVisible();
+  const plan = page.getByRole("link", { name: /Going.*Open house/ });
+  await expect(plan).toBeVisible();
   await gate(page, "home coming up");
+  await plan.click();
+  await expect(page.getByRole("button", { name: "Going", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("link", { name: "Subscribe to my calendar" }).click();
+  await expect(page).toHaveURL(/\/profile#feed$/);
+  await expect(page.getByRole("heading", { name: "Calendar feed" })).toBeInViewport();
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Subscribe to my calendar" })).toHaveAttribute("href", "/profile#feed");
 
   await page.getByRole("link", { name: "See calendar" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", level: 1 })).toBeVisible();

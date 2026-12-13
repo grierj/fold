@@ -54,7 +54,7 @@ for source in docs/covers/*.svg; do
 done
 ```
 
-The personalized week, broader discovery ideas, navigation changes and leader tools in this review remain proposals.
+Broader discovery ideas, navigation changes and leader tools in this review remain proposals.
 
 ## Guest navigation and sign-in
 
@@ -63,3 +63,15 @@ Guests can find **My RSVPs** from the desktop header and phone tabs, then browse
 The header and form sign-in links lead back to the same invitation. The sign-in screen lets people go back, correct an address or retry a code without losing that destination. A sign-in link uses the destination stored in the requesting browser. When reading email on another device, enter the six-digit code on the original page to continue there.
 
 To check this flow, start at a public invitation on a phone. Try signing in from the guest form, correcting the address and following the link. Then try confirming a guest RSVP on a different device and finding it in My RSVPs. Repeat with a full event and with a public date from a private series. The [guest browser tests](../e2e/guests.spec.ts) and [sign-in tests](../internal/app/signin_code_test.go) cover these paths alongside the [date visibility checks](../internal/app/dates_test.go).
+
+## A member’s week on Home
+
+In the [sample week](screenshots/home.png), Hannah sees tonight’s rehearsal, her RSVP and a change of room together. The example uses fictional plans and an announcement in a local copy of the demo church.
+
+Home shows up to four dates from **Just mine**. On the nearest day with plans, the first date marked **Going** leads. If nothing is confirmed that day, the earliest date leads. Events in progress still count. The other dates stay in time order. **Next 7 days** includes today and the following six days in the member’s time zone, so a Sunday service stays close on Saturday. A declined invitation leaves these plans. Open **See calendar** for the full list.
+
+Members also see up to three announcements addressed to them in the past 30 days. Fold checks access again on every visit. People who turn off email can still see their news here. The shortcuts below lead directly to groups. Newcomers can start with **Find a group** or **Browse events**.
+
+On an invitation, **Add to calendar** downloads one date. **Subscribe to my calendar** opens the private feed controls in Profile. Home and invitations never include the secret feed address.
+
+The [Home tests](../internal/app/home_test.go) cover busy days, local week boundaries, changes of plan, announcements and subscription access. The [calendar browser test](../e2e/calendar.spec.ts) follows a member from Home to their invitation and calendar settings.

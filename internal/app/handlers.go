@@ -8,11 +8,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"time"
 
 	"fold/internal/accounts"
-	"fold/internal/events"
-	"fold/internal/groups"
 	"fold/internal/httpx"
 	"fold/internal/mail"
 	"fold/internal/people"
@@ -20,109 +17,6 @@ import (
 	"fold/internal/write"
 	"fold/web"
 )
-
-// home greets a signed-in person and leads with what is coming up for them:
-// their next dates from the calendar's Just mine, and their groups, or a few
-// groups meeting soon when they are in none. A visitor sees the church's public
-// events and groups; a guest, their RSVPs. Before setup it sends the visitor to
-// setup.
-func (a *App) home(w http.ResponseWriter, r *http.Request) {
-	now := a.clock.Now()
-	var f pageFacts
-	var list []groups.Listed
-	var rsvps []events.Listed
-	var coming []events.CalDate
-	var soon []events.SoonGroup
-	err := a.reader.Read(r.Context(), func(q *sql.Tx) error {
-		var err error
-		if f, err = a.load(r.Context(), r, q); err != nil {
-			return err
-		}
-		if f.guest != nil {
-			// Read as a signed-out viewer: a date since made private drops out of a guest's
-			// list.
-			if rsvps, err = events.Upcoming(r.Context(), q, events.Viewer{}, events.Filter{Answerer: f.guest.Person.ID}, now, 50); err != nil {
-				return err
-			}
-		}
-		if f.guest == nil {
-			s := events.Scope{Viewer: listViewer(f), JustMine: f.session != nil}
-			if f.session != nil {
-				s.Answerer = f.session.Person.ID
-			}
-			// A date lasts at most a week, so one that began a week ago may
-			// still be on.
-			if coming, err = events.Calendar(r.Context(), q, s, now.Add(-events.MaxMinutes*time.Minute), now.AddDate(1, 0, 0), now, now, 4); err != nil {
-				return err
-			}
-		}
-		if f.session == nil {
-			list, err = groups.Directory(r.Context(), q, groups.Viewer{}, groups.Find{}, now, 12)
-			return err
-		}
-		if list, err = groups.Mine(r.Context(), q, groups.Viewer(listViewer(f)), now); err != nil || len(list) > 0 {
-			return err
-		}
-		soon, err = events.JoinableSoon(r.Context(), q, listViewer(f), now, 3)
-		return err
-	})
-	if err != nil {
-		a.serverError(w, r, err)
-		return
-	}
-	if !f.setup.Done() {
-		http.Redirect(w, r, "/setup", http.StatusSeeOther)
-		return
-	}
-	status := ""
-	if r.URL.Query().Get("welcome") == "1" && f.Viewer != nil {
-		status = "You're signed in."
-	}
-	if r.URL.Query().Get("done") == "event-deleted" && f.Viewer != nil {
-		status = "The event is deleted."
-	}
-	loc := viewerZone(f)
-	kind := policy.ViewerSignedOut
-	if f.session != nil {
-		kind = policy.ViewerMember
-	}
-	rows := make([]calRow, 0, len(coming))
-	for _, c := range coming {
-		_, own := policy.InScope(f.session != nil, c.Facts(kind), now)
-		row := calendarRow(c, own, loc, now)
-		row.When = span(c.StartsAt, c.EndsAt, loc, now) + zoneNote(c.Zone, loc)
-		rows = append(rows, row)
-	}
-	var meeting []soonGroup
-	for _, g := range soon {
-		meeting = append(meeting, soonGroup{UID: g.UID, Name: g.Name, Next: meetingWords(g.Next, g.Zone, loc, now), Banner: bannerFor(g.UID)})
-	}
-	f.Data = struct {
-		Status   string
-		Greeting string
-		Groups   []groupItem
-		Guest    bool
-		RSVPs    []dateItem
-		Coming   []calRow
-		Soon     []soonGroup
-	}{status, greeting(now.In(loc)), groupItems(list, loc, now), f.guest != nil, dateItems(rsvps, churchZone(f), now, true), rows, meeting}
-	a.render(w, r, http.StatusOK, "home", "", f.page)
-}
-
-type soonGroup struct {
-	UID, Name, Next string
-	Banner          Banner
-}
-
-func greeting(t time.Time) string {
-	switch {
-	case t.Hour() < 12:
-		return "Good morning"
-	case t.Hour() < 17:
-		return "Good afternoon"
-	}
-	return "Good evening"
-}
 
 // Sign-in can start on a shared invitation. Only offer a direct back
 // link for a canonical date URL, without looking up whether it exists.

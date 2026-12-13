@@ -59,6 +59,12 @@ test("preview, schedule and publish announcements", async ({ adminPage: page }) 
   await expect(page.getByRole("link", { name: "Room change tonight" })).toBeVisible();
   await gate(page, "group announcements");
 
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Snacks this week" })).toHaveCount(0);
+  await gate(page, "home with announcements");
+  await page.getByRole("link", { name: "Room change tonight" }).click();
+  await expect(page.getByRole("heading", { name: "Room change tonight" })).toBeVisible();
+
   await page.goto("/admin/events");
   await page.locator("main ul a").first().click();
   await page.getByRole("link", { name: "Write to the people signed up" }).click();

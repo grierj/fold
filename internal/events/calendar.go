@@ -61,8 +61,8 @@ type CalDate struct {
 	// With Scope.Details: the event's description only to someone who may see the
 	// event, not just an opened date, and its video link as the date page gives it.
 	// Note is a single-date note.
-	About, Video, Note string
-	Changed            bool // single-date override active
+	About, Video, Note           string
+	CustomTime, HasPlaceOverride bool
 }
 
 // Facts are the row in policy.InScope's terms.
@@ -96,7 +96,7 @@ const scopeSQL = `CASE
 // limit. Visibility and scope are filtered in the query, before the limit.
 func Calendar(ctx context.Context, q db.Querier, s Scope, from, to, since, now time.Time, limit int) ([]CalDate, error) {
 	rows, err := q.QueryContext(ctx, `SELECT d.uid, d.starts_at, d.ends_at, d.moved, d.status = 'cancelled', d.sequence, d.updated_at, e.title, coalesce(d.place_override, e.place), e.zone, e.visibility,
-		CASE WHEN ?12 = 1 THEN e.about ELSE '' END, CASE WHEN ?12 = 1 THEN e.video_url ELSE '' END, d.note, (d.place_override IS NOT NULL OR d.note <> '' OR d.custom_time = 1), e.group_id IS NULL, `+publicSQL+`,
+		CASE WHEN ?12 = 1 THEN e.about ELSE '' END, CASE WHEN ?12 = 1 THEN e.video_url ELSE '' END, d.note, d.custom_time, d.place_override IS NOT NULL, e.group_id IS NULL, `+publicSQL+`,
 		coalesce(o.status, ''), coalesce((SELECT am.role FROM active_memberships am WHERE am.group_id = e.group_id AND am.person_id = ?1), ''),
 		`+hostSQL+`, coalesce(g.status, ''), coalesce(g.visibility, ''), coalesce(g.uid, ''), coalesce(g.name, '')
 		FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id
@@ -119,7 +119,7 @@ func Calendar(ctx context.Context, q db.Querier, s Scope, from, to, since, now t
 		var g policy.Group
 		var starts, ends, updated int64
 		var visibility, about, video string
-		if err := rows.Scan(&c.UID, &starts, &ends, &c.Moved, &c.Cancelled, &c.Sequence, &updated, &c.Title, &c.Place, &c.Zone, &visibility, &about, &video, &c.Note, &c.Changed,
+		if err := rows.Scan(&c.UID, &starts, &ends, &c.Moved, &c.Cancelled, &c.Sequence, &updated, &c.Title, &c.Place, &c.Zone, &visibility, &about, &video, &c.Note, &c.CustomTime, &c.HasPlaceOverride,
 			&c.ChurchWide, &c.Public, &c.Answer, &c.Membership, &c.Host, &g.Status, &g.Visibility, &c.GroupUID, &c.GroupName); err != nil {
 			return nil, err
 		}

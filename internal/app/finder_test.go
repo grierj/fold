@@ -114,15 +114,17 @@ func TestFinderDaysAndTimesAreTheViewers(t *testing.T) {
 func TestGroupsSortByNextMeeting(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
+	links := map[string]string{}
 	for _, g := range []struct{ name, day string }{{"Alpha", "2026-12-10"}, {"Bravo", "2026-12-01"}, {"Charlie", ""}} {
 		group := s.start(admin, g.name, "public")
+		links[g.name] = `href="/groups/` + group + `"`
 		if g.day != "" {
 			s.schedule(admin, group, eventForm(g.name, g.day, "19:00", "once"))
 		}
 	}
 	for _, page := range []string{"/groups", "/"} {
 		body := admin.get(page).body
-		b, a, c := strings.Index(body, ">Bravo</a>"), strings.Index(body, ">Alpha</a>"), strings.Index(body, ">Charlie</a>")
+		b, a, c := strings.Index(body, links["Bravo"]), strings.Index(body, links["Alpha"]), strings.Index(body, links["Charlie"])
 		if b < 0 || !(b < a && a < c) {
 			t.Errorf("%s is not by next meeting: Bravo %d, Alpha %d, Charlie %d", page, b, a, c)
 		}

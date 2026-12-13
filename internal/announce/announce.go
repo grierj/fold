@@ -441,27 +441,71 @@ func Sent(ctx context.Context, q db.Querier, groupID, eventID, dateID int64, lim
 	return listed(ctx, q, `SELECT `+messageColumns+` FROM messages WHERE state = 'sent' AND `+where+` ORDER BY sent_at DESC, id DESC LIMIT ?`, append(args, limit)...)
 }
 
-func listed(ctx context.Context, q db.Querier, query string, args ...any) ([]Listed, error) {
+func readMessages(ctx context.Context, q db.Querier, query string, args ...any) ([]Message, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	var out []Listed
+	var out []Message
 	for rows.Next() {
 		m, err := scanMessage(rows)
 		if err != nil {
 			rows.Close()
 			return nil, err
 		}
-		out = append(out, Listed{Message: m})
+		out = append(out, m)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	for i := range out {
-		if out[i].Counts, err = CountsOf(ctx, q, out[i].ID); err != nil {
+	return out, nil
+}
+
+func listed(ctx context.Context, q db.Querier, query string, args ...any) ([]Listed, error) {
+	messages, err := readMessages(ctx, q, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	var out []Listed
+	for _, m := range messages {
+		counts, err := CountsOf(ctx, q, m.ID)
+		if err != nil {
 			return nil, err
+		}
+		out = append(out, Listed{Message: m, Counts: counts})
+	}
+	return out, nil
+}
+
+// Received lists recent announcements addressed to this person, including
+// those they chose not to get by email. Access can change after delivery.
+// Read in batches so inaccessible messages never crowd out readable ones.
+func Received(ctx context.Context, q db.Querier, p people.Person, since, now time.Time, limit int) ([]Message, error) {
+	const query = `SELECT ` + messageColumns + ` FROM messages
+		WHERE state = 'sent' AND sent_at >= ?
+		AND EXISTS (SELECT 1 FROM recipients r WHERE r.message_id = messages.id AND r.person_id = ?)
+		ORDER BY sent_at DESC, id DESC LIMIT ? OFFSET ?`
+	var out []Message
+	for offset := 0; len(out) < limit; offset += limit {
+		batch, err := readMessages(ctx, q, query, since.Unix(), p.ID, limit, offset)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range batch {
+			ok, err := Readable(ctx, q, m, &p, now)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				out = append(out, m)
+				if len(out) == limit {
+					return out, nil
+				}
+			}
+		}
+		if len(batch) < limit {
+			break
 		}
 	}
 	return out, nil
