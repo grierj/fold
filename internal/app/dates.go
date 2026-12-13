@@ -559,12 +559,21 @@ func (a *App) postAnswer(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	htmx := r.Header.Get("HX-Request") == "true"
+	signIn := func() {
+		// A session can end while the invitation is open. Navigate the
+		// whole page rather than swapping a sign-in form into the RSVP.
+		if htmx {
+			w.Header().Set("HX-Redirect", f.SignInHref)
+			return
+		}
+		http.Redirect(w, r, f.SignInHref, http.StatusSeeOther)
+	}
 	who := f.someone() // a guest answers too, as guests may
 	if who == nil {
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		signIn()
 		return
 	}
-	htmx := r.Header.Get("HX-Request") == "true"
 	block := ""
 	if htmx {
 		block = "answer"
@@ -600,7 +609,7 @@ func (a *App) postAnswer(w http.ResponseWriter, r *http.Request) {
 		again(http.StatusConflict, "This date can't be answered now. The page shows how things stand.", nil)
 		return
 	case errors.Is(err, write.ErrSignedOut):
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		signIn()
 		return
 	case errors.Is(err, write.ErrNotAllowed):
 		if !policy.IsAnswer(c.Status) || !policy.ValidScope(scope) {

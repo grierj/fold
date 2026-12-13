@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -123,6 +124,25 @@ func greeting(t time.Time) string {
 	return "Good evening"
 }
 
+// Sign-in can start on a shared invitation. Only offer a direct back
+// link for a canonical date URL, without looking up whether it exists.
+var invitationPath = regexp.MustCompile(`^/dates/[a-z2-7]{26}$`)
+
+type signInReturn struct {
+	Next, Retry, Invitation string
+}
+
+func signInReturnTo(next string) signInReturn {
+	dest := signInReturn{Next: next, Retry: "/signin"}
+	if next != "" {
+		dest.Retry += "?next=" + url.QueryEscape(next)
+		if invitationPath.MatchString(next) {
+			dest.Invitation = next
+		}
+	}
+	return dest
+}
+
 func (a *App) signinForm(email, next, problem, status string) any {
 	f := Field{ID: "email", Name: "email", Label: "Email", Type: "email", Value: email, Error: problem,
 		Autocomplete: "email", MaxLength: maxEmail, Required: true, Autofocus: true}
@@ -134,13 +154,13 @@ func (a *App) signinForm(email, next, problem, status string) any {
 		Email     Field
 		CodeEmail Field
 		Code      Field
-		Next      string
-		Errors    []FieldError
-		Status    string
-	}{f, ce, cf, next, errorSummary(f), status}
+		signInReturn
+		Errors []FieldError
+		Status string
+	}{f, ce, cf, signInReturnTo(next), errorSummary(f), status}
 }
 
-func (a *App) signinSentView(email, codeErr string) any {
+func (a *App) signinSentView(email, next, codeErr string) any {
 	cf := Field{ID: "code", Name: "code", Label: "6-digit code", Hint: "Optional: use this if you're reading the email on another device.",
 		Inputmode: "numeric", Autocomplete: "one-time-code", MaxLength: 10, Error: codeErr}
 	if codeErr != "" {
@@ -150,7 +170,8 @@ func (a *App) signinSentView(email, codeErr string) any {
 		Email  string
 		Code   Field
 		Errors []FieldError
-	}{email, cf, errorSummary(cf)}
+		signInReturn
+	}{email, cf, errorSummary(cf), signInReturnTo(next)}
 }
 
 // localNextSignIn validates a post-sign-in destination on this site. Secret
@@ -210,40 +231,37 @@ func (a *App) postSignin(w http.ResponseWriter, r *http.Request) {
 	if a.allowStrangerMail(r, email) {
 		a.queue.Add(accounts.RequestSignIn{Email: email})
 	}
-	a.renderPlain(w, r, http.StatusOK, "signin_sent", a.signinSentView(email, ""))
+	a.renderPlain(w, r, http.StatusOK, "signin_sent", a.signinSentView(email, next, ""))
 }
 
 // postSigninCode verifies the 6-digit one-time code emailed alongside a sign-in
 // link. Every refusal returns the same message so it never reveals whether an
 // address has an account.
 func (a *App) postSigninCode(w http.ResponseWriter, r *http.Request) {
+	formNext := localNextSignIn(r.PostFormValue("next"))
 	rawEmail, okEmail := text(r, "email", maxEmail)
 	email := people.NormalizeEmail(rawEmail)
 	if !okEmail || !mail.ValidAddress(email) {
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		http.Redirect(w, r, signInReturnTo(formNext).Retry, http.StatusSeeOther)
 		return
 	}
 	const badCode = "That code didn't work or has expired. Check the email or ask for a new link."
 	rawCode, okCode := text(r, "code", 20)
 	if !okCode {
-		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
+		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, formNext, badCode))
 		return
 	}
 	clientKey := httpx.ClientKey(a.cfg.Proxies.ClientIP(r))
 	inboxKey := a.inboxKey(email)
 	okInbox, _ := a.limits.signinCodeEmail.Spend(inboxKey)
 	if !a.limits.signinCodeClient.Allow(clientKey) || !okInbox {
-		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
+		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, formNext, badCode))
 		return
-	}
-	formNext := localNextSignIn(r.PostFormValue("next"))
-	if formNext != "" && a.cookie(r, "next") == "" {
-		a.setCookie(w, "next", formNext, accounts.LinkLife)
 	}
 	c := &accounts.UseSignInCode{Email: email, Code: rawCode, Remember: a.remembered(r)}
 	err := a.exec.Run(r.Context(), write.Anonymous(), c)
 	if errors.Is(err, write.ErrNotAllowed) {
-		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, badCode))
+		a.renderPlain(w, r, http.StatusUnprocessableEntity, "signin_sent", a.signinSentView(email, formNext, badCode))
 		return
 	}
 	if err != nil {
@@ -254,7 +272,8 @@ func (a *App) postSigninCode(w http.ResponseWriter, r *http.Request) {
 	a.setCookie(w, "device", "", -1)
 	a.setCookie(w, "session", c.SessionToken, accounts.SessionLife)
 	dest := a.afterSignIn(w, r)
-	if dest == "/?welcome=1" && formNext != "" {
+	// A code belongs to this form. A second tab may have changed the link cookie.
+	if formNext != "" {
 		dest = formNext
 	}
 	http.Redirect(w, r, dest, http.StatusSeeOther)
@@ -333,8 +352,8 @@ func (a *App) renderLink(w http.ResponseWriter, r *http.Request, f pageFacts, in
 			lp.Next = &LinkButton{Kind: "primary", Label: "Back to setup", Href: "/setup"}
 		}
 	case "guest":
-		lp.Title, lp.Text, lp.Button = "Confirm your RSVP", "Press the button to say you're going. Until you do, nothing is saved.", "Confirm my RSVP"
-		lp.Next = &LinkButton{Kind: "primary", Label: "See what's coming up", Href: "/groups"}
+		lp.Title, lp.Text, lp.Button = "Confirm your RSVP", "After you confirm, we'll take you back to the invitation to see your RSVP.", "Confirm my RSVP"
+		lp.Next = &LinkButton{Kind: "primary", Label: "Browse public events", Href: "/calendar"}
 	case policy.LinkTeenRequest:
 		lp.Next = &LinkButton{Kind: "primary", Label: "Ask for an account", Href: "/request"}
 	case policy.LinkEmailCurrent:

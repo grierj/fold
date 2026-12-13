@@ -1,5 +1,6 @@
 {{define "title"}}Check your email{{end}}
 {{define "content"}}<div class="page-form">
+  {{with .Data.Invitation}}<a class="text-link mb-2" href="{{.}}">Back to the invitation</a>{{end}}
   <img src="{{asset "illustrations/request-sent.svg"}}" alt="" width="160" height="120" class="mb-4 h-auto w-32">
   <h1 class="text-2xl font-bold sm:text-3xl">Check your email</h1>
   <p class="mt-2">If <strong class="wrap-anywhere">{{.Data.Email}}</strong> has an account here, a sign-in link is on its way. Open it in this browser and you're signed in at once. It works once, within 24 hours.</p>
@@ -10,10 +11,11 @@
     <form class="form-stack mt-4" method="post" action="/signin/code" novalidate>
       {{template "csrf" .}}
       {{template "hidden" (hidden "email" .Data.Email)}}
+      {{with .Data.Next}}{{template "hidden" (hidden "next" .)}}{{end}}
       {{template "errorsummary" .Data.Errors}}
       {{template "field" .Data.Code}}
       {{template "button" (button "secondary" "Sign in with code")}}
     </form>
   </section>
-  <div class="mt-6">{{template "linkbutton" (linkbutton "ghost" "Use a different address" "/signin")}}</div>
+  <div class="mt-6">{{template "linkbutton" (linkbutton "ghost" "Use a different address" .Data.Retry)}}</div>
 </div>{{end}}

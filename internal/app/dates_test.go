@@ -73,13 +73,16 @@ func TestOpenOneDateWider(t *testing.T) {
 		t.Fatalf("open: %d %s", r.status, r.header.Get("Location"))
 	}
 	stranger := s.browser()
-	r := stranger.get("/dates/" + date)
-	if r.status != http.StatusOK || !strings.Contains(r.body, "Prayer night") {
-		t.Fatalf("a stranger can't see the opened date: %d", r.status)
-	}
-	for _, leak := range []string{"Elders Prayer", group, uid, "Mel Leader", "Event details", "Bring a Bible.", "Coffee at 6:45.", `name="scope"`} {
-		if strings.Contains(r.body, leak) {
-			t.Errorf("the opened date shows %q", leak)
+	path := "/dates/" + date
+	for _, step := range []resp{stranger.get(path), stranger.get(path + "/guest"), stranger.rsvp(date, "Gina Guest", "gina@example.org")} {
+		if step.status != http.StatusOK || !strings.Contains(step.body, "Prayer night") ||
+			!strings.Contains(step.body, `href="/signin?next=`+path+`"`) {
+			t.Fatalf("visitor lost the opened date: %d", step.status)
+		}
+		for _, leak := range []string{"Elders Prayer", group, uid, "Mel Leader", "Event details", "Bring a Bible.", "Coffee at 6:45.", `name="scope"`} {
+			if strings.Contains(step.body, leak) {
+				t.Errorf("the opened date shows %q", leak)
+			}
 		}
 	}
 	if r := stranger.get("/events/" + uid); r.status != http.StatusNotFound {

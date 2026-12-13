@@ -142,17 +142,18 @@ func ogSnippet(s string) string {
 
 // page is what every template receives.
 type page struct {
-	Path    string // the request's path, for marking the current tab
-	Product string
-	Church  string
-	Palette string // curated palette name for data-palette, "" for default Plum
-	LogoURL string // /brand/logo?v=<hash>, or "" when no church logo is uploaded
-	Viewer  *viewerInfo
-	Unread  int      // the bell's count
-	Asked   []Notice // admin pages: requests for the audit log in the last 30 days
-	OG      *ogMeta  // public pages only
-	CSRF    string
-	Data    any
+	SignInHref string // explicit destination on a visible invitation or group
+	Path       string // the request's path, for marking the current tab
+	Product    string
+	Church     string
+	Palette    string // curated palette name for data-palette, "" for default Plum
+	LogoURL    string // /brand/logo?v=<hash>, or "" when no church logo is uploaded
+	Viewer     *viewerInfo
+	Unread     int      // the bell's count
+	Asked      []Notice // admin pages: requests for the audit log in the last 30 days
+	OG         *ogMeta  // public pages only
+	CSRF       string
+	Data       any
 }
 
 type adminCounts struct {

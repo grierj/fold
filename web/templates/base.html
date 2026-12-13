@@ -42,6 +42,7 @@
     {{if and .Viewer .Viewer.Guest}}
     <div class="flex flex-wrap items-center gap-2 max-sm:shrink-0">
       <nav aria-label="Main" class="site-nav">
+        <a class="text-link px-2" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>My RSVPs</a>
         <a class="text-link px-2" href="/calendar">Calendar</a>
         <a class="text-link px-2" href="/groups">Groups</a>
         <a class="text-link px-2" href="/notices">Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>
@@ -62,7 +63,7 @@
     <nav aria-label="Main" class="flex flex-wrap items-center gap-2">
       <a class="text-link px-2" href="/calendar">Calendar</a>
       <a class="text-link px-2" href="/groups">Groups</a>
-      <a class="text-link px-2" href="/signin">Sign in</a>
+      {{if not (hasPrefix .Path "/signin")}}<a class="text-link px-2" href="{{or .SignInHref "/signin"}}">Sign in</a>{{end}}
     </nav>
     {{end}}
   </div>
@@ -74,7 +75,7 @@
 <footer class="mx-auto px-4 py-8 text-center text-sm text-text-muted{{if .Viewer}} footer-above-tabs{{end}}">Powered by {{.Product}} · <a class="text-link" href="/privacy">Privacy</a> · <a class="text-link" href="/terms">Terms</a></footer>
 {{if .Viewer}}
 <nav aria-label="Tabs" class="tabbar">
-  <a class="tab" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>Home</a>
+  <a class="tab" href="/"{{if eq .Path "/"}} aria-current="page"{{end}}>{{if .Viewer.Guest}}My RSVPs{{else}}Home{{end}}</a>
   <a class="tab" href="/calendar"{{if eq .Path "/calendar"}} aria-current="page"{{end}}>Calendar</a>
   <a class="tab" href="/groups"{{if or (eq .Path "/groups") (hasPrefix .Path "/groups/")}} aria-current="page"{{end}}>Groups</a>
   <a class="tab" href="/notices"{{if eq .Path "/notices"}} aria-current="page"{{end}}>Notices{{if .Unread}} <span class="badge">{{.Unread}}<span class="sr-only"> unread</span></span>{{end}}</a>

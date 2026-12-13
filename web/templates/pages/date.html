@@ -99,8 +99,8 @@
   </form>
   {{end}}
   {{else if .SignIn}}<div class="mt-3 flex flex-wrap gap-3">
-    {{if .Guest}}{{template "linkbutton" (linkbutton "primary" "RSVP as a guest" (print "/dates/" .UID "/guest"))}}{{template "linkbutton" (linkbutton "secondary" "Sign in" (print "/signin?next=/dates/" .UID))}}
-    {{else}}{{template "linkbutton" (linkbutton "primary" "Sign in to answer" (print "/signin?next=/dates/" .UID))}}{{end}}
+    {{if .Guest}}{{template "linkbutton" (linkbutton "primary" "RSVP as a guest" (print "/dates/" .UID "/guest"))}}{{template "linkbutton" (linkbutton "secondary" "Sign in" $.SignInHref)}}
+    {{else}}{{template "linkbutton" (linkbutton "primary" "Sign in to answer" $.SignInHref)}}{{end}}
   </div>{{end}}
   {{if .MissedSeat}}
   <div class="mt-2">{{template "notice" (notice "warning" "All seats are taken." .Waitlist)}}</div>

@@ -55,3 +55,11 @@ done
 ```
 
 The personalized week, broader discovery ideas, navigation changes and leader tools in this review remain proposals.
+
+## Guest navigation and sign-in
+
+Guests can find **My RSVPs** from the desktop header and phone tabs, then browse the public calendar. The guest form and email instructions repeat the invitation’s current time and place. Requesting a link leaves the RSVP unconfirmed. For a limited event, the instructions explain when a guest might join the waitlist.
+
+The header and form sign-in links lead back to the same invitation. The sign-in screen lets people go back, correct an address or retry a code without losing that destination. A sign-in link uses the destination stored in the requesting browser. When reading email on another device, enter the six-digit code on the original page to continue there.
+
+To check this flow, start at a public invitation on a phone. Try signing in from the guest form, correcting the address and following the link. Then try confirming a guest RSVP on a different device and finding it in My RSVPs. Repeat with a full event and with a public date from a private series. The [guest browser tests](../e2e/guests.spec.ts) and [sign-in tests](../internal/app/signin_code_test.go) cover these paths alongside the [date visibility checks](../internal/app/dates_test.go).

@@ -86,7 +86,7 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		return write.Permanent(errors.New("the link's token is gone"))
 	}
 	var to, what string
-	var send bool
+	var send, limited bool
 	var s settings.Settings
 	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
 		var sealed []byte
@@ -113,6 +113,7 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		if err != nil || !open {
 			return err
 		}
+		limited = e.Seats > 0
 		to, what, send = g.Email, "\u201c"+e.Title+"\u201d on "+guestWhen(d, e), true
 		s, err = settings.Load(ctx, q)
 		return err
@@ -121,9 +122,12 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		return err
 	}
 	church := s[settings.ChurchName]
+	instruction := "Use the link below to confirm your RSVP."
+	if limited {
+		instruction += " If the event is full when you confirm, you'll join the waitlist."
+	}
 	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: "Confirm your RSVP at " + church, Footer: footer(church),
-		Before: []string{"Someone, probably you, asked to RSVP to " + what + " at " + church + ".",
-			"Press the button to say you're going. Until you do, nothing is saved."},
+		Before: []string{"Someone, probably you, asked to RSVP to " + what + " at " + church + ".", instruction},
 		Button: &mail.Button{Label: "Confirm my RSVP", URL: m.SiteURL + "/l/" + string(j.Secret)},
 		After: []string{"The link works once, within 24 hours.",
 			"If you didn't ask, you can ignore this message. What was typed is erased within a day."}})

@@ -85,6 +85,7 @@ func (a *App) loadGroup(w http.ResponseWriter, r *http.Request, extra func(q *sq
 		a.hidden(w, r, f.pageFacts)
 		return f, false
 	}
+	f.SignInHref = "/signin?next=/groups/" + f.group.UID
 	return f, true
 }
 
@@ -97,7 +98,7 @@ func (a *App) runGroup(w http.ResponseWriter, r *http.Request, c write.Command, 
 		return
 	}
 	if f.session == nil {
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		http.Redirect(w, r, f.SignInHref, http.StatusSeeOther)
 		return
 	}
 	if !a.limits.groupActions.Allow(f.session.Person.UID) {
@@ -111,7 +112,7 @@ func (a *App) runGroup(w http.ResponseWriter, r *http.Request, c write.Command, 
 	case errors.Is(err, groups.ErrAlreadyMember):
 		done = "already"
 	case errors.Is(err, write.ErrSignedOut):
-		http.Redirect(w, r, "/signin", http.StatusSeeOther)
+		http.Redirect(w, r, f.SignInHref, http.StatusSeeOther)
 		return
 	case err != nil:
 		a.serverError(w, r, err)

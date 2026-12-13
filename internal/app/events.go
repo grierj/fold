@@ -121,6 +121,13 @@ func (a *App) loadEvent(w http.ResponseWriter, r *http.Request, byDate bool, ext
 		a.hidden(w, r, f.pageFacts)
 		return f, false
 	}
+	// Use the authorized resource, never a request path with a token or
+	// form action. A guest form returns to its date, not to the form.
+	if byDate {
+		f.SignInHref = "/signin?next=/dates/" + f.date.UID
+	} else {
+		f.SignInHref = "/signin?next=/events/" + f.event.UID
+	}
 	return f, true
 }
 
