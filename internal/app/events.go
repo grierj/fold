@@ -136,7 +136,6 @@ type dateItem struct {
 	Mine                    string // the viewer's own answer, in words
 	Moved, Cancelled        bool
 	Medal                   Medal
-	Banner                  Banner
 }
 
 // mineWords is a person's own answer as a list shows it.
@@ -146,7 +145,7 @@ var mineWords = map[string]string{policy.AnswerGoing: "You're going", policy.Ans
 func dateItems(list []events.Listed, loc *time.Location, now time.Time, titled bool) []dateItem {
 	out := make([]dateItem, 0, len(list))
 	for _, d := range list {
-		it := dateItem{UID: d.UID, Place: d.Place, When: span(d.StartsAt, d.EndsAt, loc, now), Moved: d.Moved, Cancelled: d.Cancelled, Mine: mineWords[d.Mine], Medal: medalFor(d.StartsAt.In(loc), now.In(loc)), Banner: bannerFor(d.Event)}
+		it := dateItem{UID: d.UID, Place: d.Place, When: span(d.StartsAt, d.EndsAt, loc, now), Moved: d.Moved, Cancelled: d.Cancelled, Mine: mineWords[d.Mine], Medal: medalFor(d.StartsAt.In(loc), now.In(loc))}
 		if titled {
 			it.Title = d.Title
 		}
@@ -235,7 +234,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		hostNames = append(hostNames, h.Name)
 	}
 	manages := f.canManage()
-	cover := eventCover(f.event.Title)
+	cover := coverFor(f.event.Title)
 	var video, reminder string
 	if policy.CanSeeEventVideo(manages, coming) {
 		video = f.event.VideoURL

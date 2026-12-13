@@ -81,7 +81,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	}
 	var meeting []soonGroup
 	for _, g := range soon {
-		meeting = append(meeting, soonGroup{UID: g.UID, Name: g.Name, Next: meetingWords(g.Next, g.Zone, loc, now), Banner: bannerFor(g.UID)})
+		meeting = append(meeting, soonGroup{UID: g.UID, Name: g.Name, Next: meetingWords(g.Next, g.Zone, loc, now), Cover: coverFor(g.Name)})
 	}
 	f.Data = struct {
 		Status          string
@@ -104,8 +104,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 }
 
 type soonGroup struct {
-	UID, Name, Next string
-	Banner          Banner
+	UID, Name, Next, Cover string
 }
 
 func greeting(t time.Time) string {
@@ -187,7 +186,7 @@ func plansFor(ctx context.Context, q db.Querier, f pageFacts, now time.Time) (ho
 			default:
 				d.When = day + ", " + d.When
 			}
-			d.Cover = eventCover(d.Title)
+			d.Cover = coverFor(d.Title)
 			agenda.First = &d
 			continue
 		}

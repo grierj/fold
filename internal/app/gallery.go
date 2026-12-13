@@ -31,7 +31,6 @@ type galleryData struct {
 	Pick         Pick
 	CalRows      []calRow
 	Share        Field
-	Banners      []Banner
 	Covers       []coverExample
 	Medals       []Medal
 	Peoples      []People
@@ -112,15 +111,6 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 			{UID: "maybe", Title: "Harvest supper", When: "5:30 to 7:00 pm", Place: "Fellowship hall", ChurchWide: true, Mark: "unanswered", Label: "Not answered", Medal: Medal{Weekday: "Wed", Num: "9", Month: "Dec", Note: "Tomorrow"}},
 			{UID: "other", Title: "Choir practice", When: "7:00 to 8:00 pm", Place: "Sanctuary", Medal: Medal{Weekday: "Thu", Num: "10", Month: "Dec"}},
 		},
-		Banners: func() []Banner {
-			var out []Banner
-			for hue := range 6 {
-				for pat := range 3 {
-					out = append(out, Banner{Hue: hue, Pattern: pat, Small: true})
-				}
-			}
-			return out
-		}(),
 		Medals: []Medal{
 			{Weekday: "Tue", Num: "8", Month: "Dec", Note: "Tonight"},
 			{Weekday: "Wed", Num: "9", Month: "Dec", Note: "Tomorrow"},
@@ -138,7 +128,7 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 		"Game night", "Choir rehearsal", "Book club",
 		"Open house", "Couples night", "Leaders meeting",
 	} {
-		d.Covers = append(d.Covers, coverExample{title, eventCover(title)})
+		d.Covers = append(d.Covers, coverExample{title, coverFor(title)})
 	}
 	f.Data = d
 	a.render(w, r, http.StatusOK, "gallery", "", f.page)

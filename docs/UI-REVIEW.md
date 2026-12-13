@@ -46,7 +46,7 @@ Compare the [original date page](screenshots/event-rsvp.png) with the [game nigh
 
 Guests can sign out on a phone and return to an invitation after signing in. Visitors see public events before account actions. A day or time filter shows the next matching meeting. Invitations and reminder emails keep the full location text and offer a map for a numbered address or a venue separated from directions by a dash. The map destination is inferred from that text. Fold never assumes the church’s mailing address is the meeting place.
 
-The [cover sources](covers/) are original SVGs. The app picks one from the visible title. See [Invitation artwork](#invitation-artwork) for the current themes. Public previews use the same 1200 × 630 PNGs. Keep the subject in the central horizontal band for the shorter in-app crop. After editing a cover, regenerate the PNGs from the repository root with librsvg.
+The [cover sources](covers/) are original SVGs. The app picks one from the visible group name or event title. See [Invitation artwork](#invitation-artwork) for the current themes. Public previews use the same 1200 × 630 PNGs. Keep the subject in the central horizontal band for the shorter in-app crop. After editing a cover, regenerate the PNGs from the repository root with librsvg.
 
 ```sh
 for source in docs/covers/*.svg; do
@@ -98,11 +98,13 @@ The [calendar tests](../internal/app/calendar_test.go) cover a full day, privacy
 
 ## Invitation artwork
 
-See [all nine designs](screenshots/invitation-artwork.png) and [a member’s Home on a phone](screenshots/home-artwork.png). Admins can see the examples in **Components** under **Invitation artwork**. Only the first plan on Home gets a cover so the rest of the week stays compact. The same image appears on the event, each date and the guest RSVP steps. Public link previews use the full illustration.
+See [all nine designs](screenshots/invitation-artwork.png) and [a member’s Home on a phone](screenshots/home-artwork.png). Admins can see the examples in **Components** under **Group and event artwork**. Only the first plan on Home gets a cover so the rest of the week stays compact. The same image appears on the event, each date and the guest RSVP steps. Public link previews use the full illustration.
 
-The first recognized word in the title picks the theme. For example, **Game night and chili supper** gets the games illustration, while **Wednesday family supper** gets the shared table. Other themes include music, books, volunteering and the outdoors. **Pantry** and **volunteer** suggest the donation box. The word **service** alone could mean worship, so it carries no special meaning here.
+A group keeps the same illustration on its directory card, group page, Home shortcuts and public link preview. The name **Choir** picks the music illustration. If Choir hosts a **Potluck**, the invitation gets the shared table while the group keeps its music. Changing the next meeting or filtering the directory has no effect on the group’s artwork.
 
-When no theme matches, the words in the title consistently select the quilt, arches or sunset. A title change can change the cover. Leaders have no additional fields to fill in. The choice never uses a group name, a private description or attendance. Opening one date to the public still shows only information that a visitor can read.
+The first recognized word in the name or title picks the theme. For example, **Game night and chili supper** gets the games illustration, while **Wednesday family supper** gets the shared table. Other themes include music, books, volunteering and the outdoors. **Pantry** and **volunteer** suggest the donation box. The word **service** alone could mean worship, so it carries no special meaning here.
+
+When no theme matches, the words select the quilt, arches or sunset. Capitalization, punctuation and a trailing “Group” leave that choice unchanged. Renaming a group or event can change its illustration. Leaders have no additional fields to fill in. Event artwork uses only the event title, so a public date’s cover reveals nothing about a private group or description.
 
 The [cover tests](../internal/app/banner_test.go) check title matching and the [preview tests](../internal/app/ux_safety_test.go) compare the invitation with its public preview. The [gallery tests](../internal/app/templates_test.go) check every embedded image against the advertised dimensions.
 

@@ -8,26 +8,6 @@ import (
 	"unicode"
 )
 
-// Made banners and date medallions. A banner is derived only from a server-made
-// UID, so it needs no storage, no upload and no moderation, and erasing a person
-// never touches it.
-
-func bannerFor(uid string) Banner {
-	if uid == "" {
-		return Banner{Hue: 0, Pattern: 1, Small: true}
-	}
-	h := fnv.New32a()
-	_, _ = h.Write([]byte(uid))
-	n := h.Sum32()
-	return Banner{Hue: int(n % 6), Pattern: int(n / 6 % 3), Small: true}
-}
-
-func heroBanner(uid string) Banner {
-	b := bannerFor(uid)
-	b.Small = false
-	return b
-}
-
 // medalFor words one start time as a calendar block, in the viewer's zone.
 // Tonight/Today/Tomorrow are judged against now on the same clock.
 func medalFor(start, now time.Time) Medal {
@@ -77,9 +57,9 @@ func peopleOf(names []string, words string) People {
 	return p
 }
 
-// Covers depend only on the title already shown on this invitation. An open
-// date may belong to a group or series the reader cannot see.
-func eventCover(title string) string {
+// coverFor uses only the visible group name or event title. A group keeps
+// its artwork as meetings change, and a public date can have a private host.
+func coverFor(title string) string {
 	words := strings.FieldsFunc(strings.ToLower(title), func(r rune) bool { return !unicode.IsLetter(r) })
 	// The first theme wins, e.g. "Game night and chili supper".
 	for _, word := range words {
@@ -94,14 +74,15 @@ func eventCover(title string) string {
 			return "covers/meal.png"
 		case "pantry", "volunteer", "volunteers", "volunteering", "donation", "donations", "outreach":
 			return "covers/volunteer.png"
-		case "outdoors", "outdoor", "hike", "hikes", "hiking", "camping", "campout", "picnic", "picnics", "park", "trail", "trails":
+		case "outdoors", "outdoor", "hike", "hikes", "hiking", "hiker", "hikers", "camping", "campout", "picnic", "picnics", "park", "trail", "trails":
 			return "covers/outdoors.png"
 		}
 	}
-	// Keep the same design through changes in capitalization or punctuation.
+	// Keep the design through changes in capitalization, punctuation or
+	// the generic suffix "Group".
 	neutral := [...]string{"covers/quilt.png", "covers/arches.png", "covers/gathering.png"}
 	h := fnv.New32a()
-	_, _ = h.Write([]byte(strings.Join(words, " ")))
+	_, _ = h.Write([]byte(strings.TrimSuffix(strings.Join(words, " "), " group")))
 	return neutral[h.Sum32()%uint32(len(neutral))]
 }
 

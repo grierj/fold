@@ -9,7 +9,7 @@ import (
 func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 	s := newSite(t)
 	admin := s.finishSetup()
-	pubGroup := s.start(admin, "Welcome Crew", "public")
+	pubGroup := s.start(admin, "Food Pantry Team", "public")
 	churchGroup := s.start(admin, "Deacons", "church")
 	inviteGroup := s.start(admin, "Chapel Choir", "invite_only")
 
@@ -35,15 +35,19 @@ func TestOpenGraphOnlyOnPublicPages(t *testing.T) {
 		if !strings.Contains(r.body, `property="og:title"`) || !strings.Contains(r.body, `property="og:url"`) {
 			t.Errorf("%s missing Open Graph tags", path)
 		}
-		if !strings.HasPrefix(path, "/groups/") {
-			src := between(r.body, `class="invitation-cover" src="`, `"`)
-			if !strings.HasPrefix(src, "/static/covers/meal.png?v=") || between(r.body, `property="og:image" content="`, `"`) != s.srv.URL+src {
-				t.Errorf("%s should share the invitation's versioned lunch cover", path)
-			}
+		want := "meal"
+		if strings.HasPrefix(path, "/groups/") {
+			want = "volunteer"
+		}
+		src := between(r.body, `class="invitation-cover" src="`, `"`)
+		if !strings.HasPrefix(src, "/static/covers/"+want+".png?v=") || between(r.body, `property="og:image" content="`, `"`) != s.srv.URL+src {
+			t.Errorf("%s should share its own versioned %s cover", path, want)
 		}
 	}
+	archived := "/groups/" + s.start(admin, "Past choir", "public")
+	admin.post(archived, archived+"/archive", nil)
 	for _, path := range []string{
-		"/groups/" + churchGroup, "/groups/" + inviteGroup,
+		"/groups/" + churchGroup, "/groups/" + inviteGroup, archived,
 		"/events/" + churchEv, "/events/" + inviteEv,
 		"/dates/" + churchDate, "/dates/" + inviteDate,
 	} {

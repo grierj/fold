@@ -1,7 +1,7 @@
 {{define "title"}}{{.Data.Group.Name}}{{end}}
 {{define "content"}}<div class="page-narrow">
   <div class="hero mb-6">
-    {{template "banner" .Data.Banner}}
+    {{template "cover" .Data.Cover}}
     <div class="hero-body">
       <p class="invitation-host">{{.Data.Visibility}}{{if .Data.Member}} · You're a member{{end}}</p>
       <h1 class="invitation-title">{{.Data.Group.Name}}</h1>

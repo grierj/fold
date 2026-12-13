@@ -35,7 +35,7 @@ func (a *App) guestInvitation(f eventFacts) guestInvitation {
 	loc := viewerZone(f.pageFacts)
 	start, end := f.date.StartsAt.In(loc), f.date.EndsAt.In(loc)
 	return guestInvitation{
-		UID: f.date.UID, Title: f.event.Title, Cover: eventCover(f.event.Title),
+		UID: f.date.UID, Title: f.event.Title, Cover: coverFor(f.event.Title),
 		Day: longDay(start), When: timeSpan(start, end, a.clock.Now().In(loc)) + zoneNote(f.event.Zone, loc),
 		Limited: f.event.Seats > 0,
 		Place:   f.date.EffectivePlace(f.event),
@@ -219,7 +219,7 @@ func (a *App) getManage(w http.ResponseWriter, r *http.Request) {
 		Cancelled, CanClaim bool
 		Action, DateUID     string
 	}{
-		Works: true, Title: e.Title, Place: d.EffectivePlace(e), Cover: eventCover(e.Title),
+		Works: true, Title: e.Title, Place: d.EffectivePlace(e), Cover: coverFor(e.Title),
 		Day: longDay(start), When: timeSpan(start, end, a.clock.Now().In(loc)),
 		ZoneLine: "Times are in " + events.ZoneCity(loc.String()) + " time.", Answer: answer,
 		Cancelled: d.Cancelled(), CanClaim: m.CanClaim, Action: "/g/" + token, DateUID: d.UID,

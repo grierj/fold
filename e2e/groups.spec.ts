@@ -14,6 +14,9 @@ test("follow an evening meeting from the directory through sign-in and joining",
   await admin.getByRole("button", { name: "Start the group" }).click();
   await expect(admin.getByRole("heading", { name: "Young Adults" })).toBeVisible();
   const group = new URL(admin.url()).pathname;
+  // The neutral group name picks the artwork before any meetings exist.
+  const cover = await admin.locator(".hero img").getAttribute("src");
+  expect(cover).toMatch(/^\/static\/covers\/gathering\.png\?v=/);
   for (const [title, time] of [["Coffee", "08:00"], ["Game night", "18:30"]]) {
     await admin.goto(group + "/events/new");
     await admin.getByLabel("Title").fill(title);
@@ -44,13 +47,22 @@ test("follow an evening meeting from the directory through sign-in and joining",
   }
   const signIn = await visitor.getByRole("link", { name: "Sign in", exact: true }).getAttribute("href");
   expect(new URL(signIn!, visitor.url()).searchParams.get("next")).toBe("/groups?day=fri&time=evening");
+  const card = visitor.getByRole("listitem").filter({ hasText: "Young Adults" });
+  await expect(card.locator("img")).toHaveAttribute("src", cover!);
+  await expect(card.locator("img")).toHaveAttribute("alt", "");
+  await card.locator("img").evaluate(img => (img as HTMLImageElement).decode());
+  // Even the widest single-column cards keep their artwork compact.
+  await visitor.setViewportSize({ width: 639, height: 844 });
+  expect(await card.locator("img").evaluate(img => img.clientHeight)).toBeLessThanOrEqual(96);
   await gate(visitor, "directory evening match");
 
-  // Tap the corner of the banner, away from the title.
+  // Tap the corner of the illustration, away from the title.
   await visitor.setViewportSize({ width: 390, height: 844 });
-  await visitor.getByRole("listitem").filter({ hasText: "Young Adults" }).click({ position: { x: 24, y: 24 } });
+  await card.click({ position: { x: 24, y: 24 } });
   const match = group + "?day=fri&time=evening";
   await expect(visitor).toHaveURL(match);
+  await expect(visitor.locator(".hero img")).toHaveAttribute("src", cover!);
+  await expect(visitor.locator('meta[property="og:image"]')).toHaveAttribute("content", new URL(cover!, visitor.url()).href);
   await expect(visitor.getByRole("link", { name: /Game night.*Room 6/ })).toBeVisible();
   await expect(visitor.getByText("Coffee")).toHaveCount(0);
   await gate(visitor, "group matching meetings");
@@ -66,5 +78,11 @@ test("follow an evening meeting from the directory through sign-in and joining",
   await expect(visitor.getByText("Coffee")).toHaveCount(0);
   await visitor.getByRole("link", { name: "Clear filters" }).click();
   await expect(visitor.getByRole("link", { name: /Coffee/ })).toBeVisible();
+  await visitor.goto("/");
+  const shortcut = visitor.getByRole("link", { name: "Young Adults", exact: true });
+  await expect(shortcut.locator("img")).toHaveAttribute("src", cover!);
+  await visitor.setViewportSize({ width: 320, height: 844 });
+  await visitor.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  expect(await shortcut.evaluate(link => link.querySelector("img")!.clientWidth / link.clientWidth)).toBeLessThan(0.3);
   await context.close();
 });

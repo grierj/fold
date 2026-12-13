@@ -60,7 +60,7 @@
     </div>
     <ul class="grid gap-3 sm:grid-cols-2">{{range .Data.Groups}}<li>
       <a class="home-group" href="/groups/{{.UID}}">
-        {{template "banner" .Banner}}
+        {{template "groupthumb" .Cover}}
         <span class="min-w-0 wrap-anywhere"><span class="cal-row-title">{{.Name}}</span>
         {{if eq .Status "pending"}}Waiting for approval{{else if eq .Status "archived"}}Archived{{else if .Membership.Leader}}You lead it{{end}}</span>
       </a>
@@ -74,7 +74,7 @@
     </div>
     <p class="text-text-muted">These groups are open to you. Pick one to see what to expect.</p>
     <ul class="mt-3 grid gap-4 sm:grid-cols-2">{{range .Data.Soon}}<li class="card">
-      <a class="card-link h-full" href="/groups/{{.UID}}">{{template "banner" .Banner}}
+      <a class="card-link h-full" href="/groups/{{.UID}}">{{template "groupthumb" .Cover}}
         <span class="block p-4"><span class="cal-row-title text-lg">{{.Name}}</span>
         <span class="block text-sm text-text-muted">Meets next {{.Next}}</span></span>
       </a>
