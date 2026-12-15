@@ -49,13 +49,18 @@ type Env struct {
 // ReadEnv reads and checks the environment. Development mode refuses any
 // setting that would put it on a public address, because its outbox shows
 // sign-in links to whoever opens it.
+//
+// FOLD_HOSTED_DEMO=1 is the same outbox, for the made-up church from cmd/demo
+// when that site is opened from another computer. It never uses Postmark or
+// SMTP. DEV=1 alone still refuses any public address.
 func ReadEnv(get func(string) string) (Env, error) {
-	e := Env{DataDir: get("DATA_DIR"), Listen: get("LISTEN"), Dev: get("DEV") == "1"}
+	hosted := get("FOLD_HOSTED_DEMO") == "1"
+	e := Env{DataDir: get("DATA_DIR"), Listen: get("LISTEN"), Dev: get("DEV") == "1" || hosted}
 	if e.DataDir == "" {
 		e.DataDir = "/data"
 	}
 	site := get("SITE_URL")
-	if site == "" && e.Dev {
+	if site == "" && e.Dev && !hosted {
 		site = "http://localhost:8080"
 	}
 	u, err := url.Parse(site)
@@ -67,16 +72,16 @@ func ReadEnv(get func(string) string) (Env, error) {
 	e.SiteURL = u
 	if e.Listen == "" {
 		e.Listen = ":8080"
-		if e.Dev {
+		if e.Dev && !hosted {
 			e.Listen = "127.0.0.1:8080"
 		}
 	}
-	if e.Dev {
+	if e.Dev && !hosted {
 		host, _, err := net.SplitHostPort(e.Listen)
 		if err != nil || !loopbackHost(host) || !loopbackHost(u.Hostname()) || u.Scheme != "http" {
 			return Env{}, errors.New("DEV=1 runs only on this computer: LISTEN and SITE_URL must be localhost or 127.0.0.1, over http")
 		}
-	} else if u.Scheme != "https" {
+	} else if !e.Dev && u.Scheme != "https" {
 		return Env{}, errors.New("SITE_URL must start with https:// (Caddy provides the certificate)")
 	}
 	if e.Proxies, err = httpx.ParseProxies(get("TRUSTED_PROXIES")); err != nil {

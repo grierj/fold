@@ -1,0 +1,8 @@
+{
+  "name": "fold",
+  "private": true,
+  "scripts": {
+    "build": "CGO_ENABLED=0 go build -trimpath -o bin/fold ./cmd/fold && CGO_ENABLED=0 go build -trimpath -o bin/demo ./cmd/demo",
+    "start": "sh scripts/hosted-demo.sh"
+  }
+}
