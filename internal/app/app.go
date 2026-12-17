@@ -293,11 +293,12 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 						(SELECT count(*) FROM people WHERE status = 'pending') +
 						(SELECT count(*) FROM live_group_invitations WHERE teen_agreement = 'teen'),
 						(SELECT count(*) FROM groups WHERE status = 'pending'),
-						(SELECT count(DISTINCT s.person_id) `+peopleAlertFrom+`)`).
-						Scan(&ac.Requests, &ac.Groups, &ac.Bouncing); err != nil {
+						(SELECT count(*) FROM room_attention WHERE starts_at>?),
+ (SELECT count(DISTINCT s.person_id) `+peopleAlertFrom+`)`, a.clock.Now().Unix()).
+						Scan(&ac.Requests, &ac.Groups, &ac.Rooms, &ac.Bouncing); err != nil {
 						return pageFacts{}, err
 					}
-					ac.Total = ac.Requests + ac.Groups
+					ac.Total = ac.Requests + ac.Groups + ac.Rooms
 					f.Viewer.Admin = ac
 				}
 			}

@@ -77,7 +77,15 @@
     });
     byID("review-time").textContent = time ? `${time} (${review.dataset.zone} time)` : "Choose a start time";
     const seats = byID("seats");
+    const location = byID("location");
     let limit = "No limit";
+    if (location) {
+      const room = location.value.startsWith("room-") || location.value === "keep";
+      byID("offsite-place").hidden = location.value !== "offsite";
+      byID("room-times").hidden = !room;
+      byID("room-detail").textContent = room ? location.selectedOptions[0].textContent : "";
+      if (room) limit = "Room capacity, then a waitlist";
+    }
     if (seats.validity.badInput || seats.value) {
       const n = seats.valueAsNumber;
       limit = /^\d+$/.test(seats.value) && n >= 1 && n <= Number(review.dataset.maxSeats)

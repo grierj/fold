@@ -24,6 +24,8 @@
       <legend class="label">How long</legend>
       <div class="grid grid-cols-2 gap-4">{{template "field" .Data.Hours}}{{template "field" .Data.Minutes}}</div>
     </fieldset>
+    {{if .Data.Location.Options}}{{template "select" .Data.Location}}{{end}}
+    {{if or .Data.Location.Options .Data.Limit.Value .Data.Limit.Error}}{{template "field" .Data.Limit}}{{end}}
     {{template "field" .Data.Place}}
     {{template "textarea" .Data.Note}}
     <div class="flex flex-wrap gap-3">

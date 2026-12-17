@@ -21,7 +21,7 @@ import (
 // guestOpen reports whether a date takes guests now: the viewer is signed
 // out and a signed-out visitor may answer it.
 func (a *App) guestOpen(f eventFacts) bool {
-	return f.someone() == nil && policy.GuestCanAnswer(f.ev(), f.date.Visibility, f.group.Policy(), f.date.Cancelled(), !f.date.EndsAt.After(a.clock.Now()))
+	return !f.date.NeedsRoom && f.someone() == nil && policy.GuestCanAnswer(f.ev(), f.date.Visibility, f.group.Policy(), f.date.Cancelled(), !f.date.EndsAt.After(a.clock.Now()))
 }
 
 // Only the public date's details travel through the guest flow. The
@@ -37,7 +37,7 @@ func (a *App) guestInvitation(f eventFacts) guestInvitation {
 	return guestInvitation{
 		UID: f.date.UID, Title: f.event.Title, Cover: coverFor(f.event.Title),
 		Day: longDay(start), When: timeSpan(start, end, a.clock.Now().In(loc)) + zoneNote(f.event.Zone, loc),
-		Limited: f.event.Seats > 0,
+		Limited: f.date.Seats(f.event) > 0,
 		Place:   f.date.EffectivePlace(f.event),
 	}
 }
@@ -201,6 +201,8 @@ func (a *App) getManage(w http.ResponseWriter, r *http.Request) {
 		answer = "You're on the waitlist."
 		switch {
 		case d.Cancelled():
+		case d.NeedsRoom:
+			answer += " RSVPs are paused until a room is confirmed."
 		case policy.CanPromote(true, false, d.StartsAt, a.clock.Now()):
 			answer += " We'll email you if you get a seat. " + events.WaitlistRule
 		case m.CanClaim:

@@ -55,6 +55,13 @@ CREATE TABLE audit_requests (
   CHECK ((scope = 'dates') = (from_at IS NOT NULL AND to_at IS NOT NULL AND from_at < to_at))
 ) STRICT;
 
+CREATE TABLE closure_dates (
+ closure_id INTEGER NOT NULL REFERENCES room_closures(id) ON DELETE CASCADE,
+ starts_at INTEGER NOT NULL,
+ ends_at INTEGER NOT NULL,
+ PRIMARY KEY(closure_id,starts_at)
+) STRICT;
+
 CREATE TABLE dates (
   id             INTEGER PRIMARY KEY,
   uid            TEXT    NOT NULL UNIQUE,     -- random: the id in URLs
@@ -74,7 +81,7 @@ CREATE TABLE dates (
   visitors       INTEGER NOT NULL DEFAULT 0 CHECK (visitors BETWEEN 0 AND 500),
   place_override TEXT,                        -- text
   note           TEXT    NOT NULL DEFAULT '', -- text
-  custom_time    INTEGER NOT NULL DEFAULT 0 CHECK (custom_time IN (0, 1)),
+  custom_time    INTEGER NOT NULL DEFAULT 0 CHECK (custom_time IN (0, 1)), room_uid TEXT REFERENCES rooms(uid), room_setup INTEGER NOT NULL DEFAULT 0 CHECK(room_setup >= 0), room_teardown INTEGER NOT NULL DEFAULT 0 CHECK(room_teardown >= 0), room_capacity INTEGER CHECK(room_capacity > 0), approved_from INTEGER, approved_until INTEGER, needs_room INTEGER NOT NULL DEFAULT 0 CHECK(needs_room IN (0,1)), seat_limit INTEGER CHECK(seat_limit>0), shared_with INTEGER REFERENCES dates(id),
   UNIQUE (event_id, day),
   CHECK ((status = 'cancelled') = (cancelled_by IS NOT NULL))
 ) STRICT;
@@ -108,7 +115,7 @@ CREATE TABLE events (
   updated_at   INTEGER NOT NULL,
   open_reason  TEXT    NOT NULL DEFAULT '', -- text
   video_url    TEXT    NOT NULL DEFAULT '', -- text
-  remind       TEXT    NOT NULL DEFAULT '1d' CHECK (remind IN ('off', '2h', '1d', '2d', '1w')),
+  remind       TEXT    NOT NULL DEFAULT '1d' CHECK (remind IN ('off', '2h', '1d', '2d', '1w')), room_uid TEXT REFERENCES rooms(uid), extra_setup INTEGER NOT NULL DEFAULT 0 CHECK(extra_setup >= 0), extra_teardown INTEGER NOT NULL DEFAULT 0 CHECK(extra_teardown >= 0), online INTEGER NOT NULL DEFAULT 0 CHECK(online IN (0,1)), room_approved INTEGER NOT NULL DEFAULT 1 CHECK(room_approved IN (0,1)),
   CHECK ((repeat = 'monthly') = (month_week IS NOT NULL))
 ) STRICT;
 
@@ -321,6 +328,56 @@ CREATE TABLE reminders (
   UNIQUE (date_id, person_id)
 ) STRICT;
 
+CREATE TABLE room_closures (
+ id INTEGER PRIMARY KEY,
+ uid TEXT NOT NULL,
+ room_uid TEXT REFERENCES rooms(uid),
+ starts_local TEXT NOT NULL,
+ minutes INTEGER NOT NULL,
+ repeat TEXT NOT NULL,
+ until TEXT NOT NULL,
+ zone TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE room_conflicts (
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    day TEXT NOT NULL,
+    starts_at INTEGER NOT NULL,
+    ends_at INTEGER NOT NULL,
+    PRIMARY KEY(event_id, day)
+) STRICT;
+
+CREATE TABLE room_requests (
+ uid TEXT PRIMARY KEY,
+ event_id INTEGER NOT NULL REFERENCES events(id),
+ day TEXT NOT NULL,
+ date_id INTEGER REFERENCES dates(id),
+ room_uid TEXT NOT NULL REFERENCES rooms(uid),
+ starts_at INTEGER NOT NULL,
+ ends_at INTEGER NOT NULL,
+ setup INTEGER NOT NULL,
+ teardown INTEGER NOT NULL,
+ seat_limit INTEGER,
+ series_start TEXT, series_minutes INTEGER, extra_setup INTEGER, extra_teardown INTEGER,
+ partner INTEGER REFERENCES events(id),
+ reason TEXT NOT NULL DEFAULT '',
+ UNIQUE(event_id,day)
+) STRICT;
+
+CREATE TABLE rooms (
+  id INTEGER PRIMARY KEY,
+  uid TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL, -- text
+  capacity INTEGER NOT NULL CHECK (capacity > 0),
+  features TEXT NOT NULL DEFAULT '', -- text
+  hidden INTEGER NOT NULL CHECK (hidden IN (0, 1)),
+  approval INTEGER NOT NULL CHECK (approval IN (0, 1)),
+  setup_minutes INTEGER NOT NULL DEFAULT 0 CHECK (setup_minutes >= 0),
+  teardown_minutes INTEGER NOT NULL DEFAULT 0 CHECK (teardown_minutes >= 0),
+  version INTEGER NOT NULL DEFAULT 1,
+  retired INTEGER NOT NULL DEFAULT 0 CHECK (retired IN (0, 1))
+) STRICT;
+
 CREATE TABLE second_factors (
   person_id  INTEGER PRIMARY KEY REFERENCES people(id),
   sealed     BLOB    NOT NULL,
@@ -393,11 +450,34 @@ CREATE VIEW live_mail_stops AS
   SELECT s.person_id, s.kind, s.stream, s.since
   FROM mail_stops s JOIN people p ON p.id = s.person_id AND p.email = s.address;
 
+CREATE VIEW room_attention AS
+ SELECT x.event_id,x.starts_at,x.lost FROM (
+ SELECT event_id,starts_at,0 AS lost FROM room_requests WHERE reason=''
+ UNION ALL SELECT event_id,starts_at,1 FROM dates WHERE needs_room=1 AND status='scheduled'
+ ) x JOIN events e ON e.id=x.event_id LEFT JOIN groups g ON g.id=e.group_id
+ WHERE e.status='active' AND (g.id IS NULL OR g.status='active');
+
+CREATE VIEW room_slots AS
+ SELECT d.room_uid,d.starts_at-60*d.room_setup AS busy_from,d.ends_at+60*d.room_teardown AS busy_until,
+ d.event_id,d.id AS date_id,CASE WHEN d.shared_with IS NULL THEN 'booking' ELSE 'shared' END AS kind
+ FROM dates d JOIN events e ON e.id=d.event_id LEFT JOIN groups g ON g.id=e.group_id
+ WHERE d.room_uid IS NOT NULL AND d.status='scheduled' AND e.status='active' AND (g.id IS NULL OR g.status='active')
+ UNION ALL
+ SELECT h.room_uid,h.starts_at-60*h.setup,h.ends_at+60*h.teardown,h.event_id,h.date_id,'hold'
+ FROM room_requests h JOIN events e ON e.id=h.event_id LEFT JOIN groups g ON g.id=e.group_id
+ WHERE h.reason='' AND h.partner IS NULL AND e.status='active' AND (g.id IS NULL OR g.status='active')
+ UNION ALL
+ SELECT r.uid,d.starts_at,d.ends_at,NULL,NULL,'closed'
+ FROM closure_dates d JOIN room_closures c ON c.id=d.closure_id
+ JOIN rooms r ON c.room_uid IS NULL OR c.room_uid=r.uid;
+
 CREATE INDEX answers_person ON answers(person_id);
 
 CREATE INDEX audit_requests_asker ON audit_requests(asker_id, created_at);
 
 CREATE INDEX dates_event_starts ON dates(event_id, starts_at);
+
+CREATE INDEX dates_room ON dates(room_uid, starts_at) WHERE room_uid IS NOT NULL AND status='scheduled';
 
 CREATE INDEX dates_starts ON dates(starts_at);
 
@@ -446,6 +526,8 @@ CREATE INDEX remembered_browsers_person ON remembered_browsers(person_id);
 CREATE INDEX reminders_person ON reminders(person_id);
 
 CREATE INDEX reminders_waiting ON reminders(date_id) WHERE state = 'waiting';
+
+CREATE UNIQUE INDEX rooms_active_name ON rooms(name COLLATE NOCASE) WHERE retired = 0;
 
 CREATE INDEX sessions_open ON sessions(person_id) WHERE ended_at IS NULL;
 

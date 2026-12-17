@@ -5,10 +5,10 @@ import (
 	"strconv"
 
 	"fold/internal/answers"
-
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/rooms"
 	"fold/internal/write"
 )
 
@@ -196,32 +196,56 @@ func toMembers(tx *write.Tx, groupID int64, n notices.New, leadersOnly bool) err
 	return nil
 }
 
-// SetStatus archives or reactivates a group: a leader may archive their own
-// active group; an admin may also bring an archived one back. Approving and
-// turning down are Decide.
-type SetStatus struct {
-	UID string
-	To  string
+// Archive releases the group's future bookings and holds.
+type Archive struct {
+	UID     string
+	Release bool
 }
 
-func (c SetStatus) Action() string {
-	if c.To == policy.GroupArchived {
-		return "group.archive"
-	}
-	return "group.unarchive"
-}
-
-func (c SetStatus) Apply(tx *write.Tx) error {
+func (Archive) Action() string { return "group.archive" }
+func (c Archive) Apply(tx *write.Tx) error {
 	g, rel, err := target(tx, c.UID)
 	if err != nil {
 		return err
 	}
-	switch policy.DecideGroupStatus(actor(tx), rel, g.Status, c.To) {
-	case policy.GroupStatusArchive, policy.GroupStatusUnarchive:
-	default:
+	if policy.DecideGroupStatus(actor(tx), rel, g.Status, policy.GroupArchived) != policy.GroupStatusArchive {
 		return write.ErrNotAllowed
 	}
-	if _, err := tx.Exec(`UPDATE groups SET status = ?, updated_at = ?, version = version + 1 WHERE id = ?`, c.To, tx.Now.Unix(), g.ID); err != nil {
+	if err := rooms.Archive(tx, g.ID, c.Release); err != nil {
+		return err
+	}
+	return setStatus(tx, g, policy.GroupArchived)
+}
+
+// Reactivate is part of the event command that resolves dates inside the
+// cancellation deadline. Recheck the preview before restoring any bookings.
+func Reactivate(tx *write.Tx, uid, confirm string) ([]rooms.Missing, error) {
+	g, rel, err := target(tx, uid)
+	if err != nil {
+		return nil, err
+	}
+	if policy.DecideGroupStatus(actor(tx), rel, g.Status, policy.GroupActive) != policy.GroupStatusUnarchive {
+		return nil, write.ErrNotAllowed
+	}
+	v, err := rooms.ReactivationPreview(tx.Context(), tx, actor(tx), g.ID, tx.Now)
+	if err != nil {
+		return nil, err
+	}
+	if v.Token != confirm {
+		return nil, write.ErrConflict
+	}
+	settle, err := v.Restore(tx, g.ID)
+	if err != nil {
+		return nil, err
+	}
+	if err := setStatus(tx, g, policy.GroupActive); err != nil {
+		return nil, err
+	}
+	return v.Missing, answers.Settle(tx, settle)
+}
+
+func setStatus(tx *write.Tx, g Group, status string) error {
+	if _, err := tx.Exec(`UPDATE groups SET status = ?, updated_at = ?, version = version + 1 WHERE id = ?`, status, tx.Now.Unix(), g.ID); err != nil {
 		return err
 	}
 	tx.Subject(g.UID)
@@ -294,7 +318,7 @@ func (c Delete) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(g.UID)
-	return nil
+	return rooms.EndSharing(tx, 0, g.ID)
 }
 
 // ErrAlreadyMember is a join by someone already in the group (a second

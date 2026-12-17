@@ -88,7 +88,7 @@ func Set(tx *write.Tx, personID int64, dateIDs []int64, to string) (Result, erro
 	if len(dateIDs) == 0 {
 		return Result{}, nil
 	}
-	rows, err := tx.Query(`SELECT d.id, coalesce(e.seats, 0), coalesce(a.status, ''),
+	rows, err := tx.Query(`SELECT d.id, coalesce(d.seat_limit,e.seats, d.room_capacity, 0), coalesce(a.status, ''),
 		(SELECT count(*) FROM counted_answers c WHERE c.date_id = d.id AND c.status = 'going' AND c.person_id <> ?)
 		FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN answers a ON a.date_id = d.id AND a.person_id = ?
 		WHERE d.id IN (`+placeholders(len(dateIDs))+`)`, append([]any{personID, personID}, ids(dateIDs)...)...)
@@ -166,7 +166,7 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 		var seats, going int
 		var starts, eventID int64
 		var active, cancelled bool
-		if err := tx.QueryRow(`SELECT coalesce(e.seats, 0), d.starts_at, e.id, e.status = 'active', d.status = 'cancelled',
+		if err := tx.QueryRow(`SELECT coalesce(d.seat_limit,e.seats, d.room_capacity, 0), d.starts_at, e.id, e.status = 'active', d.status = 'cancelled' OR d.needs_room=1,
 			(SELECT count(*) FROM counted_answers c WHERE c.date_id = d.id AND c.status = 'going')
 			FROM dates d JOIN events e ON e.id = d.event_id WHERE d.id = ?`, dateID).Scan(&seats, &starts, &eventID, &active, &cancelled, &going); err != nil {
 			return err
@@ -354,7 +354,7 @@ func Disabled(tx *write.Tx, personID int64) error {
 // is free. Call it after the account's status changes. It returns how many
 // answers it dropped.
 func Restored(tx *write.Tx, personID int64) (int, error) {
-	rows, err := tx.Query(`SELECT d.id, d.event_id, coalesce(e.seats, 0),
+	rows, err := tx.Query(`SELECT d.id, d.event_id, coalesce(d.seat_limit,e.seats, d.room_capacity, 0),
 		(SELECT count(*) FROM counted_answers c WHERE c.date_id = d.id AND c.status = 'going' AND c.person_id <> ?)
 		FROM answers a JOIN dates d ON d.id = a.date_id JOIN events e ON e.id = d.event_id
 		WHERE a.person_id = ? AND a.status = 'going' AND d.starts_at > ? AND d.status = 'scheduled' AND e.status = 'active'

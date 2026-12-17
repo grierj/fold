@@ -859,7 +859,7 @@ func TestHiddenPagesAskACodelessAdmin(t *testing.T) {
 	lee := s.member("Lee Leader", "lee@example.org")
 	group := s.start(lee, "Elders", "invite_only")
 	b := s.sessionFor("pat@cloverdale.example")
-	for _, path := range []string{"/groups/" + group, "/groups/nosuchgroup", "/events/nosuchevent", "/dates/nosuchdate"} {
+	for _, path := range []string{"/groups/" + group, "/groups/nosuchgroup", "/events/nosuchevent", "/dates/nosuchdate", "/rooms"} {
 		if r := b.get(path); r.status != http.StatusSeeOther || r.header.Get("Location") != askCode+url.QueryEscape(path) {
 			t.Errorf("%s: %d %s", path, r.status, r.header.Get("Location"))
 		}

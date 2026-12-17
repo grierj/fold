@@ -323,7 +323,7 @@ func ForMail(ctx context.Context, q db.Querier, id int64, now time.Time) (Mail, 
 		return m, false, err
 	}
 	sees := policy.CanSeeDate(p.Policy(), m.Event.Policy(host), m.Date.Visibility, g.Policy(), rel)
-	m.Kind = policy.ReminderFor(m.Answer, sees, policy.RemindDate{Off: m.Event.Remind == events.RemindOff, Cancelled: m.Date.Cancelled(), Started: !m.Date.StartsAt.After(now),
+	m.Kind = policy.ReminderFor(m.Answer, sees, policy.RemindDate{Off: m.Date.NeedsRoom || m.Event.Remind == events.RemindOff, Cancelled: m.Date.Cancelled(), Started: !m.Date.StartsAt.After(now),
 		EventActive: m.Event.Status == policy.EventActive, GroupActive: m.Event.ChurchWide() || g.Status == policy.GroupActive})
 	if m.Kind == policy.ReminderWaiting {
 		m.Place, err = answers.Place(ctx, q, dateID, p.ID)

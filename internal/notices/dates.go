@@ -13,9 +13,9 @@ import (
 // dateSeen is what the notices to people signed up need about one date,
 // worded for its reader.
 type dateSeen struct {
-	eventUID, title, dateUID string
-	day                      time.Time
-	seesEvent                bool
+	eventUID, title, dateUID, room string
+	day                            time.Time
+	seesEvent                      bool
 }
 
 // seeDate loads a date and its event and asks policy whether the reader may
@@ -28,13 +28,13 @@ func seeDate(ctx context.Context, q db.Querier, r Reader, eventID, dateID int64,
 	var status, vis, dvis, day, groupStatus, groupVis, role, state string
 	var groupID sql.NullInt64
 	var host bool
-	err := q.QueryRowContext(ctx, `SELECT e.uid, e.title, e.status, e.visibility, e.group_id, d.uid, d.day, coalesce(d.visibility, ''),
+	err := q.QueryRowContext(ctx, `SELECT e.uid, e.title, coalesce((SELECT name FROM rooms WHERE uid=d.room_uid),''),e.status, e.visibility, e.group_id, d.uid, d.day, coalesce(d.visibility, ''),
 		coalesce(g.status, ''), coalesce(g.visibility, ''), coalesce(m.role, ''), coalesce(m.state, ''),
 		EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = e.id AND h.person_id = ?1)
 		FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id
 		LEFT JOIN memberships m ON m.group_id = e.group_id AND m.person_id = ?1
 		WHERE d.id = ?2 AND e.id = ?3`, r.ID, dateID, eventID).
-		Scan(&d.eventUID, &d.title, &status, &vis, &groupID, &d.dateUID, &day, &dvis, &groupStatus, &groupVis, &role, &state, &host)
+		Scan(&d.eventUID, &d.title, &d.room, &status, &vis, &groupID, &d.dateUID, &day, &dvis, &groupStatus, &groupVis, &role, &state, &host)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, false, nil
 	}
@@ -108,6 +108,9 @@ func wordSignedUp(ctx context.Context, q db.Querier, r Reader, x row, n Notice) 
 		n.Text, n.Subject = "The time of "+quoted+" changed, starting "+day+". Your answer stays as it was.", "A time changed"
 	case LocationChanged:
 		n.Text, n.Subject = "The location of "+quoted+" changed. Check the details for "+day+" and any other dates you answered. Your answer stays as it was.", "An event location changed"
+		if d.room != "" {
+			n.Text = quoted + " on " + day + " will meet in " + d.room + ". Your answer stays as it was."
+		}
 	case TimeAndPlaceChanged:
 		n.Text, n.Subject = "The time and location of "+quoted+" changed. Check the details for "+day+" and any other dates you answered. Your answer stays as it was.", "An event time and location changed"
 	case DateChanged:

@@ -114,7 +114,7 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		if err != nil || !open {
 			return err
 		}
-		limited = e.Seats > 0
+		limited = d.Seats(e) > 0
 		to, what, send = g.Email, "\u201c"+e.Title+"\u201d on "+guestWhen(d, e), true
 		s, err = settings.Load(ctx, q)
 		return err

@@ -49,9 +49,13 @@ func (a *App) limitBody(next http.Handler) http.Handler {
 	logoUpload := httpx.LimitBody(logoUploadBody, next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
-		case r.Method == http.MethodPost && r.URL.Path == importPath && a.mayImport(r):
+		case r.Method == http.MethodPost && (r.URL.Path == importPath || r.URL.Path == roomImportPath || r.URL.Path == roomImportPath+"/confirm") && a.mayImport(r):
 			if r.ContentLength > importBody {
-				http.Redirect(w, r, importPath+"?too=large", http.StatusSeeOther)
+				back := importPath
+				if r.URL.Path != importPath {
+					back = roomImportPath
+				}
+				http.Redirect(w, r, back+"?too=large", http.StatusSeeOther)
 				return
 			}
 			_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(importReadTime))

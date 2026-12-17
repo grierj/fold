@@ -25,9 +25,10 @@ import (
 )
 
 const (
-	ChurchName = "church.name"
-	ChurchZone = "church.zone"
-	SetupDone  = "setup.done"
+	ChurchName   = "church.name"
+	ChurchZone   = "church.zone"
+	RoomDeadline = "rooms.deadline_hours"
+	SetupDone    = "setup.done"
 	// MailingAddress is the church's postal address, at the foot of optional email;
 	// ReplyTo is where replies to announcements go. Each is one line, or "".
 	MailingAddress = "church.address"

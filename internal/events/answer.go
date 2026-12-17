@@ -69,6 +69,15 @@ func (c *Answer) Apply(tx *write.Tx) error {
 	if !policy.CanAnswer(p, ev, d.Visibility, g.Policy(), rel, d.Cancelled(), !d.EndsAt.After(tx.Now)) {
 		return ErrDateGone
 	}
+	if d.NeedsRoom {
+		mine, err := answers.Mine(tx.Context(), tx, d.ID, p.ID)
+		if err != nil {
+			return err
+		}
+		if c.Status != policy.AnswerCant || c.Scope != policy.ScopeDate || !policy.WithdrawWhileWaiting(mine) {
+			return ErrDateGone
+		}
+	}
 	ids := []int64{d.ID}
 	if c.Scope != policy.ScopeDate {
 		if !policy.CanAnswerSeries(p, ev, g.Policy(), rel, e.Repeat != Once) {
@@ -80,7 +89,7 @@ func (c *Answer) Apply(tx *write.Tx) error {
 		if c.Scope == policy.ScopeAll {
 			from = tx.Now
 		}
-		rows, err := tx.Query(`SELECT `+dateColumns+` FROM dates d WHERE d.event_id = ? AND d.status = 'scheduled'
+		rows, err := tx.Query(`SELECT `+dateColumns+` FROM dates d WHERE d.event_id = ? AND d.status = 'scheduled' AND d.needs_room=0
 			AND d.ends_at > ? AND d.starts_at >= ? AND d.id <> ? ORDER BY d.starts_at`, e.ID, tx.Now.Unix(), from.Unix(), d.ID)
 		if err != nil {
 			return err
@@ -126,7 +135,7 @@ func (c *Answer) asGuest(tx *write.Tx, d Row, e Event, g groups.Group) error {
 	if !policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.NoMembership) || c.Status != policy.AnswerGoing || c.Scope != policy.ScopeDate {
 		return write.ErrNotAllowed
 	}
-	if !policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), !d.EndsAt.After(tx.Now)) {
+	if d.NeedsRoom || !policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), !d.EndsAt.After(tx.Now)) {
 		return ErrDateGone
 	}
 	tx.Subject(d.UID)

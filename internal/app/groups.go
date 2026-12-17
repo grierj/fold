@@ -17,6 +17,7 @@ import (
 	"fold/internal/events"
 	"fold/internal/groups"
 	"fold/internal/policy"
+	"fold/internal/rooms"
 	"fold/internal/write"
 )
 
@@ -116,6 +117,15 @@ func (a *App) runGroup(w http.ResponseWriter, r *http.Request, c write.Command, 
 	switch {
 	case errors.Is(err, write.ErrNotAllowed):
 		done = "refused"
+	case errors.Is(err, write.ErrConflict):
+		a.showGroup(w, r, "The affected dates changed. Review them again before making the group active.")
+		return
+	case errors.Is(err, events.ErrCancelConsent):
+		a.showGroup(w, r, "Choose a replacement room or cancel each date inside the deadline.")
+		return
+	case roomProblem(err) != "":
+		a.showGroup(w, r, roomProblem(err))
+		return
 	case errors.Is(err, groups.ErrAlreadyMember):
 		done = "already"
 	case errors.Is(err, write.ErrSignedOut):
@@ -444,7 +454,45 @@ func (a *App) postNewGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
+	a.showGroup(w, r, "")
+}
+
+type reactivationView struct {
+	Problem, Token, Zone string
+	Dates                []impact
+}
+
+func (view *reactivationView) load(r *http.Request, q *sql.Tx, f *groupFacts, now time.Time) error {
+	v, err := rooms.ReactivationPreview(r.Context(), q, f.viewer(), f.group.ID, now)
+	if err != nil {
+		return err
+	}
+	if err := v.Alternatives(r.Context(), q, f.viewer()); err != nil {
+		return err
+	}
+	loc := churchZone(f.pageFacts)
+	view.Token, view.Zone = v.Token, loc.String()
+	for _, m := range v.Missing {
+		row := impact{Started: m.Started, Title: m.Title, When: span(m.Start, m.End, loc, now), Answers: m.Replies, Immediate: m.Immediate, Pending: m.Pending}
+		if m.Immediate {
+			key := "resolve-" + m.UID
+			row.Replacement = Select{
+				ID: key, Name: key, Label: "Choose a room or cancel this date",
+				SharedHintID: key + "-date", Options: []Option{{Label: "Choose an action"}},
+			}
+			for _, room := range m.Options {
+				row.Replacement.Options = append(row.Replacement.Options, Option{Value: room.UID, Label: roomLabel(room), Selected: v.Token == r.PostForm.Get("confirm") && r.PostForm.Get(key) == room.UID})
+			}
+			row.Replacement.Options = append(row.Replacement.Options, Option{Value: "cancel", Label: "Cancel this date and notify attendees"})
+		}
+		view.Dates = append(view.Dates, row)
+	}
+	return nil
+}
+
+func (a *App) showGroup(w http.ResponseWriter, r *http.Request, problem string) {
 	var leaders []string
+	recheck := reactivationView{Problem: problem}
 	var leaderCount, members int
 	var coming []events.Listed
 	var standing, signed int
@@ -454,6 +502,11 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if news, err = a.newsFor(r.Context(), q, f.pageFacts, announce.Audience{Kind: policy.AudienceGroup, GroupID: f.group.ID}, f.group.UID, "Write to the group"); err != nil {
 			return err
+		}
+		if policy.DecideGroupStatus(f.viewer(), f.rel, f.group.Status, policy.GroupActive) == policy.GroupStatusUnarchive {
+			if err := recheck.load(r, q, f, now); err != nil {
+				return err
+			}
 		}
 		if policy.CanDeleteGroup(f.viewer(), f.group.Policy()) {
 			list, err := answers.GroupAudience(r.Context(), q, f.group.ID, now, f.session.Person.ID)
@@ -509,12 +562,13 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		Intro, More, Schedule, Match   string
 		Status                         string
 		CanJoin, CanLeave, CanManage   bool
+		Recheck                        reactivationView
 		CanArchive, CanUnarchive       bool
 		CanDelete, Waiting, Archived   bool
 		HasAccount, Member, LastLeader bool
 		CanSeeMembers                  bool
 		Members                        int
-		Delete, Leave                  Dialog
+		Delete, Leave, Archive         Dialog
 		Reason                         string
 		Coming                         []dateItem
 		CanSchedule                    bool
@@ -526,20 +580,21 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		Coming: dates, Intro: intro, More: more, Schedule: f.filter.suffix(), Match: f.filter.label(),
 		CanSchedule: policy.CanScheduleEvent(p, g, f.rel),
 		Group:       f.group, Visibility: visibilityLabels[f.group.Visibility], Leaders: hosts,
-		Status:       groupStatuses[r.URL.Query().Get("done")],
-		CanJoin:      policy.CanJoinGroup(p, g, f.rel) && !f.rel.Member(),
-		CanLeave:     policy.CanLeaveGroup(f.rel, leaderCount),
-		LastLeader:   f.rel.Leader() && leaderCount == 1,
-		CanManage:    policy.CanManageGroup(p, g, f.rel),
-		CanArchive:   policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupArchived) == policy.GroupStatusArchive,
-		CanUnarchive: policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupActive) == policy.GroupStatusUnarchive,
-		CanDelete:    policy.CanDeleteGroup(p, g),
-		Waiting:      f.group.Status == policy.GroupPending,
-		Archived:     f.group.Status == policy.GroupArchived,
-		Member:       f.rel.Member(), HasAccount: f.session != nil,
+		Status:     groupStatuses[r.URL.Query().Get("done")],
+		CanJoin:    policy.CanJoinGroup(p, g, f.rel) && !f.rel.Member(),
+		CanLeave:   policy.CanLeaveGroup(f.rel, leaderCount),
+		LastLeader: f.rel.Leader() && leaderCount == 1,
+		CanManage:  policy.CanManageGroup(p, g, f.rel),
+		CanArchive: policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupArchived) == policy.GroupStatusArchive,
+		Recheck:    recheck, CanUnarchive: policy.DecideGroupStatus(p, f.rel, f.group.Status, policy.GroupActive) == policy.GroupStatusUnarchive,
+		CanDelete: policy.CanDeleteGroup(p, g),
+		Waiting:   f.group.Status == policy.GroupPending,
+		Archived:  f.group.Status == policy.GroupArchived,
+		Member:    f.rel.Member(), HasAccount: f.session != nil,
 		CanSeeMembers: policy.CanSeeRoster(p, g, f.rel),
 		Members:       members,
 		Reason:        policy.GroupReasons[f.group.DecisionReason],
+		Archive:       Dialog{ID: "archive-group", OpenLabel: "Archive the group", OpenKind: "secondary", Title: "Archive " + f.group.Name + "?", Text: "This will release future room bookings and holds. If the group becomes active again, we’ll check which rooms are still available.", CancelLabel: "Keep active", ConfirmLabel: "Archive the group", ConfirmKind: "danger", Action: "/groups/" + f.group.UID + "/archive", CSRF: a.csrfToken(r), Hidden: []Hidden{{Name: "release", Value: "yes"}}},
 		Leave: Dialog{ID: "leave-group", OpenLabel: "Leave the group", OpenKind: "secondary",
 			Title: "Leave " + f.group.Name + "?", Text: leaveText, CancelLabel: "Stay", ConfirmLabel: "Leave", ConfirmKind: "primary",
 			Action: "/groups/" + f.group.UID + "/leave", CSRF: a.csrfToken(r)},
@@ -552,7 +607,11 @@ func (a *App) getGroup(w http.ResponseWriter, r *http.Request) {
 		f.OG = &ogMeta{Title: f.group.Name, Description: ogSnippet(f.group.About), URL: a.origin + "/groups/" + f.group.UID, Image: a.coverURL(d.Cover)}
 	}
 	f.Data = d
-	a.render(w, r, http.StatusOK, "group", "", f.page)
+	status := http.StatusOK
+	if problem != "" {
+		status = http.StatusUnprocessableEntity
+	}
+	a.render(w, r, status, "group", "", f.page)
 }
 
 func (a *App) getEditGroup(w http.ResponseWriter, r *http.Request) {
@@ -635,11 +694,17 @@ func (a *App) postLeave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) postArchive(w http.ResponseWriter, r *http.Request) {
-	a.runGroup(w, r, groups.SetStatus{UID: r.PathValue("uid"), To: policy.GroupArchived}, "archived")
+	a.runGroup(w, r, groups.Archive{UID: r.PathValue("uid"), Release: r.PostFormValue("release") == "yes"}, "archived")
 }
 
 func (a *App) postUnarchive(w http.ResponseWriter, r *http.Request) {
-	a.runGroup(w, r, groups.SetStatus{UID: r.PathValue("uid"), To: policy.GroupActive}, "unarchived")
+	cmd := events.ReactivateGroup{UID: r.PathValue("uid"), Confirm: r.PostFormValue("confirm"), Decisions: map[string]string{}}
+	for key := range r.PostForm {
+		if uid, ok := strings.CutPrefix(key, "resolve-"); ok {
+			cmd.Decisions[uid] = r.PostForm.Get(key)
+		}
+	}
+	a.runGroup(w, r, cmd, "unarchived")
 }
 
 func (a *App) postDeleteGroup(w http.ResponseWriter, r *http.Request) {

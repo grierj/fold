@@ -336,6 +336,10 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	r.Every(write.Recurring{Kind: birthdays, Next: func(now time.Time) time.Time { return now.Truncate(15 * time.Minute).Add(15 * time.Minute) }})
 	remind.Handlers(d.Exec, r)
 	r.Every(write.Recurring{Kind: remind.JobSweep, Next: remind.Next})
+	r.Handle(events.JobRoomDeadlines, events.RoomDeadlines(d.Exec))
+	r.Every(write.Recurring{Kind: events.JobRoomDeadlines, Next: func(now time.Time) time.Time { return now.Truncate(time.Minute).Add(time.Minute) }})
+	r.Handle(events.JobRoomSummary, events.RoomSummary(d.Exec))
+	r.Every(write.Recurring{Kind: events.JobRoomSummary, Next: func(now time.Time) time.Time { return now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour) }})
 	r.Handle(events.JobExtend, events.Extend(d.Exec))
 	r.Every(write.Recurring{Kind: events.JobExtend, Next: func(now time.Time) time.Time {
 		return now.UTC().Truncate(24 * time.Hour).Add(28*time.Hour + 30*time.Minute)

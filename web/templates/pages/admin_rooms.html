@@ -1,0 +1,34 @@
+{{define "title"}}Rooms{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header">
+    <h1 class="text-2xl font-bold sm:text-3xl">Rooms</h1>
+    {{template "linkbutton" (linkbutton "primary" "Add a room" "/admin/rooms/new")}}
+  </div>
+  {{template "adminnav" (adminnav "rooms" .Viewer)}}
+  <div class="mb-5 flex flex-wrap gap-4">
+  <a class="text-link" href="/rooms">Room availability</a>
+  <a class="text-link" href="/admin/rooms/requests">Room requests{{if .Viewer.Admin.Rooms}} ({{.Viewer.Admin.Rooms}} waiting){{end}}</a>
+  <a class="text-link" href="/admin/rooms/closures">Room closures</a>
+  </div>
+  {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
+  {{if .Data.Rooms}}
+  <ul class="divide-y divide-border border-y border-border">
+    {{range .Data.Rooms}}<li class="py-4">
+      <h2 class="font-bold wrap-anywhere"><a class="text-link" href="/admin/rooms/{{.UID}}/edit">{{.Name}}</a></h2>
+      <p class="mt-1">Capacity {{.Capacity}} · {{.Setup}} min setup · {{.Teardown}} min teardown</p>
+      {{with .Features}}<p class="text-sm text-text-muted wrap-anywhere">{{.}}</p>{{end}}
+      {{if .Hidden}}<span class="tag">Hidden</span>{{end}}
+      {{if .Approval}}<span class="tag">Approval required</span>{{end}}
+    </li>{{end}}
+  </ul>
+  {{else}}
+  <section class="panel">
+    <h2 class="text-xl font-bold">Add your first space</h2>
+    <p class="mt-2">Include classrooms, the sanctuary, offices and outdoor gathering places.</p>
+    {{if .Data.CanImport}}
+      <p class="mt-3 mb-4">Already have a spreadsheet? You can import rooms once, before you add a room by hand.</p>
+      {{template "linkbutton" (linkbutton "secondary" "Import rooms" "/admin/rooms/import")}}
+    {{end}}
+  </section>
+  {{end}}
+</div>{{end}}

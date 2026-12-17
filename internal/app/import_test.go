@@ -21,8 +21,12 @@ import (
 const importPage = "/admin/people/import"
 
 func (b *browser) upload(file string) resp {
+	return b.uploadCSV(importPage, file)
+}
+
+func (b *browser) uploadCSV(path, file string) resp {
 	b.s.t.Helper()
-	m := csrfPattern.FindStringSubmatch(b.get(importPage).body)
+	m := csrfPattern.FindStringSubmatch(b.get(path).body)
 	if m == nil {
 		b.s.t.Fatal("no CSRF token on the import form")
 	}
@@ -32,7 +36,7 @@ func (b *browser) upload(file string) resp {
 	fw, _ := w.CreateFormFile("file", "people.csv")
 	fw.Write([]byte(file))
 	w.Close()
-	req, _ := http.NewRequest("POST", b.s.srv.URL+importPage, &body)
+	req, _ := http.NewRequest("POST", b.s.srv.URL+path, &body)
 	req.Header.Set("Content-Type", w.FormDataContentType())
 	r, err := b.c.Do(req)
 	if err != nil {
