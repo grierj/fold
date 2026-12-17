@@ -14,6 +14,7 @@ import (
 	"fold/internal/events"
 	"fold/internal/policy"
 	"fold/internal/rooms"
+	"fold/internal/signups"
 	"fold/internal/write"
 )
 
@@ -62,6 +63,7 @@ type answerFacts struct {
 	telling                     int  // for those running it: whom cancelling tells
 	open                        bool // who's coming stays open, after a removal
 	news                        newsBlock
+	signup                      signups.List
 	attended                    *attendedBlock // only for those policy.CanSeeAttendance allows
 	liveVer                     uint64
 }
@@ -73,11 +75,39 @@ type attendedBlock struct {
 	Take bool
 }
 
+// Each live fragment needs the viewer's answer, but only its own list.
+func datePart(r *http.Request) string {
+	if r.Header.Get("HX-Request") != "true" {
+		return ""
+	}
+	if r.Method == http.MethodGet && r.URL.Query().Get("part") == "signup" {
+		return "signup"
+	}
+	return "answer"
+}
+
 func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answerFacts, bool) {
+	part := datePart(r)
 	af := answerFacts{liveVer: a.live.Version("date:" + r.PathValue("uid"))}
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
 		ctx, p, ev, g := r.Context(), f.viewer(), f.ev(), f.group.Policy()
 		var err error
+		if who := f.someone(); who != nil {
+			if af.mine, err = answers.Mine(ctx, q, f.date.ID, who.Person.ID); err != nil {
+				return err
+			}
+			if part != "signup" && af.mine == policy.AnswerWaiting {
+				if af.place, err = answers.Place(ctx, q, f.date.ID, who.Person.ID); err != nil {
+					return err
+				}
+			}
+		}
+		if part != "answer" {
+			af.signup, err = signups.ListForDate(ctx, q, f.date.ID)
+			if err != nil || part == "signup" {
+				return err
+			}
+		}
 		if f.date.Cancelled() && f.canManage() {
 			list, err := rooms.Choices(ctx, q, p)
 			if err != nil {
@@ -93,16 +123,6 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 		aud := announce.Audience{Kind: policy.AudienceDate, EventID: f.event.ID, DateID: f.date.ID}
 		if af.news, err = a.newsFor(ctx, q, f.pageFacts, aud, f.date.UID, "Write to the people signed up"); err != nil {
 			return err
-		}
-		if who := f.someone(); who != nil {
-			if af.mine, err = answers.Mine(ctx, q, f.date.ID, who.Person.ID); err != nil {
-				return err
-			}
-			if af.mine == policy.AnswerWaiting {
-				if af.place, err = answers.Place(ctx, q, f.date.ID, who.Person.ID); err != nil {
-					return err
-				}
-			}
 		}
 		if now := a.clock.Now(); policy.CanSeeAttendance(p, ev, g, f.rel, f.date.State(now)) {
 			came, visitors, err := events.Attended(ctx, q, f.date.ID)
@@ -354,12 +374,16 @@ func (a *App) getDate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	block := ""
-	if r.Header.Get("HX-Request") == "true" {
+	block := datePart(r)
+	if block != "" {
 		if seq := r.URL.Query().Get("seq"); f.date.Cancelled() || (seq != "" && seq != strconv.Itoa(f.date.Sequence)) {
 			w.Header().Set("HX-Refresh", "true")
 		}
-		block = "answer"
+		if block == "signup" {
+			f.Data = struct{ Signup signupBlock }{a.signupView(r, f, af, a.clock.Now())}
+			a.render(w, r, http.StatusOK, "date", block, f.page)
+			return
+		}
 	}
 	done := r.URL.Query().Get("done")
 	af.triedGoing = done == policy.AnswerGoing
@@ -469,6 +493,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		UID                                string
 		Cancel, Restore                    Dialog
 		Answer                             answerBlock
+		Signup                             signupBlock
 		Share                              Field
 		News                               newsBlock
 		Attended                           *attendedBlock
@@ -499,6 +524,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 			CancelLabel: "Not now", ConfirmLabel: "Bring it back", ConfirmKind: "primary",
 			Action: "/dates/" + f.date.UID + "/restore", CSRF: a.csrfToken(r)},
 		Answer: a.answerView(f, af, r, answerStatus, confirm),
+		Signup: a.signupView(r, f, af, now),
 		Share:  Field{ID: "share-link", Name: "link", Label: "Link to this date", Value: a.origin + "/dates/" + f.date.UID, ReadOnly: true},
 	}
 	if block == "" && policy.CanSeeDate(nil, f.event.Policy(false), f.date.Visibility, f.group.Policy(), policy.NoMembership) {

@@ -15,13 +15,12 @@ import (
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/signups"
 	"fold/internal/write"
 )
 
-// Guests answer a public date by emailed link. A stranger's form becomes a
-// confirm link: the name and email wait sealed in its row, and no person or
-// answer exists until it is opened. Opening it answers Going and sends a manage
-// link for that one date.
+// Guests RSVP or sign up on a public date by emailed link. The form waits
+// sealed in its row. No person, answer or claim exists until confirmation.
 
 const (
 	// JobGuestConfirm emails a confirm link. Its ref is the link and its
@@ -42,8 +41,12 @@ const (
 )
 
 type sealedGuest struct {
-	Name  string `json:"n"`
-	Email string `json:"e"`
+	Name      string `json:"n"`
+	Email     string `json:"e"`
+	SlotUID   string `json:"s,omitempty"`
+	Quantity  int    `json:"q,omitempty"`
+	Note      string `json:"note,omitempty"`
+	AlsoGoing bool   `json:"going,omitempty"`
 }
 
 // guestDate loads a date with what deciding about guests needs, inside the
@@ -76,6 +79,9 @@ func dateFacts(ctx context.Context, q db.Querier, d events.Row, e events.Event, 
 // the waiting link.
 type RequestGuest struct {
 	Name, Email, DateUID string
+	SlotUID, Note        string
+	Quantity             int
+	AlsoGoing            bool
 }
 
 func (RequestGuest) Action() string { return "guest.request" }
@@ -115,7 +121,8 @@ func (c RequestGuest) Apply(tx *write.Tx) error {
 	if waiting >= MaxGuestPending {
 		return write.ErrNothing
 	}
-	plain, err := json.Marshal(sealedGuest{Name: c.Name, Email: c.Email})
+	plain, err := json.Marshal(sealedGuest{Name: c.Name, Email: c.Email, SlotUID: c.SlotUID,
+		Quantity: c.Quantity, Note: c.Note, AlsoGoing: c.AlsoGoing})
 	if err != nil {
 		return err
 	}
@@ -153,10 +160,12 @@ func openGuest(k interface {
 // (policy.ConfirmGuest). Where it answers, the person is signed in in that
 // browser, and a manage link for the date is emailed.
 type UseGuestLink struct {
-	Token        string
-	Outcome      string // set on success; "" is a link that could not be read
-	DateUID      string // set on success
-	SessionToken string // set when it answered
+	Token                    string
+	Outcome                  string // set on success; "" is a link that could not be read
+	DateUID                  string // set on success
+	SessionToken             string // set when signed in
+	Signup, ClaimOK          bool
+	RSVPWritten, RSVPWaiting bool
 }
 
 func (*UseGuestLink) Action() string { return "guest.confirm" }
@@ -197,7 +206,7 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	c.DateUID = d.UID
+	c.DateUID, c.Signup = d.UID, who.SlotUID != ""
 	tx.Subject(d.UID)
 	tx.Subject(e.UID)
 	p, err := people.ByEmail(tx.Context(), tx, who.Email)
@@ -235,11 +244,25 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 		return nil // the link is gone, and nothing else changed
 	}
 	tx.Subject(p.UID)
-	if _, err := answers.Set(tx, p.ID, []int64{d.ID}, policy.AnswerGoing); err != nil {
+	if c.Signup {
+		_, c.ClaimOK, err = signups.ClaimForPerson(tx, p.ID, p.Guest(), d.ID, who.SlotUID, who.Quantity, who.Note)
+		if err != nil {
+			return err
+		}
+		if who.AlsoGoing {
+			n, err := signups.AlsoGoing(tx, p.ID, d.ID)
+			if err != nil {
+				return err
+			}
+			c.RSVPWritten, c.RSVPWaiting = n.Written > 0, n.Waiting > 0
+		}
+	} else if _, err := answers.Set(tx, p.ID, []int64{d.ID}, policy.AnswerGoing); err != nil {
 		return err
 	}
-	if err := notices.SendManage(tx, p.ID, d.ID); err != nil {
-		return err
+	if !c.Signup || c.ClaimOK || who.AlsoGoing {
+		if err := notices.SendManage(tx, p.ID, d.ID); err != nil {
+			return err
+		}
 	}
 	c.SessionToken, err = startSession(tx, p.ID, nil)
 	return err
@@ -256,6 +279,7 @@ type Manage struct {
 	personUID      string
 	PersonID       int64
 	Answer         string
+	Claims         []signups.Mine
 }
 
 // LookUpManage reads a manage link. Anything but a working one comes back as the
@@ -288,8 +312,12 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 			return Manage{}, err
 		}
 	}
+	m.Claims, err = signups.MineOnDate(ctx, q, d.ID, m.PersonID)
+	if err != nil {
+		return Manage{}, err
+	}
 	ended := !d.EndsAt.After(now)
-	facts := policy.ManageLink{Found: true, Revoked: revoked.Valid, Ended: ended,
+	facts := policy.ManageLink{Found: true, HasClaims: len(m.Claims) > 0, Revoked: revoked.Valid, Ended: ended,
 		Visible: policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.NoMembership),
 		SignsIn: status == string(people.StatusActive) || status == string(people.StatusGuest), Guest: status == string(people.StatusGuest),
 		Open: !d.NeedsRoom && policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), ended), Answer: m.Answer}
@@ -341,12 +369,49 @@ func (c ClaimByManageLink) Apply(tx *write.Tx) error {
 	return err
 }
 
-// CancelByManageLink is a manage link's Cancel (a POST with a CSRF token,
-// never a GET): it takes back the answer, revokes the person's manage links
-// to that date, and frees the seat. It signs nobody in.
+// CancelClaimByManageLink removes only the named entry belonging to the
+// person and date authorized by the link. It never changes the RSVP.
+type CancelClaimByManageLink struct {
+	Token, ClaimUID string
+	DateUID         string
+	StillWorks      bool
+}
+
+func (*CancelClaimByManageLink) Action() string { return "signup.claim_cancel" }
+
+func (c *CancelClaimByManageLink) Apply(tx *write.Tx) error {
+	m, err := LookUpManage(tx.Context(), tx, c.Token, tx.Now)
+	if err != nil {
+		return err
+	}
+	if !m.Works {
+		return write.ErrNotAllowed
+	}
+	n, err := tx.ExecCount(`DELETE FROM signup_claims WHERE uid = ? AND date_id = ? AND person_id = ?`, c.ClaimUID, m.Date.ID, m.PersonID)
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return write.ErrNotAllowed
+	}
+	tx.Subject(m.Date.UID)
+	tx.Subject(m.Event.UID)
+	tx.Subject(m.personUID)
+	tx.Subject(c.ClaimUID)
+	tx.Notify("date:" + m.Date.UID)
+	c.DateUID = m.Date.UID
+	c.StillWorks = len(m.Claims) > 1 || m.Answer == policy.AnswerGoing || m.Answer == policy.AnswerWaiting
+	if c.StillWorks {
+		return nil
+	}
+	return revokeManage(tx, m.PersonID, m.Date.ID)
+}
+
+// CancelByManageLink takes back the RSVP and leaves sign-ups untouched.
 type CancelByManageLink struct {
-	Token   string
-	DateUID string // set on success
+	Token      string
+	DateUID    string // set on success
+	StillWorks bool
 }
 
 func (*CancelByManageLink) Action() string { return "guest.cancel" }
@@ -356,36 +421,29 @@ func (c *CancelByManageLink) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if !m.Works {
+	if !m.Works || !policy.GuestCanCancel(m.Answer, false) {
 		return write.ErrNotAllowed
 	}
-	return cancelGuest(tx, m.PersonID, m.Date.UID, &c.DateUID)
+	c.DateUID = m.Date.UID
+	c.StillWorks = len(m.Claims) > 0
+	return cancelGuest(tx, m)
 }
 
-func cancelGuest(tx *write.Tx, personID int64, dateUID string, out *string) error {
-	d, e, err := events.DateByUID(tx.Context(), tx, dateUID)
-	if err != nil {
-		return err
-	}
-	changed, err := answers.GuestCancel(tx, personID, d.ID)
+func cancelGuest(tx *write.Tx, m Manage) error {
+	changed, err := answers.GuestCancel(tx, m.PersonID, m.Date.ID)
 	if err != nil {
 		return err
 	}
 	if !changed {
 		return write.ErrNotAllowed
 	}
-	if err := revokeManage(tx, personID, d.ID); err != nil {
-		return err
+	tx.Subject(m.Date.UID)
+	tx.Subject(m.Event.UID)
+	tx.Subject(m.personUID)
+	if len(m.Claims) > 0 {
+		return nil
 	}
-	var uid string
-	if err := tx.QueryRow(`SELECT uid FROM people WHERE id = ?`, personID).Scan(&uid); err != nil {
-		return err
-	}
-	*out = d.UID
-	tx.Subject(d.UID)
-	tx.Subject(e.UID)
-	tx.Subject(uid)
-	return nil
+	return revokeManage(tx, m.PersonID, m.Date.ID)
 }
 
 // GuestCancel is a signed-in guest's Cancel on a date page: their own
@@ -415,8 +473,11 @@ func (c GuestCancel) Apply(tx *write.Tx) error {
 	if !policy.GuestCanCancel(mine, !d.EndsAt.After(tx.Now)) {
 		return write.ErrNotAllowed
 	}
-	var out string
-	return cancelGuest(tx, p.ID, d.UID, &out)
+	claims, err := signups.MineOnDate(tx.Context(), tx, d.ID, p.ID)
+	if err != nil {
+		return err
+	}
+	return cancelGuest(tx, Manage{PersonID: p.ID, personUID: p.UID, Date: d, Event: e, Claims: claims})
 }
 
 // cleanupLinks deletes the links with something sealed in them that expired,

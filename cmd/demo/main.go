@@ -30,6 +30,7 @@ import (
 	"fold/internal/policy"
 	"fold/internal/server"
 	"fold/internal/settings"
+	"fold/internal/signups"
 	"fold/internal/totp"
 	"fold/internal/write"
 )
@@ -260,6 +261,16 @@ func (s *seeder) build() {
 	s.run(adminEmail, wide)
 	for _, h := range churchHosts {
 		s.run(adminEmail, events.AddHost{EventUID: wide.UID, PersonUID: s.person(email(h)).UID})
+	}
+
+	supper := s.nthDate(wide.UID, 0)
+	s.run(adminEmail, signups.UpdateHeader{DateUID: supper, Title: "Family potluck", Note: "Bring a dish to share if you can. We'll have plates and silverware ready. There's always room at the table."})
+	for _, item := range potluck {
+		slot := &signups.AddSlot{DateUID: supper, Title: item.item, Needed: item.needed}
+		s.run(adminEmail, slot)
+		if item.person != "" {
+			s.run(email(item.person), &signups.Claim{DateUID: supper, SlotUID: slot.SlotUID, Note: item.dish, Quantity: 1, AlsoGoing: true})
+		}
 	}
 
 	// The leader of the first group writes to it twice and to the people signed up

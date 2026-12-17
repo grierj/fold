@@ -18,7 +18,7 @@ type Event struct {
 	Group       policy.Group
 }
 
-// Signed is one person with an answer on one date, with what policy needs
+// Signed is one person with an RSVP or sign-up on one date, with what policy needs
 // to know whether they may see it.
 type Signed struct {
 	PersonID int64
@@ -57,14 +57,42 @@ func (s Signed) Member() bool { return s.rel.Member() }
 // SignedUp lists the active accounts signed up (Going, Maybe or waiting) to
 // an event's dates that match where (over dates d), soonest date first.
 func SignedUp(ctx context.Context, q db.Querier, e Event, where string, args ...any) ([]Signed, error) {
-	return signed(ctx, q, e, policy.SignedUp, where, "d.starts_at, d.id, p.name COLLATE NOCASE", args...)
+	return signed(ctx, q, e, "answers", policy.SignedUp, where, soonest, args...)
 }
 
-func signed(ctx context.Context, q db.Querier, e Event, states []string, where, order string, args ...any) ([]Signed, error) {
+const soonest = "d.starts_at, d.id, p.name COLLATE NOCASE"
+
+// For date updates only, a commitment to bring something carries the same
+// urgency as Going. Audience folds multiple commitments into one notice.
+// Keep this separate from announcement audiences and seat allocation.
+const commitments = `SELECT DISTINCT date_id, person_id, 'going' AS status
+	FROM counted_signup_claims WHERE person_id IS NOT NULL`
+
+func ForDateChanges(ctx context.Context, q db.Querier, e Event, where string, args ...any) ([]Signed, error) {
+	const source = `(SELECT date_id, person_id, status FROM answers UNION ALL ` + commitments + `)`
+	return signed(ctx, q, e, source, policy.SignedUp, where, soonest, args...)
+}
+
+// VisibleClaimants applies the same visibility check as date updates.
+func VisibleClaimants(ctx context.Context, q db.Querier, e Event, dateID int64) ([]int64, error) {
+	list, err := signed(ctx, q, e, "("+commitments+")", policy.SignedUp, "d.id = ?", "a.person_id", dateID)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for _, s := range list {
+		if s.Sees(e, e.Visibility, s.DateVis) {
+			ids = append(ids, s.PersonID)
+		}
+	}
+	return ids, nil
+}
+
+func signed(ctx context.Context, q db.Querier, e Event, source string, states []string, where, order string, args ...any) ([]Signed, error) {
 	rows, err := q.QueryContext(ctx, `SELECT a.person_id, p.uid, p.name, p.is_admin, p.teen_birth_date IS NOT NULL, p.status = 'guest', a.status, d.id, coalesce(d.visibility, ''), d.starts_at,
 		coalesce(m.role, ''), coalesce(m.state, ''),
 		EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = d.event_id AND h.person_id = a.person_id)
-		FROM answers a JOIN people p ON p.id = a.person_id JOIN dates d ON d.id = a.date_id
+		FROM `+source+` a JOIN people p ON p.id = a.person_id JOIN dates d ON d.id = a.date_id
 		LEFT JOIN memberships m ON m.group_id = ? AND m.person_id = a.person_id
 		WHERE d.event_id = ? AND p.status IN ('active', 'guest') AND a.status IN (`+quoted(states)+`) AND `+where+`
 		ORDER BY `+order, append([]any{e.GroupID, e.ID}, args...)...)
@@ -89,7 +117,7 @@ func signed(ctx context.Context, q db.Querier, e Event, states []string, where, 
 // Audience is who a change to dates tells: everyone in list who may see their
 // date with the event at eventVis, but the person making the change. Each person
 // is told once, about their first date, and always by email when any of theirs
-// was Going or Maybe. Every confirmation that says how many people will be told
+// was Going, Maybe or a sign-up. Every confirmation that says how many people will be told
 // counts with this.
 func Audience(list []Signed, e Event, eventVis string, except int64, kind string) []notices.New {
 	at := map[int64]int{}

@@ -13,6 +13,7 @@ import (
 	"fold/internal/groups"
 	"fold/internal/notices"
 	"fold/internal/policy"
+	"fold/internal/signups"
 	"fold/internal/testenv"
 	"fold/internal/write"
 )
@@ -721,5 +722,76 @@ func TestANewTimeIsTold(t *testing.T) {
 	}
 	if list := readAs(t, env, 3); len(list) != 1 || list[0].Text != "The time of “Study” changed, starting Tue, Dec 8. Your answer stays as it was." {
 		t.Fatalf("reads %+v", list)
+	}
+}
+
+func TestSignupsReceiveDateChangesWithoutAnRSVP(t *testing.T) {
+	for _, kind := range []string{notices.EventDeleted, notices.DatesDropped, notices.DatesMoved, notices.DatesRetimed, notices.LocationChanged, notices.TimeAndPlaceChanged, notices.DateChanged} {
+		t.Run(kind, func(t *testing.T) {
+			env := setup(t)
+			addGroup(t, env, 1, policy.GroupActive, policy.Public)
+			must := func(by int, c write.Command) {
+				t.Helper()
+				if err := run(t, env, by, c); err != nil {
+					t.Fatal(err)
+				}
+			}
+			input := weekly("2026-12-01T19:00")
+			c := &events.Create{GroupUID: "g1", Input: input}
+			must(2, c)
+			date := dateUID(t, env, c.UID, "2026-12-08")
+			slot := &signups.AddSlot{DateUID: date, Title: "Dessert"}
+			must(2, slot)
+			for _, person := range []int{2, 3, 3, 4} {
+				must(person, &signups.Claim{DateUID: date, SlotUID: slot.SlotUID, Quantity: 1})
+			}
+			// The organizer and someone who has lost sight of the date are excluded.
+			exec(t, env, "UPDATE events SET visibility='invite_only'")
+			input.Visibility = policy.InviteOnly
+			e, err := events.ByUID(t.Context(), env.Writer, c.UID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			g, err := groups.ByID(t.Context(), env.Writer, e.GroupID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n, err := events.Telling(t.Context(), env.Writer, e, g, 0, env.Clock.Now(), 2); err != nil || n != 1 {
+				t.Fatalf("delete would tell %d, %v", n, err)
+			}
+			edit := &events.Edit{UID: c.UID, Input: input, Version: 1, Confirmed: true}
+			var change write.Command = edit
+			urgent := false
+			switch kind {
+			case notices.EventDeleted:
+				change = events.Delete{UID: c.UID}
+				urgent = true
+			case notices.DatesDropped:
+				edit.Pattern.Until = "2026-12-01"
+				urgent = true
+			case notices.DatesMoved:
+				edit.Pattern.Start = "2026-12-02T19:00"
+				urgent = true
+			case notices.DatesRetimed:
+				edit.Pattern.Start = "2026-12-01T20:00"
+			case notices.LocationChanged:
+				edit.Place = "Hall"
+			case notices.TimeAndPlaceChanged:
+				edit.Pattern.Start = "2026-12-01T20:00"
+				edit.Place = "Hall"
+			case notices.DateChanged:
+				change = events.EditDate{UID: date, StartTime: "19:00", Minutes: 90, Note: "Use the side door"}
+			}
+			must(2, change)
+			if got := noticesOf(t, env, kind); len(got) != 1 || got[3] != 1 {
+				t.Fatalf("told %v", got)
+			}
+			if mailJobs(t, env, kind)[3] != 1 || (mailJobs(t, env, kind, true)[3] == 1) != urgent {
+				t.Fatalf("wrong mail switch for %s", kind)
+			}
+			if list := readAs(t, env, 3); len(list) != 1 || strings.Contains(list[0].Text, "Your answer") {
+				t.Fatalf("sign-up only notice: %+v", list)
+			}
+		})
 	}
 }

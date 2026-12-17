@@ -59,8 +59,16 @@ func TestReminderFor(t *testing.T) {
 		{AnswerGoing, true, RemindDate{Off: true, EventActive: true, GroupActive: true}, ReminderNone},
 		{AnswerWaiting, true, RemindDate{Off: true, EventActive: true, GroupActive: true}, ReminderNone},
 	} {
-		if got := ReminderFor(c.answer, c.sees, c.d); got != c.want {
+		if got := ReminderFor(c.answer, c.sees, false, c.d); got != c.want {
 			t.Errorf("%q sees=%v %+v: %q, want %q", c.answer, c.sees, c.d, got, c.want)
+		}
+		// A sign-up supplies a reminder only when an RSVP doesn't already do so.
+		want := c.want
+		if c.sees && c.d == on && want == ReminderNone {
+			want = ReminderSignup
+		}
+		if got := ReminderFor(c.answer, c.sees, true, c.d); got != want {
+			t.Errorf("with claims, %q sees=%v %+v: %q, want %q", c.answer, c.sees, c.d, got, want)
 		}
 	}
 	// The video link goes with the reminder, never the note.

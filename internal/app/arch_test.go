@@ -130,7 +130,7 @@ func TestSingleWriterAndNoNetworkInCommands(t *testing.T) {
 		"internal/audit", "internal/auditreq", "internal/events",
 		"internal/export", "internal/groups", "internal/notices",
 		"internal/people", "internal/policy", "internal/remind", "internal/rooms",
-		"internal/settings", "internal/totp", "internal/write",
+		"internal/settings", "internal/signups", "internal/totp", "internal/write",
 	}
 	for _, dir := range domainDirs {
 		walkGoFiles(t, dir, func(rel string, _ *token.FileSet, f *ast.File, _ []byte) {
@@ -278,7 +278,7 @@ func TestDomainPackagesInjectClock(t *testing.T) {
 		"internal/audit", "internal/auditreq", "internal/events",
 		"internal/export", "internal/groups", "internal/notices",
 		"internal/people", "internal/policy", "internal/remind", "internal/rooms",
-		"internal/settings", "internal/totp", "internal/write",
+		"internal/settings", "internal/signups", "internal/totp", "internal/write",
 	}
 	for _, dir := range domainDirs {
 		walkGoFiles(t, dir, func(rel string, _ *token.FileSet, f *ast.File, _ []byte) {

@@ -9,6 +9,7 @@ import (
 	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/rooms"
+	"fold/internal/signups/lifecycle"
 	"fold/internal/write"
 )
 
@@ -372,14 +373,25 @@ func (c Leave) Apply(tx *write.Tx) error {
 		return err
 	}
 	// Leaving takes the person off the group's dates still to come.
-	n, err := answers.Withdraw(tx, g.ID, tx.Actor.Person.ID)
+	tx.Subject(g.UID)
+	tx.Detail("was", string(rel))
+	return withdraw(tx, g.ID, tx.Actor.Person.ID)
+}
+
+func withdraw(tx *write.Tx, groupID, personID int64) error {
+	n, err := answers.Withdraw(tx, groupID, personID)
 	if err != nil {
 		return err
 	}
-	tx.Subject(g.UID)
-	tx.Detail("was", string(rel))
+	claims, err := lifecycle.Withdraw(tx, groupID, personID)
+	if err != nil {
+		return err
+	}
 	if n > 0 {
 		tx.Detail("answers", strconv.Itoa(n))
+	}
+	if claims > 0 {
+		tx.Detail("claims", strconv.Itoa(claims))
 	}
 	return nil
 }

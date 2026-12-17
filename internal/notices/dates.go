@@ -15,7 +15,7 @@ import (
 type dateSeen struct {
 	eventUID, title, dateUID, room string
 	day                            time.Time
-	seesEvent                      bool
+	seesEvent, hasClaims           bool
 }
 
 // seeDate loads a date and its event and asks policy whether the reader may
@@ -30,11 +30,12 @@ func seeDate(ctx context.Context, q db.Querier, r Reader, eventID, dateID int64,
 	var host bool
 	err := q.QueryRowContext(ctx, `SELECT e.uid, e.title, coalesce((SELECT name FROM rooms WHERE uid=d.room_uid),''),e.status, e.visibility, e.group_id, d.uid, d.day, coalesce(d.visibility, ''),
 		coalesce(g.status, ''), coalesce(g.visibility, ''), coalesce(m.role, ''), coalesce(m.state, ''),
+		EXISTS (SELECT 1 FROM counted_signup_claims c WHERE c.date_id=d.id AND c.person_id=?1),
 		EXISTS (SELECT 1 FROM event_hosts h WHERE h.event_id = e.id AND h.person_id = ?1)
 		FROM dates d JOIN events e ON e.id = d.event_id LEFT JOIN groups g ON g.id = e.group_id
 		LEFT JOIN memberships m ON m.group_id = e.group_id AND m.person_id = ?1
 		WHERE d.id = ?2 AND e.id = ?3`, r.ID, dateID, eventID).
-		Scan(&d.eventUID, &d.title, &d.room, &status, &vis, &groupID, &d.dateUID, &day, &dvis, &groupStatus, &groupVis, &role, &state, &host)
+		Scan(&d.eventUID, &d.title, &d.room, &status, &vis, &groupID, &d.dateUID, &day, &dvis, &groupStatus, &groupVis, &role, &state, &d.hasClaims, &host)
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, false, nil
 	}
@@ -89,7 +90,17 @@ func wordSignedUp(ctx context.Context, q db.Querier, r Reader, x row, n Notice) 
 	if d.seesEvent && (x.kind == DatesDropped || x.kind == DatesMoved || x.kind == AnswerRemovedAll) {
 		n.Href = "/events/" + d.eventUID
 	}
+	unchanged := "Your answer stays as it was."
+	if d.hasClaims {
+		unchanged = "Your sign-up stays on the list."
+	}
 	switch x.kind {
+	case SignupAddedByLeader:
+		n.Subject, n.Text = "You're on the sign-up list", who+" added you to the sign-up list for "+quoted+" on "+day+"."
+	case SignupClaimRemoved:
+		n.Subject, n.Text = "Your sign-up was removed", who+" removed your sign-up for "+quoted+" on "+day+"."
+	case SignupSlotRemoved:
+		n.Subject, n.Text = "An item was removed", who+" removed an item you signed up for at "+quoted+" on "+day+"."
 	case Promoted:
 		n.Text, n.Subject = "A seat opened, so you're going to "+quoted+" on "+day+". If you can't make it now, change your answer so the next person can come.", "You have a seat"
 	case NoRoom:
@@ -99,22 +110,22 @@ func wordSignedUp(ctx context.Context, q db.Querier, r Reader, x row, n Notice) 
 	case EventDeleted:
 		n.Text, n.Subject, n.Href = quoted+" was deleted, so its dates are off, starting "+day+".", "An event is cancelled", "/"
 	case DatesDropped:
-		n.Text, n.Subject = quoted+" changed when it meets, so dates you answered are off, starting "+day+".", "Dates are cancelled"
+		n.Text, n.Subject = quoted+" changed when it meets, so dates you signed up for are off, starting "+day+".", "Dates are cancelled"
 	case DatesMoved:
-		n.Text, n.Subject = quoted+" moved to new times, so dates you answered are off, starting "+day+". Answers don't move with it, so answer the new dates if you can come.", "An event moved"
+		n.Text, n.Subject = quoted+" moved to new times, so dates you signed up for are off, starting "+day+". RSVPs and sign-ups don't move with it. Check the new dates if you can come.", "An event moved"
 	case DatesRestored:
-		n.Text, n.Subject = quoted+" is back on, starting "+day+", with your answer as it was.", "A date is back on"
+		n.Text, n.Subject = quoted+" is back on, starting "+day+". "+unchanged, "A date is back on"
 	case DatesRetimed:
-		n.Text, n.Subject = "The time of "+quoted+" changed, starting "+day+". Your answer stays as it was.", "A time changed"
+		n.Text, n.Subject = "The time of "+quoted+" changed, starting "+day+". "+unchanged, "A time changed"
 	case LocationChanged:
-		n.Text, n.Subject = "The location of "+quoted+" changed. Check the details for "+day+" and any other dates you answered. Your answer stays as it was.", "An event location changed"
+		n.Text, n.Subject = "The location of "+quoted+" changed. Check the details for "+day+" and any other dates you signed up for. "+unchanged, "An event location changed"
 		if d.room != "" {
-			n.Text = quoted + " on " + day + " will meet in " + d.room + ". Your answer stays as it was."
+			n.Text = quoted + " on " + day + " will meet in " + d.room + ". " + unchanged
 		}
 	case TimeAndPlaceChanged:
-		n.Text, n.Subject = "The time and location of "+quoted+" changed. Check the details for "+day+" and any other dates you answered. Your answer stays as it was.", "An event time and location changed"
+		n.Text, n.Subject = "The time and location of "+quoted+" changed. Check the details for "+day+" and any other dates you signed up for. "+unchanged, "An event time and location changed"
 	case DateChanged:
-		n.Text, n.Subject = quoted+" on "+day+" has updated details. Check the date page for the latest time, place or note. Your answer stays as it was.", "A date was updated"
+		n.Text, n.Subject = quoted+" on "+day+" has updated details. Check the date page for the latest time, place or note. "+unchanged, "A date was updated"
 	case AnswerRemoved:
 		n.Text, n.Subject = who+" took you off the list for "+quoted+" on "+day+".", "You were taken off a list"
 	case AnswerRemovedAll:

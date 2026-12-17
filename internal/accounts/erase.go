@@ -12,7 +12,6 @@ import (
 	"strings"
 
 	"fold/internal/announce"
-	"fold/internal/answers"
 	"fold/internal/keys"
 	"fold/internal/notices"
 	"fold/internal/people"
@@ -50,6 +49,8 @@ var inventory = []step{
 	{"announcements", "", `UPDATE messages SET state = 'cancelled', updated_at = ?2 WHERE author_id = ?1 AND state = 'scheduled'`},
 	{"notices", "notices.person_id", `DELETE FROM notices WHERE person_id = ?1`},
 	{"answers", "answers.person_id", `DELETE FROM answers WHERE person_id = ?1`},
+	{"signups", "signup_claims.person_id signup_claims.note", `DELETE FROM signup_claims WHERE person_id = ?1`},
+	{"signups", "signup_claims.added_by", `UPDATE signup_claims SET added_by = NULL WHERE added_by = ?1`},
 	{"groups", "memberships.person_id", `DELETE FROM memberships WHERE person_id = ?1`},
 	{"groups", "event_hosts.person_id", `DELETE FROM event_hosts WHERE person_id = ?1`},
 	{"attendance", "attendance.person_id", `DELETE FROM attendance WHERE person_id = ?1`},
@@ -92,14 +93,17 @@ var kept = map[string]string{
 	"invitations.inviter_id":                                                                       "an invitee's invitation: open ones are cancelled, and the daily cleanup deletes them",
 	"events.created_by events.title events.about events.place events.video_url events.open_reason": "church content they made stays",
 	"groups.name groups.about groups.decision_note":                                                "church content; a decision's note is about the group",
-	"dates.open_reason":               "about the date, not a person",
-	"dates.place_override dates.note": "church content about one date, not personal data",
-	"dates.cancelled_by":              "who cancelled it as a kind, series or person, never an id",
-	"jobs.last_error":                 "addresses are scrubbed before it is stored",
-	"settings":                        "the church's; Reply-To or the office email, when it was their address, is cleared above",
-	"mail_reports":                    "the mail service's record ids, never an address",
-	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id": "a request to open the sealed log names ids it keeps, and goes on",
-	"notices.request_id": "a request to open the audit log, about no one person",
+	"dates.signup_title dates.signup_note":                                                         "church instructions for a date's sign-up list",
+	"signup_slots.title signup_slots.note":                                                         "items and tasks the church needs for the date",
+	"signup_claims.guest_name":                                                                     "an offline participant's name belongs to their entry and has no account link",
+	"dates.open_reason":                                                                            "about the date, not a person",
+	"dates.place_override dates.note":                                                              "church content about one date, not personal data",
+	"dates.cancelled_by":                                                                           "who cancelled it as a kind, series or person, never an id",
+	"jobs.last_error":                                                                              "addresses are scrubbed before it is stored",
+	"settings":                                                                                     "the church's; Reply-To or the office email, when it was their address, is cleared above",
+	"mail_reports":                                                                                 "the mail service's record ids, never an address",
+	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id":                   "a request to open the sealed log names ids it keeps, and goes on",
+	"notices.request_id":                                                                           "a request to open the audit log, about no one person",
 }
 
 // erasedJobs are the jobs about one person, by kind, with the rows their
@@ -263,7 +267,7 @@ func erase(tx *write.Tx, p people.Person) (map[string]int64, error) {
 	// Seats they held go to the next people waiting, while their answers
 	// are still there to say which. Also wake any attendance sheets that had
 	// this person marked present before inventory removes those rows.
-	if err := answers.Disabled(tx, p.ID); err != nil {
+	if err := hideCommitments(tx, p.ID); err != nil {
 		return nil, err
 	}
 	attRows, err := tx.Query(`SELECT DISTINCT d.uid FROM attendance a JOIN dates d ON d.id = a.date_id WHERE a.person_id = ?`, p.ID)

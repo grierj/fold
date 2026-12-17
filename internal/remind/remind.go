@@ -1,4 +1,4 @@
-// Package remind is reminders: before each date, the people Going and Maybe get
+// Package remind is reminders: before each date, people bringing items, Going or Maybe get
 // a reminder and the waitlist a "still waiting" note, guests included, under
 // event updates and never at the bell. A sweep every few minutes takes each
 // date's list once, as an announcement's send does; the mail goes a few jobs at
@@ -24,6 +24,7 @@ import (
 	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/remind/internal/sqlc"
+	"fold/internal/signups"
 	"fold/internal/write"
 )
 
@@ -152,18 +153,25 @@ func mark(tx *write.Tx, dateID int64) error {
 	})
 }
 
-// take keeps a date's list as it stands: those Going, Maybe or waiting who
-// may see it, as a date's announcement to them would reach (announce.Reach).
+// take combines the date's RSVP audience with its visible claimants.
+// The unique date/person pair keeps one reminder for someone in both.
 func take(tx *write.Tx, eventID, dateID int64) error {
 	list, err := announce.Reach(tx.Context(), tx, announce.Audience{Kind: policy.AudienceDate, EventID: eventID, DateID: dateID, Answers: announce.Answers}, tx.Now)
 	if err != nil {
 		return err
 	}
-	for start := 0; start < len(list); start += 200 {
-		chunk := list[start:min(start+200, len(list))]
+	ids, err := signups.ClaimantIDs(tx.Context(), tx, dateID)
+	if err != nil {
+		return err
+	}
+	for _, r := range list {
+		ids = append(ids, r.ID)
+	}
+	for start := 0; start < len(ids); start += 200 {
+		chunk := ids[start:min(start+200, len(ids))]
 		args := make([]any, 0, len(chunk)*2)
-		for _, r := range chunk {
-			args = append(args, dateID, r.ID)
+		for _, id := range chunk {
+			args = append(args, dateID, id)
 		}
 		if _, err := tx.Exec(`INSERT INTO reminders (date_id, person_id) VALUES `+
 			strings.TrimSuffix(strings.Repeat("(?, ?), ", len(chunk)), ", ")+` ON CONFLICT DO NOTHING`, args...); err != nil {
@@ -173,7 +181,7 @@ func take(tx *write.Tx, eventID, dateID int64) error {
 	if err := mark(tx, dateID); err != nil {
 		return err
 	}
-	if len(list) == 0 {
+	if len(ids) == 0 {
 		return nil
 	}
 	return tx.Enqueue(write.NewJob{Kind: JobBatch, Ref: dateID})
@@ -280,7 +288,8 @@ type Mail struct {
 	To     string
 	Zone   string // the person's own, or "" for none (a guest has none)
 	Guest  bool
-	Kind   string // policy.ReminderComing or ReminderWaiting
+	Kind   string // policy.ReminderFor
+	Claims []signups.Mine
 	Answer string // theirs now
 	Place  int    // on the waitlist, from 1
 	Date   events.Row
@@ -323,7 +332,12 @@ func ForMail(ctx context.Context, q db.Querier, id int64, now time.Time) (Mail, 
 		return m, false, err
 	}
 	sees := policy.CanSeeDate(p.Policy(), m.Event.Policy(host), m.Date.Visibility, g.Policy(), rel)
-	m.Kind = policy.ReminderFor(m.Answer, sees, policy.RemindDate{Off: m.Date.NeedsRoom || m.Event.Remind == events.RemindOff, Cancelled: m.Date.Cancelled(), Started: !m.Date.StartsAt.After(now),
+	if sees {
+		if m.Claims, err = signups.MineOnDate(ctx, q, dateID, p.ID); err != nil {
+			return m, false, err
+		}
+	}
+	m.Kind = policy.ReminderFor(m.Answer, sees, len(m.Claims) > 0, policy.RemindDate{Off: m.Date.NeedsRoom || m.Event.Remind == events.RemindOff, Cancelled: m.Date.Cancelled(), Started: !m.Date.StartsAt.After(now),
 		EventActive: m.Event.Status == policy.EventActive, GroupActive: m.Event.ChurchWide() || g.Status == policy.GroupActive})
 	if m.Kind == policy.ReminderWaiting {
 		m.Place, err = answers.Place(ctx, q, dateID, p.ID)

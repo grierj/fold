@@ -178,7 +178,7 @@ func Settle(tx *write.Tx, dateIDs []int64) error {
 		if err != nil {
 			return err
 		}
-		waiting, err := signed(tx.Context(), tx, e, []string{policy.AnswerWaiting}, `d.id = ?`, "a.waiting_since, a.id", dateID)
+		waiting, err := signed(tx.Context(), tx, e, "answers", []string{policy.AnswerWaiting}, `d.id = ?`, "a.waiting_since, a.id", dateID)
 		if err != nil {
 			return err
 		}

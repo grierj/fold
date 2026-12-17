@@ -135,6 +135,17 @@ var (
 	churchHosts = []string{"Walter Brooks", "Joyce Palmer"}
 )
 
+// The first family supper is a potluck. Leave some items open for visitors.
+var potluck = []struct {
+	item, person, dish string
+	needed             int
+}{
+	{"Main dish", "Danielle Ortiz", "Vegetable lasagna", 5},
+	{"Side or salad", demoMember, "Apple and cabbage slaw", 4},
+	{"Dessert", demoLeader, "Peach cobbler", 3},
+	{"Drinks", "", "", 2},
+}
+
 // announcements are what the first group's leader writes: two to the group, one
 // to the people signed up for its study, and one for next week.
 var announcements = []struct {

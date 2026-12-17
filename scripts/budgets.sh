@@ -52,18 +52,18 @@ containers=$(awk '
 	END { print n + 0 }
 ' docker-compose.yml)
 
-echo "Tables: $tables of 35"
-echo "Routes: $routes of 200"
+echo "Tables: $tables of 40"
+echo "Routes: $routes of 225"
 echo "Direct Go dependencies: $deps of 8"
 echo "Containers: $containers of 2"
 
 fail=0
-if [ "$tables" -gt 35 ]; then
-	echo "budget exceeded: tables ($tables > 35)" >&2
+if [ "$tables" -gt 40 ]; then
+	echo "budget exceeded: tables ($tables > 40)" >&2
 	fail=1
 fi
-if [ "$routes" -gt 200 ]; then
-	echo "budget exceeded: routes ($routes > 200)" >&2
+if [ "$routes" -gt 225 ]; then
+	echo "budget exceeded: routes ($routes > 225)" >&2
 	fail=1
 fi
 if [ "$deps" -gt 8 ]; then

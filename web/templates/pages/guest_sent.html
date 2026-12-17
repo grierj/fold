@@ -1,9 +1,12 @@
 {{define "title"}}Check your email{{end}}
 {{define "content"}}<div class="page-form">
   <h1 class="text-2xl font-bold sm:text-3xl">Check your email</h1>
-  <p class="mt-3 wrap-anywhere">Open the link sent to <strong>{{.Data.Email}}</strong> to confirm your RSVP for <strong>{{.Data.Invitation.Title}}</strong>.</p>
-  {{if .Data.Invitation.Limited}}<p class="mt-3">Requesting a link doesn't reserve a seat. If the event is full when you confirm, you'll join the waitlist.</p>{{end}}
+  <p class="mt-3 wrap-anywhere">Open the link sent to <strong>{{.Data.Email}}</strong> to confirm your {{if .Data.SlotUID}}sign-up{{else}}RSVP{{end}} for <strong>{{.Data.Invitation.Title}}</strong>.</p>
+  {{if .Data.SlotUID}}<p class="mt-3">Your spot on the list is saved when you confirm, if it's still open.</p>{{end}}
+  {{if and .Data.Invitation.Limited (or (not .Data.SlotUID) .Data.AlsoGoing)}}<p class="mt-3">Requesting a link doesn't reserve a seat. If the event is full when you confirm, you'll join the waitlist.</p>{{end}}
   {{template "guestinvitation" .Data.Invitation}}
   <p class="mt-5 text-sm text-text-muted">The link works once, within 24 hours. If it hasn't arrived after a few minutes, check your spam folder or request another link.</p>
-  <div class="mt-3">{{template "linkbutton" (linkbutton "secondary" "Request another link" (print "/dates/" .Data.Invitation.UID "/guest"))}}</div>
+  {{$again := print "/dates/" .Data.Invitation.UID "/guest"}}
+  {{with .Data.SlotUID}}{{$again = print $again "?slot=" .}}{{end}}
+  <div class="mt-3">{{template "linkbutton" (linkbutton "secondary" "Request another link" $again)}}</div>
 </div>{{end}}

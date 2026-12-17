@@ -81,7 +81,7 @@ CREATE TABLE dates (
   visitors       INTEGER NOT NULL DEFAULT 0 CHECK (visitors BETWEEN 0 AND 500),
   place_override TEXT,                        -- text
   note           TEXT    NOT NULL DEFAULT '', -- text
-  custom_time    INTEGER NOT NULL DEFAULT 0 CHECK (custom_time IN (0, 1)), room_uid TEXT REFERENCES rooms(uid), room_setup INTEGER NOT NULL DEFAULT 0 CHECK(room_setup >= 0), room_teardown INTEGER NOT NULL DEFAULT 0 CHECK(room_teardown >= 0), room_capacity INTEGER CHECK(room_capacity > 0), approved_from INTEGER, approved_until INTEGER, needs_room INTEGER NOT NULL DEFAULT 0 CHECK(needs_room IN (0,1)), seat_limit INTEGER CHECK(seat_limit>0), shared_with INTEGER REFERENCES dates(id),
+  custom_time    INTEGER NOT NULL DEFAULT 0 CHECK (custom_time IN (0, 1)), room_uid TEXT REFERENCES rooms(uid), room_setup INTEGER NOT NULL DEFAULT 0 CHECK(room_setup >= 0), room_teardown INTEGER NOT NULL DEFAULT 0 CHECK(room_teardown >= 0), room_capacity INTEGER CHECK(room_capacity > 0), approved_from INTEGER, approved_until INTEGER, needs_room INTEGER NOT NULL DEFAULT 0 CHECK(needs_room IN (0,1)), seat_limit INTEGER CHECK(seat_limit>0), shared_with INTEGER REFERENCES dates(id), signup_title TEXT NOT NULL DEFAULT '', signup_note TEXT NOT NULL DEFAULT '',
   UNIQUE (event_id, day),
   CHECK ((status = 'cancelled') = (cancelled_by IS NOT NULL))
 ) STRICT;
@@ -408,6 +408,33 @@ CREATE TABLE settings (
   updated_at INTEGER NOT NULL
 ) STRICT;
 
+CREATE TABLE signup_claims (
+    id INTEGER PRIMARY KEY,
+    uid TEXT NOT NULL UNIQUE,
+    slot_id INTEGER NOT NULL REFERENCES signup_slots(id),
+    date_id INTEGER NOT NULL REFERENCES dates(id),
+    person_id INTEGER REFERENCES people(id),
+    guest_name TEXT NOT NULL DEFAULT '', -- personal
+    quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity BETWEEN 1 AND 100),
+    note TEXT NOT NULL DEFAULT '', -- text
+    added_by INTEGER REFERENCES people(id),
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    CHECK ((person_id IS NULL) = (guest_name <> ''))
+) STRICT;
+
+CREATE TABLE signup_slots (
+    id INTEGER PRIMARY KEY,
+    uid TEXT NOT NULL UNIQUE,
+    date_id INTEGER NOT NULL REFERENCES dates(id),
+    title TEXT NOT NULL, -- text
+    note TEXT NOT NULL DEFAULT '', -- text
+    needed INTEGER CHECK (needed IS NULL OR needed > 0),
+    position INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE teen_guardians (
   teen_id     INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
   guardian_id INTEGER NOT NULL REFERENCES people(id),
@@ -437,6 +464,12 @@ CREATE VIEW counted_answers AS
   SELECT a.id, a.date_id, a.person_id, a.status, a.waiting_since
   FROM answers a JOIN people p ON p.id = a.person_id
   WHERE a.status IN ('going', 'maybe', 'cant', 'waiting') AND p.status IN ('active', 'guest');
+
+CREATE VIEW counted_signup_claims AS
+    SELECT c.id, c.uid, c.slot_id, c.date_id, c.person_id, c.guest_name, c.quantity,
+           c.note, c.added_by, c.created_at, c.updated_at
+    FROM signup_claims c LEFT JOIN people p ON p.id = c.person_id
+    WHERE c.person_id IS NULL OR p.status IN ('active', 'guest');
 
 CREATE VIEW live_group_invitations AS
   SELECT i.*, p.name AS invitee_name, g.name AS group_name
@@ -530,5 +563,13 @@ CREATE INDEX reminders_waiting ON reminders(date_id) WHERE state = 'waiting';
 CREATE UNIQUE INDEX rooms_active_name ON rooms(name COLLATE NOCASE) WHERE retired = 0;
 
 CREATE INDEX sessions_open ON sessions(person_id) WHERE ended_at IS NULL;
+
+CREATE INDEX signup_claims_date ON signup_claims(date_id, person_id);
+
+CREATE INDEX signup_claims_person ON signup_claims(person_id) WHERE person_id IS NOT NULL;
+
+CREATE INDEX signup_claims_slot ON signup_claims(slot_id, created_at, id);
+
+CREATE INDEX signup_slots_date ON signup_slots(date_id, position, id);
 
 CREATE INDEX unsubscribes_person ON unsubscribes(person_id);

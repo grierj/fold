@@ -23,7 +23,7 @@ func (e Event) answers(g groups.Group) answers.Event {
 // signedUp lists the people signed up to an event's dates that match
 // where, soonest date first.
 func signedUp(ctx context.Context, q db.Querier, e Event, g groups.Group, where string, args ...any) ([]answers.Signed, error) {
-	return answers.SignedUp(ctx, q, e.answers(g), where, args...)
+	return answers.ForDateChanges(ctx, q, e.answers(g), where, args...)
 }
 
 func inList(states []string) string {

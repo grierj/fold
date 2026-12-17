@@ -39,7 +39,11 @@ const (
 	RoomNeeded            = "event.room_needed"
 	HostNamed             = "event.host" // to the person made a host; actor; event
 
-	// To the people signed up to a date (Going, Maybe or waiting), about
+	SignupAddedByLeader = "signup.added"
+	SignupClaimRemoved  = "signup.claim_removed"
+	SignupSlotRemoved   = "signup.slot_removed"
+
+	// To the people with an RSVP or sign-up on a date, about
 	// that date; event and date. Where one change touches many dates, each
 	// person gets one notice naming the first of theirs.
 	Promoted            = "answer.promoted" // moved up off the waitlist
@@ -387,7 +391,7 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return roomQueue(ctx, q, r, n)
 	case EventOpened, HostNamed, RoomNeeded, RoomApproved, RoomDeclined, RoomShared:
 		return wordEvent(ctx, q, r, x, n)
-	case Promoted, NoRoom, DateCancelled, EventDeleted, DatesDropped, DatesMoved, DatesRestored, DatesRetimed, LocationChanged, TimeAndPlaceChanged, DateChanged, AnswerRemoved, AnswerRemovedAll:
+	case SignupAddedByLeader, SignupClaimRemoved, SignupSlotRemoved, Promoted, NoRoom, DateCancelled, EventDeleted, DatesDropped, DatesMoved, DatesRestored, DatesRetimed, LocationChanged, TimeAndPlaceChanged, DateChanged, AnswerRemoved, AnswerRemovedAll:
 		return wordSignedUp(ctx, q, r, x, n)
 	case AnnouncementRefused:
 		return wordRefused(ctx, q, r, x, n)
@@ -889,8 +893,8 @@ const JobManageMail = "mail.guest_going"
 // day; past it their answer still stands, and their latest link works.
 const ManageMailsPerDay = 5
 
-// SendManage makes a manage link to a date and queues the "You're going" email
-// that carries it, within ManageMailsPerDay.
+// SendManage queues a link to manage the person's RSVP and sign-ups for
+// this date, within ManageMailsPerDay.
 func SendManage(tx *write.Tx, personID, dateID int64) error {
 	var today int
 	if err := tx.QueryRow(`SELECT count(*) FROM jobs j JOIN links l ON l.id = j.ref WHERE j.kind = ? AND l.person_id = ? AND j.created_at > ?`,

@@ -69,6 +69,10 @@ func TestSeed(t *testing.T) {
 		if n := count(q, `SELECT count(*) FROM events WHERE title = 'Game night and chili supper' AND about <> ''`); n != 1 {
 			t.Error("game night should include an invitation")
 		}
+		if n := count(q, `SELECT count(*) FROM counted_signup_claims c JOIN dates d ON c.date_id=d.id
+			WHERE d.signup_title='Family potluck' AND d.starts_at>? AND c.note<>''`, time.Now().Unix()); n != 3 {
+			t.Errorf("family potluck has %d dishes", n)
+		}
 		wantGroups := map[string]int{}
 		for _, g := range groupList {
 			wantGroups[g.status]++

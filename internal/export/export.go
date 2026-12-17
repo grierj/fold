@@ -119,7 +119,7 @@ func newBuild(ctx context.Context, q db.Querier, viewer people.Person, only int6
 }
 
 // Mine is a person's own data, on their own clock: their profile,
-// memberships, answers, attendance, notices and email choices. No other
+// memberships, answers, sign-ups, attendance, notices and email choices. No other
 // person's name or address is in it.
 func Mine(ctx context.Context, q db.Querier, p people.Person, now time.Time) (Zip, error) {
 	b, err := newBuild(ctx, q, p, p.ID)
@@ -129,7 +129,7 @@ func Mine(ctx context.Context, q db.Querier, p people.Person, now time.Time) (Zi
 	if loc, err := clock.LoadZone(p.Zone); err == nil {
 		b.loc = loc
 	}
-	return b.zip(now, b.sheet("people"), b.memberships(), b.sheet("answers"), b.sheet("attendance"), b.sheet("notices"), b.sheet("email"))
+	return b.zip(now, b.sheet("people"), b.memberships(), b.sheet("answers"), b.sheet("signups"), b.sheet("attendance"), b.sheet("notices"), b.sheet("email"))
 }
 
 // Church is the church's data, read as the admin who asked. Each file names
@@ -139,7 +139,7 @@ func Church(ctx context.Context, q db.Querier, admin people.Person, now time.Tim
 	if err != nil {
 		return Zip{}, err
 	}
-	return b.zip(now, b.sheet("people"), b.sheet("groups"), b.memberships(), b.sheet("events"), b.sheet("dates"), b.sheet("answers"), b.sheet("attendance"))
+	return b.zip(now, b.sheet("people"), b.sheet("groups"), b.memberships(), b.sheet("events"), b.sheet("dates"), b.sheet("answers"), b.sheet("signups"), b.sheet("attendance"))
 }
 
 func (b *build) zip(now time.Time, sheets ...*sheet) (Zip, error) {
@@ -278,7 +278,13 @@ var files = map[string]struct {
 		[]string{"Event", "Group", "About", "Place", "Who can see it:seen", "Repeats:repeat", "Minutes", "Seats", "Since:at"}},
 	"dates": {`SELECT e.title, d.starts_at, d.ends_at, d.status, d.visitors FROM dates d JOIN events e ON e.id = d.event_id` + liveJoin +
 		` WHERE` + live + ` ORDER BY d.starts_at, d.id`, []string{"Event", "Starts:at", "Ends:at", "Status:date", "Visitors"}},
-	"answers":    {onDate + `, x.status, x.updated_at FROM answers` + dateRows, []string{"Event", "Date:at", "Name", "Email", "Answer:answer", "Answered:at"}},
+	"answers": {onDate + `, x.status, x.updated_at FROM answers` + dateRows, []string{"Event", "Date:at", "Name", "Email", "Answer:answer", "Answered:at"}},
+	"signups": {`SELECT e.title, d.starts_at, s.title, coalesce(p.name,c.guest_name), p.email, c.quantity, c.note, c.updated_at
+		FROM signup_claims c JOIN signup_slots s ON s.id = c.slot_id AND s.date_id = c.date_id
+		JOIN dates d ON d.id = c.date_id JOIN events e ON e.id = d.event_id LEFT JOIN people p ON p.id = c.person_id` + liveJoin +
+		` WHERE ` + live + ` AND (?3 = 0 OR c.person_id = ?3) AND (` + groups.DateVisibleSQL + `)
+		ORDER BY d.starts_at, d.id, s.position, s.id, c.id`,
+		[]string{"Event", "Date:at", "Item", "Name", "Email", "Quantity", "Note", "Updated:at"}},
 	"attendance": {onDate + ` FROM attendance` + dateRows, []string{"Event", "Date:at", "Name", "Email"}},
 	"notices": {`SELECT kind, created_at, read_at IS NOT NULL FROM notices WHERE person_id = ?3 ORDER BY created_at DESC, id DESC`,
 		[]string{"Notice", "Sent:at", "Read:yes"}},

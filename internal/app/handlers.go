@@ -247,6 +247,9 @@ func (a *App) renderLink(w http.ResponseWriter, r *http.Request, f pageFacts, in
 		}
 	case "guest":
 		lp.Title, lp.Text, lp.Button = "Confirm your RSVP", "After you confirm, we'll take you back to the invitation to see your RSVP.", "Confirm my RSVP"
+		if info.Signup {
+			lp.Title, lp.Text, lp.Button = "Confirm your sign-up", "After you confirm, we'll take you back to the sign-up list.", "Confirm my sign-up"
+		}
 		lp.Next = &LinkButton{Kind: "primary", Label: "Browse public events", Href: "/calendar"}
 	case policy.LinkTeenRequest:
 		lp.Next = &LinkButton{Kind: "primary", Label: "Ask for an account", Href: "/request"}
