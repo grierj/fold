@@ -55,7 +55,7 @@ FROM dates d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN groups g ON g.id = e.group_id
 WHERE d.reminded_at IS NULL
-  AND d.status = 'scheduled'
+  AND d.status = 'scheduled' AND d.needs_room = 0
   AND (d.starts_at, d.id) > (?1, ?2)
   AND d.starts_at <= ?3
 ORDER BY d.starts_at, d.id

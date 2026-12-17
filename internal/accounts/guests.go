@@ -67,7 +67,7 @@ func dateFacts(ctx context.Context, q db.Querier, d events.Row, e events.Event, 
 			return d, e, g, false, err
 		}
 	}
-	return d, e, g, policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), !d.EndsAt.After(now)), nil
+	return d, e, g, !d.NeedsRoom && policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), !d.EndsAt.After(now)), nil
 }
 
 // RequestGuest is the guest form, run from the queue so the form answers at once
@@ -216,7 +216,7 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 			} else if host, err = events.IsHost(tx.Context(), tx, e.ID, p.ID); err != nil {
 				return err
 			}
-			memberMay = policy.CanAnswer(p.Policy(), e.Policy(host), d.Visibility, g.Policy(), rel, d.Cancelled(), !d.EndsAt.After(tx.Now))
+			memberMay = !d.NeedsRoom && policy.CanAnswer(p.Policy(), e.Policy(host), d.Visibility, g.Policy(), rel, d.Cancelled(), !d.EndsAt.After(tx.Now))
 		}
 	}
 	c.Outcome = policy.ConfirmGuest(open, status, memberMay)
@@ -292,7 +292,7 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 	facts := policy.ManageLink{Found: true, Revoked: revoked.Valid, Ended: ended,
 		Visible: policy.CanSeeDate(nil, e.Policy(false), d.Visibility, g.Policy(), policy.NoMembership),
 		SignsIn: status == string(people.StatusActive) || status == string(people.StatusGuest), Guest: status == string(people.StatusGuest),
-		Open: policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), ended), Answer: m.Answer}
+		Open: !d.NeedsRoom && policy.GuestCanAnswer(e.Policy(false), d.Visibility, g.Policy(), d.Cancelled(), ended), Answer: m.Answer}
 	if !policy.ManageLinkWorks(facts) {
 		if policy.ManageLinkAskAgain(facts) {
 			return Manage{AskAgain: true, Date: events.Row{UID: m.Date.UID}}, nil
@@ -300,12 +300,12 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 		return Manage{}, nil
 	}
 	m.Works, m.Date, m.Event, m.guest = true, d, e, facts.Guest
-	if policy.ManageLinkCanClaim(facts, policy.CanPromote(true, d.Cancelled(), d.StartsAt, now)) {
+	if !d.NeedsRoom && policy.ManageLinkCanClaim(facts, policy.CanPromote(true, d.Cancelled(), d.StartsAt, now)) {
 		counts, err := answers.CountsFor(ctx, q, d.ID, false)
 		if err != nil {
 			return Manage{}, err
 		}
-		m.Full = !policy.HasSeat(e.Seats, counts.Going)
+		m.Full = !policy.HasSeat(d.Seats(e), counts.Going)
 		m.CanClaim = !m.Full
 	}
 	return m, nil

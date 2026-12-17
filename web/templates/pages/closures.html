@@ -1,0 +1,50 @@
+{{define "title"}}Room closures{{end}}
+{{define "content"}}<div class="page-form">
+  <a class="text-link" href="/admin/rooms">Rooms</a>
+  <h1 class="mt-2 text-2xl font-bold sm:text-3xl">{{if .Data.Release}}Remove a booking{{else}}Room closures{{end}}</h1>
+  <p>All times are in {{.Data.Zone}}.</p>
+  {{with .Data.Status}}{{template "status" .}}{{end}}
+  {{with .Data.Problem}}{{template "notice" (notice "warning" "Check your changes" .)}}{{end}}
+  <form class="form-stack section mt-6" method="post" action="/admin/rooms/closures">
+    {{template "csrf" .}}
+    {{if .Data.Release}}{{template "hidden" (hidden "release" .Data.Release)}}
+    {{else}}
+    <fieldset><legend class="label">Close these rooms</legend>
+      {{template "choice" .Data.All}}{{range .Data.Rooms}}{{template "choice" .}}{{end}}
+    </fieldset>
+    {{template "field" .Data.Day}}
+    <div class="grid grid-cols-2 gap-3">{{template "field" .Data.From}}{{template "field" .Data.To}}</div>
+    <p class="field-hint">An earlier end time means the next day.</p>
+    {{template "select" .Data.Repeat}}{{template "field" .Data.Until}}
+    {{template "button" .Data.Review}}
+    {{end}}
+    {{if .Data.Preview}}
+    <h2 class="text-xl font-bold">Affected dates</h2>
+    <p>Holds will be released. Organizers will hear right away. Upcoming dates that lose a room keep existing RSVPs and pause new ones until a replacement is confirmed. Dates still without a room {{.Data.Hours.Value}} hours before they start will be cancelled.</p>
+    {{range .Data.Impact}}
+    <div class="section wrap-anywhere">
+      <h3 class="font-bold">{{.Title}} · {{.Room}}</h3><p>{{.When}}</p>
+      {{if and .Started (not .Hold)}}<p class="font-bold">This meeting has already started or the room is still in use for cleanup. {{with .CleanupUntil}}Cleanup ends {{.}}. {{end}}The meeting and RSVPs will stay as they are. Attendees won’t receive a cancellation notice.</p>{{else if .Hold}}<p>Release this request. Any original booking outside the closure stays in place.</p>{{else}}
+      <p>Current RSVPs ({{.Answers}})</p>
+      {{if .Pending}}<p>This date also has a pending move. Confirming a replacement or cancelling the date ends that request.</p>{{end}}
+      {{if .Immediate}}<p class="font-bold">Inside the deadline. Reassign or cancel now.</p>{{end}}
+      {{template "select" .Replacement}}{{end}}
+    </div>
+    {{else}}<p>No bookings or holds are affected.</p>{{end}}
+    {{if .Data.Acknowledge.Name}}{{template "choice" .Data.Acknowledge}}{{end}}
+    {{if .Data.Cancel.Name}}{{template "choice" .Data.Cancel}}{{end}}
+    {{template "hidden" (hidden "confirm" .Data.Preview)}}
+    {{template "button" (button "danger" "Confirm changes")}}
+    {{end}}
+  </form>
+  {{if not .Data.Release}}
+  {{with .Data.Existing}}<section class="section mt-6"><h2 class="text-xl font-bold">Current and upcoming closures</h2>{{range .}}{{template "dialog" .}}{{end}}</section>{{end}}
+  <form class="form-stack section mt-6" method="post" action="/admin/rooms/closures">
+    {{template "csrf" .}}
+    <h2 class="text-xl font-bold">Cancellation deadline</h2>
+    <p>Published dates that lost a room are cancelled at this deadline. Changing it also affects dates already waiting for a room.</p>
+    {{template "field" .Data.Hours}}
+    {{template "button" (button "secondary" "Save deadline")}}
+  </form>
+  {{end}}
+</div>{{end}}

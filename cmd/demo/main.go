@@ -200,7 +200,7 @@ func (s *seeder) build() {
 			s.run(leader, accounts.InviteByName{GroupUID: c.UID, PersonUID: s.person(email(name)).UID})
 		}
 		if g.status == policy.GroupArchived {
-			s.run(leader, groups.SetStatus{UID: c.UID, To: policy.GroupArchived})
+			s.run(leader, groups.Archive{UID: c.UID})
 		}
 	}
 

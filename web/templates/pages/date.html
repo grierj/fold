@@ -25,6 +25,7 @@
           </div>
         </div>{{end}}
       </div>
+      {{with .Data.RoomWindow}}<p class="mt-2 text-sm text-text-muted">Room reserved for {{.}} including setup and teardown.</p>{{end}}
       {{with .Data.Moved}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
       {{with .Data.ZoneLine}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
       {{if .Data.Past}}<p class="mt-1 text-sm text-text-muted">This date has passed.</p>{{end}}
@@ -37,7 +38,13 @@
           <div class="mt-2 flex flex-wrap items-center gap-3">
             {{if .Data.CanEdit}}{{template "linkbutton" (linkbutton "secondary" "Edit this date" (print "/dates/" .Data.UID "/edit"))}}{{end}}
             {{if .Data.CanOpen}}{{template "linkbutton" (linkbutton "secondary" "Who can see this date" (print "/dates/" .Data.UID "/open"))}}{{end}}
-            {{if .Data.CanRestore}}{{template "dialog" .Data.Restore}}{{end}}
+            {{if .Data.CanRestore}}{{template "dialog" .Data.Restore}}
+            {{if .Data.RestoreRoom.Options}}<details><summary class="text-link">Choose another room</summary>
+              <form class="form-stack mt-3" method="post" action="/dates/{{.Data.UID}}/restore">
+                {{template "csrf" .}}{{template "select" .Data.RestoreRoom}}
+                {{template "button" (button "secondary" "Book room and restore date")}}
+              </form></details>{{end}}{{end}}
+            {{if .Data.CanRemoveRoom}}{{template "linkbutton" (linkbutton "secondary" "Remove room" (print "/admin/rooms/closures?release=" .Data.UID))}}{{end}}
             {{if .Data.CanCancel}}{{template "dialog" .Data.Cancel}}{{end}}
           </div>
         </div>{{end}}

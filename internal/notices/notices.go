@@ -32,7 +32,12 @@ const (
 	MadeLeader            = "member.leader"   // to the person made a leader
 	Invited               = "member.invited"  // to the person invited; actor: who invited; group, if any
 	EventOpened           = "event.opened"    // to a group's other leaders and the admins; actor; event, and date if one date
-	HostNamed             = "event.host"      // to the person made a host; actor; event
+	RoomQueue             = "room.queue"
+	RoomApproved          = "room.approved"
+	RoomDeclined          = "room.declined"
+	RoomShared            = "room.shared"
+	RoomNeeded            = "event.room_needed"
+	HostNamed             = "event.host" // to the person made a host; actor; event
 
 	// To the people signed up to a date (Going, Maybe or waiting), about
 	// that date; event and date. Where one change touches many dates, each
@@ -378,7 +383,9 @@ func word(ctx context.Context, q db.Querier, r Reader, x row) (Notice, bool, err
 		return wordGroup(ctx, q, r, x, n)
 	case MemberAdded, MemberImported, MadeLeader, Invited:
 		return wordMember(ctx, q, r, x, n)
-	case EventOpened, HostNamed:
+	case RoomQueue:
+		return roomQueue(ctx, q, r, n)
+	case EventOpened, HostNamed, RoomNeeded, RoomApproved, RoomDeclined, RoomShared:
 		return wordEvent(ctx, q, r, x, n)
 	case Promoted, NoRoom, DateCancelled, EventDeleted, DatesDropped, DatesMoved, DatesRestored, DatesRetimed, LocationChanged, TimeAndPlaceChanged, DateChanged, AnswerRemoved, AnswerRemovedAll:
 		return wordSignedUp(ctx, q, r, x, n)
@@ -685,6 +692,21 @@ func wordEvent(ctx context.Context, q db.Querier, r Reader, x row, n Notice) (No
 	who := actor(ctx, q, Reader{}, x)
 	quoted := "\u201c" + title + "\u201d"
 	n.Href = "/events/" + uid
+	if x.kind == RoomApproved || x.kind == RoomDeclined || x.kind == RoomShared {
+		return roomDecision(ctx, q, r, x, n, quoted)
+	}
+	if x.kind == RoomNeeded {
+		var allowed bool
+		err := q.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM (SELECT event_id,starts_at FROM room_conflicts UNION ALL SELECT event_id,starts_at FROM dates WHERE needs_room=1 AND status='scheduled') c JOIN events e ON e.id=c.event_id LEFT JOIN groups g ON g.id=e.group_id
+ WHERE c.event_id=? AND c.starts_at>? AND (g.id IS NULL OR g.status='active')
+ AND (? OR (g.id IS NULL AND EXISTS(SELECT 1 FROM event_hosts WHERE event_id=e.id AND person_id=?))
+ OR EXISTS(SELECT 1 FROM active_memberships WHERE group_id=g.id AND person_id=? AND role='leader')))`, x.event.Int64, r.Now.Unix(), r.Admin, r.ID, r.ID).Scan(&allowed)
+		if err != nil || !allowed || r.Guest {
+			return n, false, err
+		}
+		n.Text, n.Subject = "Choose a room for "+quoted+".", "An event needs a room"
+		return n, true, nil
+	}
 	if x.kind == HostNamed {
 		var hosts bool
 		q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM event_hosts WHERE event_id = ? AND person_id = ?)`, x.event.Int64, r.ID).Scan(&hosts)

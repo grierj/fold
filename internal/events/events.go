@@ -25,25 +25,28 @@ const (
 )
 
 type Event struct {
-	ID          int64
-	UID         string
-	GroupID     int64
-	Title       string
-	About       string
-	Place       string
-	Visibility  string
-	Zone        string
-	StartsLocal string
-	Minutes     int
-	Repeat      string
-	MonthWeek   int
-	Until       string
-	Status      string
-	Version     int64
-	OpenReason  string // why it was opened wider than its group
-	VideoURL    string // shown only as policy.CanSeeVideo allows
-	Seats       int    // the most who may say Going to each date; 0 is no limit
-	Remind      string // how long before each date its reminder goes
+	RoomApproved bool
+	Booking      Booking
+	Online       bool
+	ID           int64
+	UID          string
+	GroupID      int64
+	Title        string
+	About        string
+	Place        string
+	Visibility   string
+	Zone         string
+	StartsLocal  string
+	Minutes      int
+	Repeat       string
+	MonthWeek    int
+	Until        string
+	Status       string
+	Version      int64
+	OpenReason   string // why it was opened wider than its group
+	VideoURL     string // shown only as policy.CanSeeVideo allows
+	Seats        int    // the most who may say Going to each date; 0 is no limit
+	Remind       string // how long before each date its reminder goes
 }
 
 // ChurchWide is an event with no group.
@@ -64,12 +67,12 @@ func (e Event) Pattern() Pattern {
 var ErrNotFound = errors.New("events: not found")
 
 const eventColumns = `e.id, e.uid, coalesce(e.group_id, 0), e.title, e.about, e.place, e.visibility, e.zone, e.starts_local,
-	e.minutes, e.repeat, coalesce(e.month_week, 0), coalesce(e.until, ''), e.status, e.version, e.open_reason, e.video_url, coalesce(e.seats, 0), e.remind`
+	e.minutes, e.repeat, coalesce(e.month_week, 0), coalesce(e.until, ''), e.status, e.version, e.open_reason, e.video_url, coalesce(e.seats, 0), e.remind, coalesce(e.room_uid,''), e.extra_setup, e.extra_teardown, e.online,e.room_approved`
 
 func scanEvent(row interface{ Scan(...any) error }) (Event, error) {
 	var e Event
 	err := row.Scan(&e.ID, &e.UID, &e.GroupID, &e.Title, &e.About, &e.Place, &e.Visibility, &e.Zone, &e.StartsLocal,
-		&e.Minutes, &e.Repeat, &e.MonthWeek, &e.Until, &e.Status, &e.Version, &e.OpenReason, &e.VideoURL, &e.Seats, &e.Remind)
+		&e.Minutes, &e.Repeat, &e.MonthWeek, &e.Until, &e.Status, &e.Version, &e.OpenReason, &e.VideoURL, &e.Seats, &e.Remind, &e.Booking.RoomUID, &e.Booking.ExtraSetup, &e.Booking.ExtraTeardown, &e.Online, &e.RoomApproved)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Event{}, ErrNotFound
 	}
@@ -87,23 +90,38 @@ func ByID(ctx context.Context, q db.Querier, id int64) (Event, error) {
 }
 
 type Row struct {
-	ID               int64
-	UID              string
-	EventID          int64
-	Day              string
-	StartsAt         time.Time
-	EndsAt           time.Time
-	StartsLocal      string
-	Moved            bool
-	Cancellation     policy.DateCancellation
-	Visibility       string // its own when opened wider than its series, else ""
-	OpenReason       string
-	PlaceOverride    string // set when HasPlaceOverride is true
-	HasPlaceOverride bool
-	Note             string // per-date note shown on the date page
-	CustomTime       bool   // time was customized for this date alone
-	Sequence         int    // goes up with each change a calendar app shows
-	UpdatedAt        time.Time
+	RoomUID                               string
+	NeedsRoom                             bool
+	SeatLimit                             int
+	RoomSetup, RoomTeardown, RoomCapacity int
+	ApprovedFrom, ApprovedUntil           int64
+	ID                                    int64
+	UID                                   string
+	EventID                               int64
+	Day                                   string
+	StartsAt                              time.Time
+	EndsAt                                time.Time
+	StartsLocal                           string
+	Moved                                 bool
+	Cancellation                          policy.DateCancellation
+	Visibility                            string // its own when opened wider than its series, else ""
+	OpenReason                            string
+	PlaceOverride                         string // set when HasPlaceOverride is true
+	HasPlaceOverride                      bool
+	Note                                  string // per-date note shown on the date page
+	CustomTime                            bool   // time was customized for this date alone
+	Sequence                              int    // goes up with each change a calendar app shows
+	UpdatedAt                             time.Time
+}
+
+func (d Row) Seats(e Event) int {
+	if d.SeatLimit > 0 {
+		return d.SeatLimit
+	}
+	if e.Seats == 0 {
+		return d.RoomCapacity
+	}
+	return e.Seats
 }
 
 func (d Row) Cancelled() bool { return d.Cancellation != policy.DateScheduled }
@@ -118,7 +136,7 @@ func (d Row) EffectivePlace(e Event) string {
 
 // HasOverride reports whether this date differs from its series's usual time, place, or has a note.
 func (d Row) HasOverride() bool {
-	return d.HasPlaceOverride || d.Note != "" || d.CustomTime
+	return d.SeatLimit > 0 || d.HasPlaceOverride || d.Note != "" || d.CustomTime
 }
 
 func (d Row) State(now time.Time) policy.DateState {
@@ -127,14 +145,14 @@ func (d Row) State(now time.Time) policy.DateState {
 
 // The dates CHECK constraint requires a cancellation reason exactly when the date is cancelled.
 const dateColumns = `d.id, d.uid, d.event_id, d.day, d.starts_at, d.ends_at, d.starts_local, d.moved,
-	coalesce(d.cancelled_by, ''), coalesce(d.visibility, ''), d.open_reason, d.place_override, d.note, d.custom_time, d.sequence, d.updated_at`
+	coalesce(d.cancelled_by, ''), coalesce(d.visibility, ''), d.open_reason, d.place_override, d.note, d.custom_time, d.sequence, d.updated_at, coalesce(d.room_uid,''),d.room_setup,d.room_teardown,coalesce(d.room_capacity,0),coalesce(d.approved_from,0),coalesce(d.approved_until,0),d.needs_room,coalesce(d.seat_limit,0)`
 
 func scanDate(row interface{ Scan(...any) error }) (Row, error) {
 	var d Row
 	var starts, ends, updated int64
 	var placeOverride sql.NullString
 	err := row.Scan(&d.ID, &d.UID, &d.EventID, &d.Day, &starts, &ends, &d.StartsLocal, &d.Moved, &d.Cancellation, &d.Visibility, &d.OpenReason,
-		&placeOverride, &d.Note, &d.CustomTime, &d.Sequence, &updated)
+		&placeOverride, &d.Note, &d.CustomTime, &d.Sequence, &updated, &d.RoomUID, &d.RoomSetup, &d.RoomTeardown, &d.RoomCapacity, &d.ApprovedFrom, &d.ApprovedUntil, &d.NeedsRoom, &d.SeatLimit)
 	d.PlaceOverride, d.HasPlaceOverride = placeOverride.String, placeOverride.Valid
 	d.StartsAt, d.EndsAt, d.UpdatedAt = time.Unix(starts, 0).UTC(), time.Unix(ends, 0).UTC(), time.Unix(updated, 0).UTC()
 	return d, err

@@ -12,7 +12,7 @@ FROM dates d
 JOIN events e ON e.id = d.event_id
 LEFT JOIN groups g ON g.id = e.group_id
 WHERE d.reminded_at IS NULL
-  AND d.status = 'scheduled'
+  AND d.status = 'scheduled' AND d.needs_room = 0
   AND (d.starts_at, d.id) > (sqlc.arg(after_starts_at), sqlc.arg(after_id))
   AND d.starts_at <= sqlc.arg(until_starts_at)
 ORDER BY d.starts_at, d.id

@@ -13,6 +13,7 @@ import (
 	"fold/internal/answers"
 	"fold/internal/events"
 	"fold/internal/policy"
+	"fold/internal/rooms"
 	"fold/internal/write"
 )
 
@@ -20,12 +21,14 @@ import (
 // cancel it, bring it back, or open it wider than its series.
 
 var dateStatuses = map[string]string{
+	"room":      "That room could not be booked. The date is unchanged. Check the room and time before trying again.",
 	"cancelled": "This date is cancelled.",
 	"restored":  "This date is back on.",
 	"removed":   "Removed from this date.",
 	"opened":    "Saved.",
 	"closed":    "Saved. This date is back to who can see the rest of the event.",
 	"edited":    "Saved.",
+	"requested": "Waiting for approval. Your current booking stays in place.",
 	"reset":     "Back to the event's usual time and place.",
 	"gone":      "That could not be done. The page shows how things stand now.",
 	"many":      "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
@@ -50,6 +53,7 @@ func invitationText(s string) (string, string) {
 // answerFacts are what the date page shows about answers, read in the page's one
 // read. Can't go is read only for those who may see it.
 type answerFacts struct {
+	restore                     Select
 	mine                        string
 	triedGoing                  bool
 	place                       int // on the waitlist, from 1
@@ -74,6 +78,18 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 	f, ok := a.loadEvent(w, r, true, func(q *sql.Tx, f *eventFacts) error {
 		ctx, p, ev, g := r.Context(), f.viewer(), f.ev(), f.group.Policy()
 		var err error
+		if f.date.Cancelled() && f.canManage() {
+			list, err := rooms.Choices(ctx, q, p)
+			if err != nil {
+				return err
+			}
+			af.restore = Select{ID: "restore-room", Name: "room", Label: "Restore with a different room"}
+			for _, room := range list {
+				if room.UID != f.date.RoomUID && (policy.IsAdmin(p) || !room.Approval) {
+					af.restore.Options = append(af.restore.Options, Option{Value: room.UID, Label: roomLabel(room)})
+				}
+			}
+		}
 		aud := announce.Audience{Kind: policy.AudienceDate, EventID: f.event.ID, DateID: f.date.ID}
 		if af.news, err = a.newsFor(ctx, q, f.pageFacts, aud, f.date.UID, "Write to the people signed up"); err != nil {
 			return err
@@ -234,7 +250,7 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		}
 		b.Coming = peopleOf(going, "")
 	}
-	full := !policy.HasSeat(f.event.Seats, af.counts.Going)
+	full := !policy.HasSeat(f.date.Seats(f.event), af.counts.Going)
 	b.SignIn = f.someone() == nil && !f.date.Cancelled() && !ended
 	b.Guest = a.guestOpen(f)
 	if f.guest != nil {
@@ -245,7 +261,11 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		}
 	}
 	b.Heading = "Who's coming"
-	if !ended && !f.date.Cancelled() {
+	if f.date.NeedsRoom {
+		b.SignIn, b.GuestGoing, b.Guest = false, false, false
+		b.CanAnswer = b.CanAnswer && policy.WithdrawWhileWaiting(af.mine)
+	}
+	if !ended && !f.date.Cancelled() && !f.date.NeedsRoom {
 		b.Automatic = policy.CanPromote(true, false, f.date.StartsAt, now)
 		switch {
 		case af.mine == policy.AnswerWaiting && b.Automatic:
@@ -269,6 +289,9 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 	if b.CanAnswer {
 		b.Segment = Segment{Label: "Your answer", Name: "answer"}
 		for _, v := range []string{policy.AnswerGoing, policy.AnswerMaybe, policy.AnswerCant} {
+			if f.date.NeedsRoom && v != policy.AnswerCant {
+				continue
+			}
 			o := SegmentOption{Label: answerLabels[v], Value: v, Pressed: af.mine == v}
 			switch {
 			case v == policy.AnswerGoing && b.ClaimSeat:
@@ -280,7 +303,7 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 			}
 			b.Segment.Options = append(b.Segment.Options, o)
 		}
-		if policy.CanAnswerSeries(p, ev, g, f.rel, f.event.Repeat != events.Once) {
+		if !f.date.NeedsRoom && policy.CanAnswerSeries(p, ev, g, f.rel, f.event.Repeat != events.Once) {
 			// A live headcount refresh must not silently change a pending
 			// choice. A completed answer starts over at just this date.
 			b.KeepScope = r.Method == http.MethodGet && r.Header.Get("HX-Request") == "true"
@@ -309,15 +332,16 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 	if b.Counts == "" {
 		b.Counts = "No one has answered yet."
 	}
-	switch left := f.event.Seats - af.counts.Going; {
-	case f.event.Seats == 0:
+	seats := f.date.Seats(f.event)
+	switch left := seats - af.counts.Going; {
+	case seats == 0:
 	case left <= 0:
-		b.Seats = "All " + plural(f.event.Seats, "seat", "seats") + " are taken."
-		if f.event.Seats == 1 {
+		b.Seats = "All " + plural(seats, "seat", "seats") + " are taken."
+		if seats == 1 {
 			b.Seats = "The one seat is taken."
 		}
 	default:
-		b.Seats = strconv.Itoa(left) + " of " + plural(f.event.Seats, "seat", "seats") + " left."
+		b.Seats = strconv.Itoa(left) + " of " + plural(seats, "seat", "seats") + " left."
 	}
 	if f.event.VideoURL != "" && policy.CanSeeVideo(f.canManage(), af.mine) {
 		b.Video = f.event.VideoURL
@@ -404,6 +428,9 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		opened = "This date is open wider than the rest of the event: " + visibilityLabels[f.date.Visibility] + ", where the event is " + visibilityLabels[f.event.Visibility] + "."
 	}
 	pageStatus, answerStatus := status, ""
+	if status == "" && f.date.NeedsRoom && !f.date.Cancelled() && f.date.EndsAt.After(now) {
+		pageStatus = "New RSVPs are paused until a room is confirmed."
+	}
 	if block == "answer" || strings.HasPrefix(status, "You") || strings.HasPrefix(status, "Got it") {
 		pageStatus, answerStatus = "", status
 	}
@@ -414,6 +441,12 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		eventHref = "/events/" + f.event.UID
 	}
 	place := f.date.EffectivePlace(f.event)
+	var roomWindow string
+	if manages && f.date.RoomUID != "" && !f.date.Cancelled() {
+		window := f.date.Reservation()
+		church := churchZone(f.pageFacts)
+		roomWindow = span(window.BusyFrom(), window.BusyUntil(), church, now) + " (" + church.String() + ")"
+	}
 	overrideTitle, overrideText := dateOverrideSummary(f.date, f.event)
 	f.Data = struct {
 		Title, About, MoreAbout, EventHref string
@@ -424,13 +457,15 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Cancelled, BySeries                bool
 		Past, ChurchWide, CanSubscribe     bool
 		GroupName, GroupHref               string
-		Place, Maps                        string
+		Place, Maps, RoomWindow            string
 		HasOverride                        bool
 		OverrideTitle, OverrideText        string
 		DateNote                           string
 		Status                             string
+		CanRemoveRoom                      bool
 		CanCancel, CanOpen, CanEdit        bool
 		CanRestore                         bool
+		RestoreRoom                        Select
 		UID                                string
 		Cancel, Restore                    Dialog
 		Answer                             answerBlock
@@ -444,14 +479,16 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],
 		Cancelled:  f.date.Cancelled(), BySeries: state.Cancellation == policy.DateCancelledBySeries, Past: !f.date.EndsAt.After(now), ChurchWide: f.event.ChurchWide() && eventHref != "",
-		GroupName: groupName, GroupHref: groupHref, Place: place, Maps: events.MapsLink(place),
-		HasOverride: f.date.HasOverride(), OverrideTitle: overrideTitle, OverrideText: overrideText, DateNote: f.date.Note,
-		Status:     pageStatus,
-		CanCancel:  policy.CanCancelDate(manages, state),
-		CanOpen:    policy.CanOpenDate(manages, state),
-		CanEdit:    policy.CanEditDate(manages, state),
-		CanRestore: policy.CanRestoreDate(manages, state, stillOn),
-		UID:        f.date.UID,
+		GroupName: groupName, GroupHref: groupHref, Place: place, RoomWindow: roomWindow, Maps: events.MapsLink(place),
+		HasOverride: overrideTitle != "", OverrideTitle: overrideTitle, OverrideText: overrideText, DateNote: f.date.Note,
+		Status:        pageStatus,
+		CanCancel:     policy.CanCancelDate(manages, state),
+		CanOpen:       policy.CanOpenDate(manages, state),
+		CanRemoveRoom: policy.CanManageRooms(f.viewer()) && f.date.RoomUID != "" && policy.CanEditDate(manages, state),
+		CanEdit:       policy.CanEditDate(manages, state),
+		RestoreRoom:   af.restore,
+		CanRestore:    policy.CanRestoreDate(manages, state, stillOn),
+		UID:           f.date.UID,
 		Cancel: Dialog{ID: "cancel-date", OpenLabel: "Cancel this date", OpenKind: "danger-outline",
 			Title: "Cancel " + dayWords(start, now) + "?", Text: "Only this date is cancelled; the rest of the event stays as it is. " + willTell(af.telling) +
 				" You can bring it back before it starts, while the event still meets that day.",
@@ -475,7 +512,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 }
 
 func dateOverrideSummary(d events.Row, e events.Event) (title, text string) {
-	if !d.HasOverride() {
+	if !d.CustomTime && !d.HasPlaceOverride && d.Note == "" {
 		return "", ""
 	}
 	var parts []string
@@ -667,6 +704,8 @@ func (a *App) runDate(w http.ResponseWriter, r *http.Request, c write.Command, d
 	}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	switch {
+	case roomProblem(err) != "":
+		done = "room"
 	case errors.Is(err, events.ErrDateGone):
 		done = "gone"
 	case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
@@ -684,7 +723,7 @@ func (a *App) postCancelDate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) postRestoreDate(w http.ResponseWriter, r *http.Request) {
-	a.runDate(w, r, events.RestoreDate{UID: r.PathValue("uid")}, "restored")
+	a.runDate(w, r, events.RestoreDate{UID: r.PathValue("uid"), RoomUID: r.PostFormValue("room")}, "restored")
 }
 
 // The form that opens one date wider than its series: the series' visibility, or
@@ -797,10 +836,14 @@ func (a *App) postOpenDate(w http.ResponseWriter, r *http.Request) {
 }
 
 type dateForm struct {
+	Limit                             string
+	Location                          string
 	Time, Hours, Minutes, Place, Note string
 }
 
 type editDateData struct {
+	Limit                       Field
+	Location                    Select
 	Sequence                    int
 	Conflict                    string
 	Draft                       *dateForm
@@ -819,6 +862,7 @@ func (a *App) editDateView(r *http.Request, f eventFacts, v dateForm, errs map[s
 		placeHint = "Usual place: " + f.event.Place + ". Change it for this date alone, or leave blank."
 	}
 	d := editDateData{
+		Limit:       Field{ID: "date_limit", Name: "date_limit", Type: "number", Inputmode: "numeric", Value: v.Limit, Label: "RSVP limit for this date", Hint: "Leave blank to use the event limit or the room’s capacity. A lower limit must fit everyone already going.", Error: errs["date_limit"]},
 		Sequence:    f.date.Sequence,
 		Event:       f.event,
 		UID:         f.date.UID,
@@ -841,8 +885,8 @@ func (a *App) editDateView(r *http.Request, f eventFacts, v dateForm, errs map[s
 	if f.date.CustomTime {
 		d.Time.Hint = "Usual schedule: " + pattern(f.event, a.clock.Now()) + "."
 	}
-	focusFirstError(&d.Time, &d.Hours, &d.Place, &d.Note)
-	d.Errors = errorSummary(d.Time, d.Hours, d.Place, d.Note)
+	focusFirstError(&d.Time, &d.Hours, &d.Limit, &d.Place, &d.Note)
+	d.Errors = errorSummary(d.Time, d.Hours, d.Limit, d.Place, d.Note)
 	return d
 }
 
@@ -862,7 +906,21 @@ func (a *App) showCurrentDate(w http.ResponseWriter, r *http.Request, status int
 	dur := int(f.date.EndsAt.Sub(f.date.StartsAt).Minutes())
 	hm := f.date.StartsAt.In(mustZone(f.event.Zone)).Format("15:04")
 	current := dateForm{Time: hm, Hours: strconv.Itoa(dur / 60), Minutes: strconv.Itoa(dur % 60), Place: f.date.EffectivePlace(f.event), Note: f.date.Note}
+	if f.date.SeatLimit > 0 {
+		current.Limit = strconv.Itoa(f.date.SeatLimit)
+	}
+	if f.date.NeedsRoom {
+		current.Location = "keep"
+		current.Place = ""
+	}
+	if f.date.RoomUID != "" {
+		current.Location = "room-" + f.date.RoomUID
+		current.Place = ""
+	}
 	d := a.editDateView(r, f, current, nil)
+	if !a.dateRoomOptions(w, r, f, &d, current.Location) {
+		return
+	}
 	if status == http.StatusConflict {
 		d.Conflict = "This date changed while you were editing. The form shows the latest details. Compare them with your draft and apply the changes you still want."
 		d.Draft = draft
@@ -887,15 +945,18 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/dates/"+f.date.UID+"?done=many", http.StatusSeeOther)
 		return
 	}
-	cmd := events.EditDate{UID: f.date.UID, Reset: r.PostFormValue("reset") == "1", Sequence: f.date.Sequence}
+	var requested bool
+	cmd := events.EditDate{Requested: &requested, UID: f.date.UID, Reset: r.PostFormValue("reset") == "1", Sequence: f.date.Sequence}
 	var draft *dateForm
 	if !cmd.Reset {
 		draft = &dateForm{
-			Time:    strings.TrimSpace(r.PostFormValue("time")),
-			Hours:   strings.TrimSpace(r.PostFormValue("hours")),
-			Minutes: strings.TrimSpace(r.PostFormValue("minutes")),
-			Place:   strings.TrimSpace(r.PostFormValue("place")),
-			Note:    r.PostFormValue("note"),
+			Limit:    r.PostFormValue("date_limit"),
+			Location: r.PostFormValue("location"),
+			Time:     strings.TrimSpace(r.PostFormValue("time")),
+			Hours:    strings.TrimSpace(r.PostFormValue("hours")),
+			Minutes:  strings.TrimSpace(r.PostFormValue("minutes")),
+			Place:    strings.TrimSpace(r.PostFormValue("place")),
+			Note:     r.PostFormValue("note"),
 		}
 		if len(draft.Time) == 8 {
 			draft.Time = draft.Time[:5]
@@ -906,7 +967,15 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	invalid := func(errs map[string]string) {
-		f.Data = a.editDateView(r, f, *draft, errs)
+		d := a.editDateView(r, f, *draft, errs)
+		if !a.dateRoomOptions(w, r, f, &d, draft.Location) {
+			return
+		}
+		if msg := errs["location"]; msg != "" {
+			d.Location.Error = msg
+			d.Errors = append(d.Errors, FieldError{ID: "location", Message: msg})
+		}
+		f.Data = d
 		a.render(w, r, http.StatusUnprocessableEntity, "date_edit", "", f.page)
 	}
 	if draft != nil {
@@ -919,12 +988,45 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 			invalid(errs)
 			return
 		}
+		if r.PostForm.Has("date_limit") {
+			n, err := strconv.Atoi(draft.Limit)
+			if draft.Limit != "" && (err != nil || n < 1 || !policy.ValidSeats(n)) {
+				invalid(map[string]string{"date_limit": "Enter a positive RSVP limit or leave it blank."})
+				return
+			}
+			cmd.Limit = &n
+		}
+		if draft.Location != "" && draft.Location != "offsite" && draft.Place != "" && draft.Place != f.date.EffectivePlace(f.event) {
+			invalid(map[string]string{"place": "Choose off-site to use this place, or clear it to book a room."})
+			return
+		}
+		switch {
+		case draft.Location == "offsite":
+			cmd.ReleaseRoom = true
+		case strings.HasPrefix(draft.Location, "room-"):
+			cmd.RoomUID = strings.TrimPrefix(draft.Location, "room-")
+		case draft.Location == "keep" || draft.Location == "":
+		default:
+			a.notFound(w, r)
+			return
+		}
 		cmd.StartTime, cmd.Minutes, cmd.Place, cmd.Note = draft.Time, total, draft.Place, trimLines(draft.Note)
 	}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), cmd)
 	switch {
 	case errors.Is(err, write.ErrConflict):
 		a.showCurrentDate(w, r, http.StatusConflict, draft)
+		return
+	case roomProblem(err) != "":
+		if cmd.Reset {
+			http.Redirect(w, r, "/dates/"+f.date.UID+"?done=room", http.StatusSeeOther)
+		} else {
+			if errors.Is(err, events.ErrRoomSmall) {
+				invalid(map[string]string{"date_limit": "Choose a limit for this date that fits the room, the event limit and everyone already going."})
+			} else {
+				invalid(map[string]string{"location": roomProblem(err)})
+			}
+		}
 		return
 	case !cmd.Reset && errors.Is(err, events.ErrBadMinutes):
 		invalid(map[string]string{"hours": "Keep the end time on the same day."})
@@ -943,6 +1045,9 @@ func (a *App) postEditDate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	done := "edited"
+	if requested {
+		done = "requested"
+	}
 	if cmd.Reset {
 		done = "reset"
 	}

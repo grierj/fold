@@ -1,6 +1,7 @@
 package events
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"fold/internal/notices"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/rooms"
 	"fold/internal/settings"
 	"fold/internal/write"
 )
@@ -22,6 +24,8 @@ const MaxReason = 500
 // Input is what the event form saves. The form checks lengths and shapes;
 // the commands check what policy and the clock decide.
 type Input struct {
+	Booking                         Booking
+	Online                          bool
 	Title, About, Place, Visibility string
 	Pattern                         Pattern
 	// Reason is why it is opened wider than its group, if it is.
@@ -136,6 +140,7 @@ func tellOpened(tx *write.Tx, groupID, eventID, dateID int64, reason string) err
 // it wider than the group is told. With none it is church-wide, made by an
 // admin.
 type Create struct {
+	Share    bool
 	GroupUID string
 	Input
 	UID string // set on success
@@ -188,6 +193,10 @@ func (c *Create) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
+	room, err := c.Input.prepareRoom(tx, Event{})
+	if err != nil {
+		return err
+	}
 	opened := policy.OpensWider(g.Visibility, c.Visibility, g.Visibility, churchWide)
 	reason := ""
 	if opened {
@@ -201,7 +210,10 @@ func (c *Create) Apply(tx *write.Tx) error {
 	if err != nil {
 		return err
 	}
-	if err := insertDates(tx, id, ds); err != nil {
+	if err := c.Input.saveRoom(tx, id); err != nil {
+		return err
+	}
+	if err := addDates(tx, id, ds, room, c.Booking, c.Seats, p.Repeat != Once, false, c.Share); err != nil {
 		return err
 	}
 	tx.Subject(c.UID)
@@ -279,7 +291,8 @@ var ErrMorePrivate = errors.New("events: the edit makes it more private")
 // the waitlist up; lowering it bumps nobody. The zone never changes: edit forms
 // use the event's own.
 type Edit struct {
-	UID string
+	Request bool
+	UID     string
 	Input
 	Version   int64
 	Confirmed bool     // the person saw that dates would be cancelled
@@ -335,6 +348,22 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		return write.ErrNotAllowed
 	}
 	plan := PlanSeries(have, next, tx.Now)
+	if c.Request {
+		r, err := c.Input.prepareRoom(tx, e)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec("DELETE FROM room_requests WHERE event_id=? AND date_id IS NOT NULL", e.ID); err != nil {
+			return err
+		}
+		return c.requestWindows(tx, e, have, plan, r)
+	}
+	if err := reconcileRequests(tx, e, c.Input, &plan); err != nil {
+		return err
+	}
+	if err := reconcileConflicts(tx, e, c.Input, &plan); err != nil {
+		return err
+	}
 	notifyDates := func(ids []int64, kind string) ([]notices.New, error) {
 		if len(ids) == 0 {
 			return nil, nil
@@ -367,6 +396,10 @@ func (c *Edit) Apply(tx *write.Tx) error {
 			return err
 		}
 		return ErrMorePrivate
+	}
+	room, err := c.Input.prepareRoom(tx, e)
+	if err != nil {
+		return err
 	}
 	opened := policy.OpensWider(e.Visibility, c.Visibility, g.Visibility, e.ChurchWide())
 	reason := e.OpenReason // kept while it stays wider; a title edit tells nobody
@@ -404,7 +437,27 @@ func (c *Edit) Apply(tx *write.Tx) error {
 			return err
 		}
 	}
-	if err := insertDates(tx, e.ID, plan.Add); err != nil {
+	if err := c.Input.saveRoom(tx, e.ID); err != nil {
+		return err
+	}
+	if c.Seats > 0 && c.Seats != e.Seats {
+		var shared bool
+		if err := tx.QueryRow("SELECT EXISTS(SELECT 1 FROM dates WHERE event_id=? AND shared_with IS NOT NULL AND starts_at>? AND seat_limit>?)", e.ID, tx.Now.Unix(), c.Seats).Scan(&shared); err != nil {
+			return err
+		}
+		if shared {
+			return ErrSharedLimit
+		}
+		if _, err := tx.Exec("UPDATE dates SET seat_limit=?,"+touched+" WHERE event_id=? AND starts_at>? AND seat_limit>?", c.Seats, tx.Now.Unix(), e.ID, tx.Now.Unix(), c.Seats); err != nil {
+			return err
+		}
+	}
+	if err := changeRooms(tx, e, have, c.Input, room); err != nil {
+		return err
+	}
+	carry := e.RoomApproved && e.Booking == c.Booking && e.StartsLocal == p.Start && e.Minutes == p.Minutes &&
+		e.Repeat == p.Repeat && e.MonthWeek == p.MonthWeek && e.Until == p.Until
+	if err := addDates(tx, e.ID, plan.Add, room, c.Booking, c.Seats, p.Repeat != Once, carry, false); err != nil {
 		return err
 	}
 	tx.Subject(e.UID)
@@ -430,9 +483,9 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	for _, ch := range plan.Restore {
 		back = append(back, ch.ID)
 	}
-	if c.Place != e.Place {
+	if c.Place != e.Place || c.Booking.RoomUID != e.Booking.RoomUID || c.Online != e.Online {
 		for _, d := range have {
-			if d.StartsAt.After(tx.Now) && !d.Cancelled() && !cancelled[d.ID] && !d.HasPlaceOverride {
+			if d.StartsAt.After(tx.Now) && !d.Cancelled() && !cancelled[d.ID] && (!d.HasPlaceOverride || d.NeedsRoom) {
 				relocated = append(relocated, d.ID)
 			}
 		}
@@ -452,7 +505,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 	ns := append(told, combineUpdates(have, times, locations)...)
 	ns = append(ns, restored...)
 	settle := append(retimed, back...)
-	if c.Seats != e.Seats {
+	if c.Seats != e.Seats || c.Booking != e.Booking {
 		if settle, err = scanDates(tx, `SELECT d.id FROM dates d WHERE d.event_id = ? AND `+upcoming, e.ID, tx.Now.Unix()); err != nil {
 			return err
 		}
@@ -499,6 +552,12 @@ func retime(tx *write.Tx, id int64, d Date) error {
 }
 
 func cancelDate(tx *write.Tx, id int64, by policy.DateCancellation) error {
+	if err := clearShare(tx, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("DELETE FROM room_requests WHERE date_id=?", id); err != nil {
+		return err
+	}
 	_, err := tx.Exec(`UPDATE dates SET status = 'cancelled', cancelled_by = ?, `+touched+` WHERE id = ?`, by, tx.Now.Unix(), id)
 	return err
 }
@@ -525,6 +584,9 @@ func (c Delete) Apply(tx *write.Tx) error {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE events SET status = 'deleted', updated_at = ?, version = version + 1 WHERE id = ?`, tx.Now.Unix(), e.ID); err != nil {
+		return err
+	}
+	if err := rooms.EndSharing(tx, e.ID, 0); err != nil {
 		return err
 	}
 	rows, err := tx.Query(`SELECT uid FROM dates WHERE event_id = ?`, e.ID)
@@ -604,7 +666,7 @@ func (c CancelDate) Apply(tx *write.Tx) error {
 // are now, while its repeat still makes that day. Its answers come back as they
 // were, a Going over a lowered limit included; the people signed up are told,
 // and a free seat moves the waitlist up.
-type RestoreDate struct{ UID string }
+type RestoreDate struct{ UID, RoomUID string }
 
 func (RestoreDate) Action() string { return "date.restore" }
 
@@ -619,6 +681,29 @@ func (c RestoreDate) Apply(tx *write.Tx) error {
 	}
 	if !policy.CanRestoreDate(true, d.State(tx.Now), stillOn) {
 		return ErrDateGone
+	}
+	if c.RoomUID != "" {
+		r, err := roomFor(tx, c.RoomUID)
+		if !policy.CanChooseRoom(actor(tx), r.Hidden) {
+			return write.ErrNotAllowed
+		}
+		if err != nil {
+			return err
+		}
+		d.NeedsRoom = false
+		d.RoomUID = c.RoomUID
+		d.HasPlaceOverride = d.RoomUID != e.Booking.RoomUID
+		var name any
+		if d.HasPlaceOverride {
+			name = r.Name
+		}
+		if _, err := tx.Exec("UPDATE dates SET place_override=? WHERE id=?", name, d.ID); err != nil {
+			return err
+		}
+		tx.Subject(c.RoomUID)
+	}
+	if err := restoreRoom(tx, e, d, occurrence); err != nil {
+		return err
 	}
 	if err := retime(tx, d.ID, occurrence); err != nil {
 		return err
@@ -697,13 +782,17 @@ var ErrPastStart = errors.New("events: that time has already passed")
 // without altering the rest of the series or dropping RSVPs. When Reset is true
 // it restores the date to the event's usual time and place and clears its note.
 type EditDate struct {
-	UID       string
-	Sequence  int
-	StartTime string // HH:MM in the event's zone (ignored when Reset is true)
-	Minutes   int    // duration in minutes (ignored when Reset is true)
-	Place     string // effective place; matches e.Place -> clears override
-	Note      string // optional note for this date alone
-	Reset     bool
+	Requested   *bool
+	Limit       *int
+	RoomUID     string
+	ReleaseRoom bool
+	UID         string
+	Sequence    int
+	StartTime   string // HH:MM in the event's zone (ignored when Reset is true)
+	Minutes     int    // duration in minutes (ignored when Reset is true)
+	Place       string // effective place; matches e.Place -> clears override
+	Note        string // optional note for this date alone
+	Reset       bool
 }
 
 func (EditDate) Action() string { return "date.edit" }
@@ -776,19 +865,87 @@ func (c EditDate) Apply(tx *write.Tx) error {
 	}
 
 	timeChanged := !nextStart.Equal(d.StartsAt) || !nextEnd.Equal(d.EndsAt)
-	placeChanged := nextPlace != d.EffectivePlace(e)
+	uid := d.RoomUID
+	switch {
+	case c.Reset:
+		uid = e.Booking.RoomUID
+	case c.ReleaseRoom:
+		uid = ""
+	case c.RoomUID != "":
+		uid = c.RoomUID
+	}
+	roomChanged := uid != d.RoomUID || d.NeedsRoom && (c.Reset || c.ReleaseRoom)
+	if d.NeedsRoom && !roomChanged {
+		nextPlace = rooms.Unconfirmed
+	}
+	previousLimit := d.SeatLimit
+	if c.Reset {
+		d.SeatLimit = 0
+	} else if c.Limit != nil {
+		d.SeatLimit = *c.Limit
+	}
+	limitChanged := previousLimit != d.SeatLimit
+	if limitChanged && !roomChanged && !timeChanged {
+		if err := checkSharedLimit(tx, d); err != nil {
+			return err
+		}
+	}
+	if limitChanged {
+		if !policy.ValidSeats(d.SeatLimit) || e.Seats > 0 && d.SeatLimit > e.Seats {
+			return ErrRoomSmall
+		}
+		if limit := cmp.Or(d.SeatLimit, e.Seats); limit > 0 {
+			var going int
+			if err := tx.QueryRow("SELECT count(*) FROM counted_answers WHERE date_id=? AND status='going'", d.ID).Scan(&going); err != nil {
+				return err
+			}
+			if going > limit {
+				return ErrRoomSmall
+			}
+		}
+		tx.Detail("limit", strconv.Itoa(d.SeatLimit))
+	}
+	if uid != "" || roomChanged {
+		nextPlace, err = editDateRoom(tx, e, d, uid, nextStart, nextEnd, nextPlace)
+		if errors.Is(err, ErrRoomApproval) && !c.Reset {
+			if nextNote != d.Note {
+				return ErrRoomApproval
+			}
+			r, err := roomFor(tx, uid)
+			if err != nil {
+				return err
+			}
+			t, err := r.Reserve(nextStart, nextEnd, e.Booking.ExtraSetup, e.Booking.ExtraTeardown)
+			if err != nil {
+				return err
+			}
+			if c.Requested != nil {
+				*c.Requested = true
+			}
+			return requestMove(tx, e, d, t)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	placeChanged := nextPlace != d.EffectivePlace(e) || roomChanged
 	noteChanged := nextNote != d.Note
 	detailsChanged := timeChanged || placeChanged || noteChanged
 	var placeOverride *string
-	if nextPlace != e.Place {
+	if nextPlace != e.Place || uid != e.Booking.RoomUID {
 		placeOverride = &nextPlace
 	}
-	if !detailsChanged && nextCustom == d.CustomTime && (placeOverride != nil) == d.HasPlaceOverride {
+	if !detailsChanged && !limitChanged && nextCustom == d.CustomTime && (placeOverride != nil) == d.HasPlaceOverride {
 		return write.ErrNothing
 	}
+	if roomChanged || timeChanged || limitChanged {
+		if _, err := tx.Exec("DELETE FROM room_requests WHERE date_id=?", d.ID); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(`UPDATE dates SET starts_at = ?, ends_at = ?, starts_local = ?, moved = ?, custom_time = ?,
-		place_override = ?, note = ?, `+touched+` WHERE id = ?`,
-		nextStart.Unix(), nextEnd.Unix(), nextLocal, nextMoved, nextCustom, placeOverride, nextNote, tx.Now.Unix(), d.ID); err != nil {
+		place_override = ?, note = ?, seat_limit=?, `+touched+` WHERE id = ?`,
+		nextStart.Unix(), nextEnd.Unix(), nextLocal, nextMoved, nextCustom, placeOverride, nextNote, nullable(d.SeatLimit), tx.Now.Unix(), d.ID); err != nil {
 		return err
 	}
 	tx.Notify("date:" + d.UID)
@@ -807,7 +964,7 @@ func (c EditDate) Apply(tx *write.Tx) error {
 		}
 	}
 	if !detailsChanged {
-		return nil
+		return answers.Settle(tx, []int64{d.ID})
 	}
 	kind := notices.DateChanged
 	if placeChanged {
@@ -823,7 +980,7 @@ func (c EditDate) Apply(tx *write.Tx) error {
 	if err := tell(tx, audience(list, e, g, e.Visibility, tx.Actor.Person.ID, kind)); err != nil {
 		return err
 	}
-	if timeChanged {
+	if timeChanged || roomChanged || limitChanged {
 		return answers.Settle(tx, []int64{d.ID})
 	}
 	return nil
@@ -911,7 +1068,7 @@ func (extend) Upkeep()        {}
 
 func (extend) Apply(tx *write.Tx) error {
 	rows, err := tx.Query(`SELECT ` + eventColumns + ` FROM events e LEFT JOIN groups g ON g.id = e.group_id
-		WHERE e.status = 'active' AND (e.group_id IS NULL OR g.status <> 'deleted') AND e.repeat <> 'once'`)
+		WHERE e.status = 'active' AND (e.group_id IS NULL OR g.status <> 'deleted') AND (e.room_uid IS NULL OR g.id IS NULL OR g.status='active') AND e.repeat <> 'once'`)
 	if err != nil {
 		return err
 	}
@@ -928,7 +1085,10 @@ func (extend) Apply(tx *write.Tx) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	added := int64(0)
+	added, err := extendClosures(tx)
+	if err != nil {
+		return err
+	}
 	for _, e := range list {
 		loc, err := clock.LoadZone(e.Zone)
 		if err != nil {
@@ -936,6 +1096,14 @@ func (extend) Apply(tx *write.Tx) error {
 		}
 		ds, err := Ahead(e.Pattern(), loc, tx.Now)
 		if err != nil {
+			continue
+		}
+		if e.Booking.RoomUID != "" {
+			n, err := extendRooms(tx, e, ds)
+			if err != nil {
+				return err
+			}
+			added += n
 			continue
 		}
 		for _, d := range ds {

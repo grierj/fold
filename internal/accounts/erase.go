@@ -79,7 +79,12 @@ const tombstone = "people.name people.email people.status people.is_admin people
 
 // kept is what erasure leaves, and why.
 var kept = map[string]string{
-	"teen_guardians.admin_id": "the administrator who approved the guardian relationship, whose own row becomes an anonymous tombstone",
+	"room_requests.day room_requests.reason room_requests.series_start":                      "calendar date and administrator decision on a room",
+	"room_closures.starts_local room_closures.repeat room_closures.until room_closures.zone": "church closure schedules",
+	"closure_dates":             "dates and times when church rooms are closed",
+	"room_conflicts.day":        "a day in the church calendar",
+	"rooms.name rooms.features": "church spaces and their features stay",
+	"teen_guardians.admin_id":   "the administrator who approved the guardian relationship, whose own row becomes an anonymous tombstone",
 	"people.id people.uid people.version people.created_at people.updated_at":                      "the tombstone itself: ids everywhere point at it, and the uid is what the audit log and the erased list hold",
 	"audit_log.actor audit_log.subjects audit_log.details audit_log.text":                          "the sealed log is never edited",
 	"messages.author_id messages.subject messages.body":                                            "their announcements stay, from a former member; scheduled ones are cancelled",

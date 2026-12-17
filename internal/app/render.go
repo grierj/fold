@@ -158,6 +158,7 @@ type page struct {
 }
 
 type adminCounts struct {
+	Rooms    int
 	Requests int
 	Groups   int
 	Bouncing int

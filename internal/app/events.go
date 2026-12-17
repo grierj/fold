@@ -104,6 +104,11 @@ func (a *App) loadEvent(w http.ResponseWriter, r *http.Request, byDate bool, ext
 			visible = policy.CanSeeDate(f.viewer(), f.ev(), f.date.Visibility, f.group.Policy(), f.rel)
 		} else {
 			visible = f.seesEvent()
+			if visible && !f.canManage() {
+				if err := q.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM dates WHERE event_id=?1) OR NOT EXISTS(SELECT 1 FROM room_requests WHERE event_id=?1 UNION ALL SELECT 1 FROM room_conflicts WHERE event_id=?1)`, f.event.ID).Scan(&visible); err != nil {
+					return err
+				}
+			}
 		}
 		if !visible || extra == nil {
 			return nil
@@ -164,10 +169,14 @@ func groupLink(f eventFacts) (name, href string) {
 }
 
 var eventStatuses = map[string]string{
-	"created": "Your event is scheduled.",
-	"saved":   "Saved.",
-	"removed": "Removed from its dates.",
-	"many":    "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
+	"requested":    "Waiting for approval. Your current booking stays in place.",
+	"created":      "Your event is scheduled.",
+	"waiting":      "Request sent. This date stays unpublished until approval.",
+	"booked":       "Room booked. The date is now published.",
+	"room-changed": "That booking could not be saved. Check the available rooms and dates below.",
+	"saved":        "Saved.",
+	"removed":      "Removed from its dates.",
+	"many":         "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
 
 // The event page shows a few dates, or all of them with ?all=1; and to
@@ -185,6 +194,8 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	if all {
 		limit = allEventDates
 	}
+	var requests []requestStatus
+	var missing []missingRoom
 	var list, recent []events.Listed
 	var hosts []people.Named
 	var coming bool
@@ -197,6 +208,12 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if f.canManage() {
+			if requests, err = requestedRooms(r.Context(), q, f, now); err != nil {
+				return err
+			}
+			if missing, err = missingRooms(r.Context(), q, f, now); err != nil {
+				return err
+			}
 			if telling, err = events.Telling(r.Context(), q, f.event, f.group, 0, now, f.session.Person.ID); err != nil {
 				return err
 			}
@@ -234,6 +251,10 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		hostNames = append(hostNames, h.Name)
 	}
 	manages := f.canManage()
+	// The single invitation and its date must agree after a date-only move.
+	if f.event.Repeat == events.Once && len(list) == 1 {
+		f.event.Place = list[0].Place
+	}
 	cover := coverFor(f.event.Title)
 	var video, reminder string
 	if policy.CanSeeEventVideo(manages, coming) {
@@ -241,6 +262,10 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	if manages {
 		reminder = reminderLine(f.event.Remind)
+	}
+	status := eventStatuses[r.URL.Query().Get("done")]
+	if len(requests) > 0 && len(list) == 0 && r.URL.Query().Get("done") == "created" {
+		status = "Request sent. Your dates stay unpublished until approval."
 	}
 	f.Data = struct {
 		Event                events.Event
@@ -250,6 +275,8 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		ChurchWide           bool
 		Hosts                []string
 		Maps                 string
+		Requests             []requestStatus
+		Missing              []missingRoom
 		Dates, Recent        []dateItem
 		More, All            bool
 		CanManage, Frozen    bool
@@ -261,6 +288,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		News                 newsBlock
 		Cover                string
 	}{
+		Requests: requests, Missing: missing,
 		News:  news,
 		Cover: cover,
 		Video: video,
@@ -272,7 +300,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		Reminder:  reminder,
 		Frozen:    !f.event.ChurchWide() && f.group.Status != policy.GroupActive,
 		CanHosts:  policy.CanFindHosts(f.viewer(), f.ev()),
-		Status:    eventStatuses[r.URL.Query().Get("done")],
+		Status:    status,
 		Delete: Dialog{ID: "delete-event", OpenLabel: "Delete the event", OpenKind: "danger-outline",
 			Title: "Delete " + f.event.Title + "?", Text: "All its dates will be taken off. " + willTell(telling) + " This cannot be undone.",
 			CancelLabel: "Keep it", ConfirmLabel: "Delete", ConfirmKind: "danger",
@@ -298,6 +326,7 @@ func mustZone(name string) *time.Location {
 // church's.
 
 type eventForm struct {
+	Location, ExtraSetup, ExtraTeardown    string
 	Title, Hours, Minutes                  string
 	About, Place, Day, Time, Until, Repeat string
 	MonthWeek                              string
@@ -310,7 +339,7 @@ type eventForm struct {
 
 func readEventForm(r *http.Request) eventForm {
 	get := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
-	return eventForm{Title: r.PostFormValue("title"), About: r.PostFormValue("about"), Place: r.PostFormValue("place"),
+	return eventForm{Location: get("location"), ExtraSetup: get("extra_setup"), ExtraTeardown: get("extra_teardown"), Title: r.PostFormValue("title"), About: r.PostFormValue("about"), Place: r.PostFormValue("place"),
 		Day: get("date"), Time: get("time"), Hours: get("hours"), Minutes: get("minutes"), Repeat: get("repeat"),
 		MonthWeek: get("month_week"), Until: get("until"), Visibility: get("visibility"), Reason: r.PostFormValue("reason"), Video: get("video"),
 		Seats: get("seats"), Remind: get("remind")}
@@ -326,7 +355,12 @@ func formOf(e events.Event) eventForm {
 	if e.Seats > 0 {
 		seats = strconv.Itoa(e.Seats)
 	}
-	return eventForm{Title: e.Title, About: e.About, Place: e.Place, Day: e.StartsLocal[:10], Time: e.StartsLocal[11:],
+	place := e.Place
+	if e.Booking.RoomUID != "" || e.Online {
+		place = ""
+	}
+	return eventForm{Location: locationOf(e), ExtraSetup: strconv.Itoa(e.Booking.ExtraSetup), ExtraTeardown: strconv.Itoa(e.Booking.ExtraTeardown),
+		Title: e.Title, About: e.About, Place: place, Day: e.StartsLocal[:10], Time: e.StartsLocal[11:],
 		Hours: strconv.Itoa(hours), Minutes: strconv.Itoa(mins), Repeat: e.Repeat, MonthWeek: week, Until: e.Until, Visibility: e.Visibility, Video: e.VideoURL,
 		Seats: seats, Remind: e.Remind}
 }
@@ -347,6 +381,10 @@ func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) 
 		errs["about"] = "Keep it under 2,000 characters."
 	}
 	v.About = trimLines(v.About)
+	booking := v.booking(errs)
+	if v.Location != "" && v.Location != "offsite" {
+		v.Place = ""
+	}
 	place, ok := textValue(v.Place, events.MaxPlace)
 	if !ok {
 		errs["place"] = "Keep it under 200 characters, on one line."
@@ -428,7 +466,7 @@ func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) 
 			errs["date"] = "Check the date and time."
 		}
 	}
-	return events.Input{Title: v.Title, About: v.About, Place: v.Place, Visibility: v.Visibility, Pattern: p, Reason: v.Reason, VideoURL: v.Video,
+	return events.Input{Booking: booking, Online: v.Location == "online", Title: v.Title, About: v.About, Place: v.Place, Visibility: v.Visibility, Pattern: p, Reason: v.Reason, VideoURL: v.Video,
 		Seats: seats, Remind: v.Remind}, errs
 }
 
@@ -505,6 +543,14 @@ func (v eventForm) timing() string {
 }
 
 type eventFormData struct {
+	Request                                               Button
+	Share                                                 Button
+	RoomFeatures                                          []Choice
+	FindRooms                                             Button
+	Location                                              Select
+	ExtraSetup, ExtraTeardown                             Field
+	Alternatives                                          string
+	draft                                                 eventForm
 	Title, About, Place, Day, Time, Hours, Minutes, Until Field
 	Reason, Video, Seats                                  Field
 	Remind                                                Select
@@ -556,7 +602,10 @@ const placeHelp = "For a map, use a street address or put directions after a das
 // told (openedFrom), or "" for a church-wide event.
 func eventFormView(v eventForm, errs map[string]string, zone string, allowed []string, groupVis string) eventFormData {
 	d := eventFormData{
-		Title: Field{ID: "title", Name: "title", Label: "Title", Value: v.Title, MaxLength: events.MaxTitle, Required: true, Error: errs["title"]},
+		draft: v, Location: Select{ID: "location", Name: "location", Label: "Location", Error: errs["location"]},
+		ExtraSetup:    Field{ID: "extra_setup", Name: "extra_setup", Label: "Extra setup (minutes)", Value: orZero(v.ExtraSetup), Inputmode: "numeric", Error: errs["extra_setup"]},
+		ExtraTeardown: Field{ID: "extra_teardown", Name: "extra_teardown", Label: "Extra teardown (minutes)", Value: orZero(v.ExtraTeardown), Inputmode: "numeric", Error: errs["extra_teardown"]},
+		Title:         Field{ID: "title", Name: "title", Label: "Title", Value: v.Title, MaxLength: events.MaxTitle, Required: true, Error: errs["title"]},
 		About: Field{ID: "about", Name: "about", Label: "Description", Hint: "What happens, who it's for, and anything to bring.",
 			Value: v.About, MaxLength: events.MaxAbout, Error: errs["about"]},
 		Day:     Field{ID: "date", Name: "date", Label: "Date", Hint: "For a repeating event, the first date.", Type: "date", Value: v.Day, Required: true, Error: errs["date"]},
@@ -610,7 +659,10 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 			d.Errors = append(d.Errors, FieldError{ID: k.choices[0].ID, Message: e})
 		}
 	}
-	d.Errors = append(d.Errors, errorSummary(d.Until, d.Place, d.Video, d.Seats, d.Reason)...)
+	if d.Location.Error != "" {
+		d.Errors = append(d.Errors, FieldError{ID: d.Location.ID, Message: d.Location.Error})
+	}
+	d.Errors = append(d.Errors, errorSummary(d.Until, d.ExtraSetup, d.ExtraTeardown, d.Place, d.Video, d.Seats, d.Reason)...)
 	if e := errs["remind"]; e != "" {
 		d.Errors = append(d.Errors, FieldError{ID: d.Remind.ID, Message: e})
 	}
@@ -673,6 +725,9 @@ type eventHome struct {
 }
 
 func (a *App) showNewEvent(w http.ResponseWriter, r *http.Request, f pageFacts, h eventHome, status int, d eventFormData) {
+	if !a.roomOptions(w, r, f, events.Event{}, &d) {
+		return
+	}
 	d.Action, d.Submit, d.Back = h.action, "Schedule it", h.back
 	d.Heading = "Schedule an event"
 	name := h.groupName
@@ -705,6 +760,11 @@ func (a *App) createEvent(w http.ResponseWriter, r *http.Request, f pageFacts, h
 	view := func(errs map[string]string) eventFormData {
 		return eventFormView(v, errs, loc.String(), allowed, h.groupVis)
 	}
+	if r.PostFormValue("find_rooms") == "yes" {
+		delete(errs, "title")
+		a.showNewEvent(w, r, f, h, http.StatusOK, view(errs))
+		return
+	}
 	if len(errs) > 0 {
 		a.showNewEvent(w, r, f, h, http.StatusUnprocessableEntity, view(errs))
 		return
@@ -721,11 +781,21 @@ func (a *App) createEvent(w http.ResponseWriter, r *http.Request, f pageFacts, h
 		a.showNewEvent(w, r, f, h, http.StatusTooManyRequests, d)
 		return
 	}
-	c := &events.Create{GroupUID: h.groupUID, Input: in}
+	c := &events.Create{Share: r.PostFormValue("share") == "yes", GroupUID: h.groupUID, Input: in}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	switch {
 	case errors.Is(err, write.ErrNotAllowed), errors.Is(err, write.ErrSignedOut):
 		a.notFound(w, r)
+		return
+	case roomProblem(err) != "":
+		d := view(map[string]string{"location": roomProblem(err)})
+		if errors.Is(err, events.ErrRoomBusy) && v.Repeat == events.Once {
+			d.Share = Button{Kind: "secondary", Label: "Request sharing", Name: "share", Value: "yes"}
+		}
+		a.showNewEvent(w, r, f, h, http.StatusUnprocessableEntity, d)
+		return
+	case errors.Is(err, events.ErrPastStart):
+		a.showNewEvent(w, r, f, h, http.StatusUnprocessableEntity, view(map[string]string{"time": "Choose a future time to request a room."}))
 		return
 	case errors.Is(err, events.ErrStartRange):
 		a.showNewEvent(w, r, f, h, http.StatusUnprocessableEntity, view(map[string]string{"date": "Choose a first date within the last year or the next two years."}))
@@ -811,6 +881,9 @@ func (a *App) getEditEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) showEditEvent(w http.ResponseWriter, r *http.Request, f eventFacts, status int, d eventFormData) {
+	if !a.roomOptions(w, r, f.pageFacts, f.event, &d) {
+		return
+	}
 	d.Action, d.Submit, d.Heading, d.Back = "/events/"+f.event.UID+"/edit", "Save", "Edit the event", "/events/"+f.event.UID
 	f.Data = struct {
 		eventFormData
@@ -835,6 +908,15 @@ func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 	allowed := visibilities(f.event.ChurchWide())
 	gv := openedFrom(f, f.event.Visibility)
 	v := readEventForm(r)
+	keepRoom := v.Location == "keep" || v.Location == ""
+	if v.Location == "keep" && f.event.Booking.RoomUID != "" {
+		v.Location = "room-" + f.event.Booking.RoomUID
+	}
+	if v.Location == "" && f.event.Booking.RoomUID != "" {
+		v.Location = locationOf(f.event)
+		v.ExtraSetup = strconv.Itoa(f.event.Booking.ExtraSetup)
+		v.ExtraTeardown = strconv.Itoa(f.event.Booking.ExtraTeardown)
+	}
 	version, _ := strconv.ParseInt(r.PostFormValue("version"), 10, 64)
 	now := a.clock.Now()
 	in, errs := v.check(loc, now, v.Day != f.event.StartsLocal[:10])
@@ -846,6 +928,10 @@ func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 			d.Timing = r.PostFormValue("timing")
 		}
 		a.showEditEvent(w, r, f, status, d)
+	}
+	if r.PostFormValue("find_rooms") == "yes" {
+		show(http.StatusOK, eventFormView(v, errs, f.event.Zone, allowed, gv))
+		return
 	}
 	if len(errs) > 0 {
 		show(http.StatusUnprocessableEntity, eventFormView(v, errs, f.event.Zone, allowed, gv))
@@ -863,7 +949,7 @@ func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 		show(http.StatusTooManyRequests, d)
 		return
 	}
-	c := &events.Edit{UID: f.event.UID, Input: in, Version: version, Confirmed: r.PostFormValue("confirmed") == "yes", Private: r.PostFormValue("private") == "yes"}
+	c := &events.Edit{Request: r.PostFormValue("request_room") == "yes", UID: f.event.UID, Input: in, Version: version, Confirmed: r.PostFormValue("confirmed") == "yes", Private: r.PostFormValue("private") == "yes"}
 	err := a.exec.Run(r.Context(), write.Session(accounts.Hash(a.sessionToken(r))), c)
 	switch {
 	case errors.Is(err, write.ErrConflict):
@@ -874,6 +960,9 @@ func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 		a.showEditEvent(w, r, f, http.StatusConflict, d)
 		return
 	case errors.Is(err, events.ErrDropsDates):
+		if keepRoom && f.event.Booking.RoomUID != "" {
+			v.Location = "keep"
+		}
 		count := strconv.Itoa(c.Drops) + " dates"
 		if c.Drops == 1 {
 			count = "1 date"
@@ -891,8 +980,21 @@ func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 		a.render(w, r, http.StatusOK, "event_drop", "", f.page)
 		return
 	case errors.Is(err, events.ErrMorePrivate):
+		if keepRoom && f.event.Booking.RoomUID != "" {
+			v.Location = "keep"
+		}
 		a.showPrivate(w, r, f.pageFacts, privateView{Event: f.event, From: visibilityLabels[f.event.Visibility], To: visibilityLabels[v.Visibility],
 			Action: "/events/" + f.event.UID + "/edit", Back: "/events/" + f.event.UID + "/edit", Hidden: v.hidden(version, r.PostFormValue("confirmed"))}, c.Unseen)
+		return
+	case roomProblem(err) != "":
+		d := eventFormView(v, map[string]string{"location": roomProblem(err)}, f.event.Zone, allowed, gv)
+		if errors.Is(err, events.ErrRoomApproval) && !c.Request {
+			d.Request = Button{Kind: "secondary", Name: "request_room", Value: "yes", Label: "Request approval"}
+		}
+		show(http.StatusUnprocessableEntity, d)
+		return
+	case errors.Is(err, events.ErrPastStart):
+		show(http.StatusUnprocessableEntity, eventFormView(v, map[string]string{"time": "Choose a future time to request a room."}, f.event.Zone, allowed, gv))
 		return
 	case errors.Is(err, events.ErrStartRange):
 		show(http.StatusUnprocessableEntity, eventFormView(v, map[string]string{"date": "Choose a first date within the last year or the next two years."}, f.event.Zone, allowed, gv))
@@ -904,14 +1006,18 @@ func (a *App) postEditEvent(w http.ResponseWriter, r *http.Request) {
 		a.serverError(w, r, err)
 		return
 	}
-	http.Redirect(w, r, "/events/"+f.event.UID+"?done=saved", http.StatusSeeOther)
+	done := "saved"
+	if c.Request {
+		done = "requested"
+	}
+	http.Redirect(w, r, "/events/"+f.event.UID+"?done="+done, http.StatusSeeOther)
 }
 
 // hidden carries the form through a confirmation, with the answer to the
 // other question it may have asked.
 func (v eventForm) hidden(version int64, confirmed string) []Hidden {
 	return []Hidden{{"version", strconv.FormatInt(version, 10)}, {"timing", v.timing()}, {"title", v.Title}, {"about", v.About},
-		{"place", v.Place}, {"date", v.Day}, {"time", v.Time}, {"hours", v.Hours}, {"minutes", v.Minutes}, {"repeat", v.Repeat},
+		{"location", v.Location}, {"extra_setup", v.ExtraSetup}, {"extra_teardown", v.ExtraTeardown}, {"place", v.Place}, {"date", v.Day}, {"time", v.Time}, {"hours", v.Hours}, {"minutes", v.Minutes}, {"repeat", v.Repeat},
 		{"month_week", v.MonthWeek}, {"until", v.Until}, {"visibility", v.Visibility}, {"reason", v.Reason}, {"video", v.Video},
 		{"seats", v.Seats}, {"remind", v.Remind}, {"confirmed", confirmed}}
 }

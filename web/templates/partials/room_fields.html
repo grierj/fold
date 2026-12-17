@@ -1,0 +1,22 @@
+{{define "roomfields"}}
+  {{template "field" .Name}}
+  {{template "field" .Capacity}}
+  <fieldset>
+    <legend class="label">Time before and after</legend>
+    <p class="field-hint">Organizers can reserve more time. Enter 0 if there’s no minimum.</p>
+    <div class="grid gap-4 sm:grid-cols-2">
+      {{template "field" .Setup}}
+      {{template "field" .Teardown}}
+    </div>
+  </fieldset>
+  {{if .Known}}<fieldset>
+    <legend class="label">Features</legend>
+    {{range .Known}}{{template "choice" .}}{{end}}
+  </fieldset>{{end}}
+  {{template "field" .Features}}
+  <fieldset>
+    <legend class="label">Booking</legend>
+    {{template "choice" .Approval}}
+    {{template "choice" .Hidden}}
+  </fieldset>
+{{end}}

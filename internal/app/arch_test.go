@@ -129,7 +129,7 @@ func TestSingleWriterAndNoNetworkInCommands(t *testing.T) {
 		"internal/accounts", "internal/announce", "internal/answers",
 		"internal/audit", "internal/auditreq", "internal/events",
 		"internal/export", "internal/groups", "internal/notices",
-		"internal/people", "internal/policy", "internal/remind",
+		"internal/people", "internal/policy", "internal/remind", "internal/rooms",
 		"internal/settings", "internal/totp", "internal/write",
 	}
 	for _, dir := range domainDirs {
@@ -277,7 +277,7 @@ func TestDomainPackagesInjectClock(t *testing.T) {
 		"internal/accounts", "internal/announce", "internal/answers",
 		"internal/audit", "internal/auditreq", "internal/events",
 		"internal/export", "internal/groups", "internal/notices",
-		"internal/people", "internal/policy", "internal/remind",
+		"internal/people", "internal/policy", "internal/remind", "internal/rooms",
 		"internal/settings", "internal/totp", "internal/write",
 	}
 	for _, dir := range domainDirs {
