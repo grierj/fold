@@ -129,7 +129,6 @@ test("schedule, reschedule and cancel a weekly series", async ({ adminPage: page
 test("a second editor can reconcile a draft without losing a new location", async ({ adminPage: page }) => {
   await openHouse(page);
   await page.getByRole("link", { name: /^Sat, / }).first().click();
-  await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("link", { name: "Edit this date" }).click();
   const other = await page.context().newPage();
   await other.goto(page.url());
@@ -149,7 +148,6 @@ test("a second editor can reconcile a draft without losing a new location", asyn
   await expect(page.getByText("Chapel", { exact: true })).toBeVisible();
   await expect(page.getByText("Bring a book")).toBeVisible();
 
-  await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("link", { name: "Edit this date" }).click();
   await page.getByRole("button", { name: "Reset to the event's usual details" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Reset this date" }).click();

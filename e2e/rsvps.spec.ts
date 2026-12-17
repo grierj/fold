@@ -27,20 +27,21 @@ test("open a date, manage RSVPs and promote the next person waiting", async ({ a
   await expect(page.getByText("Your event is scheduled.")).toBeVisible();
 
   await page.getByRole("link", { name: /^Thu, / }).first().click();
-  await page.locator("summary", { hasText: "More" }).click();
-  await gate(page, "date page more");
+  const tools = page.getByRole("region", { name: "Date tools" });
+  await expect(tools.getByRole("link", { name: "Edit this date" })).toBeVisible();
+  await expect(tools.getByRole("link", { name: "Who can see this date" })).toBeVisible();
+  await expect(tools.getByRole("button", { name: "Cancel this date" })).toBeVisible();
+  await gate(page, "date tools");
   await page.getByRole("button", { name: "Cancel this date" }).click();
   await gate(page, "date cancel dialog");
   await page.getByRole("dialog").getByRole("button", { name: "Cancel this date" }).click();
   await expect(page.getByText("The people running the event cancelled this date.")).toBeVisible();
   await gate(page, "date cancelled by hand");
-  await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("button", { name: "Bring this date back" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Bring it back" }).click();
   await expect(page.getByText("This date is back on.")).toBeVisible();
 
   // Open it to everyone, with a reason; a stranger sees only that date.
-  await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("link", { name: "Who can see this date" }).click();
   await gate(page, "date open form");
   await page.getByLabel("Public").check();
@@ -210,7 +211,6 @@ async function waitlist(page: Page, zed: Page, opened: string) {
   await zed.getByRole("button", { name: "Going", exact: true }).click();
   await expect(zed.getByText("You're going. See you there!")).toBeVisible();
   await page.goto(opened);
-  await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("link", { name: "Who can see this date" }).click();
   await page.getByLabel("The same as the event").check();
   await page.getByRole("button", { name: "Save" }).click();

@@ -54,18 +54,17 @@ func (p Person) SignsIn() bool { return p.Status == StatusActive || p.Status == 
 func (p Person) Guest() bool { return p.Status == StatusGuest }
 
 type Person struct {
-	ID            int64
-	UID           string
-	Name          string
-	Email         string
-	Status        Status
-	Teen          bool
-	IsAdmin       bool // the role; through a session, only once its code is given there (BySession)
-	Zone          string
-	ContactHidden bool // leaders of their groups do not see the address
-	Version       int64
-	FeedPrint     string    // its calendar feed's fingerprint (accounts.FeedPrint), "" for none; the link itself is never loaded
-	AdminSince    time.Time // when they last became an admin; zero for none
+	ID         int64
+	UID        string
+	Name       string
+	Email      string
+	Status     Status
+	Teen       bool
+	IsAdmin    bool // the role; through a session, only once its code is given there (BySession)
+	Zone       string
+	Version    int64
+	FeedPrint  string    // its calendar feed's fingerprint (accounts.FeedPrint), "" for none; the link itself is never loaded
+	AdminSince time.Time // when they last became an admin; zero for none
 }
 
 // Policy is the person in policy's terms. A guest is a signed-out visitor to
@@ -78,12 +77,12 @@ func (p Person) Policy() *policy.Person {
 	return &policy.Person{ID: p.ID, Admin: p.IsAdmin, Teen: p.Teen, Inactive: p.Status != StatusActive, AdminSince: p.AdminSince}
 }
 
-const columns = `p.id, p.uid, p.name, p.email, p.status, p.teen_birth_date IS NOT NULL, p.is_admin, p.zone, p.contact_hidden, p.version, coalesce(lower(substr(hex(p.feed_hash), 1, 8)), ''), coalesce(p.admin_since, 0)`
+const columns = `p.id, p.uid, p.name, p.email, p.status, p.teen_birth_date IS NOT NULL, p.is_admin, p.zone, p.version, coalesce(lower(substr(hex(p.feed_hash), 1, 8)), ''), coalesce(p.admin_since, 0)`
 
 func scan(row interface{ Scan(...any) error }) (Person, error) {
 	var p Person
 	var since int64
-	err := row.Scan(&p.ID, &p.UID, &p.Name, &p.Email, &p.Status, &p.Teen, &p.IsAdmin, &p.Zone, &p.ContactHidden, &p.Version, &p.FeedPrint, &since)
+	err := row.Scan(&p.ID, &p.UID, &p.Name, &p.Email, &p.Status, &p.Teen, &p.IsAdmin, &p.Zone, &p.Version, &p.FeedPrint, &since)
 	p.AdminSince = unix(since)
 	return p, err
 }
@@ -139,7 +138,7 @@ func BySession(ctx context.Context, q db.Querier, tokenHash []byte, now time.Tim
 	var since int64
 	var admin, live, remembered bool
 	err := row.Scan(&s.ID, &created, &renewed, &expires, &live, &codeAt, &remembered, &s.Person.ID, &s.Person.UID, &s.Person.Name, &s.Person.Email,
-		&s.Person.Status, &s.Person.Teen, &admin, &s.Person.Zone, &s.Person.ContactHidden, &s.Person.Version, &s.Person.FeedPrint, &since)
+		&s.Person.Status, &s.Person.Teen, &admin, &s.Person.Zone, &s.Person.Version, &s.Person.FeedPrint, &since)
 	if err != nil {
 		return Session{}, notFound(err)
 	}

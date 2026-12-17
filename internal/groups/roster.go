@@ -1,12 +1,12 @@
 package groups
 
 import (
+	"context"
+	"database/sql"
+	"errors"
 	"strconv"
 
-	"context"
-	"errors"
 	"fold/internal/answers"
-
 	"fold/internal/db"
 	"fold/internal/notices"
 	"fold/internal/people"
@@ -174,21 +174,49 @@ func (c Remove) Apply(tx *write.Tx) error {
 }
 
 type RosterRow struct {
-	ID            int64
-	UID           string
-	Name          string
-	Email         string
-	ContactHidden bool
+	ID    int64
+	UID   string
+	Name  string
+	Email string
 	policy.Rel
-	Admin bool
-	Teen  bool
+	Admin      bool
+	Teen       bool
+	GuardianID int64
+}
+
+func (m RosterRow) CanMessage(viewer *policy.Person, g policy.Group, r policy.Rel) bool {
+	return policy.CanMessageMember(viewer, g, r, &policy.Person{ID: m.ID, Teen: m.Teen}, m.Rel, m.GuardianID != 0)
+}
+
+// Only a verified, consenting, active adult can receive a teen's copy.
+// A former teen's historical consent does not give their guardian access.
+const rosterSQL = `SELECT p.id, p.uid, p.name, CASE WHEN ? AND p.id <> ? THEN p.email ELSE '' END, am.role,
+	p.is_admin, p.teen_birth_date IS NOT NULL, coalesce(guardian.id, 0)
+	FROM active_memberships am JOIN people p ON p.id = am.person_id
+	LEFT JOIN teen_guardians tg ON tg.teen_id=p.id AND p.teen_birth_date IS NOT NULL AND tg.approved_at IS NOT NULL AND tg.guardian_at IS NOT NULL
+	LEFT JOIN people guardian ON guardian.id=tg.guardian_id AND guardian.status='active' AND guardian.teen_birth_date IS NULL
+	WHERE am.group_id = ?`
+
+func (r *RosterRow) scan(row interface{ Scan(...any) error }) error {
+	return row.Scan(&r.ID, &r.UID, &r.Name, &r.Email, &r.Rel, &r.Admin, &r.Teen, &r.GuardianID)
+}
+
+// MessageRecipient returns only a current member this viewer can write to.
+func MessageRecipient(ctx context.Context, q db.Querier, viewer *policy.Person, g Group, rel policy.Rel, uid string) (RosterRow, error) {
+	var m RosterRow
+	if !policy.CanAnnounce(viewer, policy.Announce{Kind: policy.AudienceGroup, Group: g.Policy(), Rel: rel}) {
+		return m, write.ErrNotAllowed
+	}
+	err := m.scan(q.QueryRowContext(ctx, rosterSQL+` AND p.uid = ?`, false, viewer.ID, g.ID, uid))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !m.CanMessage(viewer, g.Policy(), rel)) {
+		return RosterRow{}, write.ErrNotAllowed
+	}
+	return m, err
 }
 
 // Roster lists a group's active members, leaders first, then by name.
-func Roster(ctx context.Context, q db.Querier, groupID int64) ([]RosterRow, error) {
-	rows, err := q.QueryContext(ctx, `SELECT p.id, p.uid, p.name, p.email, p.contact_hidden, am.role, p.is_admin, p.teen_birth_date IS NOT NULL
-		FROM active_memberships am JOIN people p ON p.id = am.person_id WHERE am.group_id = ?
-		ORDER BY am.role = 'leader' DESC, p.name COLLATE NOCASE`, groupID)
+func Roster(ctx context.Context, q db.Querier, groupID int64, viewer *policy.Person) ([]RosterRow, error) {
+	rows, err := q.QueryContext(ctx, rosterSQL+` ORDER BY am.role = 'leader' DESC, p.name COLLATE NOCASE`, policy.CanSeeRosterEmails(viewer), viewer.ID, groupID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +224,7 @@ func Roster(ctx context.Context, q db.Querier, groupID int64) ([]RosterRow, erro
 	var out []RosterRow
 	for rows.Next() {
 		var r RosterRow
-		if err := rows.Scan(&r.ID, &r.UID, &r.Name, &r.Email, &r.ContactHidden, &r.Rel, &r.Admin, &r.Teen); err != nil {
+		if err := r.scan(rows); err != nil {
 			return nil, err
 		}
 		out = append(out, r)

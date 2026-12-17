@@ -45,8 +45,8 @@ func CanAnnounce(p *Person, a Announce) bool {
 	return false
 }
 
-// AnnouncementsPerDay is how many announcements a leader or host may send in a
-// day to one group's or one event's people.
+// AnnouncementsPerDay limits a leader or host per group or event. Messages
+// to individual group members count toward the same group limit.
 const AnnouncementsPerDay = 5
 
 func WithinAnnounceLimit(p *Person, sentToday int) bool {

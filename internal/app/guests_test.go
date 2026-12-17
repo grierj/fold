@@ -623,22 +623,21 @@ func TestAGuestThroughTheExecutor(t *testing.T) {
 	ctx, guest, boss := context.Background(), sessionOf(g), sessionOf(admin)
 	once := events.Input{Title: "x", Visibility: "public", Pattern: events.Pattern{Start: "2026-12-10T10:00", Minutes: 60, Repeat: "once"}}
 	for name, c := range map[string]write.Command{
-		"join":               groups.Join{UID: group},
-		"start a group":      &groups.Create{Name: "Mine", Visibility: "public"},
-		"church-wide event":  &events.Create{Input: once},
-		"group event":        &events.Create{GroupUID: group, Input: once},
-		"remove an answer":   &events.RemoveAnswer{DateUID: date, PersonUID: s.uidOf("mia@example.org")},
-		"delete the event":   events.Delete{UID: event},
-		"decide an account":  accounts.DecideAccount{PersonUID: gina, Approve: true},
-		"disable someone":    accounts.Disable{PersonUID: s.uidOf("mia@example.org")},
-		"invite by name":     accounts.InviteByName{GroupUID: group, PersonUID: s.uidOf("mia@example.org")},
-		"invite by email":    accounts.InviteByEmail{GroupUID: group, Name: "X", Email: "x@example.org"},
-		"add to a group":     groups.Add{GroupUID: group, PersonUID: gina},
-		"make a leader":      groups.SetRole{GroupUID: group, PersonUID: s.uidOf("mia@example.org"), Leader: true},
-		"remove from group":  groups.Remove{GroupUID: group, PersonUID: s.uidOf("mia@example.org")},
-		"answer maybe":       &events.Answer{DateUID: date, Status: "maybe", Scope: "date"},
-		"set a zone":         accounts.SetZone{Zone: "America/Boise"},
-		"hide their contact": accounts.SetContactHidden{Hidden: true},
+		"join":              groups.Join{UID: group},
+		"start a group":     &groups.Create{Name: "Mine", Visibility: "public"},
+		"church-wide event": &events.Create{Input: once},
+		"group event":       &events.Create{GroupUID: group, Input: once},
+		"remove an answer":  &events.RemoveAnswer{DateUID: date, PersonUID: s.uidOf("mia@example.org")},
+		"delete the event":  events.Delete{UID: event},
+		"decide an account": accounts.DecideAccount{PersonUID: gina, Approve: true},
+		"disable someone":   accounts.Disable{PersonUID: s.uidOf("mia@example.org")},
+		"invite by name":    accounts.InviteByName{GroupUID: group, PersonUID: s.uidOf("mia@example.org")},
+		"invite by email":   accounts.InviteByEmail{GroupUID: group, Name: "X", Email: "x@example.org"},
+		"add to a group":    groups.Add{GroupUID: group, PersonUID: gina},
+		"make a leader":     groups.SetRole{GroupUID: group, PersonUID: s.uidOf("mia@example.org"), Leader: true},
+		"remove from group": groups.Remove{GroupUID: group, PersonUID: s.uidOf("mia@example.org")},
+		"answer maybe":      &events.Answer{DateUID: date, Status: "maybe", Scope: "date"},
+		"set a zone":        accounts.SetZone{Zone: "America/Boise"},
 	} {
 		if err := s.Exec.Run(ctx, guest, c); !errors.Is(err, write.ErrNotAllowed) {
 			t.Errorf("a guest's %s: %v", name, err)

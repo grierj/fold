@@ -29,8 +29,18 @@
       {{with .Data.ZoneLine}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
       {{if .Data.Past}}<p class="mt-1 text-sm text-text-muted">This date has passed.</p>{{end}}
       {{with .Data.Opened}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
-      {{if or .Data.Attended .Data.News.Write}}
+      {{if or .Data.Attended .Data.News.Write .Data.CanEdit .Data.CanOpen .Data.CanCancel .Data.CanRestore}}
       <section class="date-tools" aria-label="Date tools">
+        {{if or .Data.CanEdit .Data.CanOpen .Data.CanCancel .Data.CanRestore}}
+        <div>
+          <h2 class="font-bold">Manage this date</h2>
+          <div class="mt-2 flex flex-wrap items-center gap-3">
+            {{if .Data.CanEdit}}{{template "linkbutton" (linkbutton "secondary" "Edit this date" (print "/dates/" .Data.UID "/edit"))}}{{end}}
+            {{if .Data.CanOpen}}{{template "linkbutton" (linkbutton "secondary" "Who can see this date" (print "/dates/" .Data.UID "/open"))}}{{end}}
+            {{if .Data.CanRestore}}{{template "dialog" .Data.Restore}}{{end}}
+            {{if .Data.CanCancel}}{{template "dialog" .Data.Cancel}}{{end}}
+          </div>
+        </div>{{end}}
         {{with .Data.Attended}}<div>
           <h2 id="attended-h" class="font-bold">Attendance</h2>
           <p class="text-sm">{{.Line}}</p>
@@ -56,17 +66,6 @@
     </div>
   </div>
   {{template "news" .Data.News}}
-  {{if or .Data.CanEdit .Data.CanCancel .Data.CanRestore .Data.CanOpen}}
-  <details class="section mt-10">
-    <summary class="text-link">More</summary>
-    <div class="mt-3 flex flex-wrap items-center gap-3">
-      {{if .Data.CanEdit}}{{template "linkbutton" (linkbutton "secondary" "Edit this date" (print "/dates/" .Data.UID "/edit"))}}{{end}}
-      {{if .Data.CanOpen}}{{template "linkbutton" (linkbutton "secondary" "Who can see this date" (print "/dates/" .Data.UID "/open"))}}{{end}}
-      {{if .Data.CanRestore}}{{template "dialog" .Data.Restore}}{{end}}
-      {{if .Data.CanCancel}}{{template "dialog" .Data.Cancel}}{{end}}
-    </div>
-  </details>
-  {{end}}
 </div>{{end}}
 
 {{/* answer: what answering swaps (htmx): the control, the status line that stays,

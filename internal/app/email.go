@@ -24,7 +24,7 @@ import (
 var switchHints = map[policy.Switch]string{
 	policy.GroupUpdates:   "A group you started approved or not, being added to a group, invited or made a leader, and a group you're in deleted.",
 	policy.EventUpdates:   "A new time or a date back on for something you answered, being made a host, and an event of your group opened wider.",
-	policy.LeaderMessages: "Announcements from your group leaders, event hosts and the church's admins.",
+	policy.LeaderMessages: "Announcements from leaders, hosts and administrators, plus individual messages from group leaders and administrators. This includes copies of messages to a teen in your care.",
 	policy.AdminNotices:   "Account requests and new groups waiting for an admin. If you turn this off, they still wait in your notices, without an email.",
 }
 

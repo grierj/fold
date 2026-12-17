@@ -1,0 +1,18 @@
+{{define "title"}}Message {{.Data.Name}}{{end}}
+{{define "content"}}<div class="page-form">
+  <p class="text-sm"><a class="text-link wrap-anywhere" href="{{.Data.Back}}">{{.Data.Group}} members</a></p>
+  <h1 class="mt-1 text-2xl font-bold wrap-anywhere sm:text-3xl">Message {{.Data.Name}}</h1>
+  <p class="mt-2 text-text-muted">Your message goes by email without sharing either address. Replies go to the church. The subject and message stay in the sealed audit log.</p>
+  {{if .Data.Teen}}<div class="mt-4">{{template "notice" (notice "info" "Their guardian gets a copy" "Their verified guardian gets a separate email first. If that copy can’t be sent, the teen’s message won’t go out.")}}</div>{{end}}
+  {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be sent" .)}}</div>{{end}}
+  <form class="form-stack mt-6" method="post" action="{{.Data.Action}}" data-dirty novalidate>
+    {{template "csrf" .}}
+    {{template "errorsummary" .Data.Errors}}
+    {{template "field" .Data.Subject}}
+    {{template "textarea" .Data.Body}}
+    <div class="flex flex-wrap gap-3">
+      {{template "button" (button "primary" "Send message")}}
+      {{template "linkbutton" (linkbutton "secondary" "Cancel" .Data.Back)}}
+    </div>
+  </form>
+</div>{{end}}

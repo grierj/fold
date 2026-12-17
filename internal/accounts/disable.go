@@ -195,28 +195,6 @@ func (c EditName) Apply(tx *write.Tx) error {
 	return nil
 }
 
-// SetContactHidden is the person's one switch for whether leaders of their
-// groups see their email. It saves when changed; the last change wins.
-type SetContactHidden struct{ Hidden bool }
-
-func (SetContactHidden) Action() string { return "profile.contact" }
-
-func (c SetContactHidden) Apply(tx *write.Tx) error {
-	p := tx.Actor.Person
-	if !policy.AdultMember(p.Policy()) {
-		return write.ErrNotAllowed
-	}
-	if p.ContactHidden == c.Hidden {
-		return write.ErrNothing
-	}
-	if _, err := tx.Exec(`UPDATE people SET contact_hidden = ?, updated_at = ? WHERE id = ?`, c.Hidden, tx.Now.Unix(), p.ID); err != nil {
-		return err
-	}
-	tx.Subject(p.UID)
-	tx.Detail("hidden", map[bool]string{true: "1", false: "0"}[c.Hidden])
-	return nil
-}
-
 // SetZone saves a person's own time zone, which their pages and email use. First
 // is the browser's guess on a first visit: it saves only while the person has
 // none, so it never overrides a choice. The zone stays out of the audit row,

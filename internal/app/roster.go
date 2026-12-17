@@ -19,6 +19,7 @@ import (
 type rosterRow struct {
 	groups.RosterRow
 	CanPromote, CanDemote, CanRemove bool
+	Message                          *LinkButton
 	Remove                           Dialog
 	CSRF                             string
 	GroupUID                         string
@@ -36,7 +37,7 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		var err error
-		if roster, err = groups.Roster(r.Context(), q, f.group.ID); err != nil {
+		if roster, err = groups.Roster(r.Context(), q, f.group.ID, f.viewer()); err != nil {
 			return err
 		}
 		if leaders, err = groups.LeaderCount(r.Context(), q, f.group.ID); err != nil {
@@ -69,8 +70,8 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 			CanDemote:  m.Leader() && m.ID != viewer.ID && policy.CanChangeRole(viewer, g, f.rel, target, m.Rel, false, leaders),
 			CanRemove:  policy.CanRemoveMember(viewer, g, f.rel, target, m.Rel, leaders),
 		}
-		if m.ID == viewer.ID || !policy.CanSeeEmail(viewer, f.rel.Leader(), target, m.ContactHidden) {
-			row.Email = ""
+		if m.CanMessage(viewer, g, f.rel) {
+			row.Message = &LinkButton{Kind: "secondary", Label: "Message", Name: "Message " + m.Name, Href: "/groups/" + f.group.UID + "/members/" + m.UID + "/message"}
 		}
 		row.Teen = m.Teen && policy.CanManageGroup(viewer, g, f.rel)
 		row.Remove = Dialog{ID: "remove-" + m.UID, OpenLabel: "Remove", OpenKind: "ghost",
@@ -100,17 +101,18 @@ func (a *App) getRoster(w http.ResponseWriter, r *http.Request) {
 }
 
 var rosterStatuses = map[string]string{
-	"added":   "Added. They've been told and can leave if it isn't for them.",
-	"asked":   "Invitation sent.",
-	"waiting": "They already have an invitation waiting.",
-	"leader":  "They're now a leader.",
-	"member":  "They're a member again.",
-	"removed": "Removed.",
-	"invited": "Invitation sent. They'll join once they accept.",
-	"refused": "That could not be done. The list shows how things stand now.",
-	"same":    "That was already done, so nothing changed.",
-	"many":    "That's a lot of invitations for one day, so this one wasn't sent. Try again tomorrow.",
-	"busy":    "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
+	"messaged": "Message queued. Delivery depends on email settings.",
+	"added":    "Added. They've been told and can leave if it isn't for them.",
+	"asked":    "Invitation sent.",
+	"waiting":  "They already have an invitation waiting.",
+	"leader":   "They're now a leader.",
+	"member":   "They're a member again.",
+	"removed":  "Removed.",
+	"invited":  "Invitation sent. They'll join once they accept.",
+	"refused":  "That could not be done. The list shows how things stand now.",
+	"same":     "That was already done, so nothing changed.",
+	"many":     "That's a lot of invitations for one day, so this one wasn't sent. Try again tomorrow.",
+	"busy":     "That's a lot of changes in a short time, so this one could not be saved. Try again in a little while.",
 }
 
 func (a *App) runRoster(w http.ResponseWriter, r *http.Request, c write.Command, done string) {

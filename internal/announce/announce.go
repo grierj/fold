@@ -171,7 +171,13 @@ func SentToday(ctx context.Context, q db.Querier, authorID int64, a Audience, du
 	err := q.QueryRowContext(ctx, `SELECT count(*) FROM messages WHERE author_id = ? AND `+key+` = ?
 		AND ((state = 'sent' AND sent_at > ?) OR (? AND state = 'scheduled' AND send_at <= ?))`,
 		authorID, id, now.Add(-24*time.Hour).Unix(), due, now.Unix()).Scan(&n)
-	return n, err
+	if err != nil || a.Kind != policy.AudienceGroup {
+		return n, err
+	}
+	// Individual messages share the group's allowance, including queued mail.
+	var direct int
+	err = q.QueryRowContext(ctx, `SELECT count(*) FROM member_messages WHERE author_id=? AND group_id=? AND created_at>?`, authorID, id, now.Add(-24*time.Hour).Unix()).Scan(&direct)
+	return n + direct, err
 }
 
 type Reached struct {
