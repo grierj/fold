@@ -2,7 +2,7 @@ package policy
 
 import "time"
 
-// Reminders. Before each date the people Going and Maybe get a reminder and the
+// Reminders. Before each date people bringing items, Going or Maybe get a reminder and the
 // waitlist a "still waiting" note, once, under event updates; never at the bell.
 
 type RemindDate struct {
@@ -40,16 +40,13 @@ func ReminderTooLate(starts, now time.Time) bool { return starts.Sub(now) < Remi
 // What one person's reminder is.
 const (
 	ReminderNone    = ""
+	ReminderSignup  = "signup"  // bringing something without an RSVP
 	ReminderComing  = "coming"  // Going or Maybe: the reminder, with the video link
 	ReminderWaiting = "waiting" // on the waitlist: the note, with their place and no video link
 )
 
-// ReminderFor is what a person gets, asked again when it is sent from their
-// answer then: the reminder for Going and Maybe, the note for the
-// waitlist, and nothing for anyone else, or for someone who may no longer
-// see the date (a guest asked about as signed out), or once it no longer
-// reminds.
-func ReminderFor(answer string, sees bool, d RemindDate) string {
+// ReminderFor checks current visibility and commitments at delivery.
+func ReminderFor(answer string, sees, hasClaims bool, d RemindDate) string {
 	if !sees || !DateReminds(d) {
 		return ReminderNone
 	}
@@ -58,6 +55,9 @@ func ReminderFor(answer string, sees bool, d RemindDate) string {
 		return ReminderComing
 	case AnswerWaiting:
 		return ReminderWaiting
+	}
+	if hasClaims {
+		return ReminderSignup
 	}
 	return ReminderNone
 }

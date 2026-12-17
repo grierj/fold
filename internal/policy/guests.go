@@ -42,20 +42,21 @@ func ConfirmGuest(dateOpen bool, status string, memberMay bool) string {
 
 // ManageLink is what a manage link's page knows, read when it is used.
 type ManageLink struct {
-	Found   bool
-	Revoked bool   // cancelled when its person cancelled, or by a restore
-	Ended   bool   // the date, as it is now, has ended
-	Visible bool   // a signed-out visitor may see the date now
-	SignsIn bool   // the account is active or a guest
-	Guest   bool   // the account is a guest's
-	Open    bool   // guests may answer the date now (GuestCanAnswer)
-	Answer  string // the person's answer on the date now
+	Found     bool
+	HasClaims bool
+	Revoked   bool   // cancelled when its person cancelled, or by a restore
+	Ended     bool   // the date, as it is now, has ended
+	Visible   bool   // a signed-out visitor may see the date now
+	SignsIn   bool   // the account is active or a guest
+	Guest     bool   // the account is a guest's
+	Open      bool   // guests may answer the date now (GuestCanAnswer)
+	Answer    string // the person's answer on the date now
 }
 
 // ManageLinkWorks: a manage link shows its date and a Cancel while all of these
 // hold; otherwise it answers as an unknown link, unless ManageLinkAskAgain.
 func ManageLinkWorks(l ManageLink) bool {
-	return l.Found && !l.Revoked && !l.Ended && l.Visible && l.SignsIn && (l.Answer == AnswerGoing || l.Answer == AnswerWaiting)
+	return l.Found && !l.Revoked && !l.Ended && l.Visible && l.SignsIn && (l.Answer == AnswerGoing || l.Answer == AnswerWaiting || l.HasClaims)
 }
 
 // A link issued to a guest cannot claim seats after they become a member.

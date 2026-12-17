@@ -15,6 +15,7 @@ import (
 	"fold/internal/policy"
 	"fold/internal/remind"
 	"fold/internal/settings"
+	"fold/internal/signups"
 	"fold/internal/write"
 )
 
@@ -97,11 +98,14 @@ func reminderEmail(site string, s settings.Settings, r remind.Mail, manage strin
 			b.line("You're still on the waitlist for " + quoted + " on " + when + ".")
 			b.line(events.LateWaitlistRule)
 		}
+	case r.Kind == policy.ReminderSignup:
+		b.line("A reminder about what you signed up to bring for " + quoted + " on " + when + ".")
 	case r.Answer == policy.AnswerMaybe:
 		b.line("You said maybe to " + quoted + " on " + when + ". We hope you can make it.")
 	default:
 		b.line("You're going to " + quoted + " on " + when + ". See you there!")
 	}
+	b.signups(r.Claims)
 	if loc.String() != r.Event.Zone {
 		b.line("This event keeps " + events.ZoneCity(r.Event.Zone) + " time. The time here is " + events.ZoneCity(loc.String()) + " time.")
 	}
@@ -119,7 +123,13 @@ func reminderEmail(site string, s settings.Settings, r remind.Mail, manage strin
 		Footer: footer(church), ReplyTo: s[settings.ReplyTo], Broadcast: true,
 		Button: &mail.Button{Label: "See the date", URL: site + "/dates/" + r.Date.UID},
 		After:  []string{"Plans changed? You can change your answer on the date's page."}}
+	if len(r.Claims) > 0 {
+		e.After = []string{"Plans changed? You can update your sign-ups on the date page."}
+	}
 	switch {
+	case r.Guest && manage != "" && len(r.Claims) > 0:
+		e.Button = &mail.Button{Label: "Manage your sign-ups", URL: site + "/g/" + manage}
+		e.After = []string{"Plans changed? You can remove an item using this link."}
 	case r.Guest && manage != "":
 		e.Button = &mail.Button{Label: "See or cancel your RSVP", URL: site + "/g/" + manage}
 		e.After = []string{"Plans changed? The button lets you cancel in one step."}
@@ -142,6 +152,23 @@ func (b *body) add(p mail.Paragraph, text string) {
 		b.plain += "\n\n"
 	}
 	b.plain += text
+}
+
+func (b *body) signups(claims []signups.Mine) {
+	if len(claims) == 0 {
+		return
+	}
+	b.line("You signed up to bring:")
+	for _, c := range claims {
+		item := c.SlotTitle
+		if c.Quantity > 1 {
+			item += " ×" + strconv.Itoa(c.Quantity)
+		}
+		if c.Note != "" {
+			item += " — " + c.Note
+		}
+		b.line(item)
+	}
 }
 
 func (b *body) line(text string) { b.add(mail.Paragraph{{Text: text}}, text) }

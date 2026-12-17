@@ -522,3 +522,38 @@ func TestDeliveredReminderIsNotRetriedIfRecordingFails(t *testing.T) {
 		t.Fatal("expected a single delivery and a logged failure")
 	}
 }
+
+func TestSignupRemindersListOnlyYourItems(t *testing.T) {
+	s, admin, _, date := reminderEvent(t, "")
+	slot := signupSlot(admin, date, "")
+	path := "/dates/" + date
+	action := path + "/signup/slots/" + slot + "/claim"
+	const guest = "vera@example.org"
+	b := s.browser()
+	signupRequest(b, date, slot, guest, "2", "Rolls", false)
+	s.work()
+	b.get("/l/" + s.confirmLink(guest))
+	s.work()
+	signupPost(b, path, action, url.Values{"quantity": {"1"}, "note": {"Baguette"}})
+	m := s.member("Mia Member", "mia@example.org")
+	signupPost(m, path, action, url.Values{"quantity": {"1"}, "note": {"Sourdough"}, "also_going": {"yes"}})
+	sent := len(s.outbox.All())
+	s.remindAt("2026-11-30T18:00")
+	got := s.reminders(sent)
+	if len(got) != 2 {
+		t.Fatalf("reminded %v", keys(got))
+	}
+	g := got[guest]
+	signupContains(t, g.Text, "A reminder about what you signed up to bring", "You signed up to bring:", "Bread ×2 — Rolls", "Bread — Baguette", "Manage your sign-ups")
+	signupContains(t, g.HTML, "Bread ×2 — Rolls", "Bread — Baguette")
+	signupOmits(t, g.Text+g.HTML, "You're going", "meet.example.org", "Sourdough")
+	signupContains(t, s.browser().get(managePattern.FindString(g.Text)).body, "Bread ×2 · Rolls", "Bread · Baguette")
+	if token := strings.TrimPrefix(g.Unsubscribe, s.srv.URL+"/u/"); token == "" || token == g.Unsubscribe {
+		t.Fatal("missing unsubscribe link")
+	} else if o, err := notices.LookUpOptOut(t.Context(), s.Writer, token, s.Clock.Now()); err != nil || !o.Works {
+		t.Fatalf("claim-only guest cannot turn off reminders: %v", err)
+	}
+	member := got["mia@example.org"]
+	signupContains(t, member.Text, "You're going", "Bread — Sourdough", "meet.example.org")
+	signupOmits(t, member.Text, "Rolls", "Baguette")
+}

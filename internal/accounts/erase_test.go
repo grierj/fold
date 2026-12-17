@@ -216,6 +216,10 @@ func load(t *testing.T) loaded {
 		VALUES ('e1', ?, 'Study night', 'church', 'America/Boise', '2026-12-01T19:00', 60, 'once', 1, ?, ?, ?)`, g1, l.sam, now, now)
 	l.date = exec(`INSERT INTO dates (uid, event_id, day, starts_at, ends_at, starts_local) VALUES ('d1', ?, '2026-12-01', ?, ?, '2026-12-01T19:00')`, event, now+86400*6, now+86400*6+3600)
 	past := exec(`INSERT INTO dates (uid, event_id, day, starts_at, ends_at, starts_local) VALUES ('d0', ?, '2026-11-24', ?, ?, '2026-11-24T19:00')`, event, now-86400, now-86400+3600)
+	slot := exec(`INSERT INTO signup_slots (uid, date_id, title, position, created_at, updated_at)
+		VALUES ('s1', ?1, 'Drinks', 1, ?2, ?2)`, l.date, now)
+	exec(`INSERT INTO signup_claims (uid, slot_id, date_id, person_id, note, added_by, created_at, updated_at) VALUES
+		('c1', ?1, ?2, ?3, ?4, NULL, ?6, ?6), ('c2', ?1, ?2, ?5, 'Tea', ?3, ?6, ?6)`, slot, l.date, l.sam, samName, l.wendy, now)
 	exec(`INSERT INTO event_hosts (event_id, person_id, created_at) VALUES (?, ?, ?)`, event, l.sam, now)
 	exec(`INSERT INTO answers (date_id, person_id, status, created_at, updated_at) VALUES (?1, ?2, 'going', ?3, ?3)`, l.date, l.sam, now)
 	exec(`INSERT INTO answers (date_id, person_id, status, waiting_since, created_at, updated_at) VALUES (?1, ?2, 'waiting', ?3, ?3, ?3)`, l.date, l.wendy, now)
@@ -277,6 +281,10 @@ func TestEraseLeavesNothingOfThem(t *testing.T) {
 	}
 	l.erase(t)
 
+	if env.Count(t, `SELECT count(*) FROM signup_claims WHERE uid = 'c1'`) != 0 ||
+		env.Count(t, `SELECT count(*) FROM signup_claims WHERE person_id = ? AND added_by IS NULL AND note = 'Tea'`, l.wendy) != 1 {
+		t.Error("erasure should remove Sam's claim and leave Wendy's without the organizer")
+	}
 	tables, toPeople := schema(t, env.Writer)
 	inv := listed(t)
 	for key := range toPeople {

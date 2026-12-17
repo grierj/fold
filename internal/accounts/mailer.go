@@ -87,7 +87,7 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		return write.Permanent(errors.New("the link's token is gone"))
 	}
 	var to, what string
-	var send, limited bool
+	var send, limited, signup bool
 	var s settings.Settings
 	err := m.Reader.Read(ctx, func(q *sql.Tx) error {
 		var sealed []byte
@@ -114,7 +114,8 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		if err != nil || !open {
 			return err
 		}
-		limited = d.Seats(e) > 0
+		signup = g.SlotUID != ""
+		limited = d.Seats(e) > 0 && (!signup || g.AlsoGoing)
 		to, what, send = g.Email, "\u201c"+e.Title+"\u201d on "+guestWhen(d, e), true
 		s, err = settings.Load(ctx, q)
 		return err
@@ -123,19 +124,26 @@ func (m *Mailer) SendGuestConfirm(ctx context.Context, j write.Job) error {
 		return err
 	}
 	church := s[settings.ChurchName]
-	instruction := "Use the link below to confirm your RSVP."
+	request, label := "RSVP to ", "RSVP"
+	if signup {
+		request, label = "sign up for ", "sign-up"
+	}
+	instruction := "Use the link below to confirm your " + label + "."
+	if signup {
+		instruction += " If the spot has filled, you can choose another item on the list."
+	}
 	if limited {
 		instruction += " If the event is full when you confirm, you'll join the waitlist."
 	}
-	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: "Confirm your RSVP at " + church, Footer: footer(church),
-		Before: []string{"Someone, probably you, asked to RSVP to " + what + " at " + church + ".", instruction},
-		Button: &mail.Button{Label: "Confirm my RSVP", URL: m.SiteURL + "/l/" + string(j.Secret)},
+	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: "Confirm your " + label + " at " + church, Footer: footer(church),
+		Before: []string{"Someone, probably you, asked to " + request + what + " at " + church + ".", instruction},
+		Button: &mail.Button{Label: "Confirm my " + label, URL: m.SiteURL + "/l/" + string(j.Secret)},
 		After: []string{"The link works once, within 24 hours.",
 			"If you didn't ask, you can ignore this message. What was typed is erased within a day."}})
 }
 
 // SendGuestGoing emails the manage link after a confirm (JobGuestGoing), saying
-// where the person stands: going, or on the waitlist.
+// what the person signed up for and where their RSVP stands.
 func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 	if j.Secret == nil {
 		return write.Permanent(errors.New("the link's token is gone"))
@@ -160,7 +168,7 @@ func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 	}
 	church := s[settings.ChurchName]
 	var b body
-	subject := "You're going"
+	subject, button := "You're going", "See or cancel your RSVP"
 	if mg.Answer == policy.AnswerWaiting {
 		subject = "You're on the waitlist"
 		b.line(what + " — you're on the waitlist.")
@@ -174,12 +182,19 @@ func (m *Mailer) SendGuestGoing(ctx context.Context, j write.Job) error {
 		default:
 			b.link(events.LateWaitlistRule+" Sign in to claim a seat on the date page.", "Check for a seat", m.SiteURL+"/dates/"+mg.Date.UID)
 		}
-	} else {
+	} else if mg.Answer == policy.AnswerGoing {
 		b.line("You're going to " + what + ". See you there!")
+	} else {
+		subject = "Your sign-up"
+		b.line("Thanks for signing up for " + what + ".")
+	}
+	if len(mg.Claims) > 0 {
+		button = "Manage your sign-ups"
+		b.signups(mg.Claims)
 	}
 	return m.sendRequired(ctx, s, to, mail.Email{Church: church, Subject: subject + " at " + church, Footer: footer(church),
 		Body: b.paras, Plain: b.plain,
-		Button: &mail.Button{Label: "See or cancel your RSVP", URL: m.SiteURL + "/g/" + string(j.Secret)},
+		Button: &mail.Button{Label: button, URL: m.SiteURL + "/g/" + string(j.Secret)},
 		After:  []string{"Keep this email: the button works until you cancel or the date is over."}})
 }
 

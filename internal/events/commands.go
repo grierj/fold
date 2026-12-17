@@ -388,7 +388,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		return ErrDropsDates
 	}
 	if policy.MorePrivate(e.Visibility, c.Visibility) && !c.Private {
-		list, err := signedUp(tx.Context(), tx, e, g, upcoming, tx.Now.Unix())
+		list, err := answers.SignedUp(tx.Context(), tx, e.answers(g), upcoming, tx.Now.Unix())
 		if err != nil {
 			return err
 		}
@@ -746,7 +746,7 @@ func (c *OpenDate) Apply(tx *write.Tx) error {
 	}
 	was, now := policy.Widest(e.Visibility, d.Visibility), policy.Widest(e.Visibility, c.Visibility)
 	if policy.MorePrivate(was, now) && !c.Private {
-		list, err := signedUp(tx.Context(), tx, e, g, `d.id = ?`, d.ID)
+		list, err := answers.SignedUp(tx.Context(), tx, e.answers(g), `d.id = ?`, d.ID)
 		if err != nil {
 			return err
 		}

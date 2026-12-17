@@ -1,9 +1,11 @@
 package export
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"fold/internal/accounts"
 	"fold/internal/backup"
 	"fold/internal/keys"
+	"fold/internal/people"
 	"fold/internal/policy"
 	"fold/internal/testenv"
 	"fold/internal/write"
@@ -48,6 +51,73 @@ func TestSheet(t *testing.T) {
 	want := "\ufeffName,Email\r\nÉmile,'=1+1\r\n'+Ann,\"line\r\none\"\r\n"
 	if got := s.buf.String(); got != want || s.rows != 2 {
 		t.Fatalf("%q, %d rows", got, s.rows)
+	}
+}
+
+func TestSignupExports(t *testing.T) {
+	env := testenv.New(t)
+	ctx, now := t.Context(), env.Clock.Now()
+	for _, stmt := range []string{
+		`INSERT INTO people (id,uid,name,email,status,is_admin,created_at,updated_at) VALUES
+			(1,'pat','Pat','pat@example.org','active',1,0,0),(2,'mia','Mia','mia@example.org','active',0,0,0)`,
+		`INSERT INTO groups (id,uid,name,visibility,status,created_at,updated_at) VALUES (1,'g','Quiet group','invite_only','active',0,0)`,
+		`INSERT INTO events (id,uid,group_id,title,visibility,zone,starts_local,minutes,repeat,created_at,updated_at)
+			VALUES (1,'e',1,'Supper','invite_only','UTC','2026-12-01T18:00',60,'weekly',0,0)`,
+		`INSERT INTO dates (id,uid,event_id,day,starts_at,ends_at,starts_local,visibility) VALUES
+			(1,'d',1,'2026-12-01',100,200,'2026-12-01T18:00','public'),
+			(2,'next',1,'2026-12-08',300,400,'2026-12-08T18:00',NULL)`,
+		`INSERT INTO signup_slots (id,uid,date_id,title,position,created_at,updated_at) VALUES
+			(1,'s',1,'=Bread',1,0,0),(2,'hidden',2,'Private dish',1,0,0)`,
+		`INSERT INTO signup_claims (uid,slot_id,date_id,person_id,guest_name,quantity,note,created_at,updated_at) VALUES
+			('mine',1,1,2,'',2,'+Rolls',0,0),('theirs',1,1,1,'',1,'Rye',0,0),
+			('offline',1,1,NULL,'@Jo',1,'Pita',0,0),('private',2,2,2,'',1,'Secret',0,0)`,
+	} {
+		if _, err := env.Writer.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(z Zip, err error) string {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := zip.NewReader(bytes.NewReader(z.Bytes), int64(len(z.Bytes)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := r.Open("signups.csv")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		data, err := io.ReadAll(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	mia, err := people.ByID(ctx, env.Writer, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := read(Mine(ctx, env.Writer, mia, now))
+	if !strings.Contains(mine, "'=Bread,Mia,mia@example.org,2,'+Rolls,") || strings.Count(mine, "\r\n") != 2 {
+		t.Fatalf("my sign-ups: %q", mine)
+	}
+	for _, hidden := range []string{"Pat", "Rye", "Jo", "Private dish", "Secret", "Quiet group"} {
+		if strings.Contains(mine, hidden) {
+			t.Errorf("my export revealed %q", hidden)
+		}
+	}
+	admin, err := people.ByID(ctx, env.Writer, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := read(Church(ctx, env.Writer, admin, now))
+	for _, want := range []string{"'=Bread,Pat,pat@example.org,1,Rye,", "'@Jo,,1,Pita,", "Private dish,Mia,mia@example.org,1,Secret,"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in %q", want, all)
+		}
 	}
 }
 

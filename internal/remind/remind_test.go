@@ -207,3 +207,48 @@ func TestTheSweepIsIndexed(t *testing.T) {
 		t.Fatalf("the sweep's plan:\n%s", strings.Join(plan, "\n"))
 	}
 }
+
+func TestSignupReminderChecksVisibilityAndClaimsAgain(t *testing.T) {
+	env := testenv.New(t)
+	date := church(t, env, env.Clock.Now().Add(20*time.Hour), 4)
+	for _, stmt := range []string{
+		"DELETE FROM answers",
+		"UPDATE events SET visibility='invite_only'",
+		"DELETE FROM memberships WHERE person_id=4",
+		"INSERT INTO signup_slots(id,uid,date_id,title,position,created_at,updated_at) VALUES (1,'s',1,'Bread',1,0,0)",
+		"INSERT INTO signup_claims(uid,slot_id,date_id,person_id,note,created_at,updated_at) SELECT uid,1,1,id,'Rolls',0,0 FROM people",
+	} {
+		if _, err := env.Writer.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweepNow(t, env)
+	if n := env.Count(t, "SELECT count(*) FROM reminders"); n != 3 {
+		t.Fatalf("queued %d reminders, want only visible claimants", n)
+	}
+	if err := env.Exec.Run(t.Context(), write.System(), batch{date}); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		"DELETE FROM signup_claims WHERE person_id=1",
+		"DELETE FROM memberships WHERE person_id=2",
+		"UPDATE signup_claims SET note='Rye' WHERE person_id=3",
+	} {
+		if _, err := env.Writer.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := 1; i <= 3; i++ {
+		var id int64
+		if err := env.Writer.QueryRow("SELECT id FROM reminders WHERE person_id=?", i).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		m, ok, err := ForMail(t.Context(), env.Writer, id, env.Clock.Now())
+		if err != nil || ok != (i == 3) {
+			t.Fatalf("person %d: deliver %v, %v", i, ok, err)
+		}
+		if ok && (m.Kind != policy.ReminderSignup || len(m.Claims) != 1 || m.Claims[0].Note != "Rye") {
+			t.Errorf("stale reminder: %+v", m)
+		}
+	}
+}

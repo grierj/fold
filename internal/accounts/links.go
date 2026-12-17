@@ -92,6 +92,7 @@ func loadLink(ctx context.Context, q db.Querier, token string) (linkRow, error) 
 type LinkInfo struct {
 	Purpose string
 	Usable  bool
+	Signup  bool
 	Email   string
 }
 
@@ -106,11 +107,12 @@ func LookUpLink(ctx context.Context, q db.Querier, k *keys.Keys, token string, n
 	if err != nil || !l.facts.Found || l.facts.Purpose == "manage" {
 		return LinkInfo{}, err
 	}
+	signup := false
 	if l.facts.Purpose == "guest" {
 		// One that no longer opens has no address to match a browser to; its
 		// button deletes it (UseGuestLink).
 		if g, err := openGuest(k, l.sealed); err == nil {
-			l.Email = g.Email
+			l.Email, signup = g.Email, g.SlotUID != ""
 		}
 	}
 	if l.facts.Purpose == policy.LinkTeenRequest {
@@ -118,7 +120,7 @@ func LookUpLink(ctx context.Context, q db.Querier, k *keys.Keys, token string, n
 			return LinkInfo{Purpose: l.facts.Purpose}, nil
 		}
 	}
-	return LinkInfo{Purpose: l.facts.Purpose, Usable: policy.LinkUsable(l.facts, l.facts.Purpose, now), Email: l.Email}, nil
+	return LinkInfo{Purpose: l.facts.Purpose, Usable: policy.LinkUsable(l.facts, l.facts.Purpose, now), Email: l.Email, Signup: signup}, nil
 }
 
 // issueLink cancels the person's earlier links of the same purpose (asking for a

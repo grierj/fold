@@ -9,6 +9,7 @@ import (
 	"fold/internal/groups"
 	"fold/internal/people"
 	"fold/internal/policy"
+	"fold/internal/signups"
 	"fold/internal/write"
 )
 
@@ -102,7 +103,21 @@ func closeAccountAccess(tx *write.Tx, id int64) error {
 			return err
 		}
 	}
+	return hideCommitments(tx, id)
+}
+
+func hideCommitments(tx *write.Tx, id int64) error {
+	if err := signups.NotifyForPerson(tx, id); err != nil {
+		return err
+	}
 	return answers.Disabled(tx, id)
+}
+
+func restoreCommitments(tx *write.Tx, id int64) (int, error) {
+	if err := signups.NotifyForPerson(tx, id); err != nil {
+		return 0, err
+	}
+	return answers.Restored(tx, id)
 }
 
 // Enable turns an account on again, as the member or guest it was. Its
@@ -144,7 +159,7 @@ func (c *Enable) Apply(tx *write.Tx) error {
 		c.Waiting = true
 		return nil
 	}
-	c.Dropped, err = answers.Restored(tx, target.ID)
+	c.Dropped, err = restoreCommitments(tx, target.ID)
 	return err
 }
 

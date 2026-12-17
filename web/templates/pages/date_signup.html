@@ -1,0 +1,89 @@
+{{define "title"}}Sign-up list for {{.Data.Event}}, {{.Data.Day}}{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header">
+    <div class="min-w-0">
+      <p class="text-sm"><a class="text-link wrap-anywhere" href="/dates/{{.Data.UID}}">{{.Data.Event}}, {{.Data.Day}}</a></p>
+      <h1 class="text-2xl font-bold sm:text-3xl">Sign-up list</h1>
+    </div>
+  </div>
+  {{with .Data.Status}}{{template "status" .}}{{end}}
+  {{with .Data.Warning}}{{template "notice" (notice "warning" "" .)}}{{end}}
+  {{if not .Data.Slots}}<form class="mb-6" method="post" action="/dates/{{.Data.UID}}/signup/template">
+    {{template "csrf" .}}
+    <p class="mb-3 text-text-muted">Start with main dishes, sides, desserts and drinks, or add your own items below.</p>
+    {{template "button" (button "primary" "Start with a potluck list")}}
+  </form>{{end}}
+  <form class="form-stack" method="post" action="/dates/{{.Data.UID}}/signup/header">
+    {{template "csrf" .}}
+    {{template "field" .Data.Heading}}{{template "textarea" .Data.Intro}}
+    {{template "button" (button "secondary" "Save heading")}}
+  </form>
+
+  {{with .Data.Slots}}<section class="section mt-8" aria-labelledby="items-h">
+    <h2 class="text-xl font-bold" id="items-h">Items</h2>
+    <ol class="divide-y divide-border">
+      {{range .}}<li class="py-4">
+        <h3 class="font-semibold wrap-anywhere">{{.Title}}</h3>
+        <p class="text-sm text-text-muted">{{.Needed}} · {{.Claimed}} claimed</p>
+        {{with .Note}}<p class="mt-1 wrap-anywhere">{{.}}</p>{{end}}
+        {{template "signupEntries" .Entries}}
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          {{if or .Up .Down}}<form class="flex flex-wrap gap-2" method="post" action="/dates/{{$.Data.UID}}/signup/slots/{{.UID}}/move">
+            {{template "csrf" $}}
+            {{if .Up}}{{template "button" (named (button "secondary" "Move up") "direction" "up")}}{{end}}
+            {{if .Down}}{{template "button" (named (button "secondary" "Move down") "direction" "down")}}{{end}}
+          </form>{{end}}
+          {{template "dialog" .Delete}}
+        </div>
+        <details class="mt-2">
+          <summary class="text-link">Edit item</summary>
+          <form class="form-stack mt-3" method="post" action="/dates/{{$.Data.UID}}/signup/slots/{{.UID}}/edit">
+            {{template "csrf" $}}{{template "slotFields" .Edit}}
+            {{template "button" (button "primary" "Save changes")}}
+          </form>
+        </details>
+      </li>{{end}}
+    </ol>
+  </section>{{end}}
+
+  {{with .Data.New}}<section class="section mt-8" aria-labelledby="new-h">
+    <h2 id="new-h" class="text-xl font-bold">Add an item</h2>
+    <form class="form-stack mt-4" method="post" action="/dates/{{$.Data.UID}}/signup/slots">
+      {{template "csrf" $}}{{template "slotFields" .}}
+      {{template "button" (button "primary" "Add item")}}
+    </form>
+  </section>{{end}}
+
+  {{if .Data.Offline}}<section id="add" class="section mt-8" aria-labelledby="add-h">
+    <h2 id="add-h" class="text-xl font-bold">Add an entry for someone</h2>
+    <h3 class="mt-4 font-semibold">Link a church account</h3>
+    <form class="mt-3 flex flex-wrap items-end gap-3" method="get" action="/dates/{{.Data.UID}}/signup#add" role="search">
+      <div class="min-w-0 flex-1">{{template "field" .Data.Find}}</div>
+      {{template "button" (button "secondary" "Find")}}
+    </form>
+    {{if .Data.Searched}}
+      {{if .Data.Found}}<ul class="mt-3 divide-y divide-border">
+        {{range .Data.Found}}<li class="py-3">
+          <details>
+            <summary class="text-link wrap-anywhere">{{.Person.Name}}{{template "teenbadge" .Person.Teen}}</summary>
+            <form class="mt-3 space-y-3" method="post" action="/dates/{{$.Data.UID}}/signup/add">
+              {{template "csrf" $}}{{template "hidden" (hidden "person" .Person.UID)}}
+              {{template "select" .Slot}}{{template "claimFields" .}}
+              {{template "button" (button "secondary" "Add")}}
+            </form>
+          </details>
+        </li>{{end}}
+      </ul>{{else}}<p class="mt-3 text-text-muted">Nobody by that name can sign up for this date.</p>{{end}}
+    {{end}}
+    {{with .Data.Offline}}<h3 class="mt-6 font-semibold">Add someone without an account</h3>
+    <form class="form-stack mt-3" method="post" action="/dates/{{$.Data.UID}}/signup/add">
+      {{template "csrf" $}}{{template "field" .Name}}
+      {{template "select" .Slot}}{{template "claimFields" .}}
+      {{template "button" (button "secondary" "Add entry")}}
+    </form>{{end}}
+  </section>{{end}}
+</div>{{end}}
+
+{{define "slotFields"}}
+  {{template "field" .Title}}{{template "field" .Needed}}{{template "field" .Note}}
+{{end}}

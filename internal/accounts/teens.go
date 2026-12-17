@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"time"
 
-	"fold/internal/answers"
 	"fold/internal/db"
 	"fold/internal/keys"
 	"fold/internal/notices"
@@ -204,7 +203,7 @@ func (c DecideTeen) Apply(tx *write.Tx) error {
 			if _, err := tx.Exec("UPDATE people SET status='active',disabled_from=NULL WHERE id=?", p.ID); err != nil {
 				return err
 			}
-			if _, err := answers.Restored(tx, p.ID); err != nil {
+			if _, err := restoreCommitments(tx, p.ID); err != nil {
 				return err
 			}
 			_, err = issueLinkAs(tx, p.ID, "signin", JobApprovedMail)
@@ -331,7 +330,7 @@ func (Birthdays) Apply(tx *write.Tx) error {
 			return err
 		}
 		if b.prior != "" {
-			if _, err := answers.Restored(tx, b.id); err != nil {
+			if _, err := restoreCommitments(tx, b.id); err != nil {
 				return err
 			}
 			if _, err := issueLinkAs(tx, b.id, "signin", JobLinkMail); err != nil {

@@ -45,6 +45,9 @@ var mailing = map[string]mailRule{
 	RoomNeeded:          both(policy.EventUpdates),
 	HostNamed:           both(policy.EventUpdates),
 	NoRoom:              both(policy.EventUpdates),
+	SignupAddedByLeader: both(policy.EventUpdates),
+	SignupClaimRemoved:  both(policy.EventUpdates),
+	SignupSlotRemoved:   both(policy.EventUpdates),
 	DatesRestored:       both(policy.EventUpdates),
 	DatesRetimed:        both(policy.EventUpdates),
 	LocationChanged:     both(policy.EventUpdates),
@@ -247,7 +250,9 @@ func LookUpOptOut(ctx context.Context, q db.Querier, token string, now time.Time
 	u := policy.Unsubscribe{Found: true}
 	err := q.QueryRowContext(ctx, `SELECT u.person_id, u.kind, p.status, p.is_admin,
 		EXISTS (SELECT 1 FROM answers a JOIN dates d ON d.id = a.date_id
-			WHERE a.person_id = u.person_id AND a.status IN ('going', 'maybe', 'waiting') AND d.ends_at > ?)
+			WHERE a.person_id = u.person_id AND a.status IN ('going', 'maybe', 'waiting') AND d.ends_at > ?1)
+		OR EXISTS (SELECT 1 FROM counted_signup_claims c JOIN dates d ON d.id = c.date_id
+			WHERE c.person_id = u.person_id AND d.ends_at > ?1)
 		FROM unsubscribes u JOIN people p ON p.id = u.person_id WHERE u.token_hash = ?`, now.Unix(), keys.TokenHash(token)).
 		Scan(&o.PersonID, &u.Switch, &u.Status, &u.Admin, &u.Upcoming)
 	if errors.Is(err, sql.ErrNoRows) {

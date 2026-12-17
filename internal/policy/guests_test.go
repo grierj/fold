@@ -57,6 +57,15 @@ func TestManageLinkWorks(t *testing.T) {
 	if !ManageLinkWorks(ok) {
 		t.Fatal("a good link refused")
 	}
+	claims := ok
+	claims.Answer, claims.HasClaims = AnswerCancelled, true
+	if !ManageLinkWorks(claims) || ManageLinkCanClaim(claims, false) {
+		t.Error("a sign-up alone should allow management without claiming a seat")
+	}
+	claims.Visible = false
+	if ManageLinkWorks(claims) {
+		t.Error("a sign-up cannot expose a private date")
+	}
 	waiting := ok
 	waiting.Answer = AnswerWaiting
 	if !ManageLinkWorks(waiting) {

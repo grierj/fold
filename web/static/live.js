@@ -15,7 +15,7 @@
       (e) => !url || e.getAttribute("data-live") === url,
     );
   const busy = (el) =>
-    !!el.querySelector("dialog[open]") ||
+    !!el.querySelector("dialog[open], details[open][data-live-hold]") ||
     !!(
       document.activeElement &&
       el.contains(document.activeElement) &&
@@ -159,6 +159,7 @@
   });
   on("focusout", resume);
   on("close", resume, true);
+  on("toggle", resume, true);
   on("visibilitychange", () => sync(document.visibilityState === "visible"));
   window.addEventListener("pagehide", closeAll);
   sync(false);

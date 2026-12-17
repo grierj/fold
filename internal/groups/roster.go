@@ -4,9 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strconv"
 
-	"fold/internal/answers"
 	"fold/internal/db"
 	"fold/internal/notices"
 	"fold/internal/people"
@@ -161,16 +159,9 @@ func (c Remove) Apply(tx *write.Tx) error {
 		tx.Now.Unix(), g.ID, p.ID); err != nil {
 		return err
 	}
-	n, err := answers.Withdraw(tx, g.ID, p.ID)
-	if err != nil {
-		return err
-	}
 	tx.Subject(g.UID)
 	tx.Subject(p.UID)
-	if n > 0 {
-		tx.Detail("answers", strconv.Itoa(n))
-	}
-	return nil
+	return withdraw(tx, g.ID, p.ID)
 }
 
 type RosterRow struct {

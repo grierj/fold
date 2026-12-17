@@ -131,7 +131,7 @@ type Unsubscribe struct {
 	Found    bool
 	Status   string // its person's account: active, guest, or anything else
 	Admin    bool
-	Upcoming bool // they are Going, Maybe or waiting on a date that has not ended
+	Upcoming bool // they have a sign-up, Going, Maybe or waiting on a date that has not ended
 	Switch   Switch
 }
 
