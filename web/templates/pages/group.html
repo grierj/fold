@@ -26,8 +26,9 @@
     </div>
     {{if or .Data.CanSchedule .Data.News.Write}}
     <nav class="leader-actions" aria-label="Group tools">
-      {{if .Data.CanSchedule}}{{template "linkbutton" (linkbutton "primary" "Schedule an event" (print "/groups/" .Data.Group.UID "/events/new"))}}<a class="text-link" href="/rooms">Room availability</a>{{end}}
+      {{if .Data.CanSchedule}}{{template "linkbutton" (linkbutton "primary" "Schedule an event" (print "/groups/" .Data.Group.UID "/events/new"))}}{{end}}
       {{template "writeNews" .Data.News}}
+      {{if .Data.CanSchedule}}{{template "linkbutton" (linkbutton "secondary" "Room availability" "/rooms")}}{{end}}
     </nav>{{end}}
   </div>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
@@ -66,7 +67,7 @@
       {{if .Data.LastLeader}}<p class="text-sm text-text-muted">You're its only leader. To leave, make someone else a leader first.</p>{{end}}
       {{if .Data.CanArchive}}{{template "dialog" .Data.Archive}}{{end}}
       {{if .Data.CanUnarchive}}
-      <form class="form-stack min-w-0" method="post" action="/groups/{{.Data.Group.UID}}/unarchive">
+      <form class="form-stack basis-full min-w-0" method="post" action="/groups/{{.Data.Group.UID}}/unarchive">
         {{template "csrf" .}}
         {{with .Data.Recheck}}
         {{with .Problem}}{{template "notice" (notice "warning" "Check your changes" .)}}{{end}}
@@ -75,7 +76,7 @@
         <p>We’ll check availability again when you make the group active. All times are in {{.Zone}}.</p>
         {{if .Token}}{{template "hidden" (hidden "confirm" .Token)}}{{end}}
         {{range .Dates}}
-        <div class="section wrap-anywhere">
+        <div class="section space-y-2 wrap-anywhere">
           <h4 class="font-bold"{{if .Immediate}} id="{{.Replacement.SharedHintID}}"{{end}}>{{.Title}} · {{.When}}</h4>
           {{if .Started}}
           <p>This meeting has already started or is in cleanup. Its room is unavailable. Coordinate directly with the organizer. The meeting and RSVPs will stay as they are.</p>

@@ -37,12 +37,12 @@
     <fieldset class="form-stack">
       <legend class="text-xl font-bold">Where you’ll meet</legend>
       <a class="text-link" href="/rooms" target="_blank" rel="noopener">Room availability (new tab)</a>
-      {{with .Data.RoomFeatures}}<fieldset><legend class="label">Preferred room features</legend><div class="flex flex-wrap gap-3">{{range .}}{{template "choice" .}}{{end}}</div></fieldset>{{end}}
+      {{with .Data.RoomFeatures}}<fieldset><legend class="label">Preferred room features</legend><div class="flex flex-wrap gap-x-4 gap-y-1">{{range .}}{{template "choice" .}}{{end}}</div></fieldset>{{end}}
       <p class="field-hint">Use Suggest rooms below to check your next date. You can set an RSVP limit under More options.</p>
       {{template "select" .Data.Location}}
       {{if .Data.Request.Name}}<p>Request a room or time change for the same dates. Your current bookings stay in place until approval. Save other edits separately.</p>{{template "button" .Data.Request}}{{end}}
       {{if .Data.Share.Name}}<p>For a joint event, an admin can ask the other organizer about sharing. Your event stays unpublished until approval.</p>{{template "button" .Data.Share}}{{end}}
-      {{with .Data.Alternatives}}<p class="field-hint">{{.}}</p>{{end}}
+      {{with .Data.Alternatives}}<p class="field-hint wrap-anywhere">{{.}}</p>{{end}}
       <div id="offsite-place">{{template "field" .Data.Place}}</div>
       <div id="room-times">
         <p id="room-detail" class="font-semibold wrap-anywhere" aria-live="polite"></p>

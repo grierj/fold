@@ -1,7 +1,7 @@
 import { day } from "./events";
 import { test } from "./fixtures";
 import { expect } from "@playwright/test";
-import { gate } from "./gates";
+import { expectNoOverlap, gate } from "./gates";
 
 test.use({ site: "import" });
 
@@ -101,8 +101,15 @@ test("check availability and review a closure before releasing a booking", async
   await expect(page.getByText("Your event is scheduled.")).toBeVisible();
   await page.goto("/rooms?date=" + day(3));
   await expect(page.getByText(/11:45 am to 1:00 pm/)).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expectNoOverlap(
+    [page.getByLabel("Date", { exact: true }), page.getByLabel("Minimum capacity"), page.getByLabel("From", { exact: true }), page.getByLabel("To", { exact: true })],
+    "room availability phone inputs",
+  );
   await gate(page, "room availability");
   await page.goto("/admin/rooms/closures");
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expectNoOverlap([page.getByLabel("From", { exact: true }), page.getByLabel("To", { exact: true })], "room closures phone inputs");
   await page.getByLabel("Fellowship hall").check();
   await page.getByLabel("First day").fill(day(3));
   await page.getByLabel("From", { exact: true }).fill("11:00");
@@ -136,6 +143,18 @@ test("choose a replacement before reactivating a group inside the deadline", asy
   await expect(page.getByText("Your event is scheduled.")).toBeVisible();
   const event = page.url();
   await page.goto(group);
+  await page.setViewportSize({ width: 390, height: 900 });
+  const groupTools = page.getByRole("navigation", { name: "Group tools" });
+  const [schedBox, writeBox, availBox] = await expectNoOverlap(
+    [
+      groupTools.getByRole("link", { name: "Schedule an event" }),
+      groupTools.getByRole("link", { name: "Write to the group" }),
+      groupTools.getByRole("link", { name: "Room availability" }),
+    ],
+    "group tools on phone",
+  );
+  expect(Math.abs(availBox.width - schedBox.width)).toBeLessThanOrEqual(2);
+  expect(availBox.y).toBeGreaterThan(writeBox.y);
   await page.locator("summary", { hasText: /^More$/ }).click();
   await page.getByRole("button", { name: "Archive the group" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Archive the group" }).click();
@@ -165,4 +184,5 @@ test("choose a replacement before reactivating a group inside the deadline", asy
   await expect(page.getByText("The group is active again.")).toBeVisible();
   await page.goto(event);
   await expect(page.getByText(/Chapel/).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Event tools" }).getByRole("link", { name: "Room availability" })).toBeVisible();
 });

@@ -263,8 +263,12 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	if manages {
 		reminder = reminderLine(f.event.Remind)
 	}
-	status := eventStatuses[r.URL.Query().Get("done")]
-	if len(requests) > 0 && len(list) == 0 && r.URL.Query().Get("done") == "created" {
+	done := r.URL.Query().Get("done")
+	status, warning := eventStatuses[done], ""
+	if done == "room-changed" || done == "many" {
+		status, warning = "", status
+	}
+	if len(requests) > 0 && len(list) == 0 && done == "created" {
 		status = "Request sent. Your dates stay unpublished until approval."
 	}
 	f.Data = struct {
@@ -283,7 +287,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		CanHosts             bool
 		Video                string
 		Reminder             string // for those running it
-		Status               string
+		Status, Warning      string
 		Delete               Dialog
 		News                 newsBlock
 		Cover                string
@@ -301,6 +305,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		Frozen:    !f.event.ChurchWide() && f.group.Status != policy.GroupActive,
 		CanHosts:  policy.CanFindHosts(f.viewer(), f.ev()),
 		Status:    status,
+		Warning:   warning,
 		Delete: Dialog{ID: "delete-event", OpenLabel: "Delete the event", OpenKind: "danger-outline",
 			Title: "Delete " + f.event.Title + "?", Text: "All its dates will be taken off. " + willTell(telling) + " This cannot be undone.",
 			CancelLabel: "Keep it", ConfirmLabel: "Delete", ConfirmKind: "danger",

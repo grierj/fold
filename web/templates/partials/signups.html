@@ -4,15 +4,15 @@
 {{end}}
 
 {{define "signupEntries"}}{{with .}}<ul class="mt-2 space-y-2">
-  {{range .}}<li class="flex flex-wrap items-center gap-2">
-    <span class="min-w-0 flex-1 wrap-anywhere">{{.Name}}{{template "teenbadge" .Teen}}{{if .Guest}} <span class="tag">Guest</span>{{end}}{{if and .Name .Note}} · {{end}}{{.Note}}{{if gt .Quantity 1}} ×{{.Quantity}}{{end}}</span>
-    {{with .Edit}}<details data-live-hold>
+  {{range .}}<li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+    <span class="min-w-0 wrap-anywhere">{{.Name}}{{template "teenbadge" .Teen}}{{if .Guest}} <span class="tag">Guest</span>{{end}}{{if and .Name .Note}} · {{end}}{{.Note}}{{if gt .Quantity 1}} ×{{.Quantity}}{{end}}</span>
+    {{with .Remove}}{{template "dialog" .}}{{end}}
+    {{with .Edit}}<details class="col-span-full min-w-0" data-live-hold>
       <summary class="text-link">Edit</summary>
       <form class="form-stack mt-3" method="post" action="{{.Action}}">
         {{template "csrf" .}}{{template "claimFields" .}}
         {{template "button" (button "primary" "Save changes")}}
       </form>
     </details>{{end}}
-    {{with .Remove}}{{template "dialog" .}}{{end}}
   </li>{{end}}
 </ul>{{end}}{{end}}

@@ -199,6 +199,7 @@
   ::selection { background-color: var(--color-primary-subtle); color: var(--color-primary-on-subtle); }
   input::placeholder, textarea::placeholder { color: var(--color-text-subtle); }
   input, select, textarea { font-size: max(1rem, 16px); }   /* iOS zoom floor */
+  fieldset { min-inline-size: 0; }
   :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
   h1, h2, h3, h4 { overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
   h1 { letter-spacing: -0.025em; }
@@ -231,7 +232,7 @@
   .label         { @apply mb-1 block text-sm font-medium text-text; }
   .field-hint    { @apply mb-2 text-sm text-text-muted; }
   .field-error   { @apply mt-1 flex items-start gap-1 text-sm text-danger; }
-  .input         { @apply w-full min-h-11 rounded-md border border-border-strong bg-surface px-4 py-2.5 text-base text-text; }
+  .input         { @apply w-full min-w-0 max-w-full min-h-11 rounded-md border border-border-strong bg-surface px-4 py-2.5 text-base text-text; }
   .input:disabled, .input[readonly] { @apply bg-sunken text-text-muted; }
   .input[aria-invalid="true"] { @apply border-danger; }
   .input-file    { @apply block w-full min-h-11 rounded-md border border-border-strong bg-surface p-1 text-base text-text file:mr-3 file:min-h-9 file:cursor-pointer file:rounded file:border-0 file:bg-sunken file:px-4 file:font-semibold file:text-text hover:file:bg-primary-subtle; }
@@ -333,7 +334,11 @@
   .tabbar svg { @apply order-first size-5 fill-none stroke-current; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .tabbar .badge { @apply absolute top-0.5 left-1/2 ml-1 min-w-5 px-1; }
   .tabbar [aria-current="page"] { @apply bg-primary-subtle font-bold text-primary-on-subtle; box-shadow: inset 0 3px var(--color-primary-border); }
-  .footer-above-tabs { @apply pb-24 sm:pb-8; }
+  .site-footer { @apply mx-auto px-4 py-8 text-center text-sm text-text-muted; }
+  .footer-above-tabs { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  @media (width >= 40rem) {
+    .footer-above-tabs { padding-bottom: 2rem; }
+  }
   @media (width < 40rem) {
     html:has(.tabbar) { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
   }
@@ -436,8 +441,12 @@
   .hero-body { @apply p-4 sm:p-6; }
   .leader-actions { @apply flex flex-wrap items-center gap-3 border-t border-border bg-sunken px-4 py-3 sm:px-6; }
   .leader-actions a { @apply w-full sm:w-auto; }
-  .date-tools { @apply mt-4 flex flex-wrap items-center justify-between gap-3 border-y border-border py-4; }
-  .date-tools > div, .date-tools a, .date-tools button[command="show-modal"] { @apply w-full sm:w-auto; }
+  .date-tools { @apply mt-4 grid grid-cols-1 gap-3 border-y border-border py-4; }
+  .date-tool-row { @apply flex min-w-0 flex-wrap items-center gap-3; }
+  .date-tool-row > a, .date-tool-row > button[command="show-modal"] { @apply w-full sm:w-auto; }
+  .date-tool-row > button[commandfor="cancel-date"]:not(:first-child) { @apply sm:ml-auto; }
+  .stacked-actions { @apply mt-3 grid grid-cols-1 gap-3; }
+  .stacked-actions > a, .stacked-actions > button { @apply min-w-0 max-w-full justify-start py-2 text-left whitespace-normal wrap-anywhere; }
   .summary-card { @apply rounded-lg border border-primary-border bg-primary-subtle p-4 text-primary-on-subtle; }
   .attendance-bar { @apply z-10 flex flex-wrap items-center justify-between gap-x-3 py-2; }
   .attendance-row { @apply flex items-center gap-2; }

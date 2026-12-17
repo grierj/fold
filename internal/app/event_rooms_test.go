@@ -334,3 +334,47 @@ func TestRoomArchiveChecksEarlierDateFirst(t *testing.T) {
 		t.Fatal("released both dates during reactivation")
 	}
 }
+
+func TestRoomToolsAndWarningNotices(t *testing.T) {
+	s := newSite(t)
+	a := s.finishSetup()
+	g := s.start(a, "Study", "public")
+	room := s.addRoom(a, "Hall")
+	form := eventForm("Study", "2026-12-10", "19:00", "once")
+	form.Set("location", "room-"+room)
+	ev := "/events/" + s.schedule(a, g, form)
+	day := "/dates/" + firstDate(a.get(ev).body)
+
+	groupTools := between(a.get("/groups/"+g).body, `aria-label="Group tools"`, "</nav>")
+	if !strings.Contains(groupTools, `class="btn-secondary no-underline" href="/rooms">Room availability</a>`) {
+		t.Fatalf("group tools room availability should be a secondary button: %s", groupTools)
+	}
+	if strings.Index(groupTools, "Write to the group") > strings.Index(groupTools, "Room availability") {
+		t.Fatalf("group tools order should put Write to the group before Room availability: %s", groupTools)
+	}
+
+	evBody := a.get(ev + "?done=room-changed").body
+	eventTools := between(evBody, `aria-label="Event tools"`, "</nav>")
+	if !strings.Contains(eventTools, `class="btn-secondary no-underline" href="/rooms">Room availability</a>`) {
+		t.Fatalf("event tools room availability should be a secondary button: %s", eventTools)
+	}
+	if !strings.Contains(evBody, `class="notice notice-warning"`) || strings.Contains(evBody, `class="status-line"`) && strings.Contains(between(evBody, `class="status-line"`, "</p>"), "could not be saved") {
+		t.Fatal("failed room booking on event page should render a warning notice, not a success status")
+	}
+
+	dayWarn := a.get(day + "?done=room").body
+	if !strings.Contains(dayWarn, `class="notice notice-warning"`) || strings.Contains(dayWarn, `class="status-line"`) && strings.Contains(between(dayWarn, `class="status-line"`, "</p>"), "could not be booked") {
+		t.Fatal("failed room booking on date page should render a warning notice, not a success status")
+	}
+
+	if _, err := s.Writer.Exec("UPDATE dates SET needs_room=1"); err != nil {
+		t.Fatal(err)
+	}
+	dayPaused := a.get(day).body
+	if !strings.Contains(dayPaused, `<div class="notice notice-info" role="status">`) || !strings.Contains(dayPaused, "New RSVPs are paused until a room is confirmed.") {
+		t.Fatal("paused RSVPs should render an info notice")
+	}
+	if strings.Contains(dayPaused, `<span>New RSVPs are paused until a room is confirmed.</span>`) {
+		t.Fatal("paused RSVPs should not render a green success status line")
+	}
+}

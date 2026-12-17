@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test } from "./fixtures";
 import { openHouse } from "./events";
-import { gate, watchCSP } from "./gates";
+import { expectNoOverlap, gate, watchCSP } from "./gates";
 import { latestLink, signIn } from "./session";
 
 test.use({ site: "members" });
@@ -13,6 +13,23 @@ function item(page: Page, name: string) {
 test("organize a potluck, change a dish and manage a guest sign-up", async ({ adminPage: leader, browser }) => {
   await openHouse(leader);
   await leader.getByRole("link", { name: /^Sat, / }).first().click();
+  await leader.setViewportSize({ width: 1280, height: 900 });
+  const dateTools = leader.getByRole("region", { name: "Date tools" });
+  const [editBtn, signupBtn, openBtn, writeBtn, cancelBtn] = await expectNoOverlap(
+    [
+      dateTools.getByRole("link", { name: "Edit this date" }),
+      dateTools.getByRole("link", { name: "Add sign-up list" }),
+      dateTools.getByRole("link", { name: "Who can see this date" }),
+      dateTools.getByRole("link", { name: "Write to the people signed up" }),
+      dateTools.getByRole("button", { name: "Cancel this date" }),
+    ],
+    "date tools desktop rows",
+  );
+  expect(Math.abs(editBtn.y - signupBtn.y)).toBeLessThanOrEqual(4);
+  expect(Math.abs(editBtn.y - openBtn.y)).toBeLessThanOrEqual(4);
+  expect(writeBtn.y).toBeGreaterThan(editBtn.y + editBtn.height - 1);
+  expect(Math.abs(writeBtn.y - cancelBtn.y)).toBeLessThanOrEqual(4);
+  expect(cancelBtn.x).toBeGreaterThan(writeBtn.x + writeBtn.width);
   await leader.getByRole("link", { name: "Add sign-up list" }).click();
   const date = leader.url().split("/signup")[0];
   await leader.getByRole("button", { name: "Start with a potluck list" }).click();
@@ -58,6 +75,11 @@ test("organize a potluck, change a dish and manage a guest sign-up", async ({ ad
   await expect(dessert).toContainText("Apple pie");
   await dessert.locator("summary", { hasText: "Edit" }).click();
   const edit = dessert.locator("details[open]");
+  await member.setViewportSize({ width: 390, height: 900 });
+  await expectNoOverlap(
+    [dessert.locator("li > span").first(), dessert.getByRole("button", { name: /Remove your entry/ }), edit.locator("form")],
+    "expanded signup entry edit on phone",
+  );
   await edit.getByLabel("What are you bringing?").fill("Peach pie");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(dessert).toContainText("Peach pie");

@@ -1,6 +1,25 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+
+export async function expectNoOverlap(locators: Locator[], label: string) {
+  const boxes = await Promise.all(
+    locators.map(async (loc) => {
+      const box = await loc.boundingBox();
+      expect(box, `${label}: element missing box`).not.toBeNull();
+      return box!;
+    }),
+  );
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const overlaps = a.x < b.x + b.width - 1 && a.x + a.width > b.x + 1 && a.y < b.y + b.height - 1 && a.y + a.height > b.y + 1;
+      expect(overlaps, `${label}: boxes ${i} and ${j} overlap (${JSON.stringify(a)} vs ${JSON.stringify(b)})`).toBe(false);
+    }
+  }
+  return boxes;
+}
 
 export const widths = [390, 1280];
 const screens = process.env.SCREENS_DIR ?? "test-results/screens";

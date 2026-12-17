@@ -6,8 +6,8 @@
       <h1 class="text-2xl font-bold sm:text-3xl">Sign-up list</h1>
     </div>
   </div>
-  {{with .Data.Status}}{{template "status" .}}{{end}}
-  {{with .Data.Warning}}{{template "notice" (notice "warning" "" .)}}{{end}}
+  {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
+  {{with .Data.Warning}}<div class="mb-6">{{template "notice" (notice "warning" "" .)}}</div>{{end}}
   {{if not .Data.Slots}}<form class="mb-6" method="post" action="/dates/{{.Data.UID}}/signup/template">
     {{template "csrf" .}}
     <p class="mb-3 text-text-muted">Start with main dishes, sides, desserts and drinks, or add your own items below.</p>

@@ -19,6 +19,18 @@ test("publish and restore the default privacy page", async ({ adminPage: page, b
   await gate(stranger, "terms");
 
   await page.goto("/admin/settings");
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const tabsBox = await page.getByRole("navigation", { name: "Tabs" }).boundingBox();
+  const privacyBox = await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).boundingBox();
+  const termsBox = await page.getByRole("contentinfo").getByRole("link", { name: "Terms" }).boundingBox();
+  expect(tabsBox && privacyBox && termsBox).toBeTruthy();
+  expect(privacyBox!.y + privacyBox!.height).toBeLessThanOrEqual(tabsBox!.y);
+  expect(termsBox!.y + termsBox!.height).toBeLessThanOrEqual(tabsBox!.y);
+  await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+  await expect(page.getByRole("heading", { name: "Privacy", level: 1 })).toBeVisible();
+
+  await page.goto("/admin/settings");
   await page.getByRole("link", { name: "Edit the privacy page" }).click();
   await expect(page.getByRole("heading", { name: "Edit the privacy page" })).toBeVisible();
   await expect(page.getByText("This is the template")).toBeVisible();
