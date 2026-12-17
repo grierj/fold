@@ -102,14 +102,32 @@ test("check availability and review a closure before releasing a booking", async
   await page.goto("/rooms?date=" + day(3));
   await expect(page.getByText(/11:45 am to 1:00 pm/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 900 });
-  await expectNoOverlap(
+  const [dateBox, capBox, fromBox, toBox] = await expectNoOverlap(
     [page.getByLabel("Date", { exact: true }), page.getByLabel("Minimum capacity"), page.getByLabel("From", { exact: true }), page.getByLabel("To", { exact: true })],
     "room availability phone inputs",
   );
+  for (const box of [dateBox, fromBox, toBox]) {
+    expect(Math.abs(box.width - capBox.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(box.x - capBox.x)).toBeLessThanOrEqual(2);
+  }
+  await expect(page.getByLabel("Date", { exact: true })).toHaveCSS("appearance", "none");
+  await expect(page.getByLabel("From", { exact: true })).toHaveCSS("appearance", "none");
   await gate(page, "room availability");
   await page.goto("/admin/rooms/closures");
   await page.setViewportSize({ width: 390, height: 900 });
-  await expectNoOverlap([page.getByLabel("From", { exact: true }), page.getByLabel("To", { exact: true })], "room closures phone inputs");
+  const [firstDayBox, closeFromBox, closeToBox, hoursBox] = await expectNoOverlap(
+    [
+      page.getByLabel("First day"),
+      page.getByLabel("From", { exact: true }),
+      page.getByLabel("To", { exact: true }),
+      page.getByLabel("Hours before the event"),
+    ],
+    "room closures phone inputs",
+  );
+  for (const box of [firstDayBox, closeFromBox, closeToBox]) {
+    expect(Math.abs(box.width - hoursBox.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(box.x - hoursBox.x)).toBeLessThanOrEqual(2);
+  }
   await page.getByLabel("Fellowship hall").check();
   await page.getByLabel("First day").fill(day(3));
   await page.getByLabel("From", { exact: true }).fill("11:00");
