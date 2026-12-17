@@ -3,8 +3,8 @@
   <a class="text-link" href="/admin/rooms">Rooms</a>
   <h1 class="mt-2 text-2xl font-bold sm:text-3xl">{{if .Data.Release}}Remove a booking{{else}}Room closures{{end}}</h1>
   <p>All times are in {{.Data.Zone}}.</p>
-  {{with .Data.Status}}{{template "status" .}}{{end}}
-  {{with .Data.Problem}}{{template "notice" (notice "warning" "Check your changes" .)}}{{end}}
+  {{with .Data.Status}}<div class="mt-4">{{template "status" .}}</div>{{end}}
+  {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "warning" "Check your changes" .)}}</div>{{end}}
   <form class="form-stack section mt-6" method="post" action="/admin/rooms/closures">
     {{template "csrf" .}}
     {{if .Data.Release}}{{template "hidden" (hidden "release" .Data.Release)}}
@@ -13,7 +13,7 @@
       {{template "choice" .Data.All}}{{range .Data.Rooms}}{{template "choice" .}}{{end}}
     </fieldset>
     {{template "field" .Data.Day}}
-    <div class="grid grid-cols-2 gap-3">{{template "field" .Data.From}}{{template "field" .Data.To}}</div>
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">{{template "field" .Data.From}}{{template "field" .Data.To}}</div>
     <p class="field-hint">An earlier end time means the next day.</p>
     {{template "select" .Data.Repeat}}{{template "field" .Data.Until}}
     {{template "button" .Data.Review}}
@@ -22,7 +22,7 @@
     <h2 class="text-xl font-bold">Affected dates</h2>
     <p>Holds will be released. Organizers will hear right away. Upcoming dates that lose a room keep existing RSVPs and pause new ones until a replacement is confirmed. Dates still without a room {{.Data.Hours.Value}} hours before they start will be cancelled.</p>
     {{range .Data.Impact}}
-    <div class="section wrap-anywhere">
+    <div class="section space-y-2 wrap-anywhere">
       <h3 class="font-bold">{{.Title}} · {{.Room}}</h3><p>{{.When}}</p>
       {{if and .Started (not .Hold)}}<p class="font-bold">This meeting has already started or the room is still in use for cleanup. {{with .CleanupUntil}}Cleanup ends {{.}}. {{end}}The meeting and RSVPs will stay as they are. Attendees won’t receive a cancellation notice.</p>{{else if .Hold}}<p>Release this request. Any original booking outside the closure stays in place.</p>{{else}}
       <p>Current RSVPs ({{.Answers}})</p>
@@ -38,7 +38,7 @@
     {{end}}
   </form>
   {{if not .Data.Release}}
-  {{with .Data.Existing}}<section class="section mt-6"><h2 class="text-xl font-bold">Current and upcoming closures</h2>{{range .}}{{template "dialog" .}}{{end}}</section>{{end}}
+  {{with .Data.Existing}}<section class="section mt-6"><h2 class="text-xl font-bold">Current and upcoming closures</h2><div class="stacked-actions">{{range .}}{{template "dialog" .}}{{end}}</div></section>{{end}}
   <form class="form-stack section mt-6" method="post" action="/admin/rooms/closures">
     {{template "csrf" .}}
     <h2 class="text-xl font-bold">Cancellation deadline</h2>

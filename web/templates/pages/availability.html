@@ -4,16 +4,16 @@
   <p class="mt-2">Times are in {{.Data.Zone}}. Busy times include setup and teardown.</p>
   {{with .Data.Followup}}<details class="mt-4"><summary class="text-link">Events with room requests or missing rooms ({{len .}})</summary><ul>{{range .}}<li class="mt-2"><a class="text-link wrap-anywhere" href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul></details>{{end}}
   <form class="section form-stack mt-6" method="get" action="/rooms">
-    <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
       {{template "field" .Data.Day}}{{template "field" .Data.Capacity}}{{template "field" .Data.From}}{{template "field" .Data.To}}
     </div>
     {{with .Data.Features}}<fieldset><legend class="label">Room features</legend>
-      <div class="flex flex-wrap gap-4">{{range .}}{{template "choice" .}}{{end}}</div>
+      <div class="flex flex-wrap gap-x-4 gap-y-1">{{range .}}{{template "choice" .}}{{end}}</div>
     </fieldset>{{end}}
     <p class="field-hint">Enter both times to show rooms free for your event, including each room’s minimum setup and teardown.</p>
     {{template "button" (button "primary" "Show rooms")}}
   </form>
-  {{with .Data.Problem}}{{template "notice" (notice "warning" "Check your search" .)}}{{else}}
+  {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "warning" "Check your search" .)}}</div>{{else}}
   <h2 class="mt-6 text-xl font-bold">{{.Data.Heading}}</h2>
   {{if .Data.Rows}}
   <div class="mt-4" role="region" aria-label="Room schedule">
@@ -24,8 +24,7 @@
         <div class="pr-3 wrap-anywhere"><h3 class="font-semibold">{{.Label}}</h3><p class="text-sm text-text-muted">{{.Features}}</p></div>
         <div>
           <div class="grid grid-cols-4 text-xs text-text-muted lg:hidden">{{range $.Data.MobileTicks}}<span>{{.}}</span>{{end}}</div>
-          <svg class="h-6 w-full rounded bg-surface-muted text-text" viewBox="0 0 1440 24" preserveAspectRatio="none" aria-hidden="true">
-            <rect width="1440" height="24" fill="currentColor" opacity=".08"/>
+          <svg class="h-6 w-full rounded border border-border bg-sunken text-text" viewBox="0 0 1440 24" preserveAspectRatio="none" aria-hidden="true">
             {{range .Blocks}}<rect x="{{.X}}" width="{{.Width}}" height="24" fill="currentColor"/>{{end}}
           </svg>
           {{range .Blocks}}<p class="mt-1 text-sm wrap-anywhere">{{.When}} · {{if .Link}}<a class="text-link" href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</p>{{else}}<p class="mt-1 text-sm">Free all day</p>{{end}}

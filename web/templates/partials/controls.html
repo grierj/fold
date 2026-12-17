@@ -22,7 +22,7 @@
 {{define "linkbutton"}}<a class="btn-{{.Kind}}{{if .Wide}} w-full{{end}} no-underline" href="{{.Href}}"{{with .Name}} aria-label="{{.}}"{{end}}>{{.Label}}</a>{{end}}
 
 
-{{define "field"}}<div>
+{{define "field"}}<div class="min-w-0">
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
   <input class="input" id="{{.ID}}" name="{{.Name}}" type="{{or .Type "text"}}"
@@ -39,7 +39,7 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{define "file"}}<div>
+{{define "file"}}<div class="min-w-0">
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
   <input class="input-file" id="{{.ID}}" name="{{.Name}}" type="file"
@@ -50,7 +50,7 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{define "textarea"}}<div>
+{{define "textarea"}}<div class="min-w-0">
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
   <textarea class="input min-h-32" id="{{.ID}}" name="{{.Name}}" rows="{{or .Rows 5}}"
@@ -65,7 +65,7 @@
 
 {{/* select: a drop-down, label above, hint before, error beneath. With a Trigger it
      posts its form when changed. */}}
-{{define "select"}}<div>
+{{define "select"}}<div class="min-w-0">
   <label class="label" for="{{.ID}}">{{.Label}}</label>
   {{with .Hint}}<p class="field-hint" id="{{$.ID}}-hint">{{.}}</p>{{end}}
   <select class="input" id="{{.ID}}" name="{{.Name}}"
@@ -78,12 +78,12 @@
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}
 
-{{define "choice"}}<div>
+{{define "choice"}}<div class="min-w-0">
   <label class="choice-row" for="{{.ID}}">
     <input class="choice-control" id="{{.ID}}" name="{{.Name}}" type="{{.Type}}" value="{{.Value}}"
       {{- if .Checked}} checked{{end}}{{if .Disabled}} disabled{{end}}{{if .Error}} aria-invalid="true" aria-describedby="{{.ID}}-error"{{end}}>
     {{with .Swatch}}<span class="palette-swatch swatch-{{.}}" aria-hidden="true"></span>{{end}}
-    <span>{{.Label}}{{with .Hint}}<span class="choice-hint block text-sm text-text-muted">{{.}}</span>{{end}}</span>
+    <span class="min-w-0 wrap-anywhere">{{.Label}}{{with .Hint}}<span class="choice-hint block text-sm text-text-muted">{{.}}</span>{{end}}</span>
   </label>
   {{with .Error}}<p class="field-error" id="{{$.ID}}-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
 </div>{{end}}

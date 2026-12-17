@@ -451,9 +451,12 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	if f.date.Visibility != "" && policy.MoreOpen(f.date.Visibility, f.event.Visibility) && manages {
 		opened = "This date is open wider than the rest of the event: " + visibilityLabels[f.date.Visibility] + ", where the event is " + visibilityLabels[f.event.Visibility] + "."
 	}
-	pageStatus, answerStatus := status, ""
-	if status == "" && f.date.NeedsRoom && !f.date.Cancelled() && f.date.EndsAt.After(now) {
-		pageStatus = "New RSVPs are paused until a room is confirmed."
+	pageStatus, pageWarning, roomNotice, answerStatus := status, "", "", ""
+	if status == dateStatuses["room"] || status == dateStatuses["gone"] || status == dateStatuses["many"] {
+		pageStatus, pageWarning = "", status
+	}
+	if f.date.NeedsRoom && !f.date.Cancelled() && f.date.EndsAt.After(now) {
+		roomNotice = "New RSVPs are paused until a room is confirmed."
 	}
 	if block == "answer" || strings.HasPrefix(status, "You") || strings.HasPrefix(status, "Got it") {
 		pageStatus, answerStatus = "", status
@@ -485,7 +488,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		HasOverride                        bool
 		OverrideTitle, OverrideText        string
 		DateNote                           string
-		Status                             string
+		Status, Warning, RoomNotice        string
 		CanRemoveRoom                      bool
 		CanCancel, CanOpen, CanEdit        bool
 		CanRestore                         bool
@@ -507,6 +510,8 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		GroupName: groupName, GroupHref: groupHref, Place: place, RoomWindow: roomWindow, Maps: events.MapsLink(place),
 		HasOverride: overrideTitle != "", OverrideTitle: overrideTitle, OverrideText: overrideText, DateNote: f.date.Note,
 		Status:        pageStatus,
+		Warning:       pageWarning,
+		RoomNotice:    roomNotice,
 		CanCancel:     policy.CanCancelDate(manages, state),
 		CanOpen:       policy.CanOpenDate(manages, state),
 		CanRemoveRoom: policy.CanManageRooms(f.viewer()) && f.date.RoomUID != "" && policy.CanEditDate(manages, state),
