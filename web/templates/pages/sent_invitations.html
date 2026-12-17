@@ -1,0 +1,26 @@
+{{define "title"}}Sent invitations{{end}}
+{{define "content"}}<div class="page-narrow">
+  <div class="page-header">
+    <div class="min-w-0">
+      {{with .Data.Group}}<p class="text-sm text-text-muted wrap-anywhere">{{.}}</p>{{end}}
+      <h1 class="text-2xl font-bold sm:text-3xl">Sent invitations</h1>
+    </div>
+    {{template "linkbutton" .Data.Back}}
+  </div>
+  {{if not .Data.Group}}{{template "adminnav" (adminnav "requests" .Viewer)}}{{end}}
+  {{if .Data.Rows}}
+  <p class="mb-4 text-text-muted">These are the names you entered when you invited people by email {{if .Data.Group}}to this group{{else}}from Account requests{{end}}. Invitations stay here for about a week after they close.</p>
+  <ul class="divide-y divide-border border-y border-border">
+    {{range .Data.Rows}}<li class="py-3">
+      <div class="flex items-center justify-between gap-3">
+        <span class="min-w-0 font-semibold wrap-anywhere">{{.Name}}</span>
+        <span class="tag">{{.Status}}</span>
+      </div>
+      <p class="mt-1 text-sm text-text-muted">Sent {{.Sent}}</p>
+      {{with .Expires}}<p class="text-sm text-text-muted">Expires {{.}}</p>{{end}}
+    </li>{{end}}
+  </ul>
+  {{else}}
+  {{template "empty" (empty "all-caught-up.svg" "No recent email invitations" "After you send an invitation by email, you can check here to see who’s accepted." nil)}}
+  {{end}}
+</div>{{end}}

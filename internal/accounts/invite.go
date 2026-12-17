@@ -124,8 +124,9 @@ func (c InviteByEmail) Apply(tx *write.Tx) error {
 	if !policy.CanInvite(actor, target, leadsTarget, leadsAnywhere) {
 		return write.ErrNotAllowed
 	}
-	// A newer invitation to the same address and group replaces the older.
-	old, err := db.Column[int64](tx.Query(`SELECT id FROM invitations WHERE email = ? AND group_id IS ? AND state = 'open'`, c.Email, groupID))
+	// Only a link that hasn't expired can be replaced.
+	old, err := db.Column[int64](tx.Query(`SELECT id FROM invitations
+		WHERE email = ? AND group_id IS ? AND state = 'open' AND expires_at > ?`, c.Email, groupID, tx.Now.Unix()))
 	if err != nil {
 		return err
 	}
@@ -462,6 +463,39 @@ func (cleanupInvitations) Apply(tx *write.Tx) error {
 
 func CleanupInvitations(e *write.Executor) write.Handler {
 	return func(ctx context.Context, _ write.Job) error { return e.Run(ctx, write.System(), cleanupInvitations{}) }
+}
+
+type SentInvitation struct {
+	Name, State   string
+	Sent, Expires time.Time
+}
+
+// SentInvitations lists the viewer's own email invitations in the group they
+// can invite to, or their account invitations for groupID zero. Only use the
+// name they typed. Looking up the recipient could reveal an existing account.
+func SentInvitations(ctx context.Context, q db.Querier, viewerID, groupID int64, now time.Time) ([]SentInvitation, error) {
+	// Older versions also cancelled expired links when sending a new invitation.
+	rows, err := q.QueryContext(ctx, `SELECT name, created_at, expires_at,
+		CASE WHEN state = 'open' AND expires_at <= ? THEN 'expired'
+		     WHEN state = 'cancelled' AND decided_at >= expires_at THEN 'expired'
+		     ELSE state END AS outcome
+		FROM invitations WHERE inviter_id = ? AND group_id IS nullif(?, 0) AND email IS NOT NULL
+		ORDER BY (outcome = 'open') DESC, created_at DESC, id DESC`, now.Unix(), viewerID, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var list []SentInvitation
+	for rows.Next() {
+		var i SentInvitation
+		var sent, expires int64
+		if err := rows.Scan(&i.Name, &sent, &expires, &i.State); err != nil {
+			return nil, err
+		}
+		i.Sent, i.Expires = time.Unix(sent, 0), time.Unix(expires, 0)
+		list = append(list, i)
+	}
+	return list, rows.Err()
 }
 
 // OpenByName lists the names of people with an open invitation by name to

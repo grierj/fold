@@ -6,8 +6,76 @@ import (
 	"net/http"
 
 	"fold/internal/accounts"
+	"fold/internal/policy"
 	"fold/internal/write"
 )
+
+func (a *App) getGroupInvitations(w http.ResponseWriter, r *http.Request) {
+	var list []accounts.SentInvitation
+	var allowed bool
+	f, ok := a.loadGroup(w, r, func(q *sql.Tx, f *groupFacts) error {
+		g := f.group.Policy()
+		allowed = policy.CanInvite(f.viewer(), &g, f.rel.Leader(), false)
+		if !allowed {
+			return nil
+		}
+		var err error
+		list, err = accounts.SentInvitations(r.Context(), q, f.session.Person.ID, f.group.ID, a.clock.Now())
+		return err
+	})
+	if !ok {
+		return
+	}
+	if !allowed {
+		a.hidden(w, r, f.pageFacts)
+		return
+	}
+	a.showSentInvitations(w, r, f.pageFacts, list, f.group.Name, LinkButton{
+		Kind: "secondary", Label: "Back to members", Href: "/groups/" + f.group.UID + "/members",
+	})
+}
+
+func (a *App) getAccountInvitations(w http.ResponseWriter, r *http.Request) {
+	var list []accounts.SentInvitation
+	f, ok := a.adminPage(w, r, func(q *sql.Tx, f *pageFacts) error {
+		var err error
+		list, err = accounts.SentInvitations(r.Context(), q, f.session.Person.ID, 0, a.clock.Now())
+		return err
+	})
+	if ok {
+		a.showSentInvitations(w, r, f, list, "", LinkButton{
+			Kind: "secondary", Label: "Back to account requests", Href: "/admin/requests",
+		})
+	}
+}
+
+func (a *App) showSentInvitations(w http.ResponseWriter, r *http.Request, f pageFacts, list []accounts.SentInvitation, group string, back LinkButton) {
+	type row struct{ Name, Status, Sent, Expires string }
+	var rows []row
+	loc := viewerZone(f)
+	for _, i := range list {
+		item := row{Name: i.Name, Sent: stamp(i.Sent, loc)}
+		switch i.State {
+		case "open":
+			item.Status, item.Expires = "Waiting", stamp(i.Expires, loc)
+		case "accepted":
+			item.Status = "Accepted"
+		case "expired":
+			item.Status = "Expired"
+		case "cancelled":
+			item.Status = "Replaced"
+		default:
+			item.Status = "Closed"
+		}
+		rows = append(rows, item)
+	}
+	f.Data = struct {
+		Group string
+		Back  LinkButton
+		Rows  []row
+	}{group, back, rows}
+	a.render(w, r, http.StatusOK, "sent_invitations", "", f.page)
+}
 
 // The invited person's side of an invitation: by name, from their notice; by
 // email, from the emailed link.
