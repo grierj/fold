@@ -94,13 +94,11 @@ func TestProfile(t *testing.T) {
 	uid := s.approvedGroup(admin, mel, "Study")
 	mia := s.member("Mia Member", "mia@example.org")
 	mia.post("/groups/"+uid, "/groups/"+uid+"/join", nil)
-	// Mia hides her address from leaders.
-	if r := mel.get("/groups/" + uid + "/members"); !strings.Contains(r.body, "mia@example.org") {
-		t.Fatal("the leader should see it before")
+	if r := mia.get("/profile"); !strings.Contains(r.body, "mia@example.org") || strings.Contains(r.body, "/profile/contact") {
+		t.Fatal("the profile should show your address without a sharing switch")
 	}
-	mia.post("/profile", "/profile/contact", url.Values{"hide": {"1"}})
-	if r := mel.get("/groups/" + uid + "/members"); strings.Contains(r.body, "mia@example.org") {
-		t.Fatal("a hidden address still shows to a leader")
+	if r := mia.post("/profile", "/profile/contact", url.Values{"hide": {"0"}}); r.status != http.StatusNotFound {
+		t.Fatal("the old sharing action should be gone")
 	}
 	// She renames herself; a stale form is a conflict.
 	stale := mia.get("/profile")

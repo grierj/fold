@@ -255,13 +255,19 @@ type draft struct {
 	version                   int64
 }
 
+func messageFields(d draft, errs map[string]string) (Field, Field) {
+	subject := Field{ID: "subject", Name: "subject", Label: "Subject", Value: d.subject, MaxLength: announce.MaxSubject, Required: true, Error: errs["subject"]}
+	body := Field{ID: "body", Name: "body", Label: "Message", Value: d.body, MaxLength: announce.MaxBody, Required: true, Error: errs["body"],
+		Hint: "Plain text. Blank lines start new paragraphs, and web addresses become links."}
+	return subject, body
+}
+
 func composerView(c composeFacts, d draft, errs map[string]string) composer {
 	loc := churchZone(c.pageFacts)
+	subject, body := messageFields(d, errs)
 	v := composer{Title: "Write to " + c.name, Action: "/announcements/new", Back: c.back, Editing: c.message.UID != "",
 		ZoneLine: "Times are in " + events.ZoneCity(loc.String()) + " time.",
-		Subject:  Field{ID: "subject", Name: "subject", Label: "Subject", Value: d.subject, MaxLength: announce.MaxSubject, Required: true, Error: errs["subject"]},
-		Body: Field{ID: "body", Name: "body", Label: "Message", Value: d.body, MaxLength: announce.MaxBody, Required: true, Error: errs["body"],
-			Hint: "Plain text. Blank lines start new paragraphs, and web addresses become links."},
+		Subject:  subject, Body: body,
 		Day:  Field{ID: "day", Name: "day", Label: "Date", Type: "date", Value: d.day, Error: errs["day"]},
 		Time: Field{ID: "time", Name: "time", Label: "Time", Type: "time", Value: d.clock, Error: errs["time"]},
 	}
@@ -383,7 +389,7 @@ func (a *App) postCompose(w http.ResponseWriter, r *http.Request) {
 		show(http.StatusUnprocessableEntity, v)
 		return
 	}
-	limited := "You've sent five announcements to these people today, so you can send this one tomorrow, or schedule it for then."
+	limited := "You've reached the limit of five messages in the past day. Try again later or schedule your announcement for tomorrow."
 	switch action {
 	case "preview":
 		if c.previewLimit == previewDailyLimited {

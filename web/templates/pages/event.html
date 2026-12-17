@@ -24,7 +24,7 @@
   {{with .Data.Event.About}}<section class="section mt-6" aria-labelledby="about"><h2 id="about" class="text-lg font-bold">About</h2><p class="mt-1 whitespace-pre-line wrap-anywhere">{{.}}</p></section>{{end}}
   <section class="section mt-6" aria-labelledby="dates">
     <h2 id="dates" class="text-lg font-bold">{{if .Data.All}}All coming dates{{else}}Coming up{{end}}</h2>
-    {{if .Data.Dates}}<p class="mt-1 text-text-muted">Choose a date to see the invitation and RSVP.</p>
+    {{if .Data.Dates}}<p class="mt-1 text-text-muted">{{if .Data.CanManage}}Choose a date to edit its time or place, change who can see it, or cancel just that date.{{else}}Choose a date to see the invitation and RSVP.{{end}}</p>
     <ul class="mt-2 divide-y divide-border border-y border-border">{{range .Data.Dates}}{{template "daterow" .}}{{end}}</ul>
     {{if .Data.More}}<p class="mt-4">{{template "linkbutton" (linkbutton "secondary" "See all dates" (print "/events/" .Data.Event.UID "?all=1"))}}</p>{{end}}
     {{else}}<p class="mt-1 text-text-muted">No dates coming up.{{if .Data.CanManage}} Edit the event to give it new ones.{{end}}</p>{{end}}

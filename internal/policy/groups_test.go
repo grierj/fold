@@ -329,25 +329,8 @@ func TestPeopleAndContact(t *testing.T) {
 	if !CanSearchPeople(admin, false) || !CanSearchPeople(adult, true) || CanSearchPeople(adult, false) || CanSearchPeople(guest, true) {
 		t.Error("search: admins and leaders of an active group")
 	}
-	for _, c := range []struct {
-		name   string
-		viewer *Person
-		leads  bool
-		target *Person
-		hidden bool
-		want   bool
-	}{
-		{"admin sees any address", admin, false, adult, true, true},
-		{"leader sees a member's address", adult, true, adult2, false, true},
-		{"leader respects a hidden address", adult, true, adult2, true, false},
-		{"leader never sees a teen's address", adult, true, teen, false, false},
-		{"a member who doesn't lead sees none", adult, false, adult2, false, false},
-		{"you see your own", adult2, false, adult2, true, true},
-		{"signed out sees none", guest, true, adult, false, false},
-	} {
-		if got := CanSeeEmail(c.viewer, c.leads, c.target, c.hidden); got != c.want {
-			t.Errorf("%s: got %v", c.name, got)
-		}
+	if !CanSeeRosterEmails(admin) || CanSeeRosterEmails(adult) || CanSeeRosterEmails(teen) || CanSeeRosterEmails(guest) {
+		t.Error("only admins see other people's addresses")
 	}
 	if !CanDecideAccount(admin) || CanDecideAccount(adult) {
 		t.Error("admins decide account requests")
@@ -360,5 +343,18 @@ func TestPeopleAndContact(t *testing.T) {
 	}
 	if !MorePrivate(Public, Church) || !MorePrivate(Church, InviteOnly) || MorePrivate(InviteOnly, Public) || MorePrivate(Church, Church) {
 		t.Error("MorePrivate")
+	}
+}
+
+func TestCanMessageMember(t *testing.T) {
+	g := active(InviteOnly)
+	if !CanMessageMember(adult, g, leader, adult2, member, false) || !CanMessageMember(admin, g, none, teen, member, true) {
+		t.Fatal("leaders and admins can message members, with a guardian for teens")
+	}
+	if CanMessageMember(adult, g, leader, teen, member, false) || CanMessageMember(adult, g, leader, adult, leader, false) ||
+		CanMessageMember(adult, g, leader, adult2, RemovedFromGroup, false) || CanMessageMember(adult, g, member, adult2, member, false) ||
+		CanMessageMember(teen, g, leader, adult, member, false) || CanMessageMember(admin, archived, none, adult, member, false) ||
+		CanMessageMember(guest, g, leader, adult, member, false) || CanMessageMember(admin, g, none, &Person{ID: 5, Inactive: true}, member, false) {
+		t.Fatal("only active adult managers may message other current members, never a teen without a guardian")
 	}
 }

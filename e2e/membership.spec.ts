@@ -147,9 +147,9 @@ test("approve a request, form a group, invite members and verify teen consent", 
 
   await visitor.goto("/profile");
   await gate(visitor, "profile");
-  await visitor.getByRole("button", { name: "Show my email to leaders of my groups" }).click();
-  await expect(visitor.locator("#contact").getByRole("status")).toHaveText(/Saved/);
-  await expect(visitor.getByRole("button", { name: "Show my email to leaders of my groups" })).toHaveAttribute("aria-pressed", "false");
+  await expect(visitor.getByText("sam@example.org", { exact: true })).toBeVisible();
+  await expect(visitor.getByText(/private from group leaders/)).toBeVisible();
+  await expect(visitor.locator('form[action="/profile/contact"]')).toHaveCount(0);
 
   // Pat finds Nia among the people and turns her account off, then on.
   await page.goto("/admin/people");

@@ -691,18 +691,22 @@ func (a *App) postRestoreDate(w http.ResponseWriter, r *http.Request) {
 // anything wider, with a reason when that is wider than the group.
 
 type openDateData struct {
-	Event      events.Event
-	Day, UID   string
-	Visibility []Choice
-	Reason     Field
-	ShowReason bool
-	GroupVis   string
-	Errors     []FieldError
+	AlreadyPublic bool
+	Event         events.Event
+	Day, UID      string
+	Visibility    []Choice
+	Reason        Field
+	ShowReason    bool
+	GroupVis      string
+	Errors        []FieldError
 }
 
 func (a *App) openDateView(f eventFacts, checked, reason string, errs map[string]string) openDateData {
 	same := Choice{ID: "vis-series", Name: "visibility", Type: "radio", Value: "", Label: "The same as the event",
-		Hint: "Who can see the rest of the event: " + visibilityLabels[f.event.Visibility] + ".", Checked: checked == ""}
+		Hint: "Who can see the rest of the event: " + visibilityLabels[f.event.Visibility] + ".", Checked: !policy.MoreOpen(checked, f.event.Visibility)}
+	if f.date.Visibility != "" && !policy.MoreOpen(f.date.Visibility, f.event.Visibility) {
+		same.Hint += " Saving clears this date’s earlier setting so it follows the event if you change it later."
+	}
 	var wider []string
 	for _, v := range visibilities(f.event.ChurchWide()) {
 		if policy.CanSetDateVisibility(f.event.Visibility, v, f.event.ChurchWide()) {
@@ -710,7 +714,8 @@ func (a *App) openDateView(f eventFacts, checked, reason string, errs map[string
 		}
 	}
 	gv := openedFrom(f, policy.Widest(f.event.Visibility, f.date.Visibility))
-	d := openDateData{Event: f.event, Day: longDay(f.date.StartsAt.In(viewerZone(f.pageFacts))), UID: f.date.UID,
+	d := openDateData{AlreadyPublic: len(wider) == 0 && f.date.Visibility == "" && len(errs) == 0,
+		Event: f.event, Day: longDay(f.date.StartsAt.In(viewerZone(f.pageFacts))), UID: f.date.UID,
 		Visibility: append([]Choice{same}, visibilityChoices("vis-", wider, checked, gv)...),
 		Reason:     reasonField(reason, errs["reason"]), GroupVis: gv}
 	for _, v := range wider {

@@ -221,6 +221,25 @@ working, since each can only turn one kind of email off.
   old address, never prints either address, and writes them nowhere; the audit log records it as
   done from the server. An address that already belongs to someone gets no link, as above.
 
+## Individual messages
+
+Only administrators can see other people's email addresses. On an active group's Members
+page, leaders and administrators can choose **Message** beside a member's name. The message
+goes by email with replies routed to the church. It never appears in group announcements.
+The sealed audit log keeps the subject, body, time and identifiers for the sender, group,
+recipient and any guardian copied.
+
+For a teen, Fold sends a separate copy to the verified, consenting guardian first. The
+mail service must accept that copy before Fold sends the teen's email. Acceptance does
+not guarantee inbox delivery. Both people must have **Messages from leaders** turned on
+and be able to receive broadcast mail. Fold checks again before sending. The guardian
+doesn't need to be in the group. These copies apply to individual messages.
+
+Individual messages share the group's five-per-day allowance and use the same broadcast
+stream as announcements. A guardian copy counts as part of the same message. If your
+church has customized its privacy page, review its wording about email visibility and
+guardian copies. Upgrading Fold preserves your edits.
+
 ## Announcements
 
 Group leaders, the hosts of church-wide events and admins write announcements from a group's,

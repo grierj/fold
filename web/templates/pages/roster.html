@@ -13,7 +13,8 @@
         <p class="font-semibold wrap-anywhere">{{.Name}}{{template "teenbadge" .Teen}}{{if .Leader}} <span class="tag">Leader</span>{{end}}{{if .Admin}} <span class="tag">Admin</span>{{end}}</p>
         {{if .Email}}<p class="text-sm wrap-anywhere"><a class="text-link" href="mailto:{{.Email}}">{{.Email}}</a></p>{{end}}
       </div>
-      {{if or .CanPromote .CanDemote .CanRemove}}<div class="flex flex-wrap gap-2">
+      {{if or .Message .CanPromote .CanDemote .CanRemove}}<div class="flex flex-wrap gap-2">
+        {{with .Message}}{{template "linkbutton" .}}{{end}}
         {{if .CanPromote}}<form method="post" action="/groups/{{.GroupUID}}/members/{{.UID}}/leader">{{template "hidden" (hidden "csrf" .CSRF)}}{{template "button" (button "ghost" "Make a leader")}}</form>{{end}}
         {{if .CanDemote}}<form method="post" action="/groups/{{.GroupUID}}/members/{{.UID}}/member">{{template "hidden" (hidden "csrf" .CSRF)}}{{template "button" (button "ghost" "Make a member")}}</form>{{end}}
         {{if .CanRemove}}{{template "dialog" .Remove}}{{end}}

@@ -298,17 +298,14 @@ func CanSearchPeople(p *Person, leadsActiveGroup bool) bool {
 	return AdultMember(p) && (IsAdmin(p) || leadsActiveGroup)
 }
 
-// CanSeeEmail: admins see everyone's address. A leader of a group the person
-// belongs to sees an adult's address unless that adult hid it. Nobody else does,
-// and a teen's address is never shown to a leader.
-func CanSeeEmail(viewer *Person, leadsTheirGroup bool, target *Person, hidden bool) bool {
-	if viewer == nil || target == nil {
-		return false
-	}
-	if IsAdmin(viewer) || viewer.ID == target.ID {
-		return true
-	}
-	return leadsTheirGroup && !target.Teen && !hidden
+// Only admins can see another person's email. Everyone sees their own on Profile.
+func CanSeeRosterEmails(p *Person) bool { return IsAdmin(p) }
+
+// CanMessageMember is for an individual message from the roster of an active group.
+// A teen's message also requires a verified guardian copy before it can go.
+func CanMessageMember(p *Person, g Group, r Rel, target *Person, targetRel Rel, hasGuardian bool) bool {
+	return AdultMember(p) && CanAnnounce(p, Announce{Kind: AudienceGroup, Group: g, Rel: r}) &&
+		target != nil && !target.Inactive && targetRel.Member() && p.ID != target.ID && (!target.Teen || hasGuardian)
 }
 
 // CanDecideAccount: an admin approves or declines an account request.

@@ -27,7 +27,7 @@ func TestRosterShowsWhatEachMaySee(t *testing.T) {
 	hid.post("/groups/"+uid, "/groups/"+uid+"/join", nil)
 	s.Writer.Exec(`UPDATE people SET contact_hidden = 1 WHERE email = 'hal@example.org'`)
 	r := mel.get("/groups/" + uid + "/members")
-	if !strings.Contains(r.body, "mia@example.org") || strings.Contains(r.body, "hal@example.org") || !strings.Contains(r.body, "Hal Hidden") {
+	if strings.Contains(r.body, "@example.org") || strings.Contains(r.body, "mailto:") || !strings.Contains(r.body, "Hal Hidden") || !strings.Contains(r.body, "Mia Member") {
 		t.Fatal("the leader sees the wrong addresses")
 	}
 	r = mia.get("/groups/" + uid + "/members")
@@ -37,7 +37,7 @@ func TestRosterShowsWhatEachMaySee(t *testing.T) {
 	if r := s.member("Oscar Other", "oscar@example.org").get("/groups/" + uid + "/members"); r.status != http.StatusNotFound {
 		t.Fatalf("an outsider sees the roster: %d", r.status)
 	}
-	if r := admin.get("/groups/" + uid + "/members"); !strings.Contains(r.body, "hal@example.org") {
+	if r := admin.get("/groups/" + uid + "/members"); !strings.Contains(r.body, "hal@example.org") || !strings.Contains(r.body, "mia@example.org") {
 		t.Fatal("an admin can't see every address")
 	}
 }
@@ -78,8 +78,8 @@ func TestInviteByName(t *testing.T) {
 	if r := ann.post("/invitations/"+inv[1], "/invitations/"+inv[1]+"/accept", nil); !strings.HasSuffix(r.header.Get("Location"), "done=joined") {
 		t.Fatalf("accept: %s", r.header.Get("Location"))
 	}
-	if r := mel.get("/groups/" + uid + "/members"); !strings.Contains(r.body, "ann@example.org") {
-		t.Fatal("the member's address should show once they joined")
+	if r := mel.get("/groups/" + uid + "/members"); strings.Contains(r.body, "ann@example.org") || !strings.Contains(r.body, "Ann Newcomer") {
+		t.Fatal("joining should reveal only the member's name")
 	}
 	// A member cannot invite by name.
 	mia := s.member("Mia Member", "mia@example.org")

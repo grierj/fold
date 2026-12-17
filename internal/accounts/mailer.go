@@ -53,6 +53,7 @@ func (m *Mailer) Register(r *write.Runner) {
 	r.Handle(notices.JobOptionalMail, m.SendNotice)
 	r.Handle(JobGuestConfirm, m.SendGuestConfirm)
 	r.Handle(JobGuestGoing, m.SendGuestGoing)
+	r.Handle(announce.JobMember, m.sendMemberMessage)
 	r.Handle(announce.JobMail, m.SendAnnouncement)
 	r.Handle(announce.JobTest, m.SendAnnouncementTest)
 	r.Handle(remind.JobMail, m.SendReminder)

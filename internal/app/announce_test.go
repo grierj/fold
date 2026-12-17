@@ -228,10 +228,10 @@ func TestASixthSendInADayIsRefused(t *testing.T) {
 		sentUID(t, mel.write("group="+group, announceForm("send", "News "+string(rune('A'+i)), "Hello")))
 	}
 	r := mel.write("group="+group, announceForm("send", "Sixth", "Hello"))
-	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "five announcements to these people today") || s.Count(t, `SELECT count(*) FROM messages WHERE subject = 'Sixth'`) != 0 {
+	if r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "limit of five messages") || s.Count(t, `SELECT count(*) FROM messages WHERE subject = 'Sixth'`) != 0 {
 		t.Fatalf("a sixth send: %d", r.status)
 	}
-	if r := mel.write("group="+group, announceForm("preview", "Sixth", "Hello")); strings.Contains(r.body, "Who it will reach") || !strings.Contains(r.body, "five announcements") {
+	if r := mel.write("group="+group, announceForm("preview", "Sixth", "Hello")); strings.Contains(r.body, "Who it will reach") || !strings.Contains(r.body, "limit of five messages") {
 		t.Fatal("a preview past the limit built the list")
 	}
 	// One scheduled while within the limit is refused when it would go.

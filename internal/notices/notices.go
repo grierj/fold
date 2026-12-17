@@ -775,6 +775,8 @@ func (cleanup) Apply(tx *write.Tx) error {
 	}{
 		{`DELETE FROM notices WHERE (read_at IS NOT NULL AND read_at < ?) OR (read_at IS NULL AND created_at < ?)`,
 			[]any{now.Add(-90 * 24 * time.Hour).Unix(), now.Add(-180 * 24 * time.Hour).Unix()}},
+		{`DELETE FROM member_messages WHERE created_at <= ? AND NOT EXISTS
+			(SELECT 1 FROM jobs WHERE kind='mail.member' AND ref=member_messages.id AND state='pending')`, []any{now.Add(-24 * time.Hour).Unix()}},
 		{`DELETE FROM unsubscribes WHERE created_at < ?`, []any{now.Add(-UnsubscribeLife).Unix()}},
 		{`DELETE FROM mail_reports WHERE at < ?`, []any{now.Add(-ReportLife).Unix()}},
 	} {

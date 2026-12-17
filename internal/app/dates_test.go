@@ -15,14 +15,20 @@ func TestCancelAndRestoreOneDate(t *testing.T) {
 	date := firstDate(admin.get("/events/" + uid).body)
 	mia := s.member("Mia Member", "mia@example.org")
 	mia.post("/groups/"+group, "/groups/"+group+"/join", nil)
-	if r := mia.get("/dates/" + date); strings.Contains(r.body, "Cancel this date") {
-		t.Fatal("a member is offered to cancel")
+	if r := mia.get("/dates/" + date); strings.Contains(r.body, "Manage this date") || strings.Contains(r.body, "Cancel this date") {
+		t.Fatal("a member is offered date management")
 	}
 	if r := mia.post("/dates/"+date, "/dates/"+date+"/cancel", nil); r.status != http.StatusNotFound {
 		t.Fatalf("a member cancelled: %d", r.status)
 	}
-	if r := admin.get("/dates/" + date); !strings.Contains(r.body, "Cancel this date") || !strings.Contains(r.body, "Only this date is cancelled") {
-		t.Fatal("no way to cancel one date")
+	tools := between(admin.get("/dates/"+date).body, `aria-label="Date tools"`, "</section>")
+	for _, want := range []string{"Manage this date", "Edit this date", "Who can see this date", "Cancel this date", "Only this date is cancelled"} {
+		if !strings.Contains(tools, want) {
+			t.Errorf("date tools missing %q", want)
+		}
+	}
+	if r := admin.get("/dates/" + date + "/open"); !strings.Contains(r.body, "This event is public") || strings.Contains(r.body, `name="visibility"`) {
+		t.Fatal("a public date should explain why it has no other visibility choices")
 	}
 	r := admin.post("/dates/"+date, "/dates/"+date+"/cancel", nil)
 	if r.header.Get("Location") != "/dates/"+date+"?done=cancelled" {
@@ -217,6 +223,34 @@ func TestReasonOnlyForANewOpening(t *testing.T) {
 	admin.post(open, open, url.Values{"visibility": {"public"}})
 	if r := admin.get(open); !strings.Contains(r.body, `data-group="public"`) {
 		t.Fatal("the date form offers a reason for a date already open to everyone")
+	}
+}
+
+func TestDateVisibilityAfterSeriesOpens(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	group := s.start(admin, "Study", "public")
+	form := eventForm("Study", "2026-12-02", "19:00", "weekly")
+	form.Set("visibility", "church")
+	event := "/events/" + s.schedule(admin, group, form)
+	date := firstDate(admin.get(event).body)
+	open := "/dates/" + date + "/open"
+	if r := admin.post(open, open, url.Values{"visibility": {"public"}}); r.status != http.StatusSeeOther {
+		t.Fatal("couldn't open one date")
+	}
+	form.Set("visibility", "public")
+	if r := admin.post(event+"/edit", event+"/edit", editForm(form, "1")); r.status != http.StatusSeeOther {
+		t.Fatal("couldn't open the series")
+	}
+	r := admin.get(open)
+	if !strings.Contains(between(r.body, `id="vis-series"`, ">"), "checked") || !strings.Contains(r.body, "Saving clears") {
+		t.Fatal("the date should show the event's visibility and explain how to clear its previous setting")
+	}
+	if s.Count(t, `SELECT count(*) FROM dates WHERE uid=? AND visibility='public'`, date) != 1 {
+		t.Fatal("the date's setting changed without saving it")
+	}
+	if r := admin.post(open, open, url.Values{"visibility": {""}}); r.status != http.StatusSeeOther || !strings.Contains(admin.get(open).body, "This event is public") {
+		t.Fatal("saving should return the date to the event's visibility")
 	}
 }
 

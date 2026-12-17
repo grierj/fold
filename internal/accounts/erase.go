@@ -45,6 +45,7 @@ type step struct{ count, cols, sql string }
 // first, while the rows its jobs name still exist.
 var inventory = []step{
 	{"jobs", "jobs.ref jobs.secret", cancelJobs()},
+	{"mail", "member_messages.person_id member_messages.author_id member_messages.guardian_id", `DELETE FROM member_messages WHERE person_id=?1 OR author_id=?1 OR guardian_id=?1`},
 	{"guardians", "teen_guardians.teen_id teen_guardians.guardian_id", `DELETE FROM teen_guardians WHERE teen_id = ?1 OR guardian_id = ?1`},
 	{"announcements", "", `UPDATE messages SET state = 'cancelled', updated_at = ?2 WHERE author_id = ?1 AND state = 'scheduled'`},
 	{"notices", "notices.person_id", `DELETE FROM notices WHERE person_id = ?1`},
@@ -106,6 +107,7 @@ var erasedJobs = func() map[string]string {
 		JobInvitationMail:       `SELECT id FROM invitations WHERE person_id = ?1 OR email = ?3 OR (inviter_id = ?1 AND state = 'open')`,
 		notices.JobMail:         notice,
 		notices.JobOptionalMail: notice,
+		announce.JobMember:      `SELECT id FROM member_messages WHERE person_id=?1 OR author_id=?1 OR guardian_id=?1`,
 		announce.JobMail:        `SELECT id FROM recipients WHERE person_id = ?1`,
 		notices.JobReminder:     `SELECT id FROM reminders WHERE person_id = ?1`,
 		announce.JobSend:        `SELECT id FROM messages WHERE author_id = ?1 AND state = 'scheduled'`,

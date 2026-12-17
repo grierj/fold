@@ -100,6 +100,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("POST /invitations/{uid}/decline", a.postAnswerInvitation(false))
 	mux.Handle("GET /invite/{token}", http.HandlerFunc(a.getRedeem))
 	mux.Handle("POST /invite/{token}", http.HandlerFunc(a.postRedeem))
+	mux.Handle("GET /groups/{uid}/members/{person}/message", http.HandlerFunc(a.memberMessage))
+	mux.Handle("POST /groups/{uid}/members/{person}/message", http.HandlerFunc(a.memberMessage))
 	mux.Handle("POST /groups/{uid}/members/{person}/leader", http.HandlerFunc(a.postMakeLeader))
 	mux.Handle("POST /groups/{uid}/members/{person}/member", http.HandlerFunc(a.postMakeMember))
 	mux.Handle("POST /groups/{uid}/members/{person}/remove", http.HandlerFunc(a.postRemoveMember))
@@ -138,7 +140,6 @@ func (a *App) routes(mux *http.ServeMux) {
 
 	mux.Handle("GET /profile", http.HandlerFunc(a.getProfile))
 	mux.Handle("POST /profile/name", http.HandlerFunc(a.postProfileName))
-	mux.Handle("POST /profile/contact", http.HandlerFunc(a.postProfileContact))
 	mux.Handle("POST /profile/zone", http.HandlerFunc(a.postProfileZone))
 	mux.Handle("POST /profile/email", http.HandlerFunc(a.postProfileEmail))
 	mux.Handle("POST /profile/email/cancel", http.HandlerFunc(a.postProfileEmailCancel))
