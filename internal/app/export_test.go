@@ -100,7 +100,7 @@ func TestMyDataHoldsOnlyTheirRows(t *testing.T) {
 	}
 	files := unzip(t, r)
 	all := strings.Join(cells(t, files), "\n")
-	if got := names(files); !slices.Equal(got, []string{"answers.csv", "attendance.csv", "email.csv", "memberships.csv", "notices.csv", "people.csv", "signups.csv"}) {
+	if got := names(files); !slices.Equal(got, []string{"answers.csv", "attendance.csv", "email.csv", "fees.csv", "memberships.csv", "notices.csv", "people.csv", "signups.csv"}) {
 		t.Fatalf("files: %v", got)
 	}
 	for _, want := range []string{"'=Mia Member", "mia@example.org", "Supper Club", "Supper", "Going", "member.leader", "Messages from leaders"} {
@@ -282,7 +282,7 @@ func TestChurchExport(t *testing.T) {
 	for _, f := range zipped {
 		rows.WriteString(f)
 	}
-	if got := names(zipped); !slices.Equal(got, []string{"answers.csv", "attendance.csv", "dates.csv", "events.csv", "groups.csv", "memberships.csv", "people.csv", "signups.csv"}) {
+	if got := names(zipped); !slices.Equal(got, []string{"answers.csv", "attendance.csv", "dates.csv", "events.csv", "fees.csv", "groups.csv", "memberships.csv", "people.csv", "signups.csv"}) {
 		t.Fatalf("files: %v", got)
 	}
 	// With CRLF line ends the CSV writer drops a lone carriage return, after

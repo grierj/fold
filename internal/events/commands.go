@@ -34,7 +34,9 @@ type Input struct {
 	VideoURL string
 	// Seats is the most who may say Going to each date, or 0 for no limit. Past it,
 	// Going waits.
-	Seats int
+	Seats    int
+	FeeCents int
+	FeeNote  string
 	// Remind is the reminder choice: one of Reminds, or "" to keep an event's own,
 	// or for a new one the default.
 	Remind string
@@ -173,7 +175,7 @@ func (c *Create) Apply(tx *write.Tx) error {
 		}
 	}
 	remind, ok := c.remind(Remind1d)
-	if !policy.CanSetEventVisibility(c.Visibility, churchWide) || !policy.ValidSeats(c.Seats) || !ok {
+	if !policy.CanSetEventVisibility(c.Visibility, churchWide) || !policy.ValidSeats(c.Seats) || !c.validFee() || !ok {
 		return write.ErrNotAllowed
 	}
 	s, err := settings.Load(tx.Context(), tx)
@@ -204,9 +206,9 @@ func (c *Create) Apply(tx *write.Tx) error {
 	}
 	c.UID = people.NewUID()
 	id, err := tx.InsertID(`INSERT INTO events (uid, group_id, title, about, place, visibility, zone, starts_local, minutes, repeat, month_week, until,
-		open_reason, video_url, seats, remind, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		open_reason, video_url, seats, remind, fee_cents, fee_note, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.UID, nullable(g.ID), c.Title, c.About, c.Place, c.Visibility, zone, p.Start, p.Minutes, p.Repeat, nullable(p.MonthWeek), nullable(p.Until),
-		reason, c.VideoURL, nullable(c.Seats), remind, tx.Actor.Person.ID, tx.Now.Unix(), tx.Now.Unix())
+		reason, c.VideoURL, nullable(c.Seats), remind, nullable(c.FeeCents), c.FeeNote, tx.Actor.Person.ID, tx.Now.Unix(), tx.Now.Unix())
 	if err != nil {
 		return err
 	}
@@ -220,6 +222,7 @@ func (c *Create) Apply(tx *write.Tx) error {
 	if !churchWide {
 		tx.Subject(g.UID)
 	}
+	c.auditFee(tx, Event{})
 	tx.Detail("repeat", p.Repeat)
 	tx.Detail("visibility", c.Visibility)
 	if c.Seats > 0 {
@@ -344,7 +347,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		return err
 	}
 	remind, ok := c.remind(e.Remind)
-	if !policy.ValidSeats(c.Seats) || !ok {
+	if !policy.ValidSeats(c.Seats) || !c.validFee() || !ok {
 		return write.ErrNotAllowed
 	}
 	plan := PlanSeries(have, next, tx.Now)
@@ -410,9 +413,9 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		reason = ""
 	}
 	if _, err := tx.Exec(`UPDATE events SET title = ?, about = ?, place = ?, visibility = ?, starts_local = ?, minutes = ?, repeat = ?,
-		month_week = ?, until = ?, open_reason = ?, video_url = ?, seats = ?, remind = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
+		month_week = ?, until = ?, open_reason = ?, video_url = ?, seats = ?, remind = ?, fee_cents = ?, fee_note = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
 		c.Title, c.About, c.Place, c.Visibility, p.Start, p.Minutes, p.Repeat, nullable(p.MonthWeek), nullable(p.Until), reason, c.VideoURL,
-		nullable(c.Seats), remind, tx.Now.Unix(), e.ID); err != nil {
+		nullable(c.Seats), remind, nullable(c.FeeCents), c.FeeNote, tx.Now.Unix(), e.ID); err != nil {
 		return err
 	}
 	if c.Title != e.Title || c.About != e.About || c.Place != e.Place || c.VideoURL != e.VideoURL || c.Visibility != e.Visibility {
@@ -461,6 +464,7 @@ func (c *Edit) Apply(tx *write.Tx) error {
 		return err
 	}
 	tx.Subject(e.UID)
+	c.auditFee(tx, e)
 	for k, n := range map[string]int{"moved": len(plan.Move), "cancelled": len(plan.Cancel), "restored": len(plan.Restore), "added": len(plan.Add)} {
 		if n > 0 {
 			tx.Detail(k, strconv.Itoa(n))

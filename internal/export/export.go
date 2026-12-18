@@ -16,6 +16,7 @@ import (
 	"fold/internal/brand"
 	"fold/internal/clock"
 	"fold/internal/db"
+	"fold/internal/events"
 	"fold/internal/groups"
 	"fold/internal/people"
 	"fold/internal/policy"
@@ -79,6 +80,7 @@ var words = map[string]map[string]string{
 	"role":   {"member": "Member", "leader": "Leader"},
 	"state":  {"active": "Member", "left": "Left", "removed": "Removed"},
 	"answer": {"going": "Going", "maybe": "Maybe", "cant": "Can't go", "waiting": "On the waitlist", "cancelled": "Cancelled"},
+	"fee":    {policy.FeePaid: "Paid", policy.FeeUnpaid: "Unpaid", policy.FeeWaived: "Waived"},
 	"date":   {"scheduled": "On", "cancelled": "Cancelled"},
 	"yes":    {"1": "Yes", "0": "No"},
 	"switch": {"group": "Group updates", "event": "Event updates", "leaders": "Messages from leaders", "admin": "Admin notices", "all": "All optional email"},
@@ -119,7 +121,7 @@ func newBuild(ctx context.Context, q db.Querier, viewer people.Person, only int6
 }
 
 // Mine is a person's own data, on their own clock: their profile,
-// memberships, answers, sign-ups, attendance, notices and email choices. No other
+// memberships, answers, sign-ups, attendance, fees, notices and email choices. No other
 // person's name or address is in it.
 func Mine(ctx context.Context, q db.Querier, p people.Person, now time.Time) (Zip, error) {
 	b, err := newBuild(ctx, q, p, p.ID)
@@ -129,7 +131,7 @@ func Mine(ctx context.Context, q db.Querier, p people.Person, now time.Time) (Zi
 	if loc, err := clock.LoadZone(p.Zone); err == nil {
 		b.loc = loc
 	}
-	return b.zip(now, b.sheet("people"), b.memberships(), b.sheet("answers"), b.sheet("signups"), b.sheet("attendance"), b.sheet("notices"), b.sheet("email"))
+	return b.zip(now, b.sheet("people"), b.memberships(), b.sheet("answers"), b.sheet("signups"), b.sheet("attendance"), b.myFees(), b.sheet("notices"), b.sheet("email"))
 }
 
 // Church is the church's data, read as the admin who asked. Each file names
@@ -139,7 +141,7 @@ func Church(ctx context.Context, q db.Querier, admin people.Person, now time.Tim
 	if err != nil {
 		return Zip{}, err
 	}
-	return b.zip(now, b.sheet("people"), b.sheet("groups"), b.memberships(), b.sheet("events"), b.sheet("dates"), b.sheet("answers"), b.sheet("signups"), b.sheet("attendance"))
+	return b.zip(now, b.sheet("people"), b.sheet("groups"), b.memberships(), b.sheet("events"), b.sheet("dates"), b.sheet("answers"), b.sheet("signups"), b.sheet("attendance"), b.sheet("fees"))
 }
 
 func (b *build) zip(now time.Time, sheets ...*sheet) (Zip, error) {
@@ -209,6 +211,8 @@ func (b *build) sheet(name string) *sheet {
 		for i, kind := range kinds {
 			if kind == "at" {
 				v[i] = b.at(v[i])
+			} else if kind == "money" {
+				v[i] = feeAmount(v[i])
 			} else if kind != "" {
 				v[i] = words[kind][v[i]]
 			}
@@ -224,6 +228,32 @@ func (b *build) at(unix string) string {
 		return ""
 	}
 	return time.Unix(n, 0).In(b.loc).Format("2006-01-02 15:04")
+}
+
+func feeAmount(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	cents, _ := strconv.Atoi(raw)
+	return events.FormatFee(cents)
+}
+
+// A date opened to a wider audience does not grant access to its series.
+// Keep private notes and marker identities out of this query altogether.
+func (b *build) myFees() *sheet {
+	s := newSheet("fees", "Event", "Fee", "Status", "Updated")
+	b.each(`SELECT e.title, e.fee_cents, f.status, f.marked_at, e.visibility, g.status, am.role,
+		e.group_id IS NULL, h.person_id IS NOT NULL
+		FROM event_fees f JOIN events e ON e.id = f.event_id`+liveJoin+`
+		LEFT JOIN active_memberships am ON am.group_id = g.id AND am.person_id = ?1
+		LEFT JOIN event_hosts h ON h.event_id = e.id AND h.person_id = ?1
+		WHERE `+live+` AND f.person_id = ?3 ORDER BY e.title, e.id`, 9, func(v []string) {
+		e := policy.Event{Status: policy.EventActive, Visibility: v[4], ChurchWide: v[7] == "1", Host: v[8] == "1"}
+		if policy.CanSeeEvent(b.viewer, e, policy.Group{Status: v[5]}, policy.Rel(v[6])) {
+			s.add(v[0], feeAmount(v[1]), words["fee"][v[2]], b.at(v[3]))
+		}
+	})
+	return s
 }
 
 // memberships name a group only as policy.CanSeeGroup lets the viewer,
@@ -273,9 +303,9 @@ var files = map[string]struct {
 		[]string{"Name", "Email", "Status:person", "Administrator:yes", "Time zone", "Since:at", "Birth date", "Guardian consent:at", "Admin approval:at", "Confirmed guardian"}},
 	"groups": {`SELECT name, about, visibility, status, created_at FROM groups WHERE status <> 'deleted' ORDER BY name, id`,
 		[]string{"Group", "About", "Who can see it:seen", "Status:group", "Since:at"}},
-	"events": {`SELECT e.title, coalesce(g.name, 'Church-wide'), e.about, e.place, e.visibility, e.repeat, e.minutes, coalesce(e.seats, ''), e.created_at
+	"events": {`SELECT e.title, coalesce(g.name, 'Church-wide'), e.about, e.place, e.visibility, e.repeat, e.minutes, coalesce(e.seats, ''), e.fee_cents, e.fee_note, e.created_at
 		FROM events e` + liveJoin + ` WHERE` + live + ` ORDER BY e.title, e.id`,
-		[]string{"Event", "Group", "About", "Place", "Who can see it:seen", "Repeats:repeat", "Minutes", "Seats", "Since:at"}},
+		[]string{"Event", "Group", "About", "Place", "Who can see it:seen", "Repeats:repeat", "Minutes", "Seats", "Fee:money", "Fee note", "Since:at"}},
 	"dates": {`SELECT e.title, d.starts_at, d.ends_at, d.status, d.visitors FROM dates d JOIN events e ON e.id = d.event_id` + liveJoin +
 		` WHERE` + live + ` ORDER BY d.starts_at, d.id`, []string{"Event", "Starts:at", "Ends:at", "Status:date", "Visitors"}},
 	"answers": {onDate + `, x.status, x.updated_at FROM answers` + dateRows, []string{"Event", "Date:at", "Name", "Email", "Answer:answer", "Answered:at"}},
@@ -285,6 +315,10 @@ var files = map[string]struct {
 		` WHERE ` + live + ` AND (?3 = 0 OR c.person_id = ?3) AND (` + groups.DateVisibleSQL + `)
 		ORDER BY d.starts_at, d.id, s.position, s.id, c.id`,
 		[]string{"Event", "Date:at", "Item", "Name", "Email", "Quantity", "Note", "Updated:at"}},
+	"fees": {`SELECT e.title, p.name, p.email, f.status, f.note, m.name, f.marked_at
+		FROM event_fees f JOIN events e ON e.id = f.event_id JOIN people p ON p.id = f.person_id
+		LEFT JOIN people m ON m.id = f.marked_by` + liveJoin + ` WHERE ` + live + ` AND ?2 = 1 ORDER BY e.title, e.id, p.name, p.id`,
+		[]string{"Event", "Name", "Email", "Status:fee", "Note", "Marked by", "Updated:at"}},
 	"attendance": {onDate + ` FROM attendance` + dateRows, []string{"Event", "Date:at", "Name", "Email"}},
 	"notices": {`SELECT kind, created_at, read_at IS NOT NULL FROM notices WHERE person_id = ?3 ORDER BY created_at DESC, id DESC`,
 		[]string{"Notice", "Sent:at", "Read:yes"}},

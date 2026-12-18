@@ -64,6 +64,8 @@ func (a *App) routes(mux *http.ServeMux) {
 	mux.Handle("GET /groups/{uid}/events/new", http.HandlerFunc(a.getNewEvent))
 	mux.Handle("POST /groups/{uid}/events/new", http.HandlerFunc(a.postNewEvent))
 	mux.Handle("GET /events/{uid}", http.HandlerFunc(a.getEvent))
+	mux.Handle("GET /events/{uid}/fees", http.HandlerFunc(a.getFees))
+	mux.Handle("POST /events/{uid}/fees", http.HandlerFunc(a.postFees))
 	mux.Handle("GET /events/{uid}/edit", http.HandlerFunc(a.getEditEvent))
 	mux.Handle("POST /events/{uid}/room", http.HandlerFunc(a.postResolveRoom))
 	mux.Handle("POST /events/{uid}/edit", http.HandlerFunc(a.postEditEvent))

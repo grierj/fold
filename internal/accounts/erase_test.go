@@ -223,6 +223,8 @@ func load(t *testing.T) loaded {
 	exec(`INSERT INTO event_hosts (event_id, person_id, created_at) VALUES (?, ?, ?)`, event, l.sam, now)
 	exec(`INSERT INTO answers (date_id, person_id, status, created_at, updated_at) VALUES (?1, ?2, 'going', ?3, ?3)`, l.date, l.sam, now)
 	exec(`INSERT INTO answers (date_id, person_id, status, waiting_since, created_at, updated_at) VALUES (?1, ?2, 'waiting', ?3, ?3, ?3)`, l.date, l.wendy, now)
+	exec(`INSERT INTO event_fees (event_id, person_id, status, note, marked_by, marked_at) VALUES
+		(?1, ?2, 'waived', ?3, ?4, ?5), (?1, ?4, 'paid', 'Cash', ?2, ?5)`, event, l.sam, samName, l.wendy, now)
 	exec(`INSERT INTO attendance (date_id, person_id) VALUES (?, ?)`, past, l.sam)
 	exec(`INSERT INTO reminders (date_id, person_id, state) VALUES (?, ?, 'queued')`, l.date, l.sam)
 	signin := exec(`INSERT INTO links (purpose, person_id, token_hash, created_at, expires_at) VALUES ('signin', ?, x'10', ?, ?)`, l.sam, now, now+3600)
@@ -281,6 +283,10 @@ func TestEraseLeavesNothingOfThem(t *testing.T) {
 	}
 	l.erase(t)
 
+	if env.Count(t, `SELECT count(*) FROM event_fees WHERE person_id = ?`, l.sam) != 0 ||
+		env.Count(t, `SELECT count(*) FROM event_fees WHERE person_id = ? AND marked_by IS NULL AND status = 'paid' AND note = 'Cash'`, l.wendy) != 1 {
+		t.Error("erasure should delete Sam's fee and keep Wendy's without the marker")
+	}
 	if env.Count(t, `SELECT count(*) FROM signup_claims WHERE uid = 'c1'`) != 0 ||
 		env.Count(t, `SELECT count(*) FROM signup_claims WHERE person_id = ? AND added_by IS NULL AND note = 'Tea'`, l.wendy) != 1 {
 		t.Error("erasure should remove Sam's claim and leave Wendy's without the organizer")

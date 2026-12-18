@@ -60,6 +60,8 @@
       </fieldset>
       {{if .Data.ShowReason}}<div class="reason-field mt-3">{{template "textarea" .Data.Reason}}</div>{{end}}
       <div class="mt-3">{{template "field" .Data.Seats}}</div>
+      <div class="mt-3">{{template "field" .Data.Fee}}</div>
+      <div class="mt-3">{{template "field" .Data.FeeNote}}</div>
       <div class="mt-3">{{template "select" .Data.Remind}}</div>
     </details>
     <section id="schedule-review" data-zone="{{.Data.ZoneCity}}" data-max-seats="{{.Data.MaxSeats}}" class="summary-card" aria-labelledby="review-h" hidden>
@@ -69,6 +71,7 @@
         <dt class="font-semibold">Schedule</dt><dd id="review-repeat"></dd>
         <dt class="font-semibold">Start time</dt><dd id="review-time"></dd>
         <dt class="font-semibold">Seats</dt><dd id="review-seats"></dd>
+        <dt class="font-semibold">Fee</dt><dd class="wrap-anywhere" id="review-fee"></dd>
         <dt class="font-semibold">Reminder</dt><dd id="review-remind"></dd>
       </dl>
     </section>

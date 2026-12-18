@@ -54,6 +54,31 @@ func TestSheet(t *testing.T) {
 	}
 }
 
+func readSheets(t *testing.T, z Zip, err error) map[string]string {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := zip.NewReader(bytes.NewReader(z.Bytes), int64(len(z.Bytes)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, f := range r.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out[f.Name] = string(data)
+	}
+	return out
+}
+
 func TestSignupExports(t *testing.T) {
 	env := testenv.New(t)
 	ctx, now := t.Context(), env.Clock.Now()
@@ -76,31 +101,12 @@ func TestSignupExports(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	read := func(z Zip, err error) string {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-		r, err := zip.NewReader(bytes.NewReader(z.Bytes), int64(len(z.Bytes)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		f, err := r.Open("signups.csv")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer f.Close()
-		data, err := io.ReadAll(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
-	}
 	mia, err := people.ByID(ctx, env.Writer, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mine := read(Mine(ctx, env.Writer, mia, now))
+	z, err := Mine(ctx, env.Writer, mia, now)
+	mine := readSheets(t, z, err)["signups.csv"]
 	if !strings.Contains(mine, "'=Bread,Mia,mia@example.org,2,'+Rolls,") || strings.Count(mine, "\r\n") != 2 {
 		t.Fatalf("my sign-ups: %q", mine)
 	}
@@ -113,7 +119,8 @@ func TestSignupExports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	all := read(Church(ctx, env.Writer, admin, now))
+	z, err = Church(ctx, env.Writer, admin, now)
+	all := readSheets(t, z, err)["signups.csv"]
 	for _, want := range []string{"'=Bread,Pat,pat@example.org,1,Rye,", "'@Jo,,1,Pita,", "Private dish,Mia,mia@example.org,1,Secret,"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("missing %q in %q", want, all)
@@ -263,5 +270,47 @@ func TestFailedExportCheckLeavesNoDownload(t *testing.T) {
 	files, err := os.ReadDir(store.Dir)
 	if err != nil || len(files) != 0 {
 		t.Fatalf("files after failed check: %v, %v", files, err)
+	}
+}
+
+func TestFeeExports(t *testing.T) {
+	env := testenv.New(t)
+	ctx, now := t.Context(), env.Clock.Now()
+	for _, stmt := range []string{
+		`INSERT INTO people (id,uid,name,email,status,is_admin,created_at,updated_at) VALUES
+			(1,'pat','Pat','pat@example.org','active',1,0,0),(2,'mia','Mia','mia@example.org','active',0,0,0)`,
+		`INSERT INTO groups (id,uid,name,visibility,status,created_at,updated_at) VALUES (1,'g','Group','invite_only','active',0,0)`,
+		`INSERT INTO events (id,uid,group_id,title,visibility,zone,starts_local,minutes,repeat,fee_cents,fee_note,created_at,updated_at) VALUES
+			(1,'a',1,'Class','public','UTC','2026-12-01T18:00',60,'weekly',2550,'Workbook',0,0),
+			(2,'b',1,'Retreat','invite_only','UTC','2026-12-02T18:00',60,'once',5000,'',0,0)`,
+		`INSERT INTO event_fees (event_id,person_id,status,note,marked_by,marked_at) VALUES
+			(1,2,'paid','=Cash',1,100),(1,1,'waived','Staff',1,100),(2,2,'unpaid','Deposit',1,100)`,
+	} {
+		if _, err := env.Writer.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mia, err := people.ByID(ctx, env.Writer, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err := Mine(ctx, env.Writer, mia, now)
+	mine := readSheets(t, z, err)["fees.csv"]
+	if !strings.HasPrefix(mine, "\ufeffEvent,Fee,Status,Updated\r\nClass,$25.50,Paid,") || strings.Count(mine, "\r\n") != 2 || strings.Contains(mine, "Cash") || strings.Contains(mine, "Pat") {
+		t.Errorf("my fees: %q", mine)
+	}
+	pat, err := people.ByID(ctx, env.Writer, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	z, err = Church(ctx, env.Writer, pat, now)
+	all := readSheets(t, z, err)
+	for _, want := range []string{"Event,Name,Email,Status,Note,Marked by,Updated", "Class,Mia,mia@example.org,Paid,'=Cash,Pat,", "Retreat,Mia,mia@example.org,Unpaid,Deposit,Pat,"} {
+		if !strings.Contains(all["fees.csv"], want) {
+			t.Errorf("missing %q in %q", want, all["fees.csv"])
+		}
+	}
+	if !strings.Contains(all["events.csv"], ",$25.50,Workbook,") {
+		t.Errorf("events: %s", all["events.csv"])
 	}
 }

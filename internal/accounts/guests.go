@@ -270,6 +270,7 @@ func (c *UseGuestLink) Apply(tx *write.Tx) error {
 
 // Manage is what a manage link's page shows, read without using it.
 type Manage struct {
+	FeeStatus      string
 	Works          bool
 	AskAgain       bool // it stopped working, and its guest may RSVP again
 	Date           events.Row
@@ -328,6 +329,11 @@ func LookUpManage(ctx context.Context, q db.Querier, token string, now time.Time
 		return Manage{}, nil
 	}
 	m.Works, m.Date, m.Event, m.guest = true, d, e, facts.Guest
+	if e.HasFee() {
+		if m.FeeStatus, _, err = events.MyFee(ctx, q, e.ID, m.PersonID); err != nil {
+			return Manage{}, err
+		}
+	}
 	if !d.NeedsRoom && policy.ManageLinkCanClaim(facts, policy.CanPromote(true, d.Cancelled(), d.StartsAt, now)) {
 		counts, err := answers.CountsFor(ctx, q, d.ID, false)
 		if err != nil {

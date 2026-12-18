@@ -32,7 +32,7 @@
       {{with .Data.ZoneLine}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
       {{if .Data.Past}}<p class="mt-1 text-sm text-text-muted">This date has passed.</p>{{end}}
       {{with .Data.Opened}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
-      {{if or .Data.Attended .Data.News.Write .Data.CanEdit .Data.CanOpen .Data.CanCancel .Data.CanRestore .Data.CanRemoveRoom .Data.Signup.Manage}}
+      {{if or .Data.Fee.Track .Data.Attended .Data.News.Write .Data.CanEdit .Data.CanOpen .Data.CanCancel .Data.CanRestore .Data.CanRemoveRoom .Data.Signup.Manage}}
       <section class="date-tools" aria-label="Date tools">
         {{if or .Data.CanEdit .Data.CanOpen .Data.CanCancel .Data.CanRestore .Data.CanRemoveRoom .Data.Signup.Manage}}
         <h2 class="font-bold">Manage this date</h2>
@@ -54,9 +54,10 @@
           <h2 id="attended-h" class="font-bold">Attendance</h2>
           <p class="text-sm">{{.Line}}</p>
         </div>{{end}}
-        {{if or (and .Data.Attended .Data.Attended.Take) .Data.News.Write .Data.CanRemoveRoom .Data.CanCancel}}
+        {{if or .Data.Fee.Track (and .Data.Attended .Data.Attended.Take) .Data.News.Write .Data.CanRemoveRoom .Data.CanCancel}}
         <div class="date-tool-row">
           {{with .Data.Attended}}{{if .Take}}{{template "linkbutton" (linkbutton "primary" "Take attendance" (print "/dates/" $.Data.UID "/attendance"))}}{{end}}{{end}}
+          {{with .Data.Fee.Track}}{{template "linkbutton" .}}{{end}}
           {{template "writeNews" .Data.News}}
           {{if .Data.CanRemoveRoom}}{{template "linkbutton" (linkbutton "secondary" "Remove room" (print "/admin/rooms/closures?release=" .Data.UID))}}{{end}}
           {{if .Data.CanCancel}}{{template "dialog" .Data.Cancel}}{{end}}
@@ -67,7 +68,7 @@
         <summary class="text-link text-sm">Read the rest</summary>
         <p class="whitespace-pre-line wrap-anywhere">{{.}}</p>
       </details>{{end}}
-      {{if not .Data.Cancelled}}{{template "answer" .}}{{end}}
+      {{if .Data.Cancelled}}{{template "fee" .Data.Fee}}{{else}}{{template "answer" .}}{{end}}
       {{template "signup" .}}
       <div class="mt-4 flex flex-wrap items-end gap-3">
         {{if not .Data.Cancelled}}{{template "linkbutton" (linkbutton "secondary" "Add to calendar" (print "/dates/" .Data.UID "/calendar.ics"))}}{{end}}
@@ -88,6 +89,7 @@
     <h2 id="answer-h" class="text-lg font-bold">{{.Heading}}</h2>
     {{with .Seats}}<p class="text-sm text-text-muted">{{.}}</p>{{end}}
   </div>
+  {{template "fee" $.Data.Fee}}
   {{if .Confirm}}
   <p class="mt-2">Say you can't go to {{.Confirm.Count}}? The people running the event will see it.</p>
   <form class="mt-3 flex flex-wrap gap-3" method="post" action="/dates/{{.UID}}/answer" hx-post="/dates/{{.UID}}/answer" hx-target="#answer" hx-swap="outerHTML">
