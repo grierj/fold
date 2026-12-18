@@ -5,10 +5,12 @@
     <div class="hero-body">
       {{template "occasion" .Data}}
       <h1 class="invitation-title">{{.Data.Event.Title}}</h1>
+      {{template "fee" .Data.Fee}}
       {{with .Data.Hosts}}<p class="mt-2 text-sm text-text-muted">Hosted by {{range $i, $n := .}}{{if $i}}, {{end}}{{$n}}{{end}}</p>{{end}}
     </div>
-    {{if or .Data.News.Write .Data.CanManage}}<nav class="leader-actions" aria-label="Event tools">
+    {{if or .Data.News.Write .Data.CanManage .Data.Fee.Track}}<nav class="leader-actions" aria-label="Event tools">
       {{template "writeNews" .Data.News}}
+      {{with .Data.Fee.Track}}{{template "linkbutton" .}}{{end}}
       {{if .Data.CanManage}}{{template "linkbutton" (linkbutton "secondary" "Room availability" "/rooms")}}{{end}}
     </nav>{{end}}
   </div>

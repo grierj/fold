@@ -86,6 +86,16 @@ CREATE TABLE dates (
   CHECK ((status = 'cancelled') = (cancelled_by IS NOT NULL))
 ) STRICT;
 
+CREATE TABLE event_fees (
+    event_id INTEGER NOT NULL REFERENCES events(id),
+    person_id INTEGER NOT NULL REFERENCES people(id),
+    status TEXT NOT NULL CHECK (status IN ('unpaid', 'paid', 'waived')),
+    note TEXT NOT NULL DEFAULT '', -- personal
+    marked_by INTEGER REFERENCES people(id),
+    marked_at INTEGER NOT NULL,
+    PRIMARY KEY (event_id, person_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE event_hosts (
   event_id   INTEGER NOT NULL REFERENCES events(id),
   person_id  INTEGER NOT NULL REFERENCES people(id),
@@ -115,7 +125,7 @@ CREATE TABLE events (
   updated_at   INTEGER NOT NULL,
   open_reason  TEXT    NOT NULL DEFAULT '', -- text
   video_url    TEXT    NOT NULL DEFAULT '', -- text
-  remind       TEXT    NOT NULL DEFAULT '1d' CHECK (remind IN ('off', '2h', '1d', '2d', '1w')), room_uid TEXT REFERENCES rooms(uid), extra_setup INTEGER NOT NULL DEFAULT 0 CHECK(extra_setup >= 0), extra_teardown INTEGER NOT NULL DEFAULT 0 CHECK(extra_teardown >= 0), online INTEGER NOT NULL DEFAULT 0 CHECK(online IN (0,1)), room_approved INTEGER NOT NULL DEFAULT 1 CHECK(room_approved IN (0,1)),
+  remind       TEXT    NOT NULL DEFAULT '1d' CHECK (remind IN ('off', '2h', '1d', '2d', '1w')), room_uid TEXT REFERENCES rooms(uid), extra_setup INTEGER NOT NULL DEFAULT 0 CHECK(extra_setup >= 0), extra_teardown INTEGER NOT NULL DEFAULT 0 CHECK(extra_teardown >= 0), online INTEGER NOT NULL DEFAULT 0 CHECK(online IN (0,1)), room_approved INTEGER NOT NULL DEFAULT 1 CHECK(room_approved IN (0,1)), fee_cents INTEGER CHECK (fee_cents IS NULL OR fee_cents > 0), fee_note TEXT NOT NULL DEFAULT '',
   CHECK ((repeat = 'monthly') = (month_week IS NOT NULL))
 ) STRICT;
 
@@ -515,6 +525,8 @@ CREATE INDEX dates_room ON dates(room_uid, starts_at) WHERE room_uid IS NOT NULL
 CREATE INDEX dates_starts ON dates(starts_at);
 
 CREATE INDEX dates_to_remind ON dates(starts_at) WHERE reminded_at IS NULL AND status = 'scheduled';
+
+CREATE INDEX event_fees_person ON event_fees(person_id);
 
 CREATE INDEX event_hosts_person ON event_hosts(person_id);
 

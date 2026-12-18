@@ -54,6 +54,7 @@ func invitationText(s string) (string, string) {
 // answerFacts are what the date page shows about answers, read in the page's one
 // read. Can't go is read only for those who may see it.
 type answerFacts struct {
+	fee                         feeView
 	restore                     Select
 	mine                        string
 	triedGoing                  bool
@@ -107,6 +108,9 @@ func (a *App) loadDate(w http.ResponseWriter, r *http.Request) (eventFacts, answ
 			if err != nil || part == "signup" {
 				return err
 			}
+		}
+		if af.fee, err = f.feeView(ctx, q); err != nil {
+			return err
 		}
 		if f.date.Cancelled() && f.canManage() {
 			list, err := rooms.Choices(ctx, q, p)
@@ -476,6 +480,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 	}
 	overrideTitle, overrideText := dateOverrideSummary(f.date, f.event)
 	f.Data = struct {
+		Fee                                feeView
 		Title, About, MoreAbout, EventHref string
 		Repeats                            bool
 		Day, When, ZoneLine                string
@@ -502,7 +507,7 @@ func (a *App) showDate(w http.ResponseWriter, r *http.Request, f eventFacts, af 
 		Attended                           *attendedBlock
 		Cover                              string
 	}{
-		News: af.news, Attended: af.attended, Cover: cover, CanSubscribe: policy.CanHaveFeed(f.viewer()),
+		Fee: af.fee, News: af.news, Attended: af.attended, Cover: cover, CanSubscribe: policy.CanHaveFeed(f.viewer()),
 		Title: f.event.Title, About: about, MoreAbout: moreAbout, EventHref: eventHref, Repeats: f.event.Repeat != events.Once,
 		Day: longDay(start), When: when, ZoneLine: zoneLine(f.event.Zone, loc), Moved: moved, Opened: opened,
 		Visibility: visibilityLabels[policy.Widest(f.event.Visibility, f.date.Visibility)],

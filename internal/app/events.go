@@ -201,9 +201,13 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 	var coming bool
 	var telling int
 	var news newsBlock
+	var fee feeView
 	now := a.clock.Now()
 	f, ok := a.loadEvent(w, r, false, func(q *sql.Tx, f *eventFacts) error {
 		var err error
+		if fee, err = f.feeView(r.Context(), q); err != nil {
+			return err
+		}
 		if news, err = a.newsFor(r.Context(), q, f.pageFacts, announce.Audience{Kind: policy.AudienceEvent, EventID: f.event.ID}, f.event.UID, "Write to the people signed up"); err != nil {
 			return err
 		}
@@ -272,6 +276,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		status = "Request sent. Your dates stay unpublished until approval."
 	}
 	f.Data = struct {
+		Fee                  feeView
 		Event                events.Event
 		Pattern, ZoneLine    string
 		Visibility           string
@@ -292,7 +297,7 @@ func (a *App) getEvent(w http.ResponseWriter, r *http.Request) {
 		News                 newsBlock
 		Cover                string
 	}{
-		Requests: requests, Missing: missing,
+		Fee: fee, Requests: requests, Missing: missing,
 		News:  news,
 		Cover: cover,
 		Video: video,
@@ -338,6 +343,7 @@ type eventForm struct {
 	Visibility                             string
 	Reason                                 string // why it opens wider than its group
 	Video                                  string
+	Fee, FeeNote                           string
 	Seats                                  string // "" is no limit
 	Remind                                 string // "" keeps the event's own
 }
@@ -347,7 +353,7 @@ func readEventForm(r *http.Request) eventForm {
 	return eventForm{Location: get("location"), ExtraSetup: get("extra_setup"), ExtraTeardown: get("extra_teardown"), Title: r.PostFormValue("title"), About: r.PostFormValue("about"), Place: r.PostFormValue("place"),
 		Day: get("date"), Time: get("time"), Hours: get("hours"), Minutes: get("minutes"), Repeat: get("repeat"),
 		MonthWeek: get("month_week"), Until: get("until"), Visibility: get("visibility"), Reason: r.PostFormValue("reason"), Video: get("video"),
-		Seats: get("seats"), Remind: get("remind")}
+		Fee: get("fee"), FeeNote: get("fee_note"), Seats: get("seats"), Remind: get("remind")}
 }
 
 func formOf(e events.Event) eventForm {
@@ -355,6 +361,10 @@ func formOf(e events.Event) eventForm {
 	week := ""
 	if e.Repeat == events.Monthly {
 		week = strconv.Itoa(e.MonthWeek)
+	}
+	fee := ""
+	if e.HasFee() {
+		fee = strings.TrimPrefix(events.FormatFee(e.FeeCents), "$")
 	}
 	seats := ""
 	if e.Seats > 0 {
@@ -367,7 +377,7 @@ func formOf(e events.Event) eventForm {
 	return eventForm{Location: locationOf(e), ExtraSetup: strconv.Itoa(e.Booking.ExtraSetup), ExtraTeardown: strconv.Itoa(e.Booking.ExtraTeardown),
 		Title: e.Title, About: e.About, Place: place, Day: e.StartsLocal[:10], Time: e.StartsLocal[11:],
 		Hours: strconv.Itoa(hours), Minutes: strconv.Itoa(mins), Repeat: e.Repeat, MonthWeek: week, Until: e.Until, Visibility: e.Visibility, Video: e.VideoURL,
-		Seats: seats, Remind: e.Remind}
+		Fee: fee, FeeNote: e.FeeNote, Seats: seats, Remind: e.Remind}
 }
 
 // check validates the form. It returns the input to save and an error per field;
@@ -452,6 +462,15 @@ func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) 
 		}
 		seats = n
 	}
+	fee, ok := events.ParseFee(v.Fee)
+	if !ok {
+		errs["fee"] = "Enter a fee from $0.01 to $10,000.00, like 25 or 25.50."
+	}
+	if !oneLine(v.FeeNote, policy.MaxFeeNote) {
+		errs["fee_note"] = "Keep the fee note to 200 characters on one line."
+	} else if v.FeeNote != "" && v.Fee == "" {
+		errs["fee"] = "Enter a fee amount, or leave the fee note blank if this event is free."
+	}
 	if v.Remind != "" && !events.ValidRemind(v.Remind) {
 		errs["remind"] = "Choose when the reminder goes."
 	}
@@ -472,7 +491,7 @@ func (v *eventForm) check(loc *time.Location, now time.Time, startChanged bool) 
 		}
 	}
 	return events.Input{Booking: booking, Online: v.Location == "online", Title: v.Title, About: v.About, Place: v.Place, Visibility: v.Visibility, Pattern: p, Reason: v.Reason, VideoURL: v.Video,
-		Seats: seats, Remind: v.Remind}, errs
+		FeeCents: fee, FeeNote: v.FeeNote, Seats: seats, Remind: v.Remind}, errs
 }
 
 // MaxVideo caps a video link's length.
@@ -557,7 +576,7 @@ type eventFormData struct {
 	Alternatives                                          string
 	draft                                                 eventForm
 	Title, About, Place, Day, Time, Hours, Minutes, Until Field
-	Reason, Video, Seats                                  Field
+	Reason, Video, Seats, Fee, FeeNote                    Field
 	Remind                                                Select
 	MoreOpen                                              bool   // a choice under More options is not the default
 	GroupVisibility                                       string // "" for a church-wide event
@@ -628,11 +647,16 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 		Seats: Field{ID: "seats", Name: "seats", Label: "Seats (optional)", Type: "number", Inputmode: "numeric",
 			Hint:  "Leave it empty for no limit. " + events.WaitlistRule,
 			Value: v.Seats, MaxLength: 5, Error: errs["seats"]},
+		Fee: Field{ID: "fee", Name: "fee", Label: "Fee amount (optional)", Inputmode: "decimal", MaxLength: 12,
+			Hint: "In dollars, paid in person. One fee covers all dates. Leave blank if free.", Value: v.Fee, Error: errs["fee"]},
+		FeeNote: Field{ID: "fee_note", Name: "fee_note", Label: "Fee note (optional)",
+			Hint: "Everyone who can see the event sees this, like “Includes a workbook”.", Value: v.FeeNote, MaxLength: policy.MaxFeeNote, Error: errs["fee_note"]},
 		Remind:   remindSelect(v.Remind, errs["remind"]),
 		MaxSeats: policy.MaxSeats, ZoneCity: events.ZoneCity(zone),
 		ZoneHint:        "Times are in " + events.ZoneCity(zone) + " time (" + zone + ").",
 		GroupVisibility: groupVis,
-		MoreOpen:        v.Seats != "" || cmp.Or(v.Remind, events.Remind1d) != events.Remind1d || errs["seats"] != "" || errs["remind"] != "" || errs["reason"] != "",
+		MoreOpen: v.Fee != "" || v.FeeNote != "" || errs["fee"] != "" || errs["fee_note"] != "" ||
+			v.Seats != "" || cmp.Or(v.Remind, events.Remind1d) != events.Remind1d || errs["seats"] != "" || errs["remind"] != "" || errs["reason"] != "",
 	}
 	for _, o := range repeatLabels {
 		d.Repeat = append(d.Repeat, Choice{ID: "repeat-" + o.value, Name: "repeat", Type: "radio", Value: o.value, Label: o.label, Checked: v.Repeat == o.value})
@@ -652,7 +676,7 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 	if errs == nil {
 		d.Title.Autofocus = true
 	} else {
-		focusFirstError(&d.Title, &d.About, &d.Day, &d.Time, &d.Hours, &d.Until, &d.Place, &d.Video, &d.Seats, &d.Reason)
+		focusFirstError(&d.Title, &d.About, &d.Day, &d.Time, &d.Hours, &d.Until, &d.Place, &d.Video, &d.Seats, &d.Fee, &d.FeeNote, &d.Reason)
 	}
 	d.Errors = errorSummary(d.Title, d.About, d.Day, d.Time, d.Hours)
 	for _, k := range []struct {
@@ -667,7 +691,7 @@ func eventFormView(v eventForm, errs map[string]string, zone string, allowed []s
 	if d.Location.Error != "" {
 		d.Errors = append(d.Errors, FieldError{ID: d.Location.ID, Message: d.Location.Error})
 	}
-	d.Errors = append(d.Errors, errorSummary(d.Until, d.ExtraSetup, d.ExtraTeardown, d.Place, d.Video, d.Seats, d.Reason)...)
+	d.Errors = append(d.Errors, errorSummary(d.Until, d.ExtraSetup, d.ExtraTeardown, d.Place, d.Video, d.Seats, d.Fee, d.FeeNote, d.Reason)...)
 	if e := errs["remind"]; e != "" {
 		d.Errors = append(d.Errors, FieldError{ID: d.Remind.ID, Message: e})
 	}
@@ -1024,7 +1048,7 @@ func (v eventForm) hidden(version int64, confirmed string) []Hidden {
 	return []Hidden{{"version", strconv.FormatInt(version, 10)}, {"timing", v.timing()}, {"title", v.Title}, {"about", v.About},
 		{"location", v.Location}, {"extra_setup", v.ExtraSetup}, {"extra_teardown", v.ExtraTeardown}, {"place", v.Place}, {"date", v.Day}, {"time", v.Time}, {"hours", v.Hours}, {"minutes", v.Minutes}, {"repeat", v.Repeat},
 		{"month_week", v.MonthWeek}, {"until", v.Until}, {"visibility", v.Visibility}, {"reason", v.Reason}, {"video", v.Video},
-		{"seats", v.Seats}, {"remind", v.Remind}, {"confirmed", confirmed}}
+		{"fee", v.Fee}, {"fee_note", v.FeeNote}, {"seats", v.Seats}, {"remind", v.Remind}, {"confirmed", confirmed}}
 }
 
 func (a *App) postDeleteEvent(w http.ResponseWriter, r *http.Request) {

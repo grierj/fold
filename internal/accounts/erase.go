@@ -54,6 +54,8 @@ var inventory = []step{
 	{"groups", "memberships.person_id", `DELETE FROM memberships WHERE person_id = ?1`},
 	{"groups", "event_hosts.person_id", `DELETE FROM event_hosts WHERE person_id = ?1`},
 	{"attendance", "attendance.person_id", `DELETE FROM attendance WHERE person_id = ?1`},
+	{"fees", "event_fees.person_id event_fees.note", `DELETE FROM event_fees WHERE person_id = ?1`},
+	{"fees", "event_fees.marked_by", `UPDATE event_fees SET marked_by = NULL WHERE marked_by = ?1`},
 	{"mail", "recipients.person_id", `DELETE FROM recipients WHERE person_id = ?1`},
 	{"mail", "reminders.person_id", `DELETE FROM reminders WHERE person_id = ?1`},
 	// A guest link waiting to be confirmed has no person yet, only the MAC
@@ -91,6 +93,7 @@ var kept = map[string]string{
 	"messages.author_id messages.subject messages.body":                                            "their announcements stay, from a former member; scheduled ones are cancelled",
 	"notices.actor_id notices.subject_id":                                                          "others' notices about them say a former member",
 	"invitations.inviter_id":                                                                       "an invitee's invitation: open ones are cancelled, and the daily cleanup deletes them",
+	"events.fee_note":                                                                              "public description of the event fee",
 	"events.created_by events.title events.about events.place events.video_url events.open_reason": "church content they made stays",
 	"groups.name groups.about groups.decision_note":                                                "church content; a decision's note is about the group",
 	"dates.signup_title dates.signup_note":                                                         "church instructions for a date's sign-up list",
@@ -102,8 +105,8 @@ var kept = map[string]string{
 	"jobs.last_error":                                                                              "addresses are scrubbed before it is stored",
 	"settings":                                                                                     "the church's; Reply-To or the office email, when it was their address, is cleared above",
 	"mail_reports":                                                                                 "the mail service's record ids, never an address",
-	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id":                   "a request to open the sealed log names ids it keeps, and goes on",
-	"notices.request_id":                                                                           "a request to open the audit log, about no one person",
+	"audit_requests.asker_id audit_requests.person_id audit_requests.decider_id": "a request to open the sealed log names ids it keeps, and goes on",
+	"notices.request_id": "a request to open the audit log, about no one person",
 }
 
 // erasedJobs are the jobs about one person, by kind, with the rows their

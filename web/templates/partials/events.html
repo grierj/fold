@@ -39,3 +39,8 @@
     {{with .Place}}<p class="text-sm text-text-muted">{{.}}</p>{{end}}
   </div>
 </div>{{end}}
+
+{{define "fee"}}{{if .Amount}}
+  <p class="mt-2 wrap-anywhere"><strong>Fee: {{.Amount}}</strong>{{with .Note}} — {{.}}{{end}}{{with .Status}} — {{.}}{{end}}</p>
+  {{if .Series}}<p class="text-sm">One fee covers all dates.</p>{{end}}
+{{end}}{{end}}

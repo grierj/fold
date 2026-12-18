@@ -15,7 +15,7 @@ func (c *Edit) requestWindows(tx *write.Tx, e Event, have []Row, plan Plan, r ro
 	sameDays := c.Pattern.Start[:10] == e.StartsLocal[:10] && c.Pattern.Repeat == e.Repeat &&
 		c.Pattern.MonthWeek == e.MonthWeek && c.Pattern.Until == e.Until && len(plan.Cancel)+len(plan.Restore) == 0
 	sameDetails := c.Title == e.Title && c.About == e.About && c.Seats == e.Seats && c.VideoURL == e.VideoURL &&
-		c.Visibility == e.Visibility && (c.Remind == "" || c.Remind == e.Remind)
+		c.FeeCents == e.FeeCents && c.FeeNote == e.FeeNote && c.Visibility == e.Visibility && (c.Remind == "" || c.Remind == e.Remind)
 	if !r.Approval || r.Hidden || policy.IsAdmin(actor(tx)) || !sameDays || !sameDetails {
 		return ErrRoomApproval
 	}

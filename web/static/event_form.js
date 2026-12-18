@@ -92,6 +92,13 @@
         ? `${n} per date, then a waitlist` : "Check the seat limit";
     }
     byID("review-seats").textContent = limit;
+    const amount = byID("fee").value.trim();
+    const note = byID("fee_note").value.trim();
+    const dollars = Number(amount.replace(/^\$/, ""));
+    const valid = /^\$?\d*(\.\d{1,2})?$/.test(amount) && dollars > 0 && dollars <= 10000;
+    byID("review-fee").textContent = valid
+      ? "$" + dollars.toFixed(Number.isInteger(dollars) ? 0 : 2) + (note ? " — " + note : "")
+      : amount || note ? "Check the fee amount" : "Free";
     byID("review-remind").textContent = byID("remind").selectedOptions[0].textContent;
     review.hidden = false;
   };

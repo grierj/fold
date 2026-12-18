@@ -24,8 +24,8 @@ type limits struct {
 	groupActions     *ratelimit.Limiter // other changes one person makes to groups
 	newEvents        *ratelimit.Limiter // events one person schedules
 	eventChanges     *ratelimit.Limiter // edits one person makes to events
-	nameSearch       *ratelimit.Limiter // name searches one person makes for hosts or attendance
-	attendance       *ratelimit.Limiter // attendance changes one person makes
+	nameSearch       *ratelimit.Limiter // name searches for hosts, attendance, sign-ups and fees
+	attendance       *ratelimit.Limiter // attendance and fee changes one person makes
 	answers          *ratelimit.Limiter // answers one person gives
 	profile          *ratelimit.Limiter // changes one person makes to their own profile
 	invites          *ratelimit.Limiter // invitations sent by one person
