@@ -86,7 +86,7 @@ func localNextSignIn(s string) string {
 		return ""
 	}
 	p := u.Path
-	for _, blocked := range []string{"/signin", "/signout", "/setup", "/l/", "/invite/", "/g/", "/u/", "/feed/", "/second-factor", "/hooks/", "/static/", "/healthz", "/dev/"} {
+	for _, blocked := range []string{"/signin", "/signout", "/setup", "/l/", "/invite/", "/g/", "/u/", "/feed/", "/second-factor", "/hooks/", "/static/", "/healthz", robotsPath, "/dev/"} {
 		if p == blocked || strings.HasPrefix(p, blocked) {
 			return ""
 		}
@@ -354,6 +354,16 @@ func (a *App) static() http.Handler {
 		}
 		files.ServeHTTP(w, r)
 	}))
+}
+
+func (a *App) robots(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	_, _ = w.Write(web.RobotsTxt)
 }
 
 func (a *App) healthz(w http.ResponseWriter, r *http.Request) {

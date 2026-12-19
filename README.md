@@ -1,6 +1,8 @@
 # Fold
 
-**One warm, uncluttered home for your church's small groups, events, RSVPs, and announcements** — self-hosted on a tiny server you own, completely free, and MIT-licensed.
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](https://github.com/the-shop/mitnc/blob/main/LICENSE)
+
+**One warm, uncluttered home for your church's small groups, events, RSVPs, and announcements** — self-hosted on a tiny server you own, completely free, and licensed under [MITNC-1.0](LICENSE).
 
 No per-member pricing. No "please make a Facebook account to see when Bible study meets." No giant church-management battleship when all you wanted was a reliable sailboat.
 
@@ -40,7 +42,7 @@ And just as importantly, what Fold is **not**: it is not an all-in-one ChMS. The
 
 Lots of tools can slap dates on a calendar. Fold sweats the details that usually trip churches up:
 
-- **Free, MIT-licensed, and 100% yours.** Zero per-seat fees, zero feature paywalls, zero ads or third-party trackers. Run one private installation for your church on a $5/month, 1 GB VPS — your congregation's data never sits in a vendor's shared database.
+- **Free, MITNC-1.0-licensed, and 100% yours.** Zero per-seat fees, zero feature paywalls, zero ads or third-party trackers. Run one private installation for your church on a $5/month, 1 GB VPS — your congregation's data never sits in a vendor's shared database.
 - **No passwords to forget (or reuse).** Everyone signs in with a single-use emailed magic link — one click if opened in the same browser, *plus* a 6-digit code in the same email for switching devices or finicky in-app mail browsers. Admin pages add TOTP authenticator 2FA with recovery codes.
 - **Real care for teens, privacy, and trust.** Teens (13–17) have dedicated onboarding with admin-verified adult guardian consent, and leaders never see a teen's contact details. Only administrators can see other people’s email addresses. Leaders can message individual members through Fold, with a copy to a teen’s guardian and the message saved in the sealed audit log. Invite-only groups vanish like 404s to outsiders, and deleting an account truly erases personal data (even across backup restores).
 - **A sealed, tamper-evident audit log — with accountability built in.** Every user action is hash-chained in SQLite with monthly checkpoints. Nobody can casually snoop through it: opening an audit export requires fresh 2FA, immediately notifies every admin and the church office, and requires a second admin to approve (or notifies all active group leaders if there is only one admin).
@@ -103,4 +105,4 @@ Handy commands:
 
 ## License
 
-MIT — see [`LICENSE`](LICENSE). Give it away, host it yourself, and bless your church with it.
+MIT + NO CLAUDE License (`MITNC-1.0`) — see [`LICENSE`](LICENSE). Give it away, host it yourself, and bless your church with it.

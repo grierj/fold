@@ -29,10 +29,16 @@ func (a *App) duringMaintenance(next http.Handler) http.Handler {
 		}
 		// Only embedded files can be served without looking up the church or
 		// session. Never fall through to the branded logo or a database-backed 404.
-		if r.Method == http.MethodGet {
-			if name, ok := strings.CutPrefix(r.URL.Path, "/static/"); ok && a.tmpl.assets[name] != "" {
-				static.ServeHTTP(w, r)
+		if r.Method == http.MethodGet || r.Method == http.MethodHead {
+			if r.URL.Path == robotsPath {
+				a.robots(w, r)
 				return
+			}
+			if r.Method == http.MethodGet {
+				if name, ok := strings.CutPrefix(r.URL.Path, "/static/"); ok && a.tmpl.assets[name] != "" {
+					static.ServeHTTP(w, r)
+					return
+				}
 			}
 		}
 		a.showMaintenance(w, r)
