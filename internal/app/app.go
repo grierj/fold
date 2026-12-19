@@ -148,9 +148,9 @@ func (a *App) guard(next http.Handler) http.Handler {
 		}
 		switch r.Method {
 		case http.MethodGet, http.MethodHead:
-			// A calendar feed is read by an app with its link alone: it
-			// sets no cookie and renews no session.
-			if isFeed(r) {
+			// A calendar feed and robots.txt are read without cookies or
+			// session renewal.
+			if isFeed(r) || r.URL.Path == robotsPath {
 				break
 			}
 			a.ensureCSRFCookie(w, r)
@@ -173,10 +173,12 @@ func (a *App) guard(next http.Handler) http.Handler {
 	})
 }
 
+const robotsPath = "/robots.txt"
+
 func isFeed(r *http.Request) bool { return strings.HasPrefix(r.URL.Path, "/feed/") }
 
 func isStatic(r *http.Request) bool {
-	return (len(r.URL.Path) > 8 && r.URL.Path[:8] == "/static/") || r.URL.Path == brandLogoPath
+	return (len(r.URL.Path) > 8 && r.URL.Path[:8] == "/static/") || r.URL.Path == brandLogoPath || r.URL.Path == robotsPath
 }
 
 // sameOrigin compares the browser's Origin header with the site's own URL,
