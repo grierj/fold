@@ -156,6 +156,14 @@ test("navigate between sections and change calendar views without losing the sel
     expect(url.searchParams.get("date")).toBe(day);
     expect(url.searchParams.get("mine")).toBe("1");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    for (const filter of await page.locator(".calendar-tools a").all()) {
+      const box = await filter.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+    }
+    if (name === "Month") {
+      expect(await page.getByRole("columnheader").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth))).toBe(true);
+    }
   }
   await tabs.getByRole("link", { name: "You" }).click();
   await expect(tabs.locator("[aria-current]")).toHaveText("You");

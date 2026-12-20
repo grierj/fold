@@ -372,6 +372,19 @@
   .calendar-tools form { @apply flex w-full min-w-0 items-end gap-2 lg:ml-auto lg:w-auto lg:flex-1 lg:max-w-sm; }
   .calendar-tools form > div { @apply min-w-0 flex-1; }
   .calendar-tools .pick { @apply max-sm:px-2; }
+  /* Respond to large text even when the phone's viewport width stays fixed. */
+  .calendar { container-type: inline-size; }
+  @container (width < 16rem) {
+    .calendar-tools .pick-bar, .calendar-tools form { @apply flex-col items-stretch; }
+    .calendar-tools .pick { @apply m-0 -mt-px rounded-none first:mt-0 first:rounded-t-lg last:rounded-b-lg; }
+    .calendar-tools select { @apply px-2; }
+    .cal-month th span { @apply sr-only; }
+    .cal-month .cal-daybtn { @apply text-xs; }
+    .cal-month .cal-dots { @apply gap-px; }
+    .cal-dots .dot { max-width: 2.5cqi; max-height: 2.5cqi; }
+    .cal-dots .dot-other { max-width: 1.25cqi; }
+    .cal-dots .cal-plus { font-size: 5cqi; }
+  }
   .calendar-move { @apply flex flex-wrap gap-2 max-sm:w-full; }
   .calendar-move a { @apply px-3 text-sm max-sm:flex-1; }
   .cal-agenda { @apply mt-4 divide-y divide-border border-y border-border; }
@@ -512,11 +525,17 @@
   .invitation-details { @apply mt-4 flex flex-wrap items-start gap-x-8 gap-y-3; }
   .invitation-detail { @apply flex min-w-0 items-start gap-2; }
   .invitation-detail svg { @apply mt-0.5 size-5 shrink-0 fill-none stroke-primary; stroke-width: 1.8; stroke-linecap: round; }
-  .answer-bar { @apply border-t border-border pt-4; }
+  .answer-bar { @apply border-t border-border pt-4; container-type: inline-size; }
   .date-tools + .answer-bar { @apply border-t-0 pt-0; }
-  .answer-bar .segment-bar { @apply grid grid-cols-2 gap-2 sm:grid-cols-3; }
+  .answer-bar .segment-bar { @apply grid grid-cols-3 gap-2; }
   .answer-bar .segment { @apply m-0 rounded-lg py-2 whitespace-normal text-base; }
-  .answer-bar .segment:first-child { @apply col-span-2 sm:col-span-1; }
+  @container (width < 33rem) {
+    .answer-bar .segment-bar { @apply grid-cols-2; }
+    .answer-bar .segment:first-child { @apply col-span-full; }
+  }
+  @container (width < 14rem) {
+    .answer-bar .segment-bar { @apply grid-cols-1; }
+  }
   .answer-bar .status-line:empty, #share-status:empty { @apply min-h-0; }
   .answer-scope > div { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
   .answer-scope .field-hint { @apply order-last mb-0 basis-full; }

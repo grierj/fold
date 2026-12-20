@@ -131,6 +131,12 @@ async function answerSeries(page: Page) {
   await expect(going).toHaveAttribute("aria-pressed", "true");
   await expect(going).not.toHaveCSS("background-color", neutral);
   await expect(page.locator("#answer .status-line")).toHaveCSS("transition-duration", "0.16s");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+  for (const button of await replies.getByRole("button").all()) {
+    expect(await button.evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await expect(page.getByText("1 going")).toBeVisible();
   await expect(page.getByRole("link", { name: "Join the video call" })).toHaveAttribute("href", "https://meet.example.org/thursday-prayer");
   await page.locator("#answer summary", { hasText: "Show who's coming" }).click();
