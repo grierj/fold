@@ -2,7 +2,7 @@
 {{define "content"}}<div class="page">
   <div class="page-header">
     <h1 class="text-2xl font-bold sm:text-3xl">Components</h1>
-    <p class="text-sm text-text-muted">Every control, in every state.</p>
+    <p class="text-sm text-text-muted">These examples use fictional names and events.</p>
   </div>
   <div class="space-y-10">
     <section class="section" aria-labelledby="g-buttons"><h2 id="g-buttons" class="mb-4 text-xl font-bold">Buttons</h2>
@@ -21,7 +21,7 @@
     </section>
     <section class="section" aria-labelledby="g-chips"><h2 id="g-chips" class="mb-4 text-xl font-bold">Chips</h2>
       <div class="flex flex-wrap gap-2">{{range .Data.Chips}}{{template "chip" .}}{{end}}</div>
-      <ul class="mt-4 max-w-md space-y-2">{{range .Data.RowChips}}<li class="flex">{{template "chip" .}}</li>{{end}}</ul>
+      <ul class="mt-4 max-w-md space-y-2">{{range .Data.RowChips}}<li class="attendance-row">{{template "chip" .}}</li>{{end}}</ul>
     </section>
     <section class="section" aria-labelledby="g-segment"><h2 id="g-segment" class="mb-4 text-xl font-bold">Segment control</h2>
       <form class="max-w-md" action="/admin/gallery" method="get">{{template "segment" .Data.Segment}}</form>
@@ -49,8 +49,16 @@
       <div class="flex flex-wrap gap-3">{{range .Data.Medals}}{{template "medal" .}}{{end}}</div>
       <div class="mt-4 space-y-3">{{range .Data.Peoples}}<p>{{template "people" .}}</p>{{end}}</div>
     </section>
-    <section class="section" aria-labelledby="g-cal-h"><h2 id="g-cal-h" class="mb-4 text-xl font-bold">Calendar rows</h2>
-      <ul class="max-w-md space-y-2">{{range .Data.CalRows}}<li>{{template "calrow" .}}</li>{{end}}</ul>
+    <section class="section calendar" aria-labelledby="g-cal-h"><h2 id="g-cal-h" class="mb-4 text-xl font-bold">A busy evening</h2>
+      <ol class="cal-agenda"><li>
+        <h3 class="font-bold">{{(index .Data.CalRows 0).Medal.Day}}</h3>
+        <ul class="divide-y divide-border">{{range .Data.CalRows}}<li class="cal-row cal-{{.Mark}}">{{template "caldetails" .}}</li>{{end}}</ul>
+      </li></ol>
+      {{with .Data.Full}}<div class="answer-bar mt-6 max-w-xl">
+        <h3 class="font-bold">Game night and chili supper</h3>
+        <p class="text-sm text-text-muted">{{.Seats}}</p>
+        {{template "waitlist" .}}
+      </div>{{end}}
     </section>
     <section class="section" aria-labelledby="g-share-h"><h2 id="g-share-h" class="mb-4 text-xl font-bold">A link to share</h2>
       <div class="max-w-xl">{{template "share" .Data.Share}}</div>
@@ -61,7 +69,7 @@
     <section class="section" aria-labelledby="g-toggle-h"><h2 id="g-toggle-h" class="mb-4 text-xl font-bold">A setting that saves when changed</h2>
       {{template "toggle" .}}
     </section>
-    <section class="section" id="empty" aria-labelledby="g-empty-h"><h2 id="g-empty-h" class="mb-4 text-xl font-bold">Empty state</h2>
+    <section class="section" id="empty" aria-labelledby="g-empty-h"><h2 id="g-empty-h" class="mb-4 text-xl font-bold">A church with no public events yet</h2>
       {{template "empty" .Data.Empty}}
     </section>
     <section class="section" aria-labelledby="g-notices"><h2 id="g-notices" class="mb-4 text-xl font-bold">Messages</h2>

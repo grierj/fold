@@ -138,21 +138,22 @@ func (a *App) loadEvent(w http.ResponseWriter, r *http.Request, byDate bool, ext
 
 type dateItem struct {
 	UID, Title, When, Place string
-	Mine                    string // the viewer's own answer, in words
+	Mark, Label             string // only the viewer's own saved answer
 	Moved, Cancelled        bool
 	Medal                   Medal
 }
 
-// mineWords is a person's own answer as a list shows it.
-var mineWords = map[string]string{policy.AnswerGoing: "You're going", policy.AnswerMaybe: "You said maybe", policy.AnswerCant: "You can't go",
-	policy.AnswerWaiting: "You're on the waitlist"}
-
 func dateItems(list []events.Listed, loc *time.Location, now time.Time, titled bool) []dateItem {
 	out := make([]dateItem, 0, len(list))
 	for _, d := range list {
-		it := dateItem{UID: d.UID, Place: d.Place, When: span(d.StartsAt, d.EndsAt, loc, now), Moved: d.Moved, Cancelled: d.Cancelled, Mine: mineWords[d.Mine], Medal: medalFor(d.StartsAt.In(loc), now.In(loc))}
+		start := d.StartsAt.In(loc)
+		it := dateItem{UID: d.UID, When: timeSpan(start, d.EndsAt.In(loc), now),
+			Moved: d.Moved, Cancelled: d.Cancelled, Medal: medalFor(start, now)}
 		if titled {
-			it.Title = d.Title
+			it.Title, it.Place = d.Title, d.Place
+		}
+		if policy.Answered(d.Mine) {
+			it.Mark, it.Label = d.Mine, calLabels[d.Mine]
 		}
 		out = append(out, it)
 	}

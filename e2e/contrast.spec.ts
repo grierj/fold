@@ -36,6 +36,7 @@ const pairs: [string, string, number][] = [
   ["danger", "surface", 4.5], ["danger", "page", 4.5], ["danger", "danger-subtle", 4.5],
   ["danger-foreground", "danger", 4.5], ["danger-foreground", "danger-hover", 4.5],
   ["danger-on-subtle", "danger-subtle", 4.5], ["success-on-subtle", "success-subtle", 4.5],
+  ["success-on-subtle", "success-border", 4.5], ["success", "surface", 3],
   ["warning-on-subtle", "warning-subtle", 4.5], ["info-on-subtle", "info-subtle", 4.5],
   ["focus", "page", 3], ["focus", "surface", 3],
 ];

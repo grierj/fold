@@ -37,10 +37,11 @@ func TestCancelAndRestoreOneDate(t *testing.T) {
 	if r := mia.get("/dates/" + date); !strings.Contains(r.body, "The people running the event cancelled this date.") {
 		t.Fatal("the date page doesn't say it was cancelled by hand")
 	}
-	if r := mia.get("/events/" + uid); strings.Contains(r.body, "Tue, Dec 1, 7:00") {
+	if r := mia.get("/events/" + uid); strings.Contains(r.body, "/dates/"+date) {
 		t.Fatal("a member's list shows the cancelled date")
 	}
-	if r := admin.get("/events/" + uid); !strings.Contains(r.body, `Tue, Dec 1, 7:00 to 8:30 pm</a> <span class="tag">Cancelled</span>`) {
+	cancelled := between(admin.get("/events/"+uid).body, `href="/dates/`+date+`"`, "</a>")
+	if !strings.Contains(cancelled, "Tue, Dec 1, ") || !strings.Contains(cancelled, "7:00 to 8:30 pm") || !strings.Contains(cancelled, "Cancelled") {
 		t.Fatal("the leader has no way back to the cancelled date")
 	}
 	if r := admin.post("/dates/"+date, "/dates/"+date+"/cancel", nil); !strings.HasSuffix(r.header.Get("Location"), "done=gone") {
@@ -50,7 +51,7 @@ func TestCancelAndRestoreOneDate(t *testing.T) {
 	if !strings.HasSuffix(r.header.Get("Location"), "done=restored") {
 		t.Fatalf("restore: %s", r.header.Get("Location"))
 	}
-	if r := mia.get("/events/" + uid); !strings.Contains(r.body, "Tue, Dec 1, 7:00") {
+	if r := mia.get("/events/" + uid); !strings.Contains(r.body, "/dates/"+date) {
 		t.Fatal("the restored date is not back")
 	}
 	if n := s.Count(t, `SELECT count(*) FROM audit_log WHERE action IN ('date.cancel', 'date.restore')`); n != 2 {

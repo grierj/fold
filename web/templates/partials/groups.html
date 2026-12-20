@@ -1,9 +1,8 @@
 {{define "grouprow"}}<li class="card group-card">
   {{template "groupthumb" .Cover}}
   <div class="card-body flex flex-1 flex-col">
-    <h3 class="flex items-center justify-between gap-3">
+    <h3>
       <a class="text-link min-w-0 text-xl wrap-anywhere" href="{{print "/groups/" .UID .Schedule}}">{{.Name}}</a>
-      <span class="text-xl text-primary" aria-hidden="true">→</span>
     </h3>
     {{with .About}}<p class="mb-4 line-clamp-3 wrap-anywhere">{{.}}</p>{{end}}
     <div class="mt-auto">

@@ -44,6 +44,7 @@ test("a guest verifies and cancels an RSVP", async ({ adminPage: page, browser }
   await gate(elsewhere, "date as a guest");
   await elsewhere.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "My RSVPs" }).click();
   await expect(elsewhere.getByRole("heading", { name: "Your RSVPs" })).toBeVisible();
+  await expect(elsewhere.getByRole("link", { name: /Open house.*Going/ })).toBeVisible();
   await gate(elsewhere, "guest home");
   await elsewhere.setViewportSize({ width: 390, height: 844 });
   await elsewhere.getByRole("link", { name: "Browse public events" }).click();
@@ -102,6 +103,7 @@ test("a guest can claim a late opening from their original RSVP link", async ({ 
   await guest.getByLabel("I am 18 or older").check();
   await guest.getByRole("button", { name: "Email me a link to confirm" }).click();
   await guest.goto(await latestLink(page, "vera@example.org"));
+  await expect(guest.getByRole("status").filter({ hasText: "You're on the waitlist." })).toBeVisible();
   await expect(guest.getByText(/first to claim/)).toBeVisible();
   const manage = await latestLink(page, "vera@example.org", "g");
   await page.goto(date);

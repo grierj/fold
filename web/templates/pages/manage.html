@@ -3,7 +3,7 @@
 {{if .Data.Works}}
   <div class="mb-4 overflow-hidden rounded-xl">{{template "cover" .Data.Cover}}</div>
   <h1 class="invitation-title">{{.Data.Title}}</h1>
-  <p class="mt-2 text-lg">{{.Data.Day}}</p>
+  <p class="mt-2 font-semibold">{{.Data.Day}}</p>
   <p>{{.Data.When}}</p>
   <p class="mt-1 text-sm text-text-muted">{{.Data.ZoneLine}}</p>
   {{template "fee" .Data.Fee}}

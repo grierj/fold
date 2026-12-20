@@ -9,7 +9,7 @@ func TestMedalForNamesTonightAndTomorrow(t *testing.T) {
 	loc := time.UTC
 	now := time.Date(2026, 12, 8, 9, 0, 0, 0, loc)
 	tonight := medalFor(time.Date(2026, 12, 8, 19, 0, 0, 0, loc), now)
-	if tonight != (Medal{Weekday: "Tue", Num: "8", Month: "Dec", Note: "Tonight"}) {
+	if tonight != (Medal{Weekday: "Tue", Num: "8", Month: "Dec", Day: "Tue, Dec 8", Note: "Tonight"}) {
 		t.Fatalf("tonight: %+v", tonight)
 	}
 	tomorrow := medalFor(time.Date(2026, 12, 9, 10, 0, 0, 0, loc), now)
@@ -19,6 +19,16 @@ func TestMedalForNamesTonightAndTomorrow(t *testing.T) {
 	later := medalFor(time.Date(2026, 12, 13, 10, 0, 0, 0, loc), now)
 	if later.Note != "" {
 		t.Fatalf("later should have no note: %+v", later)
+	}
+	newYear := medalFor(time.Date(2027, 1, 1, 10, 0, 0, 0, loc), now)
+	if newYear.Year != "2027" || newYear.Day != "Fri, Jan 1, 2027" {
+		t.Fatalf("missing year: %+v", newYear)
+	}
+	// It is already January in UTC, but the viewer is still on December 31.
+	zone := time.FixedZone("MST", -7*60*60)
+	start := time.Date(2027, 1, 1, 10, 0, 0, 0, zone)
+	if m := medalFor(start, time.Date(2027, 1, 1, 2, 0, 0, 0, time.UTC)); m.Year != "2027" || m.Day != newYear.Day || m.Note != "Tomorrow" {
+		t.Fatalf("tile and spoken date should share the viewer's clock: %+v", m)
 	}
 }
 

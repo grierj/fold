@@ -1,7 +1,7 @@
 {{define "title"}}Calendar{{end}}
 {{define "content"}}<div class="page calendar">
   <div class="flex flex-wrap items-center justify-between gap-x-4">
-    <h1 class="invitation-title">Calendar</h1>
+    <h1 class="text-2xl font-bold sm:text-3xl">Calendar</h1>
     {{if .Data.FeedLink}}<a class="text-link text-sm" href="/profile#feed">Subscribe to my calendar</a>{{end}}
   </div>
   <p class="text-sm text-text-muted">{{.Data.ZoneLine}}</p>
@@ -26,7 +26,7 @@
 {{define "agenda"}}{{with .Empty}}{{template "empty" .}}{{else}}<ol class="cal-agenda">
   {{range .Days}}<li>
     <h3 class="font-bold">{{.Label}}{{if .Today}} <span class="tag">Today</span>{{end}}</h3>
-    <ul class="space-y-2">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>
+    <ul class="divide-y divide-border">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>
   </li>{{end}}
 </ol>{{end}}
 {{if .Full}}<p class="mt-6 text-sm text-text-muted">That's as many dates as one page shows. Choose a group to see fewer.</p>
@@ -35,7 +35,7 @@
 {{define "week"}}<ol class="cal-week">
   {{range .Days}}<li{{if not .Rows}} class="cal-week-empty"{{end}}>
     <h3 class="font-bold">{{.Label}}{{if .Today}} <span class="tag">Today</span>{{end}}</h3>
-    {{if .Rows}}<ul class="mt-2 space-y-2">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>{{else}}<p class="mt-1 text-sm text-text-muted">Nothing</p>{{end}}
+    {{if .Rows}}<ul class="mt-2 meeting-list">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>{{else}}<p class="mt-1 text-sm text-text-muted">Nothing</p>{{end}}
   </li>{{end}}
 </ol>
 {{with .Empty}}{{template "empty" .}}{{end}}
@@ -43,13 +43,21 @@
 
 {{define "month"}}<table class="cal-month">
   <caption class="sr-only">{{.Heading}}</caption>
-  <thead><tr><th scope="col">Sun</th><th scope="col">Mon</th><th scope="col">Tue</th><th scope="col">Wed</th><th scope="col">Thu</th><th scope="col">Fri</th><th scope="col">Sat</th></tr></thead>
+  <thead><tr>
+    <th scope="col" aria-label="Sunday">S<span>un</span></th>
+    <th scope="col" aria-label="Monday">M<span>on</span></th>
+    <th scope="col" aria-label="Tuesday">T<span>ue</span></th>
+    <th scope="col" aria-label="Wednesday">W<span>ed</span></th>
+    <th scope="col" aria-label="Thursday">T<span>hu</span></th>
+    <th scope="col" aria-label="Friday">F<span>ri</span></th>
+    <th scope="col" aria-label="Saturday">S<span>at</span></th>
+  </tr></thead>
   <tbody>{{range .Weeks}}<tr>{{range .}}<td class="cal-cell{{if not .InMonth}} cal-out{{end}}">
     <a class="cal-daybtn" href="{{.Href}}#picked"{{if .Picked}} aria-current="true"{{end}}><span aria-hidden="true">{{.Number}}</span><span class="sr-only">{{.Summary}}</span>
       <span class="cal-dots" aria-hidden="true">{{range .Shown}}<span class="dot dot-{{.Symbol}}"></span>{{end}}{{if .More}}<span class="cal-plus">+</span>{{end}}</span></a>
     <div class="cal-wide">
       <p class="cal-num{{if .Today}} cal-num-today{{end}}"><a href="{{.Href}}#picked" aria-label="{{.DayLabel}}"{{if .Picked}} aria-current="true"{{end}}>{{.Number}}</a></p>
-      {{with .Shown}}<ul class="cal-chips">{{range .}}<li class="{{.Mark}}"><a href="/dates/{{.UID}}">{{if eq .Mark "going"}}<span aria-hidden="true">✓ </span>{{end}}{{.Starts}} {{.Title}}{{with .Label}}<span class="block font-semibold">{{.}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
+      {{with .Shown}}<ul class="cal-chips">{{range .}}<li class="{{.Mark}}"><a href="/dates/{{.UID}}">{{if eq .Mark "going"}}<span aria-hidden="true">✓ </span>{{end}}<span class="sr-only">{{.Medal.Day}}, </span>{{.Starts}} {{.Title}}{{with .Label}}<span class="block font-semibold">{{.}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
       {{if .More}}<p class="cal-more"><a href="{{.Href}}#picked">+{{.More}} more</a></p>{{end}}
     </div>
   </td>{{end}}</tr>{{end}}</tbody>
@@ -60,6 +68,6 @@
 {{with .Empty}}{{template "empty" .}}{{end}}
 {{with .Picked}}<section id="picked" class="section mt-6" aria-labelledby="picked-h">
   <h3 id="picked-h" class="font-bold">{{.Label}}{{if .Today}} <span class="tag">Today</span>{{end}}</h3>
-  {{if .Rows}}<ul class="mt-2 space-y-2">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>{{else}}<p class="mt-1 text-text-muted">Nothing on this day.</p>{{end}}
+  {{if .Rows}}<ul class="mt-2 meeting-list">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>{{else}}<p class="mt-1 text-text-muted">Nothing on this day.</p>{{end}}
 </section>{{end}}
 {{if .Full}}<p class="mt-6 text-sm text-text-muted">That's as many dates as one page shows. Choose a group to see fewer.</p>{{end}}{{end}}

@@ -1,7 +1,6 @@
 /* The one stylesheet. Built with the Tailwind standalone binary (make css),
    never with Node. The built file is web/static/app.css and is committed, so
-   `go build` needs no tool. Tokens and rules come from Fold (docs/CARRYOVER.md,
-   design.md); colours are roles, chosen by meaning (DEC-60). */
+   `go build` needs no tool. See DESIGN.md for type, colour and layout roles. */
 /* Classes come from the templates only, never from scanning other files. */
 @import 'tailwindcss' source(none);
 
@@ -14,8 +13,7 @@
   --color-white: #ffffff;
   --color-black: #000000;
 
-  /* Primary: Fold Violet, warmed toward plum (docs/UI-PLAN.md). The old
-     bright violet stays only so the gallery can show the two side by side. */
+  /* The old violet stays only for the comparison in the gallery. */
   --color-violet-50:  #f8f5ff;
   --color-violet-100: #f0e8ff;
   --color-violet-200: #e2d4ff;
@@ -104,10 +102,11 @@
 
   --font-weight-medium: 600;
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: Georgia, "Times New Roman", serif;
+  --text-*: initial;
   --text-xs: 0.75rem;    --text-xs--line-height: 1rem;
   --text-sm: 0.875rem;   --text-sm--line-height: 1.25rem;
   --text-base: 1rem;     --text-base--line-height: 1.5rem;
-  --text-lg: 1.125rem;   --text-lg--line-height: 1.75rem;
   --text-xl: 1.25rem;    --text-xl--line-height: 1.75rem;
   --text-2xl: 1.5rem;    --text-2xl--line-height: 2rem;
   --text-3xl: 1.875rem;  --text-3xl--line-height: 2.25rem;
@@ -280,6 +279,12 @@
   .plain-text a  { @apply py-1 font-semibold text-primary underline hover:text-primary-hover; }
   .status-line   { @apply flex min-h-6 items-center gap-1.5 text-sm font-medium text-success-on-subtle; }
 
+  /* Only a newly swapped confirmation gets a brief tint. The words stay. */
+  @media (prefers-reduced-motion: no-preference) {
+    .status-line:not(:empty) { transition: background-color 160ms ease-out; }
+    .htmx-added .status-line:not(:empty) { @apply bg-success-border; }
+  }
+
   .empty         { @apply flex flex-col items-center gap-3 py-10 text-center; }
 }
 
@@ -357,7 +362,7 @@
 @layer components {
   .pick-bar { @apply flex w-full sm:w-auto; }
   .pick { @apply inline-flex flex-1 items-center justify-center gap-1 min-h-11 px-4 whitespace-nowrap text-sm font-semibold border border-border-strong bg-surface text-text no-underline -ml-px first:ml-0 first:rounded-l-lg last:rounded-r-lg hover:text-primary; }
-  .pick[aria-current="true"] { @apply relative z-[1] border-primary bg-primary text-primary-foreground hover:text-primary-foreground; }
+  .pick[aria-current="true"] { @apply relative z-[1] border-primary-border bg-primary-subtle font-bold text-primary-on-subtle; }
   .pick[aria-current="true"]::before { content: "✓" / ""; }
 }
 
@@ -367,23 +372,41 @@
   .calendar-tools form { @apply flex w-full min-w-0 items-end gap-2 lg:ml-auto lg:w-auto lg:flex-1 lg:max-w-sm; }
   .calendar-tools form > div { @apply min-w-0 flex-1; }
   .calendar-tools .pick { @apply max-sm:px-2; }
+  /* Respond to large text even when the phone's viewport width stays fixed. */
+  .calendar { container-type: inline-size; }
+  @container (width < 16rem) {
+    .calendar-tools .pick-bar, .calendar-tools form { @apply flex-col items-stretch; }
+    .calendar-tools .pick { @apply m-0 -mt-px rounded-none first:mt-0 first:rounded-t-lg last:rounded-b-lg; }
+    .calendar-tools select { @apply px-2; }
+    .cal-month th span { @apply hidden; }
+    .cal-month .cal-daybtn { @apply text-xs; }
+    .cal-month .cal-dots { @apply gap-px; }
+    .cal-dots .dot { max-width: 2.5cqi; max-height: 2.5cqi; }
+    .cal-dots .dot-other { max-width: 1.25cqi; }
+    .cal-dots .cal-plus { font-size: 5cqi; }
+  }
   .calendar-move { @apply flex flex-wrap gap-2 max-sm:w-full; }
   .calendar-move a { @apply px-3 text-sm max-sm:flex-1; }
-  .cal-agenda { @apply mt-4 space-y-5; }
+  .cal-agenda { @apply mt-4 divide-y divide-border border-y border-border; }
   .cal-agenda > li { @apply lg:grid lg:grid-cols-[10rem_1fr] lg:gap-4; }
-  .cal-agenda h3 { @apply lg:pt-5; }
-  .cal-agenda ul { @apply mt-2 min-w-0 lg:mt-0; }
-  .cal-row { @apply grid min-h-11 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 rounded-lg border border-border bg-surface p-3 text-text no-underline hover:border-primary-border; }
+  .cal-agenda h3 { @apply pt-3; }
+  .cal-agenda ul { @apply min-w-0; }
+  .meeting-list { @apply divide-y divide-border rounded-lg border border-border bg-surface; }
+  .meeting-list > li:first-child > a { @apply rounded-t-lg; }
+  .meeting-list > li:last-child > a { @apply rounded-b-lg; }
+  .meeting-row, .cal-row { @apply min-h-11 items-start gap-x-3 py-3 text-text no-underline hover:bg-sunken; }
+  .meeting-list > li > a { @apply px-3; }
+  .meeting-row { @apply flex; }
+  .cal-row { @apply grid grid-cols-[auto_minmax(0,1fr)] gap-y-1; }
   .cal-row .medal { @apply row-span-3; }
   .cal-time { @apply text-sm font-semibold text-text-muted wrap-anywhere; font-variant-numeric: tabular-nums; }
   .cal-row-title { @apply block font-semibold text-primary underline wrap-anywhere; }
-  .cal-label { @apply inline-flex max-w-full items-center gap-2 justify-self-start rounded-full px-2 py-1 text-sm font-semibold text-text wrap-anywhere; }
-  .cal-going { @apply border-l-4 border-primary-border bg-primary-subtle; }
-  .cal-going .cal-row-title { @apply text-primary-on-subtle; }
-  .cal-going .cal-label { @apply bg-surface text-primary; }
+  .cal-label { @apply inline-flex max-w-full items-center gap-1.5 justify-self-start rounded-full px-2.5 py-1 text-sm font-semibold text-text wrap-anywhere; }
+  .cal-going .cal-label { @apply bg-success-subtle text-success-on-subtle; }
+  .cal-going .cal-label::before { content: "✓" / ""; }
   .cal-maybe .cal-label { @apply bg-info-subtle text-info-on-subtle; }
   .cal-waiting .cal-label { @apply bg-warning-subtle text-warning-on-subtle; }
-  .cal-unanswered .cal-label { @apply border border-dashed border-border-strong; }
+  .cal-unanswered .cal-label { @apply text-text-muted; }
   .cal-cant .cal-label { @apply text-text-muted; }
   /* Calendar day headings already give the date. Home keeps the medallion. */
   .calendar .medal { @apply hidden; }
@@ -402,7 +425,7 @@
   .cal-dots { @apply flex h-3 items-center gap-0.5; }
   .cal-plus { @apply text-xs font-bold leading-none; }
   .dot { @apply inline-block size-2 shrink-0 rounded-full border-current; }
-  .dot-going { @apply bg-primary; }
+  .dot-going { @apply bg-success; }
   .dot-maybe { @apply rotate-45 rounded-none bg-info-on-subtle; }
   .dot-waiting { @apply rounded-none border-2 border-warning-on-subtle; }
   .dot-unanswered { @apply border border-text-muted; }
@@ -418,7 +441,7 @@
   .cal-num-today > a { @apply bg-primary text-primary-foreground hover:bg-primary-hover; }
   .cal-chips { @apply mt-1 space-y-1; }
   .cal-chips a { @apply block min-h-6 rounded-sm border border-border bg-surface px-1 py-0.5 text-xs text-text no-underline wrap-anywhere hover:bg-sunken; }
-  .cal-chips .going a { @apply border-l-4 border-primary-border bg-primary-subtle; }
+  .cal-chips .going a { @apply border-success-border bg-success-subtle text-success-on-subtle; }
   .cal-chips .maybe a { @apply bg-info-subtle text-info-on-subtle; }
   .cal-chips .waiting a { @apply bg-warning-subtle text-warning-on-subtle; }
   .cal-chips .unanswered a { @apply border-dashed border-border-strong bg-page; }
@@ -483,15 +506,10 @@
   .group-search button { @apply max-sm:col-span-full; }
   .group-card { @apply relative flex flex-col hover:border-primary-border focus-within:border-primary-border; }
   .group-card a::after { content: ""; position: absolute; inset: 0; }
-  .group-meeting { @apply flex items-start gap-3 rounded-lg border border-border bg-surface p-3 text-text no-underline hover:border-primary-border; }
-  li:first-child > .group-meeting { @apply border-transparent bg-primary-subtle p-4 hover:border-primary-border; }
-  li:first-child > .group-meeting .cal-row-title { @apply text-primary-on-subtle; }
-
-  .home-first { @apply block overflow-hidden rounded-xl bg-primary-subtle text-text no-underline wrap-anywhere hover:shadow-sm; }
-  .home-reply { @apply inline-block rounded-full border border-border bg-surface px-2.5 py-1 text-sm font-semibold; }
-  .home-going { @apply border-success-border bg-success-subtle text-success-on-subtle; }
+  .home-greeting { @apply mt-1 font-serif text-2xl font-bold wrap-anywhere; }
+  .home-first { @apply block overflow-hidden rounded-xl border border-border bg-surface text-text no-underline wrap-anywhere hover:border-primary-border; }
   .home-change { @apply mt-4 block border-l-4 border-primary-border pl-3; }
-  .home-date { @apply flex items-start gap-3 py-3 text-text no-underline hover:bg-sunken; }
+  .home-change strong { @apply text-primary; }
   .home-group { @apply flex h-full items-center gap-3 rounded-lg border border-border bg-surface p-3 text-sm text-text-muted no-underline hover:bg-sunken; }
   .group-thumb { @apply block max-h-24 w-full shrink-0 object-cover; height: auto; aspect-ratio: 4 / 1; }
   .home-group .group-thumb { @apply w-20 max-w-[30%] rounded-md; aspect-ratio: 5 / 3; }
@@ -503,15 +521,21 @@
   .home-first .invitation-cover { height: auto; aspect-ratio: 5 / 1; }
   .invitation-host { @apply text-sm font-semibold text-primary; }
   .invitation-host:has(a) { @apply -mt-3; }
-  .invitation-title { @apply mt-1 text-3xl font-bold leading-tight wrap-anywhere sm:text-4xl; font-family: Georgia, "Times New Roman", serif; }
+  .invitation-title { @apply mt-1 font-serif text-3xl font-bold leading-tight wrap-anywhere; }
   .invitation-details { @apply mt-4 flex flex-wrap items-start gap-x-8 gap-y-3; }
   .invitation-detail { @apply flex min-w-0 items-start gap-2; }
   .invitation-detail svg { @apply mt-0.5 size-5 shrink-0 fill-none stroke-primary; stroke-width: 1.8; stroke-linecap: round; }
-  .answer-bar { @apply rounded-xl border border-border bg-page p-3 sm:p-4; }
-  .answer-bar .segment-bar { @apply grid grid-cols-2 gap-2 sm:grid-cols-3; }
+  .answer-bar { @apply border-t border-border pt-4; container-type: inline-size; }
+  .date-tools + .answer-bar { @apply border-t-0 pt-0; }
+  .answer-bar .segment-bar { @apply grid grid-cols-3 gap-2; }
   .answer-bar .segment { @apply m-0 rounded-lg py-2 whitespace-normal text-base; }
-  .answer-bar .segment:first-child { @apply col-span-2 sm:col-span-1; }
-  .answer-bar .segment-bar:not(:has([aria-pressed="true"])) .segment:first-child { @apply border-primary bg-primary text-primary-foreground hover:bg-primary-hover; }
+  @container (width < 33rem) {
+    .answer-bar .segment-bar { @apply grid-cols-2; }
+    .answer-bar .segment:first-child { @apply col-span-full; }
+  }
+  @container (width < 14rem) {
+    .answer-bar .segment-bar { @apply grid-cols-1; }
+  }
   .answer-bar .status-line:empty, #share-status:empty { @apply min-h-0; }
   .answer-scope > div { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
   .answer-scope .field-hint { @apply order-last mb-0 basis-full; }

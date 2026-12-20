@@ -2,6 +2,10 @@ package app
 
 import (
 	"net/http"
+	"time"
+
+	"fold/internal/events"
+	"fold/internal/policy"
 )
 
 // The component gallery shows every partial in every state, for the browser
@@ -20,9 +24,10 @@ type galleryData struct {
 	Chips        []Chip
 	RowChips     []Chip
 	Segment      Segment
+	Full         answerBlock
 	Menu         Menu
 	Dialog       Dialog
-	Empty        Empty
+	Empty        *Empty
 	Notices      []Notice
 	NoticeItems  []NoticeItem
 	Errors       []FieldError
@@ -85,16 +90,17 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 			{ID: "g-s2", Name: "g-s2", Label: "With an error", Options: []Option{{Value: "", Label: "Choose one"}}, Error: "Choose a time zone from the list."},
 		},
 		Chips:    []Chip{{Label: "Women"}, {Label: "Men", Pressed: true}, {Label: "Youth", Disabled: true}},
-		RowChips: []Chip{{Label: "Mia Member", Row: true, Pressed: true}, {Label: "Gina Guest", Row: true, Tags: []string{"Guest", "On the waitlist"}}},
+		RowChips: []Chip{{Label: "Mia Member", Row: true, Pressed: true}, {Label: "Ana María Rodríguez de la Cruz", Row: true, Tags: []string{"Guest", "On the waitlist"}}},
 		Segment:  Segment{Label: "Your answer", Name: "g-seg", Options: []SegmentOption{{Label: "Going", Value: "going", Pressed: true}, {Label: "Maybe", Value: "maybe"}, {Label: "Can't go", Value: "no"}}},
 		Menu:     Menu{ID: "g-menu", Label: "More", Items: []MenuItem{{Label: "Edit", Href: "#menu"}, {Label: "Share", Href: "#menu"}}},
 		Dialog: Dialog{ID: "g-dialog", OpenLabel: "Delete this", OpenKind: "danger-outline", Title: "Delete this group?",
 			Text: "Its 12 members will be told. This cannot be undone.", CancelLabel: "Keep it", ConfirmLabel: "Delete",
 			ConfirmKind: "danger", Action: "/admin/gallery/toggle", CSRF: a.csrfToken(r)},
-		Empty: Empty{Image: "illustrations/all-caught-up.svg", Title: "No groups yet", Text: "Groups you join will appear here.",
-			Action: &LinkButton{Kind: "primary", Label: "Find a group", Href: "#empty"}},
+		Empty: calendarEmpty(calAsk{}, policy.ViewerSignedOut),
+		Full: answerBlock{Seats: "All 12 seats are taken.", WaitStatus: "You're on the waitlist, number 2.",
+			Waitlist: "We'll email you if you get a seat. " + events.WaitlistRule},
 		Notices: []Notice{
-			{Tone: "info", Title: "For your information", Text: "This is how a neutral message looks."},
+			{Tone: "info", Title: "Place changed", Text: "Choir meets in the sanctuary tonight. Come in through the front doors."},
 			{Tone: "success", Title: "Saved", Text: "Your changes are saved."},
 			{Tone: "warning", Title: "Heads up", Text: "Three people will no longer see this group."},
 			{Tone: "danger", Title: "That could not be saved", Text: "Someone else changed this group. Here is what it says now."},
@@ -106,22 +112,28 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 		},
 		Toggle: Chip{Label: "Remind me", Name: "on", Value: "1", Type: "submit"},
 		Pick:   Pick{Label: "Calendar view", Options: []PickOption{{Label: "Agenda", Href: "#pick", Current: true}, {Label: "Week", Href: "#pick"}, {Label: "Month", Href: "#pick"}}},
-		CalRows: []calRow{
-			{UID: "going", Title: "Tuesday study", When: "7:00 to 8:30 pm", Place: "Room 4", Group: "Bible Study", Mark: "going", Label: "Going", Medal: Medal{Weekday: "Tue", Num: "8", Month: "Dec", Note: "Tonight"}},
-			{UID: "maybe", Title: "Harvest supper", When: "5:30 to 7:00 pm", Place: "Fellowship hall", ChurchWide: true, Mark: "unanswered", Label: "Not answered", Medal: Medal{Weekday: "Wed", Num: "9", Month: "Dec", Note: "Tomorrow"}},
-			{UID: "other", Title: "Choir practice", When: "7:00 to 8:00 pm", Place: "Sanctuary", Medal: Medal{Weekday: "Thu", Num: "10", Month: "Dec"}},
-		},
-		Medals: []Medal{
-			{Weekday: "Tue", Num: "8", Month: "Dec", Note: "Tonight"},
-			{Weekday: "Wed", Num: "9", Month: "Dec", Note: "Tomorrow"},
-			{Weekday: "Sun", Num: "13", Month: "Dec"},
-		},
 		Peoples: []People{
 			peopleOf(nil, "Be the first to say you're going"),
 			peopleOf([]string{"Sam Member"}, "1 going"),
 			peopleOf([]string{"Sam Member", "Jo Leader", "Pat Friend", "Mia Member", "Gina Guest", "Alex New"}, "6 going · 2 maybe"),
 		},
 		Share: Field{ID: "share-link", Name: "link", Label: "Link to this date", Value: a.origin + "/dates/example", ReadOnly: true},
+	}
+	// A fictional busy day exercises the same time and answer formatting as the agenda.
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	for i, c := range []events.CalDate{
+		{Title: "Pantry distribution", Place: "North entrance", GroupName: "Food Pantry Team"},
+		{Title: "Dinner for new members and their families", Place: "Fellowship hall", ChurchWide: true, Answer: policy.AnswerMaybe},
+		{Title: "Game night and chili supper", Place: "Youth room", GroupName: "Young Adults", Answer: policy.AnswerWaiting},
+		{Title: "Christmas cantata rehearsal", Place: "Sanctuary", GroupName: "Choir", Answer: policy.AnswerGoing},
+		{Title: "Wash up after supper", Place: "Kitchen", Answer: policy.AnswerCant},
+	} {
+		c.StartsAt = now.Add(time.Duration(4+i) * time.Hour)
+		c.EndsAt = c.StartsAt.Add(90 * time.Minute)
+		d.CalRows = append(d.CalRows, calendarRow(c, true, time.UTC, now))
+	}
+	for _, days := range []int{0, 1, 28} {
+		d.Medals = append(d.Medals, medalFor(now.AddDate(0, 0, days).Add(7*time.Hour), now))
 	}
 	for _, title := range []string{
 		"Family supper", "Pantry distribution", "Trail hike",

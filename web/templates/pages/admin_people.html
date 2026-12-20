@@ -5,7 +5,7 @@
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   {{if and .Data.Alerts (not .Data.Query)}}
   <section class="notice notice-warning mb-6" aria-labelledby="people-alerts-h">
-    <h2 id="people-alerts-h" class="text-lg font-bold">Needs attention</h2>
+    <h2 id="people-alerts-h" class="text-xl font-bold">Needs attention</h2>
     <p class="mt-1 text-sm">Open a person to check their email or clear a bounce.</p>
     <ul class="mt-3 divide-y divide-warning-border border-t border-warning-border">
       {{range .Data.Alerts}}<li class="py-3 last:pb-0">

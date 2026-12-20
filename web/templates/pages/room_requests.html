@@ -11,7 +11,7 @@
   {{range .Data.Requests}}
   <form class="section form-stack mt-6" method="post" action="/admin/rooms/requests">
     {{template "csrf" $}}
-    <h2 class="text-lg font-bold wrap-anywhere"><a class="text-link" href="/events/{{.Event}}">{{.Title}}</a></h2>
+    <h2 class="text-xl font-bold wrap-anywhere"><a class="text-link" href="/events/{{.Event}}">{{.Title}}</a></h2>
     <fieldset><legend class="label">Dates to decide together</legend>
     {{range .Dates}}{{template "choice" .}}{{end}}</fieldset>
     {{if .Partner}}

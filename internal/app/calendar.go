@@ -307,7 +307,7 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 			empty = empty && len(d.Days[i].Rows) == 0
 		}
 		if empty {
-			d.Empty = &Empty{Title: "Nothing this week", Text: "Dates show here as they are scheduled.", Action: &d.Next}
+			d.Empty = &Empty{Title: "Nothing this week", Action: &d.Next}
 		}
 	case "month":
 		d.Heading = monthWords(ask.day)
@@ -352,7 +352,7 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 			}
 		}
 		if empty {
-			d.Empty = &Empty{Title: "Nothing this month", Text: "Dates show here as they are scheduled.", Action: &d.Next}
+			d.Empty = &Empty{Title: "Nothing this month", Action: &d.Next}
 		}
 	}
 	return d
@@ -361,7 +361,7 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 func calendarRow(c events.CalDate, own bool, loc *time.Location, now time.Time) calRow {
 	start, end := c.StartsAt.In(loc), c.EndsAt.In(loc)
 	row := calRow{UID: c.UID, Title: c.Title, When: timeSpan(start, end, now), Starts: clockWords(start),
-		Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Medal: medalFor(start, now.In(loc))}
+		Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Medal: medalFor(start, now)}
 	if own {
 		row.Mark = "unanswered"
 		if policy.Answered(c.Answer) {
@@ -383,14 +383,12 @@ func (r calRow) Symbol() string {
 func calendarEmpty(ask calAsk, kind int) *Empty {
 	switch {
 	case ask.mine:
-		return &Empty{Image: "illustrations/all-caught-up.svg", Title: "Nothing of yours in these days",
-			Text:   "Dates of your groups, church-wide dates and dates you answer show here.",
+		return &Empty{Image: "illustrations/all-caught-up.svg", Title: "You have no plans on these dates",
 			Action: &LinkButton{Kind: "primary", Label: "See everything", Href: ask.href(func(c *calAsk) { c.mine = false })}}
 	case kind == policy.ViewerSignedOut:
-		return &Empty{Image: "illustrations/all-caught-up.svg", Title: "No public events in these days",
-			Text: "Public events of the church and its groups show here.", Action: &LinkButton{Kind: "primary", Label: "See the groups", Href: "/groups"}}
+		return &Empty{Image: "illustrations/all-caught-up.svg", Title: "No public events on these dates",
+			Action: &LinkButton{Kind: "primary", Label: "See the groups", Href: "/groups"}}
 	}
-	return &Empty{Image: "illustrations/all-caught-up.svg", Title: "Nothing on the calendar in these days",
-		Text:   "Dates of your groups, church-wide dates and public events coming soon show here.",
+	return &Empty{Image: "illustrations/all-caught-up.svg", Title: "No events on these dates",
 		Action: &LinkButton{Kind: "primary", Label: "Find a group", Href: "/groups"}}
 }

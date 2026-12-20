@@ -96,6 +96,7 @@ Handy commands:
 
 ## Project docs
 
+- **[Design guide](DESIGN.md)** — typography, spacing, color, feedback and examples for new screens.
 - **[Behavior and testing](docs/BEHAVIOR.md)** — how to verify changes across pages, mail, and background jobs.
 - **[UI review and interactive design study](docs/UI-REVIEW.md)** — design direction, findings and priorities for invitations, discovery and member and leader workflows.
 - **[`AGENTS.md`](AGENTS.md)** — minimal contributor & agent judgment guidelines (architecture, CSP, partials, and budget invariants are enforced directly in tests and `make check`).

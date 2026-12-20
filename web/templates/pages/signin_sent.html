@@ -6,7 +6,7 @@
   <p class="mt-2">If <strong class="wrap-anywhere">{{.Data.Email}}</strong> has an account here, a sign-in link is on its way. Open it in this browser and you're signed in at once. It works once, within 24 hours.</p>
   <p class="mt-3 text-text-muted">Nothing after a few minutes? Look in your spam folder, or ask again.</p>
   <section class="section mt-8" aria-labelledby="code-h">
-    <h2 id="code-h" class="text-lg font-bold">Signing in on another device?</h2>
+    <h2 id="code-h" class="text-xl font-bold">Signing in on another device?</h2>
     <p class="mt-1 text-text-muted">Enter the 6-digit code from that email instead. It works once, within 15 minutes.</p>
     <form class="form-stack mt-4" method="post" action="/signin/code" novalidate>
       {{template "csrf" .}}

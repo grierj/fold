@@ -39,6 +39,7 @@ test("record attendance and visitors for a date in progress", async ({ adminPage
   await pat.click();
   await expect(pat).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Saved.", { exact: true }).first()).toBeVisible();
+  await expect(page.locator(".attendance-row").filter({ has: pat }).getByRole("status")).toHaveCSS("transition-duration", "0.16s");
 
   await expect(tally).toContainText("1 here");
   await page.getByRole("link", { name: "Add someone" }).click();

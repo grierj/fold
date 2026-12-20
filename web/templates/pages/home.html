@@ -1,30 +1,30 @@
 {{define "title"}}Home{{end}}
 {{define "content"}}<div class="page-narrow">
 {{if .Data.Guest}}
-  <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Welcome, {{.Viewer.Name}}</h1></div>
+  <div class="page-header"><h1 class="home-greeting">Welcome, {{.Viewer.Name}}</h1></div>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   <section aria-labelledby="rsvps">
     <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <h2 id="rsvps" class="text-xl font-bold">Your RSVPs</h2>
       {{template "linkbutton" (linkbutton "ghost" "Browse public events" "/calendar")}}
     </div>
-    {{if .Data.RSVPs}}<ul class="divide-y divide-border border-y border-border">{{range .Data.RSVPs}}{{template "daterow" .}}{{end}}</ul>
-    {{else}}<p class="text-text-muted">Nothing coming up. When you RSVP to something, it shows here.</p>{{end}}
+    {{if .Data.RSVPs}}<ul class="meeting-list">{{range .Data.RSVPs}}{{template "daterow" .}}{{end}}</ul>
+    {{else}}<p class="text-text-muted">No upcoming RSVPs.</p>{{end}}
   </section>
   <p class="section mt-8">You're signed in as a guest. Want to join groups? <a class="text-link" href="/request">Ask for an account</a></p>
 {{else if .Viewer}}
-  <p class="text-sm font-semibold text-primary">{{.Data.Today}}</p>
-  <h1 class="invitation-title">{{.Data.Greeting}}, {{.Viewer.Name}}</h1>
+  <p class="text-sm text-text-muted">{{.Data.Today}}</p>
+  <h1 class="home-greeting">{{.Data.Greeting}}, {{.Viewer.Name}}</h1>
   {{with .Data.Status}}<div class="mt-3">{{template "status" .}}</div>{{end}}
   <section class="mt-5" aria-labelledby="coming">
     <h2 id="coming" class="sr-only">Coming up for you</h2>
     {{with .Data.Agenda.First}}
-    <a class="home-first" href="/dates/{{.UID}}">
+    <a class="home-first cal-{{.Mark}}" href="/dates/{{.UID}}">
       {{template "cover" .Cover}}
-      <span class="block p-5 sm:p-6">
+      <span class="block p-4 sm:p-6">
         <span class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-semibold text-primary-on-subtle">{{.When}}</span>
-          {{template "homereply" .}}
+          <span class="font-semibold">{{.When}}</span>
+          {{template "reply" .}}
         </span>
         <span class="mt-3 block text-2xl font-bold leading-tight">{{.Title}}</span>
         {{template "homeplace" .}}
@@ -32,14 +32,14 @@
           <strong class="block">{{.Change}}</strong>
           {{with .Note}}<span class="whitespace-pre-line">{{.}}</span>{{end}}
         </span>{{end}}
-        <span class="mt-3 block text-sm font-semibold text-primary-on-subtle underline">View invitation <span aria-hidden="true">→</span></span>
+        <span class="mt-3 block text-sm font-semibold text-primary underline">View invitation</span>
       </span>
     </a>
     {{else}}
       {{if .Data.Groups}}
-        <p class="text-text-muted">Nothing coming up yet. Your groups' meetings, church-wide dates and events you RSVP to will show here.</p>
+        <p class="text-text-muted">You have no upcoming plans.</p>
       {{else}}
-        {{template "empty" (empty "all-caught-up.svg" "You're not in any groups yet" "Find a group to join and its next meeting will show up here." (linkbutton "primary" "Find a group" "/groups"))}}
+        {{template "empty" (empty "all-caught-up.svg" "You're not in any groups yet" "Join a group to see its meetings here." (linkbutton "primary" "Find a group" "/groups"))}}
       {{end}}
     {{end}}
     {{with .Data.Agenda.Week}}<h3 class="mt-6 text-xl font-bold">Next 7 days</h3>{{template "homeagenda" .}}{{end}}
@@ -72,10 +72,9 @@
       <h2 id="soon" class="text-xl font-bold">Groups meeting soon</h2>
       {{if .Data.Agenda.First}}{{template "linkbutton" (linkbutton "ghost" "Find a group" "/groups")}}{{end}}
     </div>
-    <p class="text-text-muted">These groups are open to you. Pick one to see what to expect.</p>
     <ul class="mt-3 grid gap-4 sm:grid-cols-2">{{range .Data.Soon}}<li class="card">
       <a class="card-link h-full" href="/groups/{{.UID}}">{{template "groupthumb" .Cover}}
-        <span class="block p-4"><span class="cal-row-title text-lg">{{.Name}}</span>
+        <span class="block p-4"><span class="cal-row-title">{{.Name}}</span>
         <span class="block text-sm text-text-muted">Meets next {{.Next}}</span></span>
       </a>
     </li>{{end}}</ul>
@@ -84,14 +83,14 @@
   <div class="mt-6">{{template "linkbutton" (linkbutton "secondary" "Find a group" "/groups")}}</div>
   {{end}}
 {{else}}
-  <div class="page-header"><h1 class="text-2xl font-bold sm:text-3xl">Welcome to {{.Church}}</h1></div>
+  <div class="page-header"><h1 class="home-greeting">Welcome to {{.Church}}</h1></div>
   <section aria-labelledby="public-events">
     <div class="mb-2 flex flex-wrap items-center justify-between gap-3">
       <h2 id="public-events" class="text-xl font-bold">Coming up</h2>
       {{template "linkbutton" (linkbutton "ghost" "Browse public events" "/calendar")}}
     </div>
-    {{if .Data.Coming}}<ul class="space-y-2">{{range .Data.Coming}}<li>{{template "calrow" .}}</li>{{end}}</ul>
-    {{else}}<p class="text-text-muted">No public events in the next 30 days. Public events of the church and its groups show here.</p>{{end}}
+    {{if .Data.Coming}}<ul class="meeting-list">{{range .Data.Coming}}<li>{{template "calrow" .}}</li>{{end}}</ul>
+    {{else}}<p class="text-text-muted">No public events in the next 30 days.</p>{{end}}
   </section>
   {{if .Data.Groups}}
   <section class="section mt-8" aria-labelledby="public">
@@ -107,21 +106,19 @@
 {{end}}
 </div>{{end}}
 
-{{define "homereply"}}<span class="home-reply{{if eq .Mark "going"}} home-going{{end}}">{{if eq .Mark "going"}}<span aria-hidden="true">✓ </span>{{end}}{{.Label}}</span>{{end}}
-
 {{define "homeplace"}}{{if or .Place .Group .ChurchWide}}<span class="block text-text-muted">{{.Place}}{{if and .Place (or .Group .ChurchWide)}} · {{end}}{{if .Group}}{{.Group}}{{else if .ChurchWide}}Church-wide{{end}}</span>{{end}}{{end}}
 
 {{define "homeagenda"}}<ul class="mt-1 divide-y divide-border">{{range .}}<li>
-  <a class="home-date" href="/dates/{{.UID}}">
+  <a class="meeting-row cal-{{.Mark}}" href="/dates/{{.UID}}">
     {{template "medal" .Medal}}
     <span class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
       <span class="min-w-0 text-sm wrap-anywhere">
         <span class="cal-row-title text-base">{{.Title}}</span>
-        <span class="block">{{with .Day}}<span class="sr-only">{{.}}, </span>{{end}}{{.When}}</span>
+        <span class="block">{{template "meetingtime" .}}</span>
         {{template "homeplace" .}}
         {{with .Change}}<strong class="block text-primary">{{.}}</strong>{{end}}
       </span>
-      {{template "homereply" .}}
+      {{template "reply" .}}
     </span>
   </a>
 </li>{{end}}</ul>{{end}}

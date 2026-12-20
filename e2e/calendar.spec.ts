@@ -15,6 +15,8 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
   await expect(page.getByRole("heading", { name: "Coming up for you" })).toBeVisible();
   const plan = page.getByRole("link", { name: /Going.*Open house/ });
   await expect(plan).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "24px");
+  const reply = await plan.getByText("Going", { exact: true }).evaluate(label => getComputedStyle(label).color);
   const cover = plan.locator("img.invitation-cover");
   await expect(cover).toHaveAttribute("alt", "");
   const src = await cover.getAttribute("src");
@@ -32,6 +34,10 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
 
   await page.getByRole("link", { name: "See calendar" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /Inter/);
+  await expect(page.getByRole("link", { name: /Open house/ }).getByText("Going", { exact: true })).toHaveCSS("color", reply);
+  const current = page.getByRole("link", { name: "Just mine" });
+  await expect(current).toHaveCSS("background-color", await page.locator('.site-nav [aria-current="page"]').evaluate(a => getComputedStyle(a).backgroundColor));
   await expect(page.getByRole("link", { name: "Just mine" })).toHaveAttribute("aria-current", "true");
   await gate(page, "calendar just mine");
   await page.getByRole("link", { name: "Everything" }).click();
@@ -50,6 +56,7 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
   await expect(page.locator("#picked").getByRole("link", { name: /Open house/ })).toBeVisible();
   await gate(page, "calendar month");
   await expect(page.locator(".cal-num [aria-current]")).not.toHaveAccessibleName(/Open house/);
+  await expect(page.locator(".cal-chips").getByRole("link", { name: /^Sat, .*Open house.*Going/ }).first()).toBeVisible();
   // On a phone, the month's days are buttons and the picked day is listed below.
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(page.locator(".cal-daybtn[aria-current]")).toHaveAccessibleName(/Open house, Going/);
@@ -150,6 +157,15 @@ test("navigate between sections and change calendar views without losing the sel
     expect(url.searchParams.get("date")).toBe(day);
     expect(url.searchParams.get("mine")).toBe("1");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    for (const filter of await page.locator(".calendar-tools a").all()) {
+      const box = await filter.boundingBox();
+      expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+    }
+    if (name === "Month") {
+      await expect(page.getByRole("columnheader", { name: "Wednesday" })).toBeVisible();
+      expect(await page.getByRole("columnheader").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth))).toBe(true);
+    }
   }
   await tabs.getByRole("link", { name: "You" }).click();
   await expect(tabs.locator("[aria-current]")).toHaveText("You");

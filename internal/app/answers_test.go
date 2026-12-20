@@ -35,11 +35,11 @@ func TestAnswerADate(t *testing.T) {
 			t.Errorf("the date page lacks %q: %s", want, between(page.body, `id="answer"`, "</section>"))
 		}
 	}
-	if r := mia.get("/groups/" + group); !strings.Contains(r.body, "You&#39;re going") {
-		t.Error("the group page doesn't show the person's answer")
-	}
-	if r := mia.get("/events/" + uid); !strings.Contains(r.body, "You&#39;re going") {
-		t.Error("the event page doesn't show the person's answer")
+	for _, path := range []string{"/groups/" + group, "/events/" + uid} {
+		row := between(mia.get(path).body, `href="/dates/`+date+`"`, "</a>")
+		if !strings.Contains(row, `class="cal-label">Going</span>`) {
+			t.Errorf("%s doesn't show the person's answer on the right date", path)
+		}
 	}
 	// With htmx the answer block alone comes back, updated.
 	tok := csrfPattern.FindStringSubmatch(page.body)[1]

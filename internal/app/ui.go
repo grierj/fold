@@ -155,10 +155,10 @@ type Notice struct {
 
 type FieldError struct{ ID, Message string }
 
-// Medal is one date as a calendar block: weekday, day number, month, and
-// a note such as "Tonight" when it helps.
+// Medal pairs the visible date tile with the spoken date for the link.
 type Medal struct {
-	Weekday, Num, Month, Note string
+	Weekday, Num, Month, Year, Note string
+	Day                             string
 }
 
 // People is who is coming at a glance: initial avatars and a count in words.

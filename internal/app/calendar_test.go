@@ -291,6 +291,9 @@ func TestCalendarMarksAndMonthSummary(t *testing.T) {
 	if !strings.Contains(body, `aria-label="Tuesday, December 1, 2026, 4 dates"`) {
 		t.Fatal("the desktop day number should leave the meeting descriptions to the individual links")
 	}
+	if !strings.Contains(between(body, `class="cal-chips"`, "</ul>"), `<span class="sr-only">Tue, Dec 1, </span>6:00 pm Supper`) {
+		t.Error("the desktop month link should identify the day when read outside the grid")
+	}
 	if !strings.Contains(body, "4 dates, 5:00 pm Set up, Maybe, 6:00 pm Supper, On the waitlist, 8:00 pm Clean up, Not answered, 1 more") {
 		t.Fatal("the month should describe the three visible markers and say how many more dates the day has")
 	}

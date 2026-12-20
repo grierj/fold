@@ -34,6 +34,10 @@ test("configure optional email and unsubscribe from a message", async ({ adminPa
   await expect(page.getByText("Saved.")).toBeVisible();
   await expect(group).toHaveAttribute("aria-pressed", "false");
   await expect(group).toBeFocused();
+  const saved = page.locator("#choices").getByRole("status");
+  await expect(saved).toHaveCSS("transition-duration", "0.16s");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(saved).toHaveCSS("transition-duration", "0s");
   await gate(page, "email settings saved");
   await page.getByRole("button", { name: "Turn off all optional email" }).click();
   await expect(page.getByText("All optional email is off")).toBeVisible();
