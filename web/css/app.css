@@ -378,7 +378,7 @@
     .calendar-tools .pick-bar, .calendar-tools form { @apply flex-col items-stretch; }
     .calendar-tools .pick { @apply m-0 -mt-px rounded-none first:mt-0 first:rounded-t-lg last:rounded-b-lg; }
     .calendar-tools select { @apply px-2; }
-    .cal-month th span { @apply sr-only; }
+    .cal-month th span { @apply hidden; }
     .cal-month .cal-daybtn { @apply text-xs; }
     .cal-month .cal-dots { @apply gap-px; }
     .cal-dots .dot { max-width: 2.5cqi; max-height: 2.5cqi; }

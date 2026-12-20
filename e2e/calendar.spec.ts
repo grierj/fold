@@ -162,6 +162,7 @@ test("navigate between sections and change calendar views without losing the sel
       expect(box!.x + box!.width).toBeLessThanOrEqual(320);
     }
     if (name === "Month") {
+      await expect(page.getByRole("columnheader", { name: "Wednesday" })).toBeVisible();
       expect(await page.getByRole("columnheader").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth))).toBe(true);
     }
   }
