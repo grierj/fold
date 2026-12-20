@@ -19,7 +19,7 @@
     <svg class="h-48 w-48 bg-white" role="img" aria-label="QR code to scan with your authenticator app" viewBox="0 0 {{.Size}} {{.Size}}" shape-rendering="crispEdges">{{range .Runs}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="1"/>{{end}}</svg>
   </figure>{{end}}{{end}}
   <p class="mt-4 text-sm text-text-muted">Can't scan it? Choose to enter a setup key in the app, and type this:</p>
-  <p class="mt-1 font-mono text-lg font-semibold tracking-wide wrap-anywhere" id="secret">{{.Data.Secret}}</p>
+  <p class="mt-1 font-mono text-xl font-semibold tracking-wide wrap-anywhere" id="secret">{{.Data.Secret}}</p>
   <p class="mt-1 text-sm text-text-muted">It's shown only while you set this up. Keep it to yourself.</p>
   <form class="form-stack mt-6" method="post" action="/second-factor/setup/confirm" novalidate>
     {{template "csrf" .}}

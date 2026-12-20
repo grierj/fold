@@ -150,7 +150,9 @@ var mineWords = map[string]string{policy.AnswerGoing: "You're going", policy.Ans
 func dateItems(list []events.Listed, loc *time.Location, now time.Time, titled bool) []dateItem {
 	out := make([]dateItem, 0, len(list))
 	for _, d := range list {
-		it := dateItem{UID: d.UID, Place: d.Place, When: span(d.StartsAt, d.EndsAt, loc, now), Moved: d.Moved, Cancelled: d.Cancelled, Mine: mineWords[d.Mine], Medal: medalFor(d.StartsAt.In(loc), now.In(loc))}
+		start := d.StartsAt.In(loc)
+		it := dateItem{UID: d.UID, When: timeSpan(start, d.EndsAt.In(loc), now),
+			Moved: d.Moved, Cancelled: d.Cancelled, Mine: mineWords[d.Mine], Medal: medalFor(start, now.In(loc))}
 		if titled {
 			it.Title = d.Title
 		}

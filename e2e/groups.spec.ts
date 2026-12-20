@@ -33,6 +33,8 @@ test("follow an evening meeting from the directory through sign-in and joining",
   const visitor = await context.newPage();
   await watchCSP(visitor);
   await visitor.goto("/groups");
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /Inter/);
+  await expect(visitor.getByText("Find a group that fits your week.")).toHaveCount(0);
   await visitor.getByLabel("Search groups").fill("supper");
   await visitor.getByLabel("Meets on").selectOption("fri");
   await visitor.getByLabel("Time of day").selectOption("evening");
@@ -48,6 +50,7 @@ test("follow an evening meeting from the directory through sign-in and joining",
   const signIn = await visitor.getByRole("link", { name: "Sign in", exact: true }).getAttribute("href");
   expect(new URL(signIn!, visitor.url()).searchParams.get("next")).toBe("/groups?day=fri&time=evening");
   const card = visitor.getByRole("listitem").filter({ hasText: "Young Adults" });
+  await expect(card).not.toContainText("→");
   await expect(card.locator("img")).toHaveAttribute("src", cover!);
   await expect(card.locator("img")).toHaveAttribute("alt", "");
   await card.locator("img").evaluate(img => (img as HTMLImageElement).decode());
@@ -63,7 +66,12 @@ test("follow an evening meeting from the directory through sign-in and joining",
   await expect(visitor).toHaveURL(match);
   await expect(visitor.locator(".hero img")).toHaveAttribute("src", cover!);
   await expect(visitor.locator('meta[property="og:image"]')).toHaveAttribute("content", new URL(cover!, visitor.url()).href);
-  await expect(visitor.getByRole("link", { name: /Game night.*Room 6/ })).toBeVisible();
+  const meeting = visitor.getByRole("link", { name: /Game night.*Fri, .*6:30.*Room 6/ });
+  await expect(meeting).toBeVisible();
+  await expect(visitor.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /Georgia/);
+  // The date tile supplies the visible day. The link still reads it aloud.
+  await expect(meeting.getByText(/^Fri, /)).toHaveCSS("position", "absolute");
+  await expect(meeting).toHaveCSS("border-width", "0px");
   await expect(visitor.getByText("Coffee")).toHaveCount(0);
   await gate(visitor, "group matching meetings");
   await visitor.getByRole("link", { name: "Sign in to join" }).click();

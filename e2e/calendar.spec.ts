@@ -15,6 +15,8 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
   await expect(page.getByRole("heading", { name: "Coming up for you" })).toBeVisible();
   const plan = page.getByRole("link", { name: /Going.*Open house/ });
   await expect(plan).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-size", "24px");
+  const reply = await plan.getByText("Going", { exact: true }).evaluate(label => getComputedStyle(label).color);
   const cover = plan.locator("img.invitation-cover");
   await expect(cover).toHaveAttribute("alt", "");
   const src = await cover.getAttribute("src");
@@ -32,6 +34,10 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
 
   await page.getByRole("link", { name: "See calendar" }).click();
   await expect(page.getByRole("heading", { name: "Calendar", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS("font-family", /Inter/);
+  await expect(page.getByRole("link", { name: /Open house/ }).getByText("Going", { exact: true })).toHaveCSS("color", reply);
+  const current = page.getByRole("link", { name: "Just mine" });
+  await expect(current).toHaveCSS("background-color", await page.locator('.site-nav [aria-current="page"]').evaluate(a => getComputedStyle(a).backgroundColor));
   await expect(page.getByRole("link", { name: "Just mine" })).toHaveAttribute("aria-current", "true");
   await gate(page, "calendar just mine");
   await page.getByRole("link", { name: "Everything" }).click();

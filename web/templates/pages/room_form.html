@@ -9,7 +9,7 @@
     {{template "errorsummary" .Data.Errors}}
     {{with .Data.Blocked}}
     <section aria-labelledby="capacity-issues">
-      <h2 class="text-lg font-bold" id="capacity-issues">Dates that need more space</h2>
+      <h2 class="text-xl font-bold" id="capacity-issues">Dates that need more space</h2>
       <ul class="divide-y divide-border">{{range .}}<li class="py-3">
         <a class="text-link wrap-anywhere" href="{{.Href}}">{{.Title}} · {{.When}}</a>
         <p>{{.Going}} Going{{if .Limit}} · RSVP limit of {{.Limit}}{{end}}</p>

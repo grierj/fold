@@ -119,10 +119,18 @@ async function answerSeries(page: Page) {
   await page.getByRole("link", { name: "Thursday prayer" }).first().click();
   await expect(page.getByRole("heading", { name: "Are you going?" })).toBeVisible();
   await expect(page.getByText("New dates added later won't be answered for you.")).toBeVisible();
+  const replies = page.getByRole("group", { name: "Your answer" });
+  const going = replies.getByRole("button", { name: "Going" });
+  const neutral = await replies.getByRole("button", { name: "Maybe" }).evaluate(b => getComputedStyle(b).backgroundColor);
+  await expect(going).toHaveAttribute("aria-pressed", "false");
+  await expect(going).toHaveCSS("background-color", neutral);
   await gate(page, "date answer");
 
-  await page.getByRole("button", { name: "Going", exact: true }).click();
+  await going.click();
   await expect(page.getByText("You're going. See you there!")).toBeVisible();
+  await expect(going).toHaveAttribute("aria-pressed", "true");
+  await expect(going).not.toHaveCSS("background-color", neutral);
+  await expect(page.locator("#answer .status-line")).toHaveCSS("transition-duration", "0.16s");
   await expect(page.getByText("1 going")).toBeVisible();
   await expect(page.getByRole("link", { name: "Join the video call" })).toHaveAttribute("href", "https://meet.example.org/thursday-prayer");
   await page.locator("#answer summary", { hasText: "Show who's coming" }).click();
@@ -178,8 +186,12 @@ async function waitlist(page: Page, zed: Page, opened: string) {
 
   await zed.goto(date);
   await expect(zed.getByText("The one seat is taken.")).toBeVisible();
-  await zed.getByRole("button", { name: "Join the waitlist" }).click();
-  await expect(zed.getByText("You're on the waitlist, number 1.")).toBeVisible();
+  const join = zed.getByRole("button", { name: "Join the waitlist" });
+  await expect(join).toHaveCSS("background-color", await zed.getByRole("button", { name: "Maybe" }).evaluate(b => getComputedStyle(b).backgroundColor));
+  await join.click();
+  await expect(zed.getByRole("button", { name: "On the waitlist" })).toHaveAttribute("aria-pressed", "true");
+  await expect(zed.getByText("You're on the waitlist, number 1.", { exact: true })).toBeVisible();
+  await expect(zed.getByText(/We'll email you if you get a seat.*two hours/)).toBeVisible();
   await expect(zed.getByText("1 going · 1 on the waitlist")).toBeVisible();
   await gate(zed, "date full with the waitlist line");
 

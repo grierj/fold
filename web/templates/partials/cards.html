@@ -2,6 +2,9 @@
 
 {{define "groupthumb"}}<img class="group-thumb" src="{{asset .}}" alt="" width="1200" height="630" referrerpolicy="no-referrer">{{end}}
 
-{{define "medal"}}<span class="medal" aria-hidden="true"><span class="medal-day">{{.Weekday}}</span><span class="medal-num">{{.Num}}</span><span class="medal-mon">{{.Month}}</span>{{with .Note}}<span class="medal-note">{{.}}</span>{{end}}</span>{{end}}
+{{define "medal"}}<span class="medal" aria-hidden="true"><span class="medal-day">{{.Weekday}}</span><span class="medal-num">{{.Num}}</span><span class="medal-mon">{{.Month}}{{with .Year}} {{.}}{{end}}</span>{{with .Note}}<span class="medal-note">{{.}}</span>{{end}}</span>{{end}}
+
+{{/* A tile or day heading already shows the date. Keep it in the link name. */}}
+{{define "meetingtime"}}<span class="sr-only">{{.Medal.Day}}, </span>{{.When}}{{end}}
 
 {{define "people"}}{{if or .Initials .Words}}<span class="flex flex-wrap items-center gap-2">{{with .Initials}}<span class="avatars" aria-hidden="true">{{range .}}<span class="avatar avatar-{{.Hue}}">{{.Initials}}</span>{{end}}</span>{{end}}{{with .Words}}<span class="text-sm text-text-muted">{{.}}</span>{{end}}</span>{{end}}{{end}}

@@ -76,7 +76,7 @@ func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	var rows []calRow
 	for _, c := range public {
 		row := calendarRow(c, false, loc, now)
-		row.When = span(c.StartsAt, c.EndsAt, loc, now) + zoneNote(c.Zone, loc)
+		row.When += zoneNote(c.Zone, loc)
 		rows = append(rows, row)
 	}
 	var meeting []soonGroup
@@ -124,8 +124,8 @@ type homeAgenda struct {
 
 type homeDate struct {
 	calRow
-	Day, Change, Note string
-	Cover             string // only for the first plan
+	Change, Note string
+	Cover        string // only for the first plan
 }
 
 // Lead with the first Going on the nearest day that has plans, then
@@ -176,25 +176,18 @@ func plansFor(ctx context.Context, q db.Querier, f pageFacts, now time.Time) (ho
 		d := homeDate{calRow: calendarRow(c, true, loc, now), Note: c.Note, Change: homeChange(c)}
 		d.When += zoneNote(c.Zone, loc)
 		start := c.StartsAt.In(loc)
-		day := dayWords(start, now)
 		if i == 0 {
 			switch {
 			case !start.After(now):
-				d.When = "In progress · " + day + ", " + d.When
+				d.When = "In progress · " + d.Medal.Day + ", " + d.When
 			case d.Medal.Note != "":
 				d.When = d.Medal.Note + " · " + d.When
 			default:
-				d.When = day + ", " + d.When
+				d.When = d.Medal.Day + ", " + d.When
 			}
 			d.Cover = coverFor(d.Title)
 			agenda.First = &d
 			continue
-		}
-		// The medallion repeats the day visually but has no year.
-		if start.Year() == today.Year() {
-			d.Day = day
-		} else {
-			d.When = day + ", " + d.When
 		}
 		if start.Before(weekEnd) {
 			agenda.Week = append(agenda.Week, d)

@@ -1,10 +1,9 @@
 {{define "title"}}Groups{{end}}
 {{define "content"}}<div class="page">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="invitation-title">Groups</h1>
+  <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-2xl font-bold sm:text-3xl">Groups</h1>
     {{with .Data.Start}}{{template "linkbutton" .}}{{end}}
   </div>
-  <p class="mb-4 mt-1 text-text-muted">Find a group that fits your week.</p>
   <form class="group-search" method="get" action="/groups" role="search" aria-label="Find a group">
     <div class="min-w-0 max-lg:col-span-full">{{template "field" .Data.Search}}</div>
     {{template "select" .Data.Day}}
@@ -14,7 +13,7 @@
   </form>
   {{if or .Data.Groups .Data.Query .Data.Schedule}}
   <div class="my-3 flex min-h-11 flex-wrap items-center justify-between gap-x-4">
-    <h2 class="text-lg font-bold">{{if .Data.More}}First {{end}}{{len .Data.Groups}} {{if eq (len .Data.Groups) 1}}group{{else}}groups{{end}}</h2>
+    <h2 class="text-xl font-bold">{{if .Data.More}}First {{end}}{{len .Data.Groups}} {{if eq (len .Data.Groups) 1}}group{{else}}groups{{end}}</h2>
     <div class="flex flex-wrap gap-x-5 text-sm">
       {{if .Data.Query}}<a class="text-link" href="{{print "/groups" .Data.Schedule}}">Clear search</a>{{end}}
       {{if .Data.Schedule}}<a class="text-link" href="{{.Data.Clear}}">Clear filters</a>{{end}}
@@ -27,11 +26,11 @@
   {{else if and .Data.Schedule .Data.Query}}
   {{template "empty" (empty "not-found.svg" "No groups match that search on those days and times" "Try fewer words or clear the day and time to keep your search." (linkbutton "secondary" "Show every group" "/groups"))}}
   {{else if .Data.Schedule}}
-  {{template "empty" (empty "not-found.svg" "No groups meet then" "Over the next eight weeks, nothing you can see meets at that day or time. Try another." nil)}}
+  {{template "empty" (empty "not-found.svg" "No groups meet then" "Try a different day or time." nil)}}
   {{else if .Data.Query}}
   {{template "empty" (empty "not-found.svg" "No groups match" "Try fewer words, or a different word." nil)}}
   {{else if and .Viewer (not .Viewer.Guest)}}
-  {{template "empty" (empty "all-caught-up.svg" "No groups yet" "Groups appear here once they're started." .Data.Start)}}
+  {{template "empty" (empty "all-caught-up.svg" "No groups yet" "" .Data.Start)}}
   {{else if .Viewer}}
   {{template "empty" (empty "all-caught-up.svg" "No public groups yet" "With a church account you can see and join groups for members." (linkbutton "primary" "Ask for an account" "/request"))}}
   {{else}}

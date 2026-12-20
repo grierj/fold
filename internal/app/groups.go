@@ -548,6 +548,7 @@ func (a *App) showGroup(w http.ResponseWriter, r *http.Request, problem string) 
 	loc := viewerZone(f.pageFacts)
 	dates := dateItems(coming, loc, now, true)
 	for i, c := range coming {
+		dates[i].Place = c.Place
 		dates[i].When += zoneNote(c.Zone, loc)
 	}
 	intro, more := invitationText(f.group.About)

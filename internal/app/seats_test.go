@@ -58,7 +58,7 @@ func TestAFullDateAndItsWaitlist(t *testing.T) {
 	}
 	answer(ned, date, "going", "date")
 	r := ned.get("/dates/" + date)
-	for _, want := range []string{"You&#39;re on the waitlist, number 1.", "1 going · 1 on the waitlist", `aria-pressed="true">On the waitlist`, "You&#39;re on the waitlist</p>"} {
+	for _, want := range []string{`role="status">You&#39;re on the waitlist, number 1.</p>`, "We&#39;ll email you if you get a seat.", "1 going · 1 on the waitlist", `aria-pressed="true">On the waitlist`, "You&#39;re on the waitlist</span>"} {
 		if !strings.Contains(r.body+ned.get("/events/"+uid).body, want) {
 			t.Errorf("the waiting person doesn't see %q", want)
 		}

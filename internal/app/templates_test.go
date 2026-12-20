@@ -61,6 +61,25 @@ func TestGalleryShowsEveryPartial(t *testing.T) {
 	}
 }
 
+func TestGalleryShowsBusyAndEmptySchedules(t *testing.T) {
+	s := newSite(t)
+	body := s.finishSetup().get("/admin/gallery").body
+	for _, want := range []string{"Ana María Rodríguez de la Cruz", "Choir meets in the sanctuary tonight", "No public events on these dates"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("gallery lacks %q", want)
+		}
+	}
+	agenda := between(body, `id="g-cal-h"`, "</section>")
+	for _, want := range []string{"Tue, Dec 8", "Going", "Maybe", "On the waitlist", "Not answered", "Can&#39;t go", "All 12 seats are taken.", "number 2."} {
+		if !strings.Contains(agenda, want) {
+			t.Errorf("sample evening lacks %q", want)
+		}
+	}
+	if strings.Contains(agenda, "/dates/") {
+		t.Fatal("the gallery should not link to fictional dates")
+	}
+}
+
 // A setup code pasted with a trailing newline or spaces still matches.
 func TestSetupCodeIgnoresWhitespace(t *testing.T) {
 	s := newSite(t)

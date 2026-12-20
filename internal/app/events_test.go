@@ -51,7 +51,7 @@ func TestScheduleAWeeklyEvent(t *testing.T) {
 	form := eventForm("Bible Study", "2026-12-01", "19:00", "weekly")
 	uid := s.schedule(admin, group, form)
 	r := admin.get("/events/" + uid + "?done=created")
-	for _, want := range []string{"Every Tuesday, 7:00 to 8:30 pm", "Your event is scheduled.", "Tue, Dec 1, 7:00 to 8:30 pm",
+	for _, want := range []string{"Every Tuesday, 7:00 to 8:30 pm", "Your event is scheduled.",
 		"See all dates", "Room 4 &amp; the hall", "Tuesday Study"} {
 		if !strings.Contains(r.body, want) {
 			t.Errorf("the event page lacks %q", want)
@@ -64,8 +64,15 @@ func TestScheduleAWeeklyEvent(t *testing.T) {
 		t.Error("a zone line when the zones agree")
 	}
 	g := s.browser().get("/groups/" + group)
-	if !strings.Contains(g.body, "Bible Study") || !strings.Contains(g.body, "Tue, Dec 1, 7:00 to 8:30 pm") {
-		t.Fatal("the group page doesn't show what's coming up")
+	date := firstDate(r.body)
+	for _, body := range []string{r.body, g.body} {
+		row := between(body, `href="/dates/`+date+`"`, "</a>")
+		if !strings.Contains(row, `class="sr-only">Tue, Dec 1, </span>7:00 to 8:30 pm`) || strings.Count(row, "Tue, Dec 1") != 1 {
+			t.Errorf("the date should be spoken once alongside the visible time: %s", row)
+		}
+	}
+	if !strings.Contains(g.body, "Bible Study") || !strings.Contains(r.body, "Jan 2027") {
+		t.Fatal("the group page lacks the meeting name or the event lacks the year for the January date")
 	}
 	d := s.browser().get("/dates/" + firstDate(g.body))
 	if d.status != 200 || !strings.Contains(d.body, "Tuesday, December 1, 2026") || !strings.Contains(d.body, "7:00 to 8:30 pm") || !strings.Contains(d.body, "/events/"+uid) {
@@ -380,7 +387,7 @@ func TestTimesInTheViewersZone(t *testing.T) {
 	uid := s.schedule(admin, group, eventForm("Study", "2026-12-01", "19:00", "weekly"))
 	s.Writer.Exec(`UPDATE people SET zone = 'America/Chicago'`)
 	r := admin.get("/events/" + uid)
-	if !strings.Contains(r.body, "This event keeps Boise time. Times here are shown in Chicago time.") || !strings.Contains(r.body, "Tue, Dec 1, 8:00 to 9:30 pm") {
+	if !strings.Contains(r.body, "This event keeps Boise time. Times here are shown in Chicago time.") || !strings.Contains(r.body, "Tue, Dec 1, </span>8:00 to 9:30 pm") {
 		t.Fatalf("viewer zone: %s", between(r.body, "<main", "</main>"))
 	}
 	if !strings.Contains(r.body, "Every Tuesday, 7:00 to 8:30 pm") {

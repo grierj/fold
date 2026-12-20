@@ -15,6 +15,10 @@ func medalFor(start, now time.Time) Medal {
 		Weekday: start.Format("Mon"),
 		Num:     strconv.Itoa(start.Day()),
 		Month:   start.Format("Jan"),
+		Day:     dayWords(start, now),
+	}
+	if start.Year() != now.Year() {
+		m.Year = start.Format("2006")
 	}
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	day := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, start.Location())
