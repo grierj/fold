@@ -2,16 +2,16 @@
   {{if .GroupName}}<a class="text-link wrap-anywhere" href="{{.GroupHref}}">{{.GroupName}}</a> · {{else if .ChurchWide}}Church-wide · {{end}}{{.Visibility}}
 </p>{{end}}
 
-{{define "daterow"}}<li><a class="meeting-row" href="/dates/{{.UID}}">
+{{define "daterow"}}<li><a class="meeting-row{{with .Mark}} cal-{{.}}{{end}}" href="/dates/{{.UID}}">
   {{template "medal" .Medal}}
   <span class="min-w-0 wrap-anywhere">
     {{if .Title}}<span class="cal-row-title">{{.Title}}</span>
-      {{template "meetingtime" .}}
+      <span class="block tabular">{{template "meetingtime" .}}</span>
       {{with .Place}}<span class="block text-sm text-text-muted">{{.}}</span>{{end}}
     {{else}}<span class="cal-row-title">{{template "meetingtime" .}}</span>{{end}}
-    {{if .Cancelled}}<span class="tag">Cancelled</span>{{end}}
+    {{if .Cancelled}}<span class="tag ml-0">Cancelled</span>{{end}}
     {{if .Moved}}<span class="block text-sm text-text-muted">Moved for the clocks changing</span>{{end}}
-    {{with .Mine}}<span class="mt-1 block text-sm font-semibold">{{.}}</span>{{end}}
+    {{if .Label}}<span class="mt-1 block">{{template "reply" .}}</span>{{end}}
   </span>
 </a></li>{{end}}
 
@@ -40,7 +40,7 @@
 {{define "reply"}}{{with .Label}}<span class="cal-label">{{if ne $.Mark "going"}}<span class="dot dot-{{$.Mark}}" aria-hidden="true"></span>{{end}}{{.}}</span>{{end}}{{end}}
 
 {{define "waitlist"}}
-  {{with .Position}}<p class="mt-3 font-semibold" role="status">{{.}}</p>{{end}}
+  {{with .WaitStatus}}<p class="mt-3 font-semibold" role="status">{{.}}</p>{{end}}
   {{with .Waitlist}}<p class="mt-2 text-sm text-text-muted">{{.}}</p>{{end}}
 {{end}}
 

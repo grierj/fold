@@ -58,7 +58,7 @@ func TestAFullDateAndItsWaitlist(t *testing.T) {
 	}
 	answer(ned, date, "going", "date")
 	r := ned.get("/dates/" + date)
-	for _, want := range []string{`role="status">You&#39;re on the waitlist, number 1.</p>`, "We&#39;ll email you if you get a seat.", "1 going · 1 on the waitlist", `aria-pressed="true">On the waitlist`, "You&#39;re on the waitlist</span>"} {
+	for _, want := range []string{`role="status">You&#39;re on the waitlist, number 1.</p>`, "We&#39;ll email you if you get a seat.", "1 going · 1 on the waitlist", `aria-pressed="true">On the waitlist`, "On the waitlist</span>"} {
 		if !strings.Contains(r.body+ned.get("/events/"+uid).body, want) {
 			t.Errorf("the waiting person doesn't see %q", want)
 		}
@@ -265,8 +265,11 @@ func TestWaitlistCutoffAndLastSeat(t *testing.T) {
 		t.Error("waiting member should know the cutoff and position")
 	}
 	s.Clock.Set(cutoff)
-	if page := member.get(path); !strings.Contains(page.body, "first to claim") || strings.Contains(page.body, "Claim a seat") || strings.Contains(page.body, "number 1") {
-		t.Error("at the cutoff, a full date should explain that queue order no longer applies")
+	for _, b := range []*browser{member, guest} {
+		page := b.get(path)
+		if !strings.Contains(page.body, `role="status">You&#39;re on the waitlist.</p>`) || !strings.Contains(page.body, "first to claim") || strings.Contains(page.body, "Claim a seat") || strings.Contains(page.body, "number 1") {
+			t.Error("at the cutoff, keep the waiting status visible and explain that queue order no longer applies")
+		}
 	}
 	claim := url.Values{"action": {"claim"}}
 	claimFromLink := func() resp {

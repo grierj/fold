@@ -24,6 +24,12 @@ func TestMedalForNamesTonightAndTomorrow(t *testing.T) {
 	if newYear.Year != "2027" || newYear.Day != "Fri, Jan 1, 2027" {
 		t.Fatalf("missing year: %+v", newYear)
 	}
+	// It is already January in UTC, but the viewer is still on December 31.
+	zone := time.FixedZone("MST", -7*60*60)
+	start := time.Date(2027, 1, 1, 10, 0, 0, 0, zone)
+	if m := medalFor(start, time.Date(2027, 1, 1, 2, 0, 0, 0, time.UTC)); m.Year != "2027" || m.Day != newYear.Day || m.Note != "Tomorrow" {
+		t.Fatalf("tile and spoken date should share the viewer's clock: %+v", m)
+	}
 }
 
 func TestInitialsOf(t *testing.T) {

@@ -57,7 +57,7 @@
       <span class="cal-dots" aria-hidden="true">{{range .Shown}}<span class="dot dot-{{.Symbol}}"></span>{{end}}{{if .More}}<span class="cal-plus">+</span>{{end}}</span></a>
     <div class="cal-wide">
       <p class="cal-num{{if .Today}} cal-num-today{{end}}"><a href="{{.Href}}#picked" aria-label="{{.DayLabel}}"{{if .Picked}} aria-current="true"{{end}}>{{.Number}}</a></p>
-      {{with .Shown}}<ul class="cal-chips">{{range .}}<li class="{{.Mark}}"><a href="/dates/{{.UID}}">{{if eq .Mark "going"}}<span aria-hidden="true">✓ </span>{{end}}{{.Starts}} {{.Title}}{{with .Label}}<span class="block font-semibold">{{.}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
+      {{with .Shown}}<ul class="cal-chips">{{range .}}<li class="{{.Mark}}"><a href="/dates/{{.UID}}">{{if eq .Mark "going"}}<span aria-hidden="true">✓ </span>{{end}}<span class="sr-only">{{.Medal.Day}}, </span>{{.Starts}} {{.Title}}{{with .Label}}<span class="block font-semibold">{{.}}</span>{{end}}</a></li>{{end}}</ul>{{end}}
       {{if .More}}<p class="cal-more"><a href="{{.Href}}#picked">+{{.More}} more</a></p>{{end}}
     </div>
   </td>{{end}}</tr>{{end}}</tbody>

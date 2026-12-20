@@ -11,6 +11,7 @@ import (
 // medalFor words one start time as a calendar block, in the viewer's zone.
 // Tonight/Today/Tomorrow are judged against now on the same clock.
 func medalFor(start, now time.Time) Medal {
+	now = now.In(start.Location())
 	m := Medal{
 		Weekday: start.Format("Mon"),
 		Num:     strconv.Itoa(start.Day()),

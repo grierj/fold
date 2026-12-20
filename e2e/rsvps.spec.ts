@@ -166,7 +166,7 @@ async function answerSeries(page: Page) {
 
   await page.goto("/groups");
   await page.getByRole("link", { name: "Tuesday Bible Study" }).click();
-  await expect(page.getByText("You can't go").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /Thursday prayer.*Can't go/ }).first()).toBeVisible();
   await gate(page, "group with my answers");
   await page.locator("summary", { hasText: "More" }).click();
   await page.getByRole("button", { name: "Leave the group" }).click();

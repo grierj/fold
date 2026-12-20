@@ -124,7 +124,7 @@
     {{else}}{{template "linkbutton" (linkbutton "primary" "Sign in to answer" $.SignInHref)}}{{end}}
   </div>{{end}}
   {{if .MissedSeat}}
-  <div class="mt-2">{{template "notice" (notice "warning" "All seats are taken." .Waitlist)}}</div>
+  <div class="mt-2">{{template "notice" (notice "warning" "All seats are taken." (print .WaitStatus " " .Waitlist))}}</div>
   {{else}}
   <div class="mt-2">{{template "status" .Status}}</div>
   {{template "waitlist" .}}

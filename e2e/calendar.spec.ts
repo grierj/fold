@@ -56,6 +56,7 @@ test("browse, share and download a public event", async ({ adminPage: page, brow
   await expect(page.locator("#picked").getByRole("link", { name: /Open house/ })).toBeVisible();
   await gate(page, "calendar month");
   await expect(page.locator(".cal-num [aria-current]")).not.toHaveAccessibleName(/Open house/);
+  await expect(page.locator(".cal-chips").getByRole("link", { name: /^Sat, .*Open house.*Going/ }).first()).toBeVisible();
   // On a phone, the month's days are buttons and the picked day is listed below.
   await page.setViewportSize({ width: 390, height: 900 });
   await expect(page.locator(".cal-daybtn[aria-current]")).toHaveAccessibleName(/Open house, Going/);

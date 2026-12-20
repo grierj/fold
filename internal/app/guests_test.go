@@ -302,12 +302,13 @@ func TestAGuestIsSignedOutElsewhere(t *testing.T) {
 	if r := g.get("/notices"); r.status != http.StatusOK {
 		t.Errorf("a guest's notices: %d", r.status)
 	}
-	if r := g.get("/"); !strings.Contains(r.body, "Your RSVPs") || !strings.Contains(r.body, "Supper") {
-		t.Error("a guest's home lacks their RSVPs")
+	if r := g.get("/"); !strings.Contains(r.body, "Your RSVPs") || !strings.Contains(r.body, "Supper") ||
+		!strings.Contains(r.body, "Room 4 &amp; the hall") || !strings.Contains(r.body, `class="cal-label">Going</span>`) {
+		t.Error("a guest's home should show their public meeting, place and saved reply")
 	}
 	// A date since made church only drops out of their list and hides.
 	s.Writer.Exec(`UPDATE events SET visibility = 'church' WHERE title = 'Supper'`)
-	if r := g.get("/"); strings.Contains(r.body, "Supper") {
+	if r := g.get("/"); strings.Contains(r.body, "Supper") || strings.Contains(r.body, "Room 4") {
 		t.Error("a guest's list shows a church-only date")
 	}
 	if r := g.get("/dates/" + date); r.status != http.StatusNotFound {

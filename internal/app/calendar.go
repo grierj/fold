@@ -361,7 +361,7 @@ func calendarView(ask calAsk, kind int, list []events.CalDate, options []groups.
 func calendarRow(c events.CalDate, own bool, loc *time.Location, now time.Time) calRow {
 	start, end := c.StartsAt.In(loc), c.EndsAt.In(loc)
 	row := calRow{UID: c.UID, Title: c.Title, When: timeSpan(start, end, now), Starts: clockWords(start),
-		Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Medal: medalFor(start, now.In(loc))}
+		Place: c.Place, Group: c.GroupName, ChurchWide: c.ChurchWide, Medal: medalFor(start, now)}
 	if own {
 		row.Mark = "unanswered"
 		if policy.Answered(c.Answer) {

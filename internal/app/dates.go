@@ -185,7 +185,7 @@ type answerBlock struct {
 	Scope                       *Select
 	KeepScope                   bool
 	Status                      string
-	Position, Waitlist          string
+	WaitStatus, Waitlist        string
 	Counts, Seats               string
 	Names, ShowCant, Open       bool
 	Going, Maybe, Cant, Waiting []nameRow
@@ -293,12 +293,13 @@ func (a *App) answerView(f eventFacts, af answerFacts, r *http.Request, status s
 		b.Automatic = policy.CanPromote(true, false, f.date.StartsAt, now)
 		switch {
 		case af.mine == policy.AnswerWaiting && b.Automatic:
-			b.Position = "You're on the waitlist, number " + strconv.Itoa(af.place) + "."
+			b.WaitStatus = "You're on the waitlist, number " + strconv.Itoa(af.place) + "."
 			b.Waitlist = "We'll email you if you get a seat. " + events.WaitlistRule
 		case af.mine == policy.AnswerWaiting:
 			b.ClaimSeat = !full && (b.CanAnswer || b.GuestCancel)
 			b.MissedSeat = full && af.triedGoing
-			b.Waitlist = "You're on the waitlist. " + events.LateWaitlistRule
+			b.WaitStatus = "You're on the waitlist."
+			b.Waitlist = events.LateWaitlistRule
 		case full && af.mine != policy.AnswerGoing:
 			b.Waitlist = events.WaitlistRule
 			if !b.Automatic {

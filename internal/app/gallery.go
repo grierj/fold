@@ -97,7 +97,7 @@ func (a *App) gallery(w http.ResponseWriter, r *http.Request) {
 			Text: "Its 12 members will be told. This cannot be undone.", CancelLabel: "Keep it", ConfirmLabel: "Delete",
 			ConfirmKind: "danger", Action: "/admin/gallery/toggle", CSRF: a.csrfToken(r)},
 		Empty: calendarEmpty(calAsk{}, policy.ViewerSignedOut),
-		Full: answerBlock{Seats: "All 12 seats are taken.", Position: "You're on the waitlist, number 2.",
+		Full: answerBlock{Seats: "All 12 seats are taken.", WaitStatus: "You're on the waitlist, number 2.",
 			Waitlist: "We'll email you if you get a seat. " + events.WaitlistRule},
 		Notices: []Notice{
 			{Tone: "info", Title: "Place changed", Text: "Choir meets in the sanctuary tonight. Come in through the front doors."},
