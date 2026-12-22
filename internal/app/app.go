@@ -273,9 +273,10 @@ func (a *App) load(ctx context.Context, r *http.Request, q *sql.Tx) (pageFacts, 
 		return pageFacts{}, err
 	}
 	f := pageFacts{page: page{
-		Church:  s[settings.ChurchName],
-		Palette: settings.PaletteFor(s).ID,
-		LogoURL: settings.LogoURL(s),
+		Church:     s[settings.ChurchName],
+		Palette:    settings.PaletteFor(s).ID,
+		LogoURL:    settings.LogoURL(s),
+		LogoBanner: settings.LogoBanner(s),
 	}, setup: s}
 	if t := a.sessionToken(r); t != "" {
 		sess, err := people.BySession(ctx, q, accounts.Hash(t), a.clock.Now())

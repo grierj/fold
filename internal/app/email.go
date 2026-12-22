@@ -313,11 +313,15 @@ func (a *App) getAdminSettings(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("too") == "logo-large" {
 		logoErr = tooLargeLogo
 	}
-	v.Brand = brandSection(s, "", "", logoErr, map[string]string{
-		"brand-saved":  "Accent colour updated.",
-		"logo-saved":   "Logo updated.",
-		"logo-removed": "Logo removed.",
-	}[done])
+	v.Brand = brandSection(s, brandOpts{
+		logoErr: logoErr,
+		status: map[string]string{
+			"brand-saved":  "Accent colour updated.",
+			"logo-saved":   "Logo updated.",
+			"banner-saved": "Banner updated.",
+			"logo-removed": "Header image removed.",
+		}[done],
+	})
 	f.Data = v
 	a.render(w, r, http.StatusOK, "admin_settings", "", f.page)
 }
@@ -366,7 +370,7 @@ func (a *App) postAdminSettings(w http.ResponseWriter, r *http.Request) {
 	v := emailSettingsForm(address, rawReply, rawStream, f.setup[settings.MailProvider] == "postmark", errs, "")
 	v.Hook = a.hookSection(r, f.setup)
 	v.Church = churchSaved(f.setup, "")
-	v.Brand = brandSection(f.setup, "", "", "", "")
+	v.Brand = brandSection(f.setup, brandOpts{})
 	f.Data = v
 	a.render(w, r, http.StatusUnprocessableEntity, "admin_settings", "", f.page)
 }

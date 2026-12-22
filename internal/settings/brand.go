@@ -27,6 +27,11 @@ const (
 	// ChurchLogoHash is the 12-hex-char SHA-256 fingerprint of ChurchLogo for
 	// cache-busting /brand/logo?v=<hash>; "" when no logo is set.
 	ChurchLogoHash = "church.logo_hash"
+	// ChurchLogoStyle controls how the uploaded image appears in the header:
+	// "" shows a small logo beside the church name; LogoStyleBanner replaces
+	// the church name text with a wide banner image.
+	ChurchLogoStyle = "church.logo_style"
+	LogoStyleBanner = "banner"
 )
 
 type Palette struct {
@@ -82,6 +87,12 @@ func LogoURL(s Settings) string {
 	return ""
 }
 
+// LogoBanner reports whether the uploaded church image is a full header banner
+// that replaces the church name text.
+func LogoBanner(s Settings) bool {
+	return LogoURL(s) != "" && s[ChurchLogoStyle] == LogoStyleBanner
+}
+
 // LoadLogo reads the church's re-encoded PNG logo and its fingerprint.
 // Returns (nil, "", nil) when no logo is set.
 func LoadLogo(ctx context.Context, q db.Querier) ([]byte, string, error) {
@@ -124,10 +135,11 @@ func (c SavePalette) Apply(tx *write.Tx) error {
 
 var pngMagic = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}
 
-// SaveLogo is an admin uploading a re-encoded PNG church logo or removing it
-// when PNG is empty.
+// SaveLogo is an admin uploading a re-encoded PNG church logo or banner, or
+// removing the current header image when PNG is empty.
 type SaveLogo struct {
-	PNG []byte
+	PNG    []byte
+	Banner bool
 }
 
 func (SaveLogo) Action() string { return "settings.logo" }
@@ -150,10 +162,21 @@ func (c SaveLogo) Apply(tx *write.Tx) error {
 		if err := Save(tx, ChurchLogoHash, ""); err != nil {
 			return err
 		}
+		if err := Save(tx, ChurchLogoStyle, ""); err != nil {
+			return err
+		}
 		tx.Detail("removed", "yes")
 		return nil
 	}
-	if len(c.PNG) > images.MaxStoredLogoBytes || !bytes.HasPrefix(c.PNG, pngMagic) {
+	maxBytes := images.MaxStoredLogoBytes
+	style := ""
+	auditStyle := "logo"
+	if c.Banner {
+		maxBytes = images.MaxStoredBannerBytes
+		style = LogoStyleBanner
+		auditStyle = "banner"
+	}
+	if len(c.PNG) > maxBytes || !bytes.HasPrefix(c.PNG, pngMagic) {
 		return write.ErrNotAllowed
 	}
 	sum := sha256.Sum256(c.PNG)
@@ -164,6 +187,10 @@ func (c SaveLogo) Apply(tx *write.Tx) error {
 	if err := Save(tx, ChurchLogoHash, hash); err != nil {
 		return err
 	}
+	if err := Save(tx, ChurchLogoStyle, style); err != nil {
+		return err
+	}
 	tx.Detail("hash", hash)
+	tx.Detail("style", auditStyle)
 	return nil
 }

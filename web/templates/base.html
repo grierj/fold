@@ -32,9 +32,8 @@
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="site-header-row{{if and .Viewer .Viewer.Guest}} max-sm:flex-nowrap max-sm:gap-x-1{{end}}">
-    <a class="inline-flex min-h-11 min-w-0 items-center gap-2 text-base font-bold text-text no-underline wrap-anywhere sm:text-xl" href="/">
-      {{if .LogoURL}}<img class="site-logo" src="{{.LogoURL}}" alt="" width="32" height="32">{{else}}<img src="{{asset "brand/fold-icon-1.svg"}}" alt="" width="32" height="32">{{end}}
-      <span>{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}</span>
+    <a class="inline-flex min-h-11 {{if .LogoBanner}}site-banner-link{{else}}min-w-0{{end}} items-center gap-2 text-base font-bold text-text no-underline wrap-anywhere sm:text-xl" href="/">
+      {{if .LogoBanner}}<img class="site-banner" src="{{.LogoURL}}" alt="{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}"><span class="site-banner-fallback">{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}</span>{{else}}{{if .LogoURL}}<img class="site-logo" src="{{.LogoURL}}" alt="" width="32" height="32">{{else}}<img src="{{asset "brand/fold-icon-1.svg"}}" alt="" width="32" height="32">{{end}}<span>{{if .Church}}{{.Church}}{{else}}{{.Product}}{{end}}</span>{{end}}
     </a>
     {{if and .Viewer .Viewer.IsAdmin}}<div class="sm:hidden">{{template "adminlink" .}}</div>{{end}}
     <div class="flex min-w-0 flex-wrap items-center gap-1{{if .Viewer}}{{if .Viewer.Guest}} max-sm:shrink-0{{else}} max-sm:hidden{{end}}{{end}}">
