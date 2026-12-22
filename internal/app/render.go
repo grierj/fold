@@ -148,7 +148,8 @@ type page struct {
 	Product    string
 	Church     string
 	Palette    string // curated palette name for data-palette, "" for default Plum
-	LogoURL    string // /brand/logo?v=<hash>, or "" when no church logo is uploaded
+	LogoURL    string // /brand/logo?v=<hash>, or "" when no church image is uploaded
+	LogoBanner bool   // true when LogoURL is a wide banner replacing the church name text
 	Viewer     *viewerInfo
 	Unread     int      // the bell's count
 	Asked      []Notice // admin pages: requests for the audit log in the last 30 days

@@ -25,8 +25,13 @@ const (
 	MaxPixels = 16_000_000
 	// LogoSize is the maximum width or height of a stored church logo.
 	LogoSize = 256
-	// MaxStoredLogoBytes caps the re-encoded PNG stored in SQLite.
+	// MaxStoredLogoBytes caps a re-encoded logo PNG stored in SQLite.
 	MaxStoredLogoBytes = 256 << 10
+	// BannerMaxWidth and BannerMaxHeight cap a stored church header banner.
+	BannerMaxWidth  = 960
+	BannerMaxHeight = 240
+	// MaxStoredBannerBytes caps a re-encoded banner PNG stored in SQLite.
+	MaxStoredBannerBytes = 512 << 10
 )
 
 var (
@@ -35,6 +40,8 @@ var (
 	ErrInvalid = errors.New("images: not a supported PNG, JPEG, or GIF image")
 	// ErrTooLarge is an upload exceeding MaxUploadBytes or MaxDimension/MaxPixels.
 	ErrTooLarge = errors.New("images: image is too large")
+	// ErrStoredTooLarge is a valid image whose re-encoded PNG exceeds the storage cap.
+	ErrStoredTooLarge = errors.New("images: re-encoded image exceeds storage limit")
 )
 
 // decodeSem bounds concurrent full image decodes to keep peak memory small.
@@ -43,6 +50,17 @@ var decodeSem = make(chan struct{}, 2)
 // ProcessLogo sniffs, bounds-checks, decodes, downscales to fit LogoSize, and
 // re-encodes raw as a clean PNG with all metadata stripped.
 func ProcessLogo(raw []byte) ([]byte, error) {
+	return processImage(raw, LogoSize, LogoSize, MaxStoredLogoBytes)
+}
+
+// ProcessBanner sniffs, bounds-checks, decodes, downscales to fit
+// BannerMaxWidth x BannerMaxHeight, and re-encodes raw as a clean PNG with all
+// metadata stripped.
+func ProcessBanner(raw []byte) ([]byte, error) {
+	return processImage(raw, BannerMaxWidth, BannerMaxHeight, MaxStoredBannerBytes)
+}
+
+func processImage(raw []byte, maxW, maxH, maxStored int) ([]byte, error) {
 	if len(raw) == 0 {
 		return nil, ErrInvalid
 	}
@@ -82,7 +100,7 @@ func ProcessLogo(raw []byte) ([]byte, error) {
 		return nil, ErrInvalid
 	}
 
-	outW, outH := fitBox(w, h, LogoSize)
+	outW, outH := fitRect(w, h, maxW, maxH)
 	dst := resizeNRGBA(img, outW, outH)
 
 	var buf bytes.Buffer
@@ -90,30 +108,36 @@ func ProcessLogo(raw []byte) ([]byte, error) {
 	if err := enc.Encode(&buf, dst); err != nil {
 		return nil, err
 	}
-	if buf.Len() > MaxStoredLogoBytes {
-		return nil, ErrTooLarge
+	if buf.Len() > maxStored {
+		return nil, ErrStoredTooLarge
 	}
 	return buf.Bytes(), nil
 }
 
-// fitBox scales (w, h) proportionally to fit inside max x max without
-// upscaling small logos.
-func fitBox(w, h, max int) (int, int) {
-	if w <= max && h <= max {
+// fitRect scales (w, h) proportionally to fit inside maxW x maxH without
+// upscaling small images.
+func fitRect(w, h, maxW, maxH int) (int, int) {
+	if w <= maxW && h <= maxH {
 		return w, h
 	}
-	if w >= h {
-		outH := (h*max + w/2) / w
+	if int64(w)*int64(maxH) >= int64(h)*int64(maxW) {
+		outH := int((int64(h)*int64(maxW) + int64(w)/2) / int64(w))
 		if outH < 1 {
 			outH = 1
 		}
-		return max, outH
+		if outH > maxH {
+			outH = maxH
+		}
+		return maxW, outH
 	}
-	outW := (w*max + h/2) / h
+	outW := int((int64(w)*int64(maxH) + int64(h)/2) / int64(h))
 	if outW < 1 {
 		outW = 1
 	}
-	return outW, max
+	if outW > maxW {
+		outW = maxW
+	}
+	return outW, maxH
 }
 
 // resizeNRGBA converts img into a fresh NRGBA of size dstW x dstH using

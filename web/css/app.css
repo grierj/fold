@@ -491,7 +491,15 @@
 
   .swatch { @apply flex min-h-11 items-center justify-center rounded-md px-3 text-sm font-semibold text-white; }
   .site-logo { @apply size-8 shrink-0 rounded-sm object-contain; }
+  .site-banner-link { @apply min-w-11 max-w-full; }
+  .site-banner { @apply block h-auto max-h-11 w-auto min-w-0 max-w-[min(14rem,100%)] object-contain object-left sm:max-h-12 sm:max-w-[min(18rem,100%)]; }
+  .site-banner-fallback { display: none; }
+  @media (forced-colors: active) {
+    .site-banner { display: none; }
+    .site-banner-fallback { display: inline; }
+  }
   .logo-preview { @apply h-16 w-auto max-w-40 rounded-md border border-border bg-surface p-1 object-contain; }
+  .banner-preview { @apply h-auto max-h-16 w-auto max-w-full rounded-md border border-border bg-surface p-2 object-contain sm:max-w-sm; }
   .palette-swatch { @apply inline-block size-5 shrink-0 rounded-full border border-border align-middle; }
   .swatch-plum { background-color: #8a3d6b; }
   .swatch-forest { background-color: #2e5e44; }

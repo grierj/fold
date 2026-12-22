@@ -34,19 +34,30 @@
       {{template "button" (button "primary" "Save accent colour")}}
     </form>
     <div class="mt-8 space-y-4">
+      <h3 class="text-base font-semibold">Header image</h3>
       {{if .LogoURL}}
       <div class="flex flex-wrap items-center gap-4">
-        <img class="logo-preview" src="{{.LogoURL}}" alt="Current church logo">
-        <form method="post" action="/admin/settings/logo/remove">
-          {{template "csrf" $}}
-          {{template "button" (button "secondary" "Remove logo")}}
-        </form>
+        <img class="{{if .LogoBanner}}banner-preview{{else}}logo-preview{{end}}" src="{{.LogoURL}}" alt="{{if .LogoBanner}}Current church banner{{else}}Current church logo{{end}}">
+        <div class="space-y-2">
+          <p class="text-sm text-text-muted">{{if .LogoBanner}}Shown as a banner in place of your church name.{{else}}Shown beside your church name.{{end}}</p>
+          <form method="post" action="/admin/settings/logo/remove">
+            {{template "csrf" $}}
+            {{template "button" (button "secondary" "Remove image")}}
+          </form>
+        </div>
       </div>
       {{end}}
       <form class="form-stack" method="post" action="/admin/settings/logo" enctype="multipart/form-data" novalidate>
         {{template "csrf" $}}
+        <fieldset class="space-y-2">
+          <legend class="label">How it appears in the header</legend>
+          {{with .StyleError}}<p class="field-error"><span aria-hidden="true">⚠</span><span>{{.}}</span></p>{{end}}
+          <div class="space-y-1">
+            {{range .LogoStyles}}{{template "choice" .}}{{end}}
+          </div>
+        </fieldset>
         {{template "file" .LogoFile}}
-        {{template "button" (button "secondary" "Upload logo")}}
+        {{template "button" (button "secondary" "Upload image")}}
       </form>
     </div>
     {{end}}
