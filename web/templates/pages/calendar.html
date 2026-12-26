@@ -14,7 +14,7 @@
       {{template "button" (button "secondary" "Show")}}
     </form>{{end}}
   </div>
-  <div class="mt-5 flex flex-wrap items-center justify-between gap-2">
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-2">
     <h2 class="text-xl font-bold">{{.Data.Heading}}</h2>
     <nav class="calendar-move" aria-label="Move through the calendar">
       {{template "linkbutton" .Data.Prev}}{{template "linkbutton" .Data.Today}}{{template "linkbutton" .Data.Next}}
@@ -66,7 +66,7 @@
   {{range .}}<li class="inline-flex items-center gap-1.5"><span class="dot dot-{{.Mark}}" aria-hidden="true"></span>{{.Label}}</li>{{end}}
 </ul>{{end}}
 {{with .Empty}}{{template "empty" .}}{{end}}
-{{with .Picked}}<section id="picked" class="section mt-6" aria-labelledby="picked-h">
+{{with .Picked}}<section id="picked" class="section mt-8" aria-labelledby="picked-h">
   <h3 id="picked-h" class="font-bold">{{.Label}}{{if .Today}} <span class="tag">Today</span>{{end}}</h3>
   {{if .Rows}}<ul class="mt-2 meeting-list">{{range .Rows}}<li>{{template "calrow" .}}</li>{{end}}</ul>{{else}}<p class="mt-1 text-text-muted">Nothing on this day.</p>{{end}}
 </section>{{end}}

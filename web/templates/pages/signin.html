@@ -12,7 +12,7 @@
     {{template "button" (wide (button "primary" "Email me a sign-in link"))}}
   </form>
   <details class="mt-6">
-    <summary class="text-link cursor-pointer">Already have a 6-digit code?</summary>
+    <summary class="text-link">Already have a 6-digit code?</summary>
     <form class="form-stack mt-4" method="post" action="/signin/code" novalidate>
       {{template "csrf" .}}
       {{with .Data.Next}}{{template "hidden" (hidden "next" .)}}{{end}}

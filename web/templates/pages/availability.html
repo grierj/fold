@@ -3,8 +3,8 @@
   <h1 class="text-2xl font-bold sm:text-3xl">Room availability</h1>
   <p class="mt-2">Times are in {{.Data.Zone}}. Busy times include setup and teardown.</p>
   {{with .Data.Followup}}<details class="mt-4"><summary class="text-link">Events with room requests or missing rooms ({{len .}})</summary><ul>{{range .}}<li class="mt-2"><a class="text-link wrap-anywhere" href="{{.Href}}">{{.Label}}</a></li>{{end}}</ul></details>{{end}}
-  <form class="section form-stack mt-6" method="get" action="/rooms">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+  <form class="section form-stack mt-8" method="get" action="/rooms">
+    <div class="filter-grid-4">
       {{template "field" .Data.Day}}{{template "field" .Data.Capacity}}{{template "field" .Data.From}}{{template "field" .Data.To}}
     </div>
     {{with .Data.Features}}<fieldset><legend class="label">Room features</legend>
@@ -14,15 +14,15 @@
     {{template "button" (button "primary" "Show rooms")}}
   </form>
   {{with .Data.Problem}}<div class="mt-4">{{template "notice" (notice "warning" "Check your search" .)}}</div>{{else}}
-  <h2 class="mt-6 text-xl font-bold">{{.Data.Heading}}</h2>
+  <h2 class="mt-8 text-xl font-bold">{{.Data.Heading}}</h2>
   {{if .Data.Rows}}
   <div class="mt-4" role="region" aria-label="Room schedule">
     <div>
-      <div class="ml-56 hidden grid-cols-8 text-sm text-text-muted lg:grid">{{range .Data.Ticks}}<span>{{.}}</span>{{end}}</div>
+      <div class="hidden grid-24 pb-2 text-sm text-text-muted lg:grid"><div class="col-span-18 col-start-7 grid grid-cols-8">{{range .Data.Ticks}}<span>{{.}}</span>{{end}}</div></div>
       {{range .Data.Rows}}
-      <div class="grid gap-y-2 lg:grid-cols-[14rem_minmax(0,1fr)] border-t border-border py-4">
-        <div class="pr-3 wrap-anywhere"><h3 class="font-semibold">{{.Label}}</h3><p class="text-sm text-text-muted">{{.Features}}</p></div>
-        <div>
+      <div class="grid-24 items-start gap-y-2 border-t border-border py-4">
+        <div class="col-span-24 lg:col-span-6 wrap-anywhere"><h3 class="font-semibold">{{.Label}}</h3><p class="text-sm text-text-muted">{{.Features}}</p></div>
+        <div class="col-span-24 lg:col-span-18">
           <div class="grid grid-cols-4 text-xs text-text-muted lg:hidden">{{range $.Data.MobileTicks}}<span>{{.}}</span>{{end}}</div>
           <svg class="h-6 w-full rounded border border-border bg-sunken text-text" viewBox="0 0 1440 24" preserveAspectRatio="none" aria-hidden="true">
             {{range .Blocks}}<rect x="{{.X}}" width="{{.Width}}" height="24" fill="currentColor"/>{{end}}

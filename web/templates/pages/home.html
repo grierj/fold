@@ -16,7 +16,7 @@
   <p class="text-sm text-text-muted">{{.Data.Today}}</p>
   <h1 class="home-greeting">{{.Data.Greeting}}, {{.Viewer.Name}}</h1>
   {{with .Data.Status}}<div class="mt-3">{{template "status" .}}</div>{{end}}
-  <section class="mt-5" aria-labelledby="coming">
+  <section class="mt-6" aria-labelledby="coming">
     <h2 id="coming" class="sr-only">Coming up for you</h2>
     {{with .Data.Agenda.First}}
     <a class="home-first cal-{{.Mark}}" href="/dates/{{.UID}}">
@@ -95,7 +95,7 @@
   {{if .Data.Groups}}
   <section class="section mt-8" aria-labelledby="public">
     <h2 id="public" class="mb-2 text-xl font-bold">Groups you can join</h2>
-    <ul class="grid gap-4 sm:grid-cols-2">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
+    <ul class="card-grid-2">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
     <p class="mt-4">{{template "linkbutton" (linkbutton "secondary" "See every group" "/groups")}}</p>
   </section>
   {{end}}

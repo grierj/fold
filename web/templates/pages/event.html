@@ -51,18 +51,18 @@
     {{with .Data.Reminder}}<p class="mt-1 text-sm text-text-muted">{{.}}</p>{{end}}
   </section>
   {{template "place" (place .Data.Event.Place .Data.Maps)}}
-  {{with .Data.Video}}<section class="section mt-6" aria-labelledby="video-h"><h2 id="video-h" class="text-xl font-bold">Online</h2>
+  {{with .Data.Video}}<section class="section mt-8" aria-labelledby="video-h"><h2 id="video-h" class="text-xl font-bold">Online</h2>
     <a class="text-link" href="{{.}}" rel="noopener noreferrer">Join the video call</a>
     <p class="text-sm text-text-muted">Only people coming, and the people running the event, see this link.</p></section>{{end}}
-  {{with .Data.Event.About}}<section class="section mt-6" aria-labelledby="about"><h2 id="about" class="text-xl font-bold">About</h2><p class="mt-1 whitespace-pre-line wrap-anywhere">{{.}}</p></section>{{end}}
-  <section class="section mt-6" aria-labelledby="dates">
+  {{with .Data.Event.About}}<section class="section mt-8" aria-labelledby="about"><h2 id="about" class="text-xl font-bold">About</h2><p class="mt-1 whitespace-pre-line wrap-anywhere">{{.}}</p></section>{{end}}
+  <section class="section mt-8" aria-labelledby="dates">
     <h2 id="dates" class="text-xl font-bold">{{if .Data.All}}All coming dates{{else}}Coming up{{end}}</h2>
     {{if .Data.Dates}}<p class="mt-1 text-text-muted">{{if .Data.CanManage}}Choose a date to edit its time or place, change who can see it, or cancel just that date.{{else}}Choose a date to see the invitation and RSVP.{{end}}</p>
     <ul class="meeting-list mt-2">{{range .Data.Dates}}{{template "daterow" .}}{{end}}</ul>
     {{if .Data.More}}<p class="mt-4">{{template "linkbutton" (linkbutton "secondary" "See all dates" (print "/events/" .Data.Event.UID "?all=1"))}}</p>{{end}}
     {{else}}<p class="mt-1 text-text-muted">No dates coming up.{{if .Data.CanManage}} Edit the event to give it new ones.{{end}}</p>{{end}}
   </section>
-  {{with .Data.Recent}}<section class="section mt-6" aria-labelledby="recent-h">
+  {{with .Data.Recent}}<section class="section mt-8" aria-labelledby="recent-h">
     <h2 id="recent-h" class="text-xl font-bold">Recent dates</h2>
     <p class="mt-1 text-sm text-text-muted">Open one to take or correct its attendance.</p>
     <ul class="meeting-list mt-2">{{range .}}{{template "daterow" .}}{{end}}</ul>

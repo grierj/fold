@@ -41,7 +41,7 @@
     <section class="section" id="g-covers" aria-labelledby="g-covers-h">
       <h2 id="g-covers-h" class="mb-4 text-xl font-bold">Group and event artwork</h2>
       <p class="mb-3 max-w-xl text-text-muted">{{.Product}} picks an illustration from the group name or event title. Each group keeps its own artwork as its meetings change.</p>
-      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{{range .Data.Covers}}
+      <div class="card-grid-3">{{range .Data.Covers}}
         <figure class="card">{{template "cover" .Cover}}<figcaption class="card-body font-semibold">{{.Title}}</figcaption></figure>
       {{end}}</div>
     </section>
