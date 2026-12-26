@@ -21,7 +21,7 @@
   </div>
   {{end}}
   {{if .Data.Groups}}
-  <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
+  <ul class="card-grid-3">{{range .Data.Groups}}{{template "grouprow" .}}{{end}}</ul>
   {{if .Data.More}}<p class="mt-4 text-text-muted">There are more groups. Narrow your search to see closer matches.</p>{{end}}
   {{else if and .Data.Schedule .Data.Query}}
   {{template "empty" (empty "not-found.svg" "No groups match that search on those days and times" "Try fewer words or clear the day and time to keep your search." (linkbutton "secondary" "Show every group" "/groups"))}}

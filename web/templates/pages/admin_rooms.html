@@ -5,10 +5,10 @@
     {{template "linkbutton" (linkbutton "primary" "Add a room" "/admin/rooms/new")}}
   </div>
   {{template "adminnav" (adminnav "rooms" .Viewer)}}
-  <div class="mb-5 flex flex-wrap gap-4">
-  <a class="text-link" href="/rooms">Room availability</a>
-  <a class="text-link" href="/admin/rooms/requests">Room requests{{if .Viewer.Admin.Rooms}} ({{.Viewer.Admin.Rooms}} waiting){{end}}</a>
-  <a class="text-link" href="/admin/rooms/closures">Room closures</a>
+  <div class="sub-nav">
+    <a class="text-link" href="/rooms">Room availability</a>
+    <a class="text-link" href="/admin/rooms/requests">Room requests{{if .Viewer.Admin.Rooms}} ({{.Viewer.Admin.Rooms}} waiting){{end}}</a>
+    <a class="text-link" href="/admin/rooms/closures">Room closures</a>
   </div>
   {{with .Data.Status}}<div class="mb-6">{{template "status" .}}</div>{{end}}
   {{if .Data.Rooms}}

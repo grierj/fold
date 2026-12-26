@@ -4,7 +4,7 @@
   <h1 class="mt-1 text-2xl font-bold sm:text-3xl">Edit this date</h1>
   {{with .Data.Conflict}}<div class="mt-4">{{template "notice" (notice "warning" "That could not be saved" .)}}</div>{{end}}
   {{with .Data.Draft}}
-  <section class="section mt-4 wrap-anywhere" aria-labelledby="draft">
+  <section class="section mt-8 wrap-anywhere" aria-labelledby="draft">
     <h2 id="draft" class="text-xl font-bold">Your unsaved draft</h2>
     <p><strong>Start time</strong> {{.Time}}</p>
     <p><strong>Duration</strong> {{or .Hours "0"}} h {{or .Minutes "0"}} min</p>

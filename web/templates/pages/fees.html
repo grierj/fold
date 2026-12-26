@@ -40,7 +40,7 @@
     </ul>{{else}}<p class="mt-1 text-text-muted">No one here yet.</p>{{end}}
   </section>
   {{end}}
-  {{if .Data.Event.HasFee}}<section class="section mt-6" aria-labelledby="add-h">
+  {{if .Data.Event.HasFee}}<section class="section mt-8" aria-labelledby="add-h">
     <h2 id="add-h" tabindex="-1" class="mb-2 text-xl font-bold">Add someone by name</h2>
     <form class="flex flex-wrap items-end gap-3" method="get" action="/events/{{.Data.Event.UID}}/fees#add-h" role="search" aria-labelledby="add-h">
       <div class="min-w-0 flex-1">{{template "field" .Data.Find}}</div>

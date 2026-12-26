@@ -49,7 +49,7 @@
     </div>
     <p class="mt-2 text-sm text-text-muted">Google Calendar's page adds it to your Google account, and it shows on your Android phone.</p>
     {{with .QR}}{{if .Size}}<figure class="mt-4">
-      <svg class="h-48 w-48 bg-white" role="img" aria-label="QR code for your calendar feed" viewBox="0 0 {{.Size}} {{.Size}}" shape-rendering="crispEdges">{{range .Runs}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="1"/>{{end}}</svg>
+      <svg class="h-48 w-48 bg-surface" role="img" aria-label="QR code for your calendar feed" viewBox="0 0 {{.Size}} {{.Size}}" shape-rendering="crispEdges">{{range .Runs}}<rect x="{{.X}}" y="{{.Y}}" width="{{.W}}" height="1"/>{{end}}</svg>
       <figcaption class="mt-2 text-sm text-text-muted">On a computer? Point your phone's camera at this to subscribe on the phone.</figcaption>
     </figure>{{end}}{{end}}
     <h3 class="mt-6 font-bold">Other calendar apps</h3>
