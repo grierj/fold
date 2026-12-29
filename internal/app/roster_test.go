@@ -351,8 +351,49 @@ func TestFinishedInvitationsAreCleanedUp(t *testing.T) {
 	s.runner.Schedule(t.Context())
 	s.Clock.Advance(9 * 24 * time.Hour)
 	s.work()
+	if n := s.Count(t, `SELECT count(*) FROM invitations`); n != 1 {
+		t.Fatalf("%d invitations kept two days after a 7-day invitation expired; expected 1", n)
+	}
+	s.Clock.Advance(6 * 24 * time.Hour)
+	s.work()
 	if n := s.Count(t, `SELECT count(*) FROM invitations`); n != 0 {
 		t.Fatalf("%d invitations kept after they ended", n)
+	}
+}
+
+func TestEmailInvitationExpiresAfterSevenDays(t *testing.T) {
+	s := newSite(t)
+	admin := s.finishSetup()
+	mel := s.member("Mel Leader", "mel@example.org")
+	uid := s.approvedGroup(admin, mel, "Study")
+	mel.post("/groups/"+uid+"/members", "/groups/"+uid+"/invite", url.Values{"name": {"Nia New"}, "email": {"nia@example.org"}, "adult": {"yes"}})
+	mel.post("/groups/"+uid+"/members", "/groups/"+uid+"/invite", url.Values{"name": {"Eli Late"}, "email": {"eli@example.org"}, "adult": {"yes"}})
+	niaTok := s.inviteLink("nia@example.org")
+	eliTok := s.inviteLink("eli@example.org")
+	m, ok := s.outbox.LatestTo("nia@example.org")
+	if !ok || !strings.Contains(m.Text, "works for 7 days") {
+		t.Fatalf("invitation email did not advertise 7-day expiry: %q", m.Text)
+	}
+	// Still open just before the 7-day mark, well past 24 hours.
+	s.Clock.Advance(7*24*time.Hour - time.Minute)
+	nia := s.browser()
+	if r := nia.get("/invite/" + niaTok); !strings.Contains(r.body, "Mel Leader invited you") {
+		t.Fatal("invitation closed before 7 days")
+	}
+	if r := nia.post("/invite/"+niaTok, "/invite/"+niaTok, url.Values{"name": {"Nia New"}, "age": {"adult"}}); !strings.HasSuffix(r.header.Get("Location"), "done=joined") {
+		t.Fatalf("accepting before 7 days failed: %d %s", r.status, r.header.Get("Location"))
+	}
+	// At the 7-day mark, an unanswered invitation stops working.
+	s.Clock.Advance(time.Minute)
+	eli := s.browser()
+	if r := eli.get("/invite/" + eliTok); !strings.Contains(r.body, "This invitation no longer works") || !strings.Contains(r.body, "within 7 days") {
+		t.Fatalf("expired invitation page did not explain 7-day expiry: %s", between(r.body, "<main", "</main>"))
+	}
+	if r := eli.post("/signin", "/invite/"+eliTok, url.Values{"name": {"Eli Late"}, "age": {"adult"}}); r.status != http.StatusOK || !strings.Contains(r.body, "This invitation no longer works") {
+		t.Fatalf("expired invitation submit: %d", r.status)
+	}
+	if s.Count(t, `SELECT count(*) FROM people WHERE email = 'eli@example.org'`) != 0 {
+		t.Fatal("an expired invitation created an account")
 	}
 }
 

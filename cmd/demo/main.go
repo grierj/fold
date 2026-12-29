@@ -116,7 +116,7 @@ Sign in with one of these addresses. The sign-in link appears at %s/dev/outbox.
   A member:                  %s (event updates turned off)
   Email bouncing:            %s (see Admin, People)
   Has an invitation waiting: %s
-  Invited by email:          %s (no account yet; the invitation is in the outbox and works for 24 hours)
+  Invited by email:          %s (no account yet; the invitation is in the outbox and works for 7 days)
 
 The admin pages also ask the admins for a code from an authenticator app.
   The current code:          go run ./cmd/demo -code

@@ -693,7 +693,7 @@ func (m *Mailer) SendInvitation(ctx context.Context, j write.Job) error {
 		},
 		Button: &mail.Button{Label: "Accept the invitation", URL: m.SiteURL + "/invite/" + string(j.Secret)},
 		After: []string{
-			"The link works for 24 hours. If you don't know " + v.Inviter + ", you can ignore this message.",
+			"The link works for 7 days. If you don't know " + v.Inviter + ", you can ignore this message.",
 		}})
 }
 

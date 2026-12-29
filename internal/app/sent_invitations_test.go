@@ -83,8 +83,13 @@ func TestReinvitingAfterExpiry(t *testing.T) {
 	mel.post(base+"/members", base+"/invite", emailInvite("Other invite", "lee@example.org"))
 	s.work()
 	s.Clock.Advance(24 * time.Hour)
+	admin.get("/") // keep admin's 7-day session active across the week
+	if strings.Count(mel.get(base+"/invitations").body, ">Waiting<") != 2 {
+		t.Fatal("both invitations should still be waiting after 24 hours")
+	}
+	s.Clock.Advance(6 * 24 * time.Hour)
 	if strings.Count(mel.get(base+"/invitations").body, ">Expired<") != 2 {
-		t.Fatal("both invitations should expire at the 24-hour mark")
+		t.Fatal("both invitations should expire at the 7-day mark")
 	}
 	mel.post(base+"/members", base+"/invite", emailInvite("New invite", "alex@example.org"))
 	s.Clock.Advance(time.Minute)
@@ -146,6 +151,10 @@ func TestSentAccountInvitations(t *testing.T) {
 	token := s.inviteLink("sue@example.org")
 	s.browser().post("/invite/"+token, "/invite/"+token, url.Values{"name": {"Sue Staff"}, "age": {"adult"}})
 	s.Clock.Advance(24 * time.Hour)
+	if !strings.Contains(between(admin.get(history).body, "Still Waiting", "</li>"), ">Waiting<") {
+		t.Fatal("an unanswered invitation should still be waiting after 24 hours")
+	}
+	s.Clock.Advance(6 * 24 * time.Hour)
 	body = admin.get(history).body
 	if strings.Contains(body, "Sue Staff") || strings.Contains(body, "sue@example.org") {
 		t.Fatal("accepting revealed the recipient's account details")

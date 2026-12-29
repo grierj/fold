@@ -24,6 +24,8 @@ import (
 const (
 	// NameInviteLife is how long an invitation by name waits for an answer.
 	NameInviteLife = 30 * 24 * time.Hour
+	// EmailInviteLife is how long an emailed invitation works.
+	EmailInviteLife = 7 * 24 * time.Hour
 	// JobInvitationMail emails an invitation. Its ref is the invitation and
 	// its secret the link's token, erased when the job ends.
 	JobInvitationMail = "mail.invitation"
@@ -140,7 +142,7 @@ func (c InviteByEmail) Apply(tx *write.Tx) error {
 	}
 	token := NewToken()
 	id, err := tx.InsertID(`INSERT INTO invitations (uid, inviter_id, group_id, name, email, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		people.NewUID(), tx.Actor.Person.ID, groupID, c.Name, c.Email, Hash(token), tx.Now.Unix(), tx.Now.Add(LinkLife).Unix())
+		people.NewUID(), tx.Actor.Person.ID, groupID, c.Name, c.Email, Hash(token), tx.Now.Unix(), tx.Now.Add(EmailInviteLife).Unix())
 	if err != nil {
 		return err
 	}

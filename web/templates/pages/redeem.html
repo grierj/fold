@@ -14,6 +14,6 @@
     {{template "button" (wide (button "primary" "Accept the invitation"))}}
   </form>
 {{else}}
-  {{template "empty" (emptypage "link-expired.svg" "This invitation no longer works" "Invitations work once, within 24 hours. Ask the person who invited you to send another, or ask for an account yourself." (linkbutton "primary" "Ask for an account" "/request"))}}
+  {{template "empty" (emptypage "link-expired.svg" "This invitation no longer works" "Invitations work once, within 7 days. Ask the person who invited you to send another, or ask for an account yourself." (linkbutton "primary" "Ask for an account" "/request"))}}
 {{end}}
 </div>{{end}}
