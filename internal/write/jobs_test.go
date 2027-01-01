@@ -130,6 +130,103 @@ func TestRecurringSchedulesItsNextRun(t *testing.T) {
 	}
 }
 
+func TestRecurringReplacesStaleFutureSchedule(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	runs := 0
+	offset := 2 * time.Hour
+	r.Handle("monthly", func(context.Context, write.Job) error { runs++; return nil })
+	r.Every(write.Recurring{Kind: "monthly", Next: func(now time.Time) time.Time {
+		return now.Truncate(24 * time.Hour).Add(24*time.Hour + offset)
+	}})
+	ctx := t.Context()
+	if err := r.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Moving the schedule forward replaces the unstarted future run instead of
+	// leaving two pending rows.
+	offset = 9 * time.Hour
+	if err := r.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'monthly' AND state = 'pending'`); n != 1 {
+		t.Fatalf("%d pending after schedule change, want 1", n)
+	}
+	// Moving back to the original time still schedules the job (no unique_key collision).
+	offset = 2 * time.Hour
+	if err := r.Reschedule(ctx, "monthly"); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'monthly' AND state = 'pending'`); n != 1 {
+		t.Fatalf("%d pending after moving back, want 1", n)
+	}
+	env.Clock.Advance(24*time.Hour + 3*time.Hour)
+	if _, err := r.RunDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if runs != 1 {
+		t.Fatalf("%d runs, want 1", runs)
+	}
+}
+
+func TestRecurringScheduleKeepsDueRetryingAndAdHocJobs(t *testing.T) {
+	env := testenv.New(t)
+	r := write.NewRunner(env.Exec, env.Log)
+	runs := 0
+	offset := time.Hour
+	r.Handle("often", func(context.Context, write.Job) error {
+		runs++
+		return nil
+	})
+	r.Every(write.Recurring{Kind: "often", Next: func(now time.Time) time.Time {
+		return now.Add(offset)
+	}})
+	ctx := t.Context()
+	queue(t, env, write.NewJob{Kind: "often", RunAt: env.Clock.Now().Add(30 * time.Minute)})
+	if err := r.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Rescheduling replaces only the recurring slot, never an ad-hoc job.
+	offset = 2 * time.Hour
+	if err := r.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'often' AND state = 'pending'`); n != 2 {
+		t.Fatalf("%d pending (want 1 ad-hoc + 1 recurring)", n)
+	}
+	// An overdue recurring job (run_at <= now) survives a startup Schedule.
+	env.Clock.Advance(2 * time.Hour)
+	offset = 5 * time.Hour
+	if err := r.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Run the ad-hoc job first (succeeds), then fail the overdue recurring job
+	// so it enters retry backoff (attempts = 1, run_at > now).
+	var calls int
+	r.Handle("often", func(context.Context, write.Job) error {
+		calls++
+		runs++
+		if calls == 2 {
+			return errors.New("temporary error")
+		}
+		return nil
+	})
+	if _, err := r.RunDue(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Another Schedule must not remove the retrying recurring job.
+	offset = 7 * time.Hour
+	if err := r.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := env.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'often' AND state = 'pending' AND attempts = 1 AND unique_key LIKE 'often@%'`); n != 1 {
+		t.Fatalf("retrying recurring job was lost: %d", n)
+	}
+	if runs != 2 {
+		t.Fatalf("%d runs (want ad-hoc run + overdue recurring failure)", runs)
+	}
+}
+
 // A recurring job's finished runs are pruned after a week, and only that
 // kind's: other jobs' rows stay, since announcements read them.
 func TestRecurringPrunesItsOldRuns(t *testing.T) {

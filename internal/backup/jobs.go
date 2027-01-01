@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"fold/internal/audit"
@@ -40,25 +41,51 @@ func (j *Jobs) Register(r *write.Runner) {
 	r.Every(write.Recurring{Kind: JobNightly, Next: j.at(3, false)})
 	r.Every(write.Recurring{Kind: JobCheck, Next: j.at(4, false)})
 	r.Every(write.Recurring{Kind: JobMonthly, Next: j.at(9, true)})
+	j.Exec.OnNotify(func(topics ...string) {
+		if slices.Contains(topics, settings.TopicZone) {
+			if err := r.Reschedule(context.Background(), JobNightly, JobCheck, JobMonthly); err != nil {
+				j.Log.Error("jobs: reschedule after time zone change", "err", err)
+			}
+		}
+	})
 }
 
 func (j *Jobs) at(hour int, monthly bool) func(time.Time) time.Time {
 	return func(now time.Time) time.Time {
 		loc := j.zone()
 		t := now.In(loc)
-		next := time.Date(t.Year(), t.Month(), t.Day(), hour, 0, 0, 0, loc)
 		if monthly {
-			next = time.Date(t.Year(), t.Month(), 1, hour, 0, 0, 0, loc)
+			next := time.Date(t.Year(), t.Month(), 1, hour, 0, 0, 0, loc)
 			for !next.After(now) {
+				next = next.AddDate(0, 1, 0)
+			}
+			if j.sentThisMonth(next, loc) {
 				next = next.AddDate(0, 1, 0)
 			}
 			return next
 		}
+		next := time.Date(t.Year(), t.Month(), t.Day(), hour, 0, 0, 0, loc)
 		for !next.After(now) {
 			next = next.AddDate(0, 0, 1)
 		}
 		return next
 	}
+}
+
+// sentThisMonth reports whether the monthly checkpoint has already gone out for
+// next's month, so moving the church's time zone westward on the first of the
+// month does not send a second one the same day.
+func (j *Jobs) sentThisMonth(next time.Time, loc *time.Location) bool {
+	var last sql.NullInt64
+	err := j.Reader.Read(context.Background(), func(q *sql.Tx) error {
+		return q.QueryRowContext(context.Background(),
+			`SELECT max(finished_at) FROM jobs WHERE kind = ? AND state = 'done'`, JobMonthly).Scan(&last)
+	})
+	if err != nil || !last.Valid {
+		return false
+	}
+	done := time.Unix(last.Int64, 0).In(loc)
+	return (done.Year() == next.Year() && done.Month() == next.Month()) || next.Sub(done) < 48*time.Hour
 }
 
 func (j *Jobs) zone() *time.Location {
@@ -193,6 +220,9 @@ func (j *Jobs) tellAdmins(ctx context.Context, subject string, paras []string) e
 	})
 	if err != nil {
 		return err
+	}
+	if !s.Done() {
+		return nil
 	}
 	if len(admins) == 0 {
 		// Every admin's address bounces: the log is the one place left to say so.

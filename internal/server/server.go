@@ -320,13 +320,13 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	export.Jobs{Exec: d.Exec, Reader: d.Reader, Store: store}.Register(r)
 	accounts.ImportHandlers(d.Exec, r)
 	r.Every(write.Recurring{Kind: accounts.JobLinkCleanup, Next: func(now time.Time) time.Time {
-		return now.UTC().Truncate(time.Hour).Add(time.Hour + 20*time.Minute)
+		return nextHourAt(now, 20)
 	}})
 	r.Every(write.Recurring{Kind: accounts.JobInvitationCleanup, Next: func(now time.Time) time.Time {
-		return now.UTC().Truncate(24 * time.Hour).Add(29*time.Hour + 30*time.Minute)
+		return nextDailyUTC(now, 5, 30)
 	}})
 	r.Every(write.Recurring{Kind: notices.JobCleanup, Next: func(now time.Time) time.Time {
-		return now.UTC().Truncate(24 * time.Hour).Add(29 * time.Hour) // 05:00 UTC tomorrow
+		return nextDailyUTC(now, 5, 0)
 	}})
 	// Midnight falls on a quarter hour in all current IANA church zones.
 	const birthdays = "teens.birthdays"
@@ -342,6 +342,23 @@ func RegisterJobs(r *write.Runner, d JobDeps) {
 	r.Every(write.Recurring{Kind: events.JobRoomSummary, Next: func(now time.Time) time.Time { return now.UTC().Truncate(24 * time.Hour).Add(24 * time.Hour) }})
 	r.Handle(events.JobExtend, events.Extend(d.Exec))
 	r.Every(write.Recurring{Kind: events.JobExtend, Next: func(now time.Time) time.Time {
-		return now.UTC().Truncate(24 * time.Hour).Add(28*time.Hour + 30*time.Minute)
+		return nextDailyUTC(now, 4, 30)
 	}})
+}
+
+func nextHourAt(now time.Time, minute int) time.Time {
+	next := now.UTC().Truncate(time.Hour).Add(time.Duration(minute) * time.Minute)
+	if !next.After(now) {
+		next = next.Add(time.Hour)
+	}
+	return next
+}
+
+func nextDailyUTC(now time.Time, hour, minute int) time.Time {
+	t := now.UTC()
+	next := time.Date(t.Year(), t.Month(), t.Day(), hour, minute, 0, 0, time.UTC)
+	if !next.After(now) {
+		next = next.AddDate(0, 0, 1)
+	}
+	return next
 }

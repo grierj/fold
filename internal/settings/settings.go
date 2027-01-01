@@ -27,6 +27,9 @@ import (
 const (
 	ChurchName   = "church.name"
 	ChurchZone   = "church.zone"
+	// TopicZone is published when the church's time zone is saved, so jobs
+	// scheduled in church time move to the new zone.
+	TopicZone    = "settings.zone"
 	RoomDeadline = "rooms.deadline_hours"
 	SetupDone    = "setup.done"
 	// MailingAddress is the church's postal address, at the foot of optional email;
@@ -186,6 +189,9 @@ func saveChanged(tx *write.Tx, kvs [][2]string) error {
 		}
 		if err := Save(tx, kv[0], kv[1]); err != nil {
 			return err
+		}
+		if kv[0] == ChurchZone {
+			tx.Notify(TopicZone)
 		}
 		changed = append(changed, kv[0])
 	}

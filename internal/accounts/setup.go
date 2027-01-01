@@ -104,7 +104,7 @@ func (c StartSetup) Apply(tx *write.Tx) error {
 	}
 	tx.Subject(uid)
 	tx.Detail("provider", in.Mail.Provider)
-	tx.Notify("setup")
+	tx.Notify("setup", settings.TopicZone)
 	_, err = issueLink(tx, id, "setup")
 	return err
 }

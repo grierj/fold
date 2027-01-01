@@ -445,6 +445,94 @@ func TestMonthlyCheckpointEmail(t *testing.T) {
 	}
 }
 
+func TestMonthlyCheckpointSentOnceAfterSetupAndRestart(t *testing.T) {
+	s := newSite(t)
+	ctx := t.Context()
+	// Server starts before setup: church.zone is not set yet, so jobs start in UTC.
+	if err := s.runner.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Setup sets church.zone to America/Boise (UTC-7), and a later restart schedules again.
+	s.finishSetup()
+	if err := s.runner.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'audit.monthly' AND state = 'pending'`); n != 1 {
+		t.Fatalf("%d pending monthly jobs after setup and restart, want 1", n)
+	}
+	countCheckpoints := func() int {
+		n := 0
+		for _, m := range s.outbox.All() {
+			if m.Subject == "This month's audit checkpoint" {
+				n++
+			}
+		}
+		return n
+	}
+	// 09:01 UTC on Dec 1 is 02:01 in Boise: no checkpoint yet.
+	s.Clock.Set(time.Date(2026, 12, 1, 9, 1, 0, 0, time.UTC))
+	s.work()
+	if got := countCheckpoints(); got != 0 {
+		t.Fatalf("%d checkpoint emails at 09:01 UTC (2am Boise), want 0", got)
+	}
+	// 16:01 UTC on Dec 1 is 09:01 in Boise: one checkpoint goes out.
+	s.Clock.Set(time.Date(2026, 12, 1, 16, 1, 0, 0, time.UTC))
+	s.work()
+	if got := countCheckpoints(); got != 1 {
+		t.Fatalf("%d checkpoint emails at 09:01 Boise, want 1", got)
+	}
+}
+
+func TestMonthlyCheckpointSentOnceWhenChurchZoneChanges(t *testing.T) {
+	s := newSite(t)
+	ctx := t.Context()
+	admin := s.finishSetup()
+	if err := s.runner.Schedule(ctx); err != nil {
+		t.Fatal(err)
+	}
+	saveZone := func(zone string) {
+		t.Helper()
+		r := admin.post("/admin/settings", "/admin/settings/church", churchForm("Cloverdale Church of God", zone, ""))
+		if r.status != http.StatusSeeOther {
+			t.Fatalf("save zone %s: %d", zone, r.status)
+		}
+	}
+	countCheckpoints := func() int {
+		n := 0
+		for _, m := range s.outbox.All() {
+			if m.Subject == "This month's audit checkpoint" {
+				n++
+			}
+		}
+		return n
+	}
+	// Change zone east then west without restarting.
+	saveZone("America/New_York")
+	saveZone("America/Los_Angeles")
+	if n := s.Count(t, `SELECT count(*) FROM jobs WHERE kind = 'audit.monthly' AND state = 'pending'`); n != 1 {
+		t.Fatalf("%d pending monthly jobs after zone changes, want 1", n)
+	}
+	// 09:01 EST (14:01 UTC) and 09:01 MST (16:01 UTC) must stay quiet.
+	s.Clock.Set(time.Date(2026, 12, 1, 16, 1, 0, 0, time.UTC))
+	s.work()
+	if got := countCheckpoints(); got != 0 {
+		t.Fatalf("%d checkpoint emails before 09:01 PST, want 0", got)
+	}
+	// 09:01 PST (17:01 UTC): one checkpoint goes out.
+	s.Clock.Set(time.Date(2026, 12, 1, 17, 1, 0, 0, time.UTC))
+	s.work()
+	if got := countCheckpoints(); got != 1 {
+		t.Fatalf("%d checkpoint emails at 09:01 PST, want 1", got)
+	}
+	// Moving further west on the same morning (07:01 in Honolulu) must not send a second one for December.
+	saveZone("Pacific/Honolulu")
+	s.Clock.Set(time.Date(2026, 12, 1, 19, 1, 0, 0, time.UTC))
+	s.work()
+	if got := countCheckpoints(); got != 1 {
+		t.Fatalf("%d checkpoint emails after moving west on the 1st, want 1", got)
+	}
+}
+
 // A replaced setup link leads back to setup, not to sign-in: before setup
 // is done there is no account to sign in to.
 func TestOldSetupLinkLeadsBackToSetup(t *testing.T) {

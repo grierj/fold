@@ -139,8 +139,9 @@ type Runner struct {
 	poll      time.Duration
 	workers   int
 
-	mu       sync.Mutex
-	inFlight map[int64]inFlightJob
+	mu        sync.Mutex
+	inFlight  map[int64]inFlightJob
+	scheduled bool
 }
 
 const (
@@ -163,17 +164,60 @@ func (r *Runner) Kinds() []string { return slices.Sorted(maps.Keys(r.handlers)) 
 
 func (r *Runner) Every(rec Recurring) { r.recurring = append(r.recurring, rec) }
 
-// Schedule makes sure every recurring job has its next run queued.
+// Schedule makes sure every recurring job has its next run queued, replacing
+// any unstarted future scheduled run whose time has changed.
 func (r *Runner) Schedule(ctx context.Context) error {
 	now := r.e.clock.Now()
 	for _, rec := range r.recurring {
-		at := rec.Next(now)
-		key := fmt.Sprintf("%s@%d", rec.Kind, at.Unix())
-		if err := enqueue(ctx, r.e.w, r.e.keys, now, NewJob{Kind: rec.Kind, RunAt: at, UniqueKey: key}); err != nil {
+		if err := r.schedule(ctx, rec, now); err != nil {
+			return err
+		}
+	}
+	r.mu.Lock()
+	r.scheduled = true
+	r.mu.Unlock()
+	return nil
+}
+
+// Reschedule refreshes the pending run for the named recurring kinds when the
+// runner has already scheduled them.
+func (r *Runner) Reschedule(ctx context.Context, kinds ...string) error {
+	r.mu.Lock()
+	scheduled := r.scheduled
+	r.mu.Unlock()
+	if !scheduled {
+		return nil
+	}
+	now := r.e.clock.Now()
+	for _, rec := range r.recurring {
+		if len(kinds) > 0 && !slices.Contains(kinds, rec.Kind) {
+			continue
+		}
+		if err := r.schedule(ctx, rec, now); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+func (r *Runner) schedule(ctx context.Context, rec Recurring, now time.Time) error {
+	at := rec.Next(now)
+	key := fmt.Sprintf("%s@%d", rec.Kind, at.Unix())
+	tx, err := r.e.w.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("write: schedule %s: %w", rec.Kind, err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM jobs
+		WHERE kind = ? AND state = 'pending' AND attempts = 0 AND run_at > ?
+		AND instr(unique_key, ?) = 1 AND unique_key <> ?`,
+		rec.Kind, now.Unix(), rec.Kind+"@", key); err != nil {
+		return fmt.Errorf("write: replace %s: %w", rec.Kind, err)
+	}
+	if err := enqueue(ctx, tx, r.e.keys, now, NewJob{Kind: rec.Kind, RunAt: at, UniqueKey: key}); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Loop runs due jobs with a bounded worker pool until ctx ends. When more
@@ -380,9 +424,7 @@ func (r *Runner) scheduleNext(ctx context.Context, kind string) {
 			continue
 		}
 		now := r.e.clock.Now()
-		at := rec.Next(now)
-		key := fmt.Sprintf("%s@%d", rec.Kind, at.Unix())
-		if err := enqueue(ctx, r.e.w, r.e.keys, now, NewJob{Kind: kind, RunAt: at, UniqueKey: key}); err != nil {
+		if err := r.schedule(ctx, rec, now); err != nil {
 			r.log.Error("jobs: schedule next", "kind", kind, "err", err)
 		}
 		// Nothing reads a recurring job's finished runs, and one may run
